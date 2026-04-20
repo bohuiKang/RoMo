@@ -42,6 +42,18 @@ public class AuthController {
     }
 
     /**
+     * [계정 존재 여부 확인]
+     * 이메일로 가입 여부 및 가입 경로(local/social) 확인
+     */
+    @Operation(summary = "계정 존재 확인", description = "이메일로 가입 여부 및 가입 경로 확인")
+    @GetMapping("/check-email")
+    public ResponseEntity<ApiResponse<String>> checkEmailExists(
+            @RequestParam("email") String email) {
+        String provider = authService.getEmailProvider(email);
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "가입된 계정입니다.", provider));
+    }
+
+    /**
      * [이메일 인증 코드 발송]
      * 입력 이메일로 6자리 인증 코드 발송 (Redis 5분 저장)
      */

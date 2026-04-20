@@ -51,6 +51,15 @@ public class AuthService {
     }
 
     /**
+     * [이메일 존재 여부 및 가입 경로 확인]
+     */
+    public String getEmailProvider(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("가입되지 않은 이메일입니다."));
+        return user.getProvider() != null ? user.getProvider() : "local";
+    }
+
+    /**
      * [일반 회원 가입]
      */
     @Transactional

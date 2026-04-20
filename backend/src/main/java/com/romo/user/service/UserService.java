@@ -24,28 +24,35 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
 
     /**
+     * [이메일로 유저 조회]
+     */
+    public User getUserByEmail(String email) {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("사용자 정보를 찾을 수 없습니다."));
+    }
+
+    /**
      * [내 정보 조회]
      */
     public User getUserInfo(Long userId) {
-        User user = userRepository.findById(userId)
+        return userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("사용자 정보를 찾을 수 없습니다."));
-        return user;
     }
 
     /**
      * [닉네임 수정]
      */
     @Transactional
-    public void updateNickname(Long userId, String nickname) {
+    public void updateUsername(Long userId, String username) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("사용자 정보를 찾을 수 없습니다."));
         
-        if (nickname == null || nickname.isBlank()) {
+        if (username == null || username.isBlank()) {
             throw new IllegalArgumentException("닉네임을 입력해주세요.");
         }
         
-        user.updateNickname(nickname);
-        log.info("[유저 정보 수정] 닉네임 변경 완료: {} -> {}", user.getId(), nickname);
+        user.updateUsername(username);
+        log.info("[유저 정보 수정] 닉네임 변경 완료: {} -> {}", user.getId(), username);
     }
 
     /**

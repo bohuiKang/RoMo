@@ -1,0 +1,199 @@
+package com.romo.auth.service;
+
+import org.springframework.transaction.annotation.Transactional;
+import com.romo.auth.dto.*;
+import com.romo.security.jwt.JwtProvider;
+import com.romo.user.repository.UserRepository;
+import com.romo.user.entity.User;
+import java.util.concurrent.TimeUnit;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+import com.romo.term.service.TermService;
+
+/**
+ * 인증 및 회원 관리 서비스
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class AuthService {
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtProvider jwtProvider;
+    private final EmailVerificationService emailVerificationService;
+    private final StringRedisTemplate redisTemplate;
+    private final TermService termService;
+
+    @Value("${jwt.refresh.expiration}")
+    private long refreshExpiration;
+
+    // 이메일 인증 활성화 여부(개발 단계에서 확인)
+    // true: 이메일 인증 필요, false: 이메일 인증 불필요
+    @Value("${romo.auth.email-verification.enabled:false}")
+    private boolean isEmailVerificationEnabled;
+
+    private static final String RT_PREFIX = "rt:";
+
+    /**
+     * [이메일 중복 체크]
+     */
+    public void checkEmailDuplicate(String email) {
+        if(userRepository.existsByEmail(email)) {
+            throw new IllegalArgumentException("이미 가입된 이메일입니다.");
+        }
+    }
+
+    /**
+     * [이메일 존재 여부 및 가입 경로 확인]
+     */
+    public String getEmailProvider(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("가입되지 않은 이메일입니다."));
+        return user.getProvider() != null ? user.getProvider() : "local";
+    }
+
+    /**
+     * [일반 회원 가입]
+     */
+    @Transactional
+    public void signup(RegisterRequest request) {
+        // 이메일 인증 활성화 시에만 체크
+        if (isEmailVerificationEnabled && !emailVerificationService.isEmailVerified(request.getEmail())) {
+            throw new IllegalStateException("이메일 인증이 완료되지 않았습니다.");
+        }
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new IllegalArgumentException("이미 가입된 이메일입니다.");
+        }
+
+        // 필수 약관 동의 체크
+        termService.validateRequiredTerms(request.getTermIds());
+
+        User user = User.builder()
+                .email(request.getEmail())
+                .password(passwordEncoder.encode(request.getPassword()))
+                .username(request.getUsername())
+                .role(User.Role.ROLE_USER)
+                .build();
+        
+        userRepository.save(user);
+
+        // 약관 동의 내역 저장
+        if (request.getTermIds() != null && !request.getTermIds().isEmpty()) {
+            termService.saveUserAgreements(user.getId(), request.getTermIds());
+        }
+
+        emailVerificationService.deleteVerifiedStatus(request.getEmail());
+        log.info("[회원가입] 성공: {}", request.getEmail());
+    }
+
+    /**
+     * [일반 로그인]
+     */
+    public AuthTokenResult login(LoginRequest request) {
+        User user = userRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new IllegalArgumentException("가입되지 않은 이메일입니다."));
+        
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            throw new IllegalArgumentException("비밀번호가 일치하지 않습니다.");
+        }
+
+        String accessToken = jwtProvider.createAccessToken(user.getEmail(), user.getRole().name());
+        String refreshToken = jwtProvider.createRefreshToken(user.getEmail());
+
+        redisTemplate.opsForValue().set(
+            RT_PREFIX + user.getEmail(), 
+            refreshToken, 
+            refreshExpiration, 
+            TimeUnit.MILLISECONDS
+        );
+
+        return AuthTokenResult.builder()
+                .accessToken(accessToken)
+                .refreshToken(refreshToken)
+                .username(user.getUsername())
+                .email(user.getEmail())
+                .role(user.getRole().name())
+                .expiresIn(refreshExpiration)
+                .build();
+    }
+
+    /**
+     * [로그아웃 처리]
+     */
+    public void logout(String username) {
+        redisTemplate.delete(RT_PREFIX + username);
+        log.info("[로그아웃] 완료: {}", username);
+    }
+
+    /**
+     * [토큰 갱신]
+     */
+    public AuthTokenResult refresh(String refreshToken) {
+        if(!jwtProvider.validateToken(refreshToken)) {
+            throw new IllegalArgumentException("유효하지 않은 Refresh Token입니다.");
+        }
+
+        String email = jwtProvider.getEmail(refreshToken);
+        String storedToken = redisTemplate.opsForValue().get(RT_PREFIX + email);
+        
+        if(storedToken == null || !storedToken.equals(refreshToken)) {
+            throw new IllegalArgumentException("Refresh Token이 일치하지 않습니다.");
+        }
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+
+        String newAccessToken = jwtProvider.createAccessToken(email, user.getRole().name());
+        String newRefreshToken = jwtProvider.createRefreshToken(email);
+
+        redisTemplate.opsForValue().set(
+            RT_PREFIX + email, 
+            newRefreshToken, 
+            refreshExpiration, 
+            TimeUnit.MILLISECONDS
+        );
+
+        return AuthTokenResult.builder()
+                .accessToken(newAccessToken)
+                .refreshToken(newRefreshToken)
+                .username(user.getUsername())
+                .email(user.getEmail())
+                .role(user.getRole().name())
+                .expiresIn(refreshExpiration)
+                .build();
+    }
+
+    /**
+     * [비밀번호 재설정 메일 발송]
+     */
+    public void findPassword(String email) {
+        userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 계정입니다."));
+        emailVerificationService.sendResetCode(email);
+    }
+
+    /**
+     * [비밀번호 재설정 완료]
+     */
+    @Transactional
+    public void resetPassword(String email, String newPassword) {
+        if (!emailVerificationService.hasResetAuth(email)) {
+            throw new IllegalStateException("인증 권한이 없거나 만료되었습니다.");
+        }
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+
+        user.updatePassword(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
+        emailVerificationService.deleteResetAuth(email);
+        log.info("[비밀번호 재설정] 완료: {}", email);
+    }
+}

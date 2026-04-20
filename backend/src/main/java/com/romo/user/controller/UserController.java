@@ -1,18 +1,15 @@
 package com.romo.user.controller;
 
-import org.springframework.web.bind.annotation.RestController;
-
+import org.springframework.web.bind.annotation.*;
 import com.romo.user.dto.UserResponse;
+import com.romo.user.service.UserService;
+import com.romo.user.entity.User;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.RequestBody;
 import com.romo.common.dto.ApiResponse;
 import com.romo.user.dto.UserUpdateRequest;
 import com.romo.user.dto.UserUpdateProfileImageRequest;
@@ -20,7 +17,7 @@ import com.romo.user.dto.PasswordChangeRequest;
 
 /**
  * 유저 정보 관리 컨트롤러
- * 인증된 회원 전용 API 제공
+ * 인증 회원 전용 API
  */
 @Tag(name = "User", description = "유저 정보 관리 API")
 @RestController
@@ -28,42 +25,98 @@ import com.romo.user.dto.PasswordChangeRequest;
 @RequiredArgsConstructor
 public class UserController {
 
-    @Operation(summary = "내 정보 조회", description = "유저 프로필 정보 조회")
+    private final UserService userService;
+
+    /**
+     * [내 정보 조회]
+     * 사용자 프로필 데이터 조회
+     */
+    @Operation(summary = "내 정보 조회", description = "로그인 유저 프로필 조회")
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<UserResponse>> getMyInfo(
             Authentication authentication) {
-        return null;
+
+        // 인증된 사용자의 이메일을 기반으로 ID 조회
+        String email = authentication.getName();
+        Long userId = userService.getUserByEmail(email).getId();
+
+        // 유저 정보 조회
+        User user = userService.getUserInfo(userId);
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "조회 완료", UserResponse.from(user)));
     }
 
-    @Operation(summary = "닉네임 수정", description = "유저 닉네임 수정")
-    @PatchMapping("/nickname")
-    public ResponseEntity<ApiResponse<Void>> updateNickname(
+    /**
+     * [닉네임 수정]
+     * 사용자 닉네임(username) 변경
+     */
+    @Operation(summary = "닉네임 수정", description = "유저 닉네임 변경")
+    @PatchMapping("/username")
+    public ResponseEntity<ApiResponse<Void>> updateUsername(
             Authentication authentication,
             @RequestBody UserUpdateRequest request) {
-        return null;
+
+        // 인증된 사용자의 이메일을 기반으로 ID 조회
+        String email = authentication.getName();
+        Long userId = userService.getUserByEmail(email).getId();
+
+        // 닉네임 변경
+        userService.updateUsername(userId, request.getUsername());
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료"));
     }
 
-    @Operation(summary = "프로필 이미지 수정", description = "유저 프로필 이미지 수정")
+    /**
+     * [프로필 이미지 수정]
+     * 사용자 프로필 사진 URL 변경
+     */
+    @Operation(summary = "프로필 이미지 수정", description = "유저 프로필 이미지 변경")
     @PatchMapping("/profile-image")
     public ResponseEntity<ApiResponse<Void>> updateProfileImage(
             Authentication authentication,
             @RequestBody UserUpdateProfileImageRequest request) {
-        return null;
+
+        // 인증된 사용자의 이메일을 기반으로 ID 조회
+        String email = authentication.getName();
+        Long userId = userService.getUserByEmail(email).getId();
+
+        // 프로필 이미지 변경
+        userService.updateProfileImage(userId, request.getProfileImageUrl());
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료"));
     }
 
+    /**
+     * [비밀번호 변경]
+     * 현재 비밀번호 확인 후 새 비밀번호 설정
+     */
     @Operation(summary = "비밀번호 변경", description = "유저 비밀번호 변경")
     @PatchMapping("/password")
     public ResponseEntity<ApiResponse<Void>> updatePassword(
             Authentication authentication,
             @RequestBody PasswordChangeRequest request) {
-        return null;
+
+        // 인증된 사용자의 이메일을 기반으로 ID 조회
+        String email = authentication.getName();
+        Long userId = userService.getUserByEmail(email).getId();
+
+        // 비밀번호 변경
+        userService.updatePassword(userId, request.getCurrentPassword(), request.getNewPassword());
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "변경 완료"));
     }
 
-    @Operation(summary = "회원 탈퇴", description = "유저 회원 탈퇴")
+    /**
+     * [회원 탈퇴]
+     * 계정 정보 삭제
+     */
+    @Operation(summary = "회원 탈퇴", description = "계정 탈퇴 처리")
     @DeleteMapping("/me")
     public ResponseEntity<ApiResponse<Void>> deleteUser(
             Authentication authentication) {
-        return null;
-    }
 
+        // 인증된 사용자의 이메일을 기반으로 ID 조회
+        String email = authentication.getName();
+        Long userId = userService.getUserByEmail(email).getId();
+
+        // 회원 탈퇴
+        userService.withdraw(userId);
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "탈퇴 완료"));
+    }
 }

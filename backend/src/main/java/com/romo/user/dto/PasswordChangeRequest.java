@@ -5,22 +5,21 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 /**
- * 비밀번호 변경 DTO
+ * 비밀번호 변경 요청 DTO
  */
 @Getter
+@Setter
 @NoArgsConstructor
 public class PasswordChangeRequest {
 
-    @NotBlank(message = "현재 비밀번호는 필수 입력 항목입니다.")
-    @Size(min = 8, max = 255, message = "비밀번호는 8자 이상 255자 이내여야 합니다.")
-    @Pattern(regexp = "^(?=.*[a-zA-Z])(?=.*\\d)(?=.*[@#$%^&+=!*?]).{8,255}$"
-           , message = "비밀번호는 영문, 숫자, 특수문자를 포함해야 합니다.")
+    @NotBlank(message = "현재 비밀번호는 필수 입력값입니다.")
     private String currentPassword;
 
-    @NotBlank(message = "새 비밀번호는 필수 입력 항목입니다.")
-    @Size(min = 8, max = 255, message = "비밀번호는 8자 이상 255자 이내여야 합니다.")
+    @NotBlank(message = "새 비밀번호는 필수 입력값입니다.")
+    @Size(min = 8, max = 20, message = "비밀번호는 8~20자여야 합니다.")
     @Pattern(regexp = "^(?=.*[a-zA-Z])(?=.*\\d)(?=.*[@#$%^&+=!*?]).{8,255}$"
            , message = "비밀번호는 영문, 숫자, 특수문자를 포함해야 합니다.")
     private String newPassword;

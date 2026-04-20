@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: backend
+
+  # 활성 프로파일 (IntelliJ Run Config 또는 .env에서 오버라이드)
+  profiles:
+    active: local
+
+  # JPA 공통
+  jpa:
+    hibernate:
+      ddl-auto: update          # 오늘은 유지
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    defer-datasource-initialization: true
+
+
+  # 메일 (공통 - 값은 .env에서 주입)
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME}
+    password: ${MAIL_PASSWORD}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+# JWT (공통 - 값은 .env에서 주입)
+jwt:
+  secret: ${JWT_SECRET}
+  access:
+    expiration: ${JWT_ACCESS_EXPIRATION:900000}
+  refresh:
+    expiration: ${JWT_REFRESH_EXPIRATION:604800000}
+
+# 서버 공통 에러 설정
+server:
+  error:
+    include-stacktrace: never
+    include-message: always
+
+# Auth 설정
+romo:
+  auth:
+    email-verification:
+      enabled: false

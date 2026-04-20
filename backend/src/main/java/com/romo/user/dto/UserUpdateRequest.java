@@ -3,11 +3,13 @@ package com.romo.user.dto;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 /**
  * 프로필 수정 DTO (닉네임)
  */
 @Getter
+@Setter
 @NoArgsConstructor
 public class UserUpdateRequest {
 

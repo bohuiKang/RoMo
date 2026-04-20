@@ -43,8 +43,8 @@ public class ApiResponse<T> {
     /**
      * 에러 발생 시 데이터 없이 반환하는 경우
      */
-    public static ApiResponse<?> error(int status, String message) {
-        return ApiResponse.builder()
+    public static <T> ApiResponse<T> error(int status, String message) {
+        return ApiResponse.<T>builder()
                 .status(status)
                 .message(message)
                 .data(null)

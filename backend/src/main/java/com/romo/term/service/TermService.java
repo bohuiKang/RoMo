@@ -1,6 +1,7 @@
 package com.romo.term.service;
 
 import com.romo.term.dto.TermDto;
+import com.romo.term.entity.Term;
 import com.romo.term.entity.UserTermAgreement;
 import com.romo.term.repository.TermRepository;
 import com.romo.term.repository.UserTermAgreementRepository;

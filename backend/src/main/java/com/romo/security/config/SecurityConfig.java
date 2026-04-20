@@ -64,11 +64,15 @@ public class SecurityConfig {
 
             // 요청 권한 설정
             .authorizeHttpRequests(auth -> auth
-                // 인증 없이 접근 가능한 경로
-                .requestMatchers("/api/auth/**", "/oauth2/**", "/login/**").permitAll()
-                .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/actuator/**").permitAll()
+                // 1. 인증 없이 접근 가능한 정적 리소스
+                .requestMatchers("/", "/index.html", "/signup-test.html", "/static/**", "/css/**", "/js/**", "/images/**", "/favicon.ico").permitAll()
                 
-                // 정적 조회 API (필요시 추가 허용)
+                // 2. 인증 없이 접근 가능한 API (Auth, Swagger, Actuator)
+                .requestMatchers("/api/auth/**", "/oauth2/**", "/login/**", "/error").permitAll()
+                .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-resources/**", "/webjars/**").permitAll()
+                .requestMatchers("/actuator/**").permitAll()
+                
+                // 3. 정적 조회 API (필요시 추가 허용)
                 .requestMatchers(HttpMethod.GET, "/api/notices/**", "/api/terms").permitAll()
                 
                 // 그 외 모든 요청은 인증 필요
@@ -88,10 +92,12 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
 
-        configuration.setAllowedOrigins(List.of(
-            "http://localhost:3000",
-            "http://localhost:5173",
-            frontendBaseUrl));
+        configuration.setAllowedOriginPatterns(List.of(
+            "http://localhost:*",
+            "http://127.0.0.1:*",
+            frontendBaseUrl,
+            "null" // file:/// 에서 여는 로컬 테스트 허용
+        ));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);

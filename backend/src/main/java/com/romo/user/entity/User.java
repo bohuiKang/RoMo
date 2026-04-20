@@ -71,8 +71,8 @@ public class User {
         this.profileImageUrl = profileImageUrl;
     }
 
-    public void updateNickname(String nickname) {
-        this.username = nickname;
+    public void updateUsername(String username) {
+        this.username = username;
         this.updatedAt = LocalDateTime.now();
     }
 

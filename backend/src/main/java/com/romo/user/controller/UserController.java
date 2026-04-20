@@ -36,8 +36,9 @@ public class UserController {
     public ResponseEntity<ApiResponse<UserResponse>> getMyInfo(
             Authentication authentication) {
 
-        // 인증된 사용자의 정보를 가져와서 프로필 데이터 조회
-        Long userId = Long.valueOf(authentication.getName());
+        // 인증된 사용자의 이메일을 기반으로 ID 조회
+        String email = authentication.getName();
+        Long userId = userService.getUserByEmail(email).getId();
 
         // 유저 정보 조회
         User user = userService.getUserInfo(userId);
@@ -49,16 +50,17 @@ public class UserController {
      * 사용자 닉네임(username) 변경
      */
     @Operation(summary = "닉네임 수정", description = "유저 닉네임 변경")
-    @PatchMapping("/nickname")
-    public ResponseEntity<ApiResponse<Void>> updateNickname(
+    @PatchMapping("/username")
+    public ResponseEntity<ApiResponse<Void>> updateUsername(
             Authentication authentication,
             @RequestBody UserUpdateRequest request) {
 
-        // 인증된 사용자의 정보를 가져와서 닉네임 변경
-        Long userId = Long.valueOf(authentication.getName());
+        // 인증된 사용자의 이메일을 기반으로 ID 조회
+        String email = authentication.getName();
+        Long userId = userService.getUserByEmail(email).getId();
 
         // 닉네임 변경
-        userService.updateNickname(userId, request.getUsername());
+        userService.updateUsername(userId, request.getUsername());
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료"));
     }
 
@@ -72,8 +74,9 @@ public class UserController {
             Authentication authentication,
             @RequestBody UserUpdateProfileImageRequest request) {
 
-        // 인증된 사용자의 정보를 가져와서 프로필 이미지 변경
-        Long userId = Long.valueOf(authentication.getName());
+        // 인증된 사용자의 이메일을 기반으로 ID 조회
+        String email = authentication.getName();
+        Long userId = userService.getUserByEmail(email).getId();
 
         // 프로필 이미지 변경
         userService.updateProfileImage(userId, request.getProfileImageUrl());
@@ -90,8 +93,9 @@ public class UserController {
             Authentication authentication,
             @RequestBody PasswordChangeRequest request) {
 
-        // 인증된 사용자의 정보를 가져와서 비밀번호 변경
-        Long userId = Long.valueOf(authentication.getName());
+        // 인증된 사용자의 이메일을 기반으로 ID 조회
+        String email = authentication.getName();
+        Long userId = userService.getUserByEmail(email).getId();
 
         // 비밀번호 변경
         userService.updatePassword(userId, request.getCurrentPassword(), request.getNewPassword());
@@ -107,8 +111,9 @@ public class UserController {
     public ResponseEntity<ApiResponse<Void>> deleteUser(
             Authentication authentication) {
 
-        // 인증된 사용자의 정보를 가져와서 회원 탈퇴
-        Long userId = Long.valueOf(authentication.getName());
+        // 인증된 사용자의 이메일을 기반으로 ID 조회
+        String email = authentication.getName();
+        Long userId = userService.getUserByEmail(email).getId();
 
         // 회원 탈퇴
         userService.withdraw(userId);

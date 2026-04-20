@@ -34,6 +34,11 @@ public class AuthService {
     @Value("${jwt.refresh.expiration}")
     private long refreshExpiration;
 
+    // 이메일 인증 활성화 여부(개발 단계에서 확인)
+    // true: 이메일 인증 필요, false: 이메일 인증 불필요
+    @Value("${romo.auth.email-verification.enabled:false}")
+    private boolean isEmailVerificationEnabled;
+
     private static final String RT_PREFIX = "rt:";
 
     /**
@@ -50,7 +55,8 @@ public class AuthService {
      */
     @Transactional
     public void signup(RegisterRequest request) {
-        if (!emailVerificationService.isEmailVerified(request.getEmail())) {
+        // 이메일 인증 활성화 시에만 체크
+        if (isEmailVerificationEnabled && !emailVerificationService.isEmailVerified(request.getEmail())) {
             throw new IllegalStateException("이메일 인증이 완료되지 않았습니다.");
         }
         if (userRepository.existsByEmail(request.getEmail())) {

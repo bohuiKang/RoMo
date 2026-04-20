@@ -70,7 +70,7 @@ public class AuthController {
      * 입력 정보 기반 계정 생성
      */
     @Operation(summary = "회원가입", description = "새로운 계정 생성")
-    @PostMapping("/register")
+    @PostMapping("/signup")
     public ResponseEntity<ApiResponse<Void>> signup(
            @Valid @RequestBody RegisterRequest request) {
         authService.signup(request);

@@ -1,0 +1,67 @@
+spring:
+  application:
+    name: backend
+
+  # 활성 프로파일 (IntelliJ Run Config 또는 .env에서 오버라이드)
+  profiles:
+    active: local
+
+  # JPA 공통
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    defer-datasource-initialization: true
+
+  # 한글 깨짐 방지를 위한 SQL 초기화 설정
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
+
+  # 메일 (공통 - 값은 .env에서 주입)
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:your_email@gmail.com}
+    password: ${MAIL_PASSWORD:your_app_password}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+# JWT (공통 - 값은 .env에서 주입)
+jwt:
+  secret: ${JWT_SECRET:your_jwt_secret_key_at_least_32_characters_long}
+  access:
+    expiration: ${JWT_ACCESS_EXPIRATION:900000}
+  refresh:
+    expiration: ${JWT_REFRESH_EXPIRATION:604800000}
+
+# 서버 공통 에러 설정
+server:
+  error:
+    include-stacktrace: never
+    include-message: always
+
+# 초기 데이터 및 보안 설정
+romo:
+  auth:
+    email-verification:
+      enabled: ${EMAIL_VERIFICATION_ENABLED:false}
+  data:
+    initializer:
+      admin:
+        email: ${ADMIN_EMAIL:admin@romo.com}
+        password: ${ADMIN_PASSWORD:admin1234}
+        username: ${ADMIN_USERNAME:관리자}
+      test:
+        email: ${TEST_USER_EMAIL:test@romo.com}
+        password: ${TEST_USER_PASSWORD:test1234}
+        username: ${TEST_USER_USERNAME:테스트유저}

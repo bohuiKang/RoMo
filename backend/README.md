@@ -1,37 +1,41 @@
-# Getting Started
+# 🚀 RoMo Backend
 
-### Reference Documentation
-For further reference, please consider the following sections:
+RoMo 서비스의 백엔드 API 서버입니다.
 
-* [Official Gradle documentation](https://docs.gradle.org)
-* [Spring Boot Gradle Plugin Reference Guide](https://docs.spring.io/spring-boot/3.5.13/gradle-plugin)
-* [Create an OCI image](https://docs.spring.io/spring-boot/3.5.13/gradle-plugin/packaging-oci-image.html)
-* [Spring Web](https://docs.spring.io/spring-boot/3.5.13/reference/web/servlet.html)
-* [Spring Data JPA](https://docs.spring.io/spring-boot/3.5.13/reference/data/sql.html#data.sql.jpa-and-spring-data)
-* [Validation](https://docs.spring.io/spring-boot/3.5.13/reference/io/validation.html)
-* [Spring Security](https://docs.spring.io/spring-boot/3.5.13/reference/web/spring-security.html)
-* [OAuth2 Client](https://docs.spring.io/spring-boot/3.5.13/reference/web/spring-security.html#web.security.oauth2.client)
-* [Spring Boot DevTools](https://docs.spring.io/spring-boot/3.5.13/reference/using/devtools.html)
-* [SpringDoc OpenAPI](https://springdoc.org/)
-* [Spring Data Redis (Access+Driver)](https://docs.spring.io/spring-boot/3.5.13/reference/data/nosql.html#data.nosql.redis)
-* [Java Mail Sender](https://docs.spring.io/spring-boot/3.5.13/reference/io/email.html)
+## 🛠 개발 및 테스트 환경 가이드
 
-### Guides
-The following guides illustrate how to use some features concretely:
+프로젝트의 빠른 개발과 테스트를 위해 다음과 같은 초기 데이터 및 환경 설정이 되어 있습니다.
 
-* [Building a RESTful Web Service](https://spring.io/guides/gs/rest-service/)
-* [Serving Web Content with Spring MVC](https://spring.io/guides/gs/serving-web-content/)
-* [Building REST services with Spring](https://spring.io/guides/tutorials/rest/)
-* [Accessing Data with JPA](https://spring.io/guides/gs/accessing-data-jpa/)
-* [Validation](https://spring.io/guides/gs/validating-form-input/)
-* [Securing a Web Application](https://spring.io/guides/gs/securing-web/)
-* [Spring Boot and OAuth2](https://spring.io/guides/tutorials/spring-boot-oauth2/)
-* [Authenticating a User with LDAP](https://spring.io/guides/gs/authenticating-ldap/)
-* [SpringDoc OpenAPI](https://github.com/springdoc/springdoc-openapi-demos/)
-* [Messaging with Redis](https://spring.io/guides/gs/messaging-redis/)
+### 1. 주요 파일 및 역할
+| 파일/디렉토리 | 역할 | 관리 가이드 |
+| :--- | :--- | :--- |
+| `.env` | 로컬 환경 변수 설정 (DB, JWT, 계정 정보) | **보안 주의**: Git 커밋 금지 |
+| `DataInitializer.java` | 서버 구동 시 Admin/Test 계정 자동 생성 | `local`, `dev` 프로필에서만 작동 |
+| `data.sql` | 기초 약관 데이터 (Terms) 자동 삽입 | 초기 약관 데이터 유지용 |
+| `BE_test.html` | 브라우저 전용 독립형 API 테스트 대시보드 | 로컬 전용 (Git 제외) |
 
-### Additional Links
-These additional references should also help you:
+### 2. 세부 설정 내역
 
-* [Gradle Build Scans – insights for your project's build](https://scans.gradle.com#gradle)
+#### 환경 변수 관리 (`.env`)
+*   `application.properties`는 모든 민감한 정보를 `${VARIABLE}` 형식으로 참조합니다.
+*   로컬 실행 시 IDE(IntelliJ 등)의 `EnvFile` 플러그인을 사용하거나, 외부 주입을 통해 `.env`의 내용을 로드해야 합니다.
 
+#### 계정 자동 생성 (`DataInitializer`)
+*   **작동 경로**: `src/main/java/com/romo/common/initializer/DataInitializer.java`
+*   **작동 조건**: `spring.profiles.active=local` (또는 `dev`) 설정 시 실행
+*   **생성 계정**: `.env`에 정의된 `ADMIN_EMAIL`, `TEST_USER_EMAIL` 정보를 바탕으로 계정이 없으면 자동 생성합니다.
+*   **비밀번호**: 보안을 위해 BCrypt 암호화되어 DB에 저장됩니다.
+
+#### API 테스트 대시보드 (`BE_test.html`)
+*   서버 실행 후 브라우저에서 해당 파일을 열면 즉시 API 테스트가 가능합니다.
+*   **⚡빠른 로그인**: 관리자/테스트 유저 정보를 클릭 한 번으로 입력하여 테스트 효율을 높입니다.
+
+---
+
+## 🏗 주요 기술 스택
+- **Language**: Java 21
+- **Framework**: Spring Boot 3.5.13
+- **Security**: Spring Security (JWT & OAuth2)
+- **Database**: PostgreSQL, Redis
+- **ORM**: Spring Data JPA
+- **API Doc**: SpringDoc OpenAPI (SwaggerUI)

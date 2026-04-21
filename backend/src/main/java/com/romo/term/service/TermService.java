@@ -11,7 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -33,8 +32,26 @@ public class TermService {
                         .content(term.getContent())
                         .version(term.getVersion())
                         .isRequired(term.getIsRequired())
+                        .isActive(term.getIsActive())
                         .build())
-                .collect(Collectors.toList());
+                .toList();
+    }
+
+    /**
+     * [관리자용] 
+     * 모든 약관 목록 조회 (비활성 포함)
+     */
+    public List<TermDto.TermResponse> getAllTermsForAdmin() {
+        return termRepository.findAll().stream()
+                .map(term -> TermDto.TermResponse.builder()
+                        .id(term.getId())
+                        .title(term.getTitle())
+                        .content(term.getContent())
+                        .version(term.getVersion())
+                        .isRequired(term.getIsRequired())
+                        .isActive(term.getIsActive())
+                        .build())
+                .toList();
     }
 
     /**
@@ -49,8 +66,76 @@ public class TermService {
                         .termsId(termId)
                         .agreedAt(LocalDateTime.now())
                         .build())
-                .collect(Collectors.toList());
+                .toList();
         userTermAgreementRepository.saveAll(agreements);
+    }
+
+    /**
+     * [관리자용] 
+     * 새로운 약관 등록
+     */
+    @Transactional
+    public TermDto.TermResponse createTerm(TermDto.TermCreateRequest request) {
+        Term term = Term.builder()
+                .title(request.getTitle())
+                .content(request.getContent())
+                .version(request.getVersion())
+                .isRequired(request.getIsRequired())
+                .isActive(true)
+                .createdAt(LocalDateTime.now())
+                .build();
+
+        Term savedTerm = termRepository.save(term);
+
+        return TermDto.TermResponse.builder()
+                .id(savedTerm.getId())
+                .title(savedTerm.getTitle())
+                .content(savedTerm.getContent())
+                .version(savedTerm.getVersion())
+                .isRequired(savedTerm.getIsRequired())
+                .build();
+    }
+
+    /**
+     * [관리자용] 
+     * 기존 약관 수정
+     */
+    @Transactional
+    public TermDto.TermResponse updateTerm(Long id, TermDto.TermCreateRequest request) {
+        Term term = termRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 약관입니다. ID: " + id));
+
+        Term updatedTerm = Term.builder()
+                .id(term.getId()) // ID 유지
+                .title(request.getTitle())
+                .content(request.getContent())
+                .version(request.getVersion())
+                .isRequired(request.getIsRequired())
+                .isActive(request.getIsActive() != null ? request.getIsActive() : term.getIsActive())
+                .createdAt(term.getCreatedAt())
+                .build();
+
+        Term savedTerm = termRepository.save(updatedTerm);
+
+        return TermDto.TermResponse.builder()
+                .id(savedTerm.getId())
+                .title(savedTerm.getTitle())
+                .content(savedTerm.getContent())
+                .version(savedTerm.getVersion())
+                .isRequired(savedTerm.getIsRequired())
+                .build();
+    }
+
+    /**
+     * [관리자용] 
+     * 기존 약관 삭제
+     */
+    @Transactional
+    public void deleteTerm(Long id) {
+        if (!termRepository.existsById(id)) {
+            throw new IllegalArgumentException("존재하지 않는 약관입니다. ID: " + id);
+        }
+        termRepository.deleteById(id);
     }
 
     /**
@@ -60,7 +145,7 @@ public class TermService {
         List<Long> requiredTermIds = termRepository.findByIsActiveTrue().stream()
                 .filter(Term::getIsRequired)
                 .map(Term::getId)
-                .collect(Collectors.toList());
+                .toList();
 
         if (agreedTermIds == null || !agreedTermIds.containsAll(requiredTermIds)) {
             throw new IllegalArgumentException("필수 약관에 모두 동의해야 합니다.");

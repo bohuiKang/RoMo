@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 import com.romo.auth.dto.*;
+import com.romo.user.dto.UserResponse;
 import com.romo.common.dto.ApiResponse;
 import com.romo.auth.service.EmailVerificationService;
 import com.romo.security.jwt.JwtProvider;
@@ -83,10 +84,11 @@ public class AuthController {
      */
     @Operation(summary = "회원가입", description = "새로운 계정 생성")
     @PostMapping("/signup")
-    public ResponseEntity<ApiResponse<Void>> signup(
+    public ResponseEntity<ApiResponse<UserResponse>> signup(
            @Valid @RequestBody RegisterRequest request) {
-        authService.signup(request);
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "회원가입이 완료되었습니다."));
+        UserResponse response = authService.signup(request);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(HttpStatus.CREATED.value(), "회원가입이 완료되었습니다.", response));
     }
 
     /**

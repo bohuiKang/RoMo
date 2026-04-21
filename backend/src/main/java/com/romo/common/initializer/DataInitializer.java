@@ -21,22 +21,22 @@ public class DataInitializer implements ApplicationRunner {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
-    @Value("${ADMIN_EMAIL}")
+    @Value("${romo.data.initializer.admin.email}")
     private String adminEmail;
 
-    @Value("${ADMIN_PASSWORD}")
+    @Value("${romo.data.initializer.admin.password}")
     private String adminPassword;
 
-    @Value("${ADMIN_USERNAME}")
+    @Value("${romo.data.initializer.admin.username}")
     private String adminUsername;
 
-    @Value("${TEST_USER_EMAIL}")
+    @Value("${romo.data.initializer.test.email}")
     private String testUserEmail;
 
-    @Value("${TEST_USER_PASSWORD}")
+    @Value("${romo.data.initializer.test.password}")
     private String testUserPassword;
 
-    @Value("${TEST_USER_USERNAME}")
+    @Value("${romo.data.initializer.test.username}")
     private String testUserUsername;
 
     @Override

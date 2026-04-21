@@ -94,7 +94,7 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
         // 신규 소셜 유저 약관 동의 내역 자동 저장 (모든 활성 약관 대상)
         List<Long> activeTermIds = termRepository.findByIsActiveTrue().stream()
                 .map(Term::getId)
-                .collect(Collectors.toList());
+                .toList();
 
         if (!activeTermIds.isEmpty()) {
             termService.saveUserAgreements(user.getId(), activeTermIds);

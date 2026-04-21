@@ -24,6 +24,9 @@ public class FaqService {
 
     /**
      * [FAQ 목록 조회]
+     * 카테고리별 보이는 FAQ 목록 조회
+     * @param categoryStr 조회할 카테고리 문자열
+     * @return FAQ 응답 리스트
      */
     public List<FaqResponse> getFaqs(String categoryStr) {
         List<Faq> faqs;
@@ -56,6 +59,9 @@ public class FaqService {
 
     /**
      * [FAQ 상세 조회]
+     * ID로 특정 FAQ 상세 내용 조회
+     * @param id FAQ 식별자
+     * @return FAQ 상세 정보
      */
     public FaqResponse getFaqById(Long id) {
         Faq faq = faqRepository.findById(id)
@@ -65,6 +71,9 @@ public class FaqService {
 
     /**
      * [FAQ 작성]
+     * 새로운 FAQ 정보 등록 (관리자용)
+     * @param request FAQ 생성 요청 데이터
+     * @return 생성된 FAQ 정보
      */
     @Transactional
     public FaqResponse createFaq(FaqRequest request) {
@@ -85,6 +94,9 @@ public class FaqService {
 
     /**
      * [FAQ 수정]
+     * 기존 FAQ 내용 및 설정 수정 (관리자용)
+     * @param id 수정할 FAQ 식별자
+     * @param request FAQ 수정 요청 데이터
      */
     @Transactional
     public void updateFaq(Long id, FaqRequest request) {
@@ -105,6 +117,8 @@ public class FaqService {
 
     /**
      * [FAQ 삭제]
+     * FAQ 데이터 삭제 (관리자용)
+     * @param id 삭제할 FAQ 식별자
      */
     @Transactional
     public void deleteFaq(Long id) {

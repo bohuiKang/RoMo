@@ -51,6 +51,26 @@ public class MailService {
     }
 
     /**
+     * [문의 답변 알림 메일 발송]
+     */
+    @Async
+    public void sendInquiryAnswerNotification(String to, String question, String answer) {
+        String subject = "[RoMo] 문의하신 내용에 대한 답변이 등록되었습니다.";
+        String content = createInquiryHtmlContent(question, answer);
+        sendHtmlMail(to, subject, content);
+    }
+
+    private String createInquiryHtmlContent(String question, String answer) {
+        return "<!DOCTYPE html><html><body style=\"font-family: sans-serif;\">" +
+                "<h2>문의 답변 안내</h2>" +
+                "<p><strong>Q. 문의 내용:</strong><br>" + question + "</p>" +
+                "<div style=\"background: #f9f9f9; padding: 15px; border-left: 4px solid #007bff;\">" +
+                "<strong>A. 답변 내용:</strong><br>" + answer + "</div>" +
+                "<p style=\"margin-top: 20px; color: #888;\">본 메일은 발신 전용입니다.</p>" +
+                "</body></html>";
+    }
+
+    /**
      * [공통 HTML 메일 발송 로직]
      */
     private void sendHtmlMail(String to, String subject, String content) {

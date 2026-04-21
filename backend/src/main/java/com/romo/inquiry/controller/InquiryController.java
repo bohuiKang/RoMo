@@ -1,7 +1,117 @@
 package com.romo.inquiry.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Operation;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import com.romo.common.dto.ApiResponse;
+import com.romo.common.dto.PageResponse;
+import com.romo.inquiry.dto.InquiryAnswerRequest;
+import com.romo.inquiry.dto.InquiryListResponse;
+import com.romo.inquiry.dto.InquiryRequest;
+import com.romo.inquiry.dto.InquiryResponse;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import com.romo.inquiry.service.InquiryService;
 
+/**
+ * 문의 관리 컨트롤러
+ */
+@Tag(name = "Inquiry", description = "문의 관리 API")
 @RestController
+@RequestMapping("/api/inquiry")
+@RequiredArgsConstructor
 public class InquiryController {
+
+    private final InquiryService inquiryService;
+
+    /**
+     * [문의 등록]
+     * 사용자 문의 등록
+     */
+    @Operation(summary = "문의 등록", description = "사용자 문의 등록")
+    @PostMapping
+    public ResponseEntity<ApiResponse<Void>> createInquiry(
+            Authentication authentication
+          , @RequestBody InquiryRequest request) {
+
+        inquiryService.createInquiry(authentication, request);
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "문의가 등록되었습니다."));
+    }
+
+    /**
+     * [문의 목록 조회]
+     * 사용자 문의 목록 조회(검색(제목, 내용), 페이징)
+     */
+    @Operation(summary = "문의 목록 조회", description = "사용자 문의 목록 조회(검색(제목, 내용), 카테고리 필터, 페이징)")
+    @GetMapping
+    public ResponseEntity<ApiResponse<PageResponse<InquiryListResponse>>> getInquiries(
+            @RequestParam(required = false) String search
+          , @RequestParam(required = false) String category
+          , @RequestParam(defaultValue = "0") int page
+          , @RequestParam(defaultValue = "10") int size) {
+
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "문의 목록 조회 완료", 
+                inquiryService.getInquiries(search, category, pageable)));
+    }
+
+    /**
+     * [문의 상세 조회]
+     * 사용자 문의 상세 조회
+     */
+    @Operation(summary = "문의 상세 조회", description = "사용자 문의 상세 조회")
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<InquiryResponse>> getInquiryById(
+            Authentication authentication
+          , @PathVariable Long id) {
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "문의 상세 조회 완료",
+                inquiryService.getInquiryById(authentication, id)));
+    }
+
+    /**
+     * [문의 수정]
+     * 사용자 문의 수정(제목, 내용 수정, 비회원의 경우 이메일 수정), (답변이 있는 경우 수정 불가능)
+     */
+    @Operation(summary = "문의 수정", description = "사용자 문의 수정(제목, 내용 수정, 비회원의 경우 이메일 수정), (답변이 있는 경우 수정 불가능)")
+    @PutMapping("/{id}")
+    public ResponseEntity<ApiResponse<Void>> updateInquiry(
+            Authentication authentication
+          , @PathVariable Long id
+          , @RequestBody InquiryRequest request) {
+
+        inquiryService.updateInquiry(authentication, id, request);
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "문의 수정 완료"));
+    }
+
+    /**
+     * [문의 삭제]
+     * 사용자 문의 삭제(답변이 있는 경우 삭제 불가능)
+     */
+    @Operation(summary = "문의 삭제", description = "사용자 문의 삭제(답변이 있는 경우 삭제 불가능)")
+    @DeleteMapping("/{id}")
+    public ResponseEntity<ApiResponse<Void>> deleteInquiry(
+            Authentication authentication
+          , @PathVariable Long id) {
+
+        inquiryService.deleteInquiry(authentication, id);
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "문의 삭제 완료"));
+    }
+
+
 }

@@ -58,7 +58,7 @@ public class FaqService {
      * [FAQ 작성]
      */
     @Transactional
-    public void createFaq(FaqRequest request) {
+    public FaqResponse createFaq(FaqRequest request) {
         Faq.Category category = convertToCategory(request.getCategory());
 
         Faq faq = Faq.builder()
@@ -69,8 +69,9 @@ public class FaqService {
                 .isVisible(request.getIsVisible())
                 .build();
 
-        faqRepository.save(faq);
-        log.info("[FAQ 생성] 새로운 FAQ 등록 완료: {}", faq.getQuestion());
+        Faq savedFaq = faqRepository.save(faq);
+        log.info("[FAQ 생성] 새로운 FAQ 등록 완료: {}", savedFaq.getQuestion());
+        return FaqResponse.from(savedFaq);
     }
 
     /**

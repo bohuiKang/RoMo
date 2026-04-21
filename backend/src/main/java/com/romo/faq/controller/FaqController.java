@@ -59,11 +59,12 @@ public class FaqController {
     @Operation(summary = "FAQ 작성", description = "새로운 FAQ 정보 등록")
     @PreAuthorize("hasRole('ADMIN')")
     @PostMapping
-    public ResponseEntity<ApiResponse<Void>> createFaq(
+    public ResponseEntity<ApiResponse<FaqResponse>> createFaq(
             @RequestBody FaqRequest request) {
 
-        faqService.createFaq(request);
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "등록 완료"));
+        FaqResponse response = faqService.createFaq(request);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(HttpStatus.CREATED.value(), "등록 완료", response));
     }
 
     /**

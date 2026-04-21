@@ -5,7 +5,14 @@ ROMO 프론트엔드 프로젝트입니다.
 
 ---
 
-## 1. 프로젝트 생성 명령어
+## 0. 프로젝트 실행 명령어 (다른 파트에서 실행하고 싶을때)
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+## 1. 프로젝트 생성 명령어 (초기 설정자만)
 
 현재 프로젝트는 **Next.js + App Router + TypeScript** 기준으로 생성했습니다.
 

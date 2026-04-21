@@ -213,6 +213,9 @@ public class InquiryService {
 
         Long adminId = securityUtil.getCurrentUserId(authentication);
 
+        // 답변 실제 업데이트 추가
+        inquiry.updateAnswer(request.getAnswer(), adminId);
+
         // 답변 수정 시에도 메일 재발송
         if (inquiry.getEmail() != null && !inquiry.getEmail().isBlank()) {
             mailService.sendInquiryAnswerNotification(inquiry.getEmail(), inquiry.getContent(), request.getAnswer());

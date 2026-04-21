@@ -3,6 +3,7 @@ package com.romo.common.util;
 import com.romo.user.entity.User;
 import com.romo.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
@@ -35,7 +36,7 @@ public class SecurityUtil {
     public void checkOwnership(Authentication authentication, Long ownerId) {
         Long currentUserId = getCurrentUserId(authentication);
         if (currentUserId == null || !currentUserId.equals(ownerId)) {
-            throw new RuntimeException("해당 리소스에 대한 권한이 없습니다.");
+            throw new AccessDeniedException("해당 리소스에 대한 권한이 없습니다.");
         }
     }
 

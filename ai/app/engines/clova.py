@@ -1,5 +1,5 @@
 import httpx
-from app.adapters.base import OCRAdapter
+from app.engines.base import OCRAdapter
 from app.schemas.ocr import OCRResult, OCRItem
 from app.core.config import settings
 

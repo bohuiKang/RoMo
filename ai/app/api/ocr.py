@@ -1,7 +1,7 @@
 from fastapi import APIRouter, UploadFile, File, HTTPException
 from app.core.config import settings
 from app.schemas.ocr import OCRResult
-from app.adapters.clova import ClovaOCRAdapter
+from app.engines.clova import ClovaOCRAdapter
 
 router = APIRouter(prefix="/ocr", tags=["ocr"])
 

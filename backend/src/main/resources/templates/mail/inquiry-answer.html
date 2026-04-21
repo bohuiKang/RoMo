@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body style="font-family: sans-serif;">
+<h2>문의 답변 안내</h2>
+<p><strong>Q. 문의 내용:</strong><br><span th:text="${question}">질문 내용</span></p>
+<div style="background: #f9f9f9; padding: 15px; border-left: 4px solid #007bff;">
+    <strong>A. 답변 내용:</strong><br>
+    <div th:utext="${answer}">답변 내용</div>
+</div>
+<p style="margin-top: 20px; color: #888;">본 메일은 발신 전용입니다.</p>
+</body>
+</html>

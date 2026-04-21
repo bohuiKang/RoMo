@@ -19,6 +19,7 @@ public class TermDto {
         private String content;
         private String version;
         private Boolean isRequired;
+        private Boolean isActive;
     }
 
     @Data
@@ -26,5 +27,16 @@ public class TermDto {
     @AllArgsConstructor
     public static class TermAgreementRequest {
         private List<Long> termIds;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TermCreateRequest {
+        private String title;
+        private String content;
+        private String version;
+        private Boolean isRequired;
     }
 }

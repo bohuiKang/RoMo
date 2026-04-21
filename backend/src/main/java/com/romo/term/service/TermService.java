@@ -33,6 +33,23 @@ public class TermService {
                         .content(term.getContent())
                         .version(term.getVersion())
                         .isRequired(term.getIsRequired())
+                        .isActive(term.getIsActive())
+                        .build())
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * [관리자용] 모든 약관 목록 조회 (비활성 포함)
+     */
+    public List<TermDto.TermResponse> getAllTermsForAdmin() {
+        return termRepository.findAll().stream()
+                .map(term -> TermDto.TermResponse.builder()
+                        .id(term.getId())
+                        .title(term.getTitle())
+                        .content(term.getContent())
+                        .version(term.getVersion())
+                        .isRequired(term.getIsRequired())
+                        .isActive(term.getIsActive())
                         .build())
                 .collect(Collectors.toList());
     }
@@ -51,6 +68,64 @@ public class TermService {
                         .build())
                 .collect(Collectors.toList());
         userTermAgreementRepository.saveAll(agreements);
+    }
+
+    @Transactional
+    public TermDto.TermResponse createTerm(TermDto.TermCreateRequest request) {
+        Term term = Term.builder()
+                .title(request.getTitle())
+                .content(request.getContent())
+                .version(request.getVersion())
+                .isRequired(request.getIsRequired())
+                .isActive(true)
+                .createdAt(LocalDateTime.now())
+                .build();
+
+        Term savedTerm = termRepository.save(term);
+
+        return TermDto.TermResponse.builder()
+                .id(savedTerm.getId())
+                .title(savedTerm.getTitle())
+                .content(savedTerm.getContent())
+                .version(savedTerm.getVersion())
+                .isRequired(savedTerm.getIsRequired())
+                .isActive(savedTerm.getIsActive())
+                .build();
+    }
+
+    @Transactional
+    public TermDto.TermResponse updateTerm(Long id, TermDto.TermCreateRequest request) {
+        Term term = termRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 약관입니다. ID: " + id));
+
+        Term updatedTerm = Term.builder()
+                .id(term.getId()) // ID 유지
+                .title(request.getTitle())
+                .content(request.getContent())
+                .version(request.getVersion())
+                .isRequired(request.getIsRequired())
+                .isActive(term.getIsActive())
+                .createdAt(term.getCreatedAt())
+                .build();
+
+        Term savedTerm = termRepository.save(updatedTerm);
+
+        return TermDto.TermResponse.builder()
+                .id(savedTerm.getId())
+                .title(savedTerm.getTitle())
+                .content(savedTerm.getContent())
+                .version(savedTerm.getVersion())
+                .isRequired(savedTerm.getIsRequired())
+                .isActive(savedTerm.getIsActive())
+                .build();
+    }
+
+    @Transactional
+    public void deleteTerm(Long id) {
+        if (!termRepository.existsById(id)) {
+            throw new IllegalArgumentException("존재하지 않는 약관입니다. ID: " + id);
+        }
+        termRepository.deleteById(id);
     }
 
     /**

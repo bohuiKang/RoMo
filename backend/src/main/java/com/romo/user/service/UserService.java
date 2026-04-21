@@ -43,7 +43,7 @@ public class UserService {
      * [닉네임 수정]
      */
     @Transactional
-    public void updateUsername(Long userId, String username) {
+    public User updateUsername(Long userId, String username) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("사용자 정보를 찾을 수 없습니다."));
         
@@ -53,17 +53,19 @@ public class UserService {
         
         user.updateUsername(username);
         log.info("[유저 정보 수정] 닉네임 변경 완료: {} -> {}", user.getId(), username);
+        return user;
     }
 
     /**
      * [프로필 이미지 수정]
      */
     @Transactional
-    public void updateProfileImage(Long userId, String profileImageUrl) {
+    public User updateProfileImage(Long userId, String profileImageUrl) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("사용자 정보를 찾을 수 없습니다."));
         user.updateProfileImage(profileImageUrl);
         log.info("[유저 정보 수정] 프로필 이미지 변경 완료: {} -> {}", user.getId(), profileImageUrl);
+        return user;
     }
 
     /**

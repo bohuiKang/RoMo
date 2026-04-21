@@ -38,5 +38,6 @@ public class TermDto {
         private String content;
         private String version;
         private Boolean isRequired;
+        private Boolean isActive;
     }
 }

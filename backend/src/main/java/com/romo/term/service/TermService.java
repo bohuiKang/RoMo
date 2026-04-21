@@ -39,7 +39,8 @@ public class TermService {
     }
 
     /**
-     * [관리자용] 모든 약관 목록 조회 (비활성 포함)
+     * [관리자용] 
+     * 모든 약관 목록 조회 (비활성 포함)
      */
     public List<TermDto.TermResponse> getAllTermsForAdmin() {
         return termRepository.findAll().stream()
@@ -70,6 +71,10 @@ public class TermService {
         userTermAgreementRepository.saveAll(agreements);
     }
 
+    /**
+     * [관리자용] 
+     * 새로운 약관 등록
+     */
     @Transactional
     public TermDto.TermResponse createTerm(TermDto.TermCreateRequest request) {
         Term term = Term.builder()
@@ -89,10 +94,13 @@ public class TermService {
                 .content(savedTerm.getContent())
                 .version(savedTerm.getVersion())
                 .isRequired(savedTerm.getIsRequired())
-                .isActive(savedTerm.getIsActive())
                 .build();
     }
 
+    /**
+     * [관리자용] 
+     * 기존 약관 수정
+     */
     @Transactional
     public TermDto.TermResponse updateTerm(Long id, TermDto.TermCreateRequest request) {
         Term term = termRepository.findById(id)
@@ -104,7 +112,7 @@ public class TermService {
                 .content(request.getContent())
                 .version(request.getVersion())
                 .isRequired(request.getIsRequired())
-                .isActive(term.getIsActive())
+                .isActive(request.getIsActive() != null ? request.getIsActive() : term.getIsActive())
                 .createdAt(term.getCreatedAt())
                 .build();
 
@@ -116,10 +124,13 @@ public class TermService {
                 .content(savedTerm.getContent())
                 .version(savedTerm.getVersion())
                 .isRequired(savedTerm.getIsRequired())
-                .isActive(savedTerm.getIsActive())
                 .build();
     }
 
+    /**
+     * [관리자용] 
+     * 기존 약관 삭제
+     */
     @Transactional
     public void deleteTerm(Long id) {
         if (!termRepository.existsById(id)) {

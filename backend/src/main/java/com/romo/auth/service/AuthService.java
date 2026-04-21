@@ -3,6 +3,7 @@ package com.romo.auth.service;
 import org.springframework.transaction.annotation.Transactional;
 import com.romo.auth.dto.*;
 import com.romo.security.jwt.JwtProvider;
+import com.romo.user.dto.UserResponse;
 import com.romo.user.repository.UserRepository;
 import com.romo.user.entity.User;
 import java.util.concurrent.TimeUnit;
@@ -63,7 +64,7 @@ public class AuthService {
      * [일반 회원 가입]
      */
     @Transactional
-    public void signup(RegisterRequest request) {
+    public UserResponse signup(RegisterRequest request) {
         // 이메일 인증 활성화 시에만 체크
         if (isEmailVerificationEnabled && !emailVerificationService.isEmailVerified(request.getEmail())) {
             throw new IllegalStateException("이메일 인증이 완료되지 않았습니다.");
@@ -82,15 +83,16 @@ public class AuthService {
                 .role(User.Role.ROLE_USER)
                 .build();
         
-        userRepository.save(user);
+        User savedUser = userRepository.save(user);
 
         // 약관 동의 내역 저장
         if (request.getTermIds() != null && !request.getTermIds().isEmpty()) {
-            termService.saveUserAgreements(user.getId(), request.getTermIds());
+            termService.saveUserAgreements(savedUser.getId(), request.getTermIds());
         }
 
         emailVerificationService.deleteVerifiedStatus(request.getEmail());
         log.info("[회원가입] 성공: {}", request.getEmail());
+        return UserResponse.from(savedUser);
     }
 
     /**

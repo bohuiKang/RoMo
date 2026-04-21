@@ -51,7 +51,7 @@ public class UserController {
      */
     @Operation(summary = "닉네임 수정", description = "유저 닉네임 변경")
     @PatchMapping("/username")
-    public ResponseEntity<ApiResponse<Void>> updateUsername(
+    public ResponseEntity<ApiResponse<UserResponse>> updateUsername(
             Authentication authentication,
             @RequestBody UserUpdateRequest request) {
 
@@ -60,8 +60,8 @@ public class UserController {
         Long userId = userService.getUserByEmail(email).getId();
 
         // 닉네임 변경
-        userService.updateUsername(userId, request.getUsername());
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료"));
+        User user = userService.updateUsername(userId, request.getUsername());
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user)));
     }
 
     /**
@@ -70,7 +70,7 @@ public class UserController {
      */
     @Operation(summary = "프로필 이미지 수정", description = "유저 프로필 이미지 변경")
     @PatchMapping("/profile-image")
-    public ResponseEntity<ApiResponse<Void>> updateProfileImage(
+    public ResponseEntity<ApiResponse<UserResponse>> updateProfileImage(
             Authentication authentication,
             @RequestBody UserUpdateProfileImageRequest request) {
 
@@ -79,8 +79,8 @@ public class UserController {
         Long userId = userService.getUserByEmail(email).getId();
 
         // 프로필 이미지 변경
-        userService.updateProfileImage(userId, request.getProfileImageUrl());
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료"));
+        User user = userService.updateProfileImage(userId, request.getProfileImageUrl());
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user)));
     }
 
     /**

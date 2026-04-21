@@ -1,9 +1,11 @@
 package com.romo.plan.dto;
 
 import com.romo.plan.entity.PlanType;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
@@ -17,18 +19,25 @@ import java.time.LocalDate;
 @NoArgsConstructor
 public class PlanCreateRequest {
 
+    @Schema(description = "플랜 제목", example = "제주도 3박 4일 여행")
     @NotBlank(message = "플랜 제목은 필수 입력값입니다.")
+    @Size(max = 100, message = "플랜 제목은 100자 이내여야 합니다.")
     private String title;
 
+    @Schema(description = "썸네일 URL", example = "https://example.com/image.jpg")
     private String thumbnail;
 
+    @Schema(description = "플랜 타입 (TRAVEL, DAY_PROMISE, MEETING)", example = "TRAVEL")
     @NotNull(message = "플랜 타입은 필수 입력값입니다.")
     private PlanType type;
 
+    @Schema(description = "총 예산 (선택 사항)", example = "500000")
     @PositiveOrZero(message = "예산은 0원 이상이어야 합니다.")
     private BigDecimal totalBudget;
 
+    @Schema(description = "플랜 시작일", example = "2024-05-01")
     private LocalDate planStart;
 
+    @Schema(description = "플랜 종료일", example = "2024-05-04")
     private LocalDate planEnd;
 }

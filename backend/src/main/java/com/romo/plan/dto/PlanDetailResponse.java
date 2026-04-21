@@ -1,8 +1,7 @@
 package com.romo.plan.dto;
 
 import com.romo.plan.entity.Plan;
-import com.romo.plan.entity.PlanStatus;
-import com.romo.plan.entity.PlanType;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -21,17 +20,29 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class PlanDetailResponse {
 
+    @Schema(description = "플랜 식별자", example = "1")
     private Long planId;
+    @Schema(description = "플랜 제목", example = "제주도 3박 4일 여행")
     private String title;
+    @Schema(description = "썸네일 URL", example = "https://example.com/image.jpg")
     private String thumbnail;
+    @Schema(description = "플랜 타입", example = "TRAVEL")
     private String type;
+    @Schema(description = "총 예산", example = "500000")
     private BigDecimal totalBudget;
+    @Schema(description = "총 지출액", example = "150000")
     private BigDecimal totalSpent;
+    @Schema(description = "플랜 상태", example = "ACTIVE")
     private String status;
+    @Schema(description = "비회원 공유용 URL", example = "https://romo.com/share/abcd123")
     private String shareUrl;
+    @Schema(description = "플랜 시작일", example = "2024-05-01")
     private LocalDate planStart;
+    @Schema(description = "플랜 종료일", example = "2024-05-04")
     private LocalDate planEnd;
+    @Schema(description = "생성 일시", type = "string", example = "2024-04-22T12:00:00")
     private LocalDateTime createdAt;
+    @Schema(description = "수정 일시", type = "string", example = "2024-04-22T15:30:00")
     private LocalDateTime updatedAt;
 
     public static PlanDetailResponse from(Plan plan) {

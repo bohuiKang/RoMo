@@ -70,7 +70,7 @@ public class Plan extends BaseEntity {
         this.thumbnail = thumbnail;
         this.ownerId = ownerId;
         this.type = type;
-        this.totalBudget = totalBudget != null ? totalBudget : BigDecimal.ZERO;
+        this.totalBudget = totalBudget;
         this.totalSpent = BigDecimal.ZERO;
         this.status = PlanStatus.ACTIVE;
         this.planStart = planStart;
@@ -80,15 +80,13 @@ public class Plan extends BaseEntity {
     public void update(
             String title,
             String thumbnail,
-            PlanType type,
             BigDecimal totalBudget,
             LocalDate planStart,
             LocalDate planEnd
     ) {
         this.title = title;
         this.thumbnail = thumbnail;
-        this.type = type;
-        this.totalBudget = totalBudget != null ? totalBudget : BigDecimal.ZERO;
+        this.totalBudget = totalBudget;
         this.planStart = planStart;
         this.planEnd = planEnd;
     }

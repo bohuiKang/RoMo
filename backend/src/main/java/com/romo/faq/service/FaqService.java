@@ -10,7 +10,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * FAQ 정보 관리 비즈니스 로직 서비스
@@ -42,7 +41,17 @@ public class FaqService {
 
         return faqs.stream()
                 .map(FaqResponse::from)
-                .collect(Collectors.toList());
+                .toList();
+    }
+
+    /**
+     * [관리자용 FAQ 전체 조회]
+     * 숨겨진 FAQ 포함
+     */
+    public List<FaqResponse> getAllFaqsForAdmin() {
+        return faqRepository.findAllByOrderByDisplayOrderAsc().stream()
+                .map(FaqResponse::from)
+                .toList();
     }
 
     /**

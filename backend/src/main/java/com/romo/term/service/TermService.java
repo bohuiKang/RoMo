@@ -11,7 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -35,7 +34,7 @@ public class TermService {
                         .isRequired(term.getIsRequired())
                         .isActive(term.getIsActive())
                         .build())
-                .collect(Collectors.toList());
+                .toList();
     }
 
     /**
@@ -52,7 +51,7 @@ public class TermService {
                         .isRequired(term.getIsRequired())
                         .isActive(term.getIsActive())
                         .build())
-                .collect(Collectors.toList());
+                .toList();
     }
 
     /**
@@ -67,7 +66,7 @@ public class TermService {
                         .termsId(termId)
                         .agreedAt(LocalDateTime.now())
                         .build())
-                .collect(Collectors.toList());
+                .toList();
         userTermAgreementRepository.saveAll(agreements);
     }
 
@@ -146,7 +145,7 @@ public class TermService {
         List<Long> requiredTermIds = termRepository.findByIsActiveTrue().stream()
                 .filter(Term::getIsRequired)
                 .map(Term::getId)
-                .collect(Collectors.toList());
+                .toList();
 
         if (agreedTermIds == null || !agreedTermIds.containsAll(requiredTermIds)) {
             throw new IllegalArgumentException("필수 약관에 모두 동의해야 합니다.");

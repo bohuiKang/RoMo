@@ -30,7 +30,8 @@ public class AdminTermController {
 
     @Operation(summary = "새로운 약관 등록", description = "관리자가 새로운 약관을 시스템에 등록합니다.")
     @PostMapping
-    public ResponseEntity<ApiResponse<TermDto.TermResponse>> createTerm(@RequestBody TermDto.TermCreateRequest requestDto) {
+    public ResponseEntity<ApiResponse<TermDto.TermResponse>> createTerm(
+        @RequestBody TermDto.TermCreateRequest requestDto) {
         TermDto.TermResponse response = termService.createTerm(requestDto);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(HttpStatus.CREATED.value(), "약관이 성공적으로 등록되었습니다.", response));
@@ -38,7 +39,9 @@ public class AdminTermController {
 
     @Operation(summary = "약관 수정", description = "관리자가 기존 약관의 내용을 수정합니다.")
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<TermDto.TermResponse>> updateTerm(@PathVariable Long id, @RequestBody TermDto.TermCreateRequest requestDto) {
+    public ResponseEntity<ApiResponse<TermDto.TermResponse>> updateTerm(
+           @PathVariable Long id
+         , @RequestBody TermDto.TermCreateRequest requestDto) {
         TermDto.TermResponse response = termService.updateTerm(id, requestDto);
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "약관이 성공적으로 수정되었습니다.", response));
     }

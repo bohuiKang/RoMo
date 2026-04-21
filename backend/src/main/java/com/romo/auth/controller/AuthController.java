@@ -33,6 +33,8 @@ public class AuthController {
     /**
      * [이메일 중복 확인]
      * 회원가입 전 이메일 존재 여부 확인
+     * @param request 이메일 중복 확인 요청 데이터
+     * @return 사용 가능 여부 응답
      */
     @Operation(summary = "이메일 중복 확인", description = "이메일 중복 여부 체크")
     @PostMapping("/check-email")
@@ -45,6 +47,8 @@ public class AuthController {
     /**
      * [계정 존재 여부 확인]
      * 이메일로 가입 여부 및 가입 경로(local/social) 확인
+     * @param email 조회할 이메일
+     * @return 가입된 계정의 소셜 제공자 정보
      */
     @Operation(summary = "계정 존재 확인", description = "이메일로 가입 여부 및 가입 경로 확인")
     @GetMapping("/check-email")
@@ -57,6 +61,8 @@ public class AuthController {
     /**
      * [이메일 인증 코드 발송]
      * 입력 이메일로 6자리 인증 코드 발송 (Redis 5분 저장)
+     * @param request 인증 코드를 받을 이메일 정보
+     * @return 발송 성공 여부
      */
     @Operation(summary = "이메일 인증 코드 발송", description = "6자리 인증 코드 발송 (Redis 5분 유지)")
     @PostMapping("/send-email")
@@ -94,12 +100,15 @@ public class AuthController {
     /**
      * [로그인]
      * 이메일/비밀번호 로그인 및 토큰 발급
+     * @param request 로그인 정보 (이메일, 비밀번호)
+     * @param response HTTP 응답 객체 (쿠키 설정용)
+     * @return 로그인 성공 시 발급된 토큰 및 유저 정보
      */
     @Operation(summary = "로그인", description = "로그인 처리 및 쿠키에 Refresh Token 설정")
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<LoginResponse>> login(
-           @Valid @RequestBody LoginRequest request, 
-           HttpServletResponse response) {
+            @Valid @RequestBody LoginRequest request
+          , HttpServletResponse response) {
 
         // 사용자가 입력한 정보로 로그인 처리
         AuthTokenResult signinResult = authService.login(request);
@@ -122,6 +131,9 @@ public class AuthController {
     /**
      * [로그아웃]
      * 로그아웃 처리 및 쿠키 삭제
+     * @param authentication 인증 객체
+     * @param response HTTP 응답 객체
+     * @return 로그아웃 결과
      */
     @Operation(summary = "로그아웃", description = "로그아웃 및 Refresh Token 쿠키 삭제")
     @PostMapping("/logout")
@@ -141,6 +153,9 @@ public class AuthController {
     /**
      * [토큰 재발급]
      * Refresh Token 이용 Access Token 갱신
+     * @param httpRequest HTTP 요청 객체 (쿠키 추출용)
+     * @param response HTTP 응답 객체
+     * @return 갱신된 토큰 세트
      */
     @Operation(summary = "토큰 재발급", description = "Refresh Token으로 토큰 세트 재발급")
     @PostMapping("/refresh")

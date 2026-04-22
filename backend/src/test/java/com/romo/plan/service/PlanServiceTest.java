@@ -1,0 +1,99 @@
+package com.romo.plan.service;
+
+import com.romo.common.exception.CustomException;
+import com.romo.common.exception.ErrorCode;
+import com.romo.member.entity.MemberStatus;
+import com.romo.member.repository.MemberRepository;
+import com.romo.plan.entity.Plan;
+import com.romo.plan.entity.PlanType;
+import com.romo.plan.repository.PlanRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.time.LocalDate;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class PlanServiceTest {
+
+    @Mock
+    private PlanRepository planRepository;
+
+    @Mock
+    private MemberRepository memberRepository;
+
+    @InjectMocks
+    private PlanService planService;
+
+    @Test
+    void deletePlanDeletesMembersBeforePlan() {
+        Long ownerId = 1L;
+        Long planId = 10L;
+        Plan plan = plan(planId, ownerId);
+
+        when(planRepository.findByIdAndOwnerId(planId, ownerId)).thenReturn(Optional.of(plan));
+        when(memberRepository.countByPlanIdAndStatus(planId, MemberStatus.ACTIVE)).thenReturn(1L);
+
+        planService.deletePlan(ownerId, planId);
+
+        InOrder inOrder = inOrder(memberRepository, planRepository);
+        inOrder.verify(memberRepository).deleteByPlanId(planId);
+        inOrder.verify(planRepository).delete(plan);
+    }
+
+    @Test
+    void deletePlanRejectsNonOwner() {
+        Long nonOwnerId = 2L;
+        Long planId = 10L;
+
+        when(planRepository.findByIdAndOwnerId(planId, nonOwnerId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> planService.deletePlan(nonOwnerId, planId))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.PLAN_NOT_FOUND);
+
+        verify(memberRepository, never()).deleteByPlanId(planId);
+        verify(planRepository, never()).delete(org.mockito.ArgumentMatchers.any(Plan.class));
+    }
+
+    @Test
+    void deletePlanRejectsOwnerWhenOtherActiveMembersExist() {
+        Long ownerId = 1L;
+        Long planId = 10L;
+        Plan plan = plan(planId, ownerId);
+
+        when(planRepository.findByIdAndOwnerId(planId, ownerId)).thenReturn(Optional.of(plan));
+        when(memberRepository.countByPlanIdAndStatus(planId, MemberStatus.ACTIVE)).thenReturn(2L);
+
+        assertThatThrownBy(() -> planService.deletePlan(ownerId, planId))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.OWNER_LEAVE_NOT_ALLOWED);
+
+        verify(memberRepository, never()).deleteByPlanId(planId);
+        verify(planRepository, never()).delete(plan);
+    }
+
+    private Plan plan(Long planId, Long ownerId) {
+        Plan plan = Plan.builder()
+                .title("plan")
+                .ownerId(ownerId)
+                .type(PlanType.MEETING)
+                .planStart(LocalDate.now())
+                .build();
+        ReflectionTestUtils.setField(plan, "id", planId);
+        return plan;
+    }
+}

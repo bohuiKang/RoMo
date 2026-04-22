@@ -4,6 +4,9 @@ build/
 !gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
 !**/src/test/**/build/
+.gradle-test-home/
+.gradle-user/
+.gradle/
 
 ### STS ###
 .apt_generated

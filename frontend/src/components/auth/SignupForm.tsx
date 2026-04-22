@@ -12,7 +12,7 @@ type SignupValues = {
   username: string;
   email: string;
   password: string;
-  passwordConfirm: string;
+  passwocoprdConfirm: string;
 };
 
 type SignupErrors = Partial<Record<keyof SignupValues, string>>;

@@ -1,11 +1,14 @@
 package com.romo.expense.entity;
 
-import java.math.BigDecimal;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.math.BigDecimal;
+
 @Getter
 @Entity
+@Builder
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "expense_payers")
 public class ExpensePayer {

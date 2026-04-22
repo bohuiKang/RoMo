@@ -30,4 +30,6 @@ target/
 # --- Project Specific ---
 backend/logs/
 *.log
-BE_test.html
+
+# Visual Test Files
+vtest/

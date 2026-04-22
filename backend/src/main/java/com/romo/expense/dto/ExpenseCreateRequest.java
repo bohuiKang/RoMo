@@ -2,16 +2,10 @@ package com.romo.expense.dto;
 
 import com.romo.expense.entity.Expense;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
-import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -21,7 +15,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
-@Schema(description = "지출 내역 생성 요청 데이터")
+@Schema(description = "지출 생성 요청 데이터")
 public class ExpenseCreateRequest {
 
     @NotNull
@@ -37,42 +31,30 @@ public class ExpenseCreateRequest {
 
     @NotNull
     @PositiveOrZero
-    @Schema(description = "공급가액", example = "45000")
-    private BigDecimal subtotalAmount;
-
-    @NotNull
-    @PositiveOrZero
-    @Schema(description = "세금/봉사료 합계", example = "4500")
-    private BigDecimal taxAmount;
-
-    @NotNull
-    @PositiveOrZero
-    @Schema(description = "할인 금액", example = "0")
-    private BigDecimal discountAmount;
-
-    @NotNull
-    @PositiveOrZero
-    @Schema(description = "최종 결제 총액", example = "49500")
+    @Schema(description = "결제 총액", example = "49500")
     private BigDecimal totalAmount;
 
     @NotNull
-    @Schema(description = "통화코드", example = "KRW")
+    @Schema(description = "통화단위", example = "KRW")
     private Expense.Currency currency;
 
     @NotNull
-    @Schema(description = "적용 환율", example = "1.0")
+    @Schema(description = "환율 (현지통화 -> KRW)", example = "1.0")
     private BigDecimal exchangeRate;
 
     @NotNull
-    @Schema(description = "지출 유형 (SHARED/PERSONAL)", example = "SHARED")
+    @Schema(description = "지출 유형", example = "SHARED")
     private Expense.ExpenseType expenseType;
 
     @NotNull
-    @Schema(description = "지출 발생 일시", example = "2026-04-22T12:30:00")
+    @Schema(description = "지출 발생 일시")
     private LocalDateTime expenseDate;
 
     @Schema(description = "영수증 이미지 URL")
     private String receiptUrl;
+
+    @Schema(description = "장소 이름/주소", example = "도쿄 타워 이치란 라멘")
+    private String locationName;
 
     @Schema(description = "위도")
     private BigDecimal latitude;
@@ -80,17 +62,12 @@ public class ExpenseCreateRequest {
     @Schema(description = "경도")
     private BigDecimal longitude;
 
-    @Valid
-    @Schema(description = "세부 항목 리스트")
-    private List<ExpenseItemDto> items;
-
-    @Valid
-    @NotEmpty
-    @Schema(description = "결제인 정보 리스트")
+    @Schema(description = "결제자 정보 리스트")
     private List<ExpensePayerDto> payers;
 
-    @Valid
-    @NotEmpty
-    @Schema(description = "참여자 정보 리스트 (정산 대상)")
+    @Schema(description = "참여자 정보 리스트")
     private List<ExpenseParticipantDto> participants;
+
+    @Schema(description = "세부 품목 정보 리스트 (선택)")
+    private List<ExpenseItemDto> items;
 }

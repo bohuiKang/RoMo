@@ -1,11 +1,14 @@
 package com.romo.expense.entity;
 
-import java.math.BigDecimal;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.math.BigDecimal;
+
 @Getter
 @Entity
+@Builder
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "expense_participants")
 public class ExpenseParticipant {
@@ -22,11 +25,11 @@ public class ExpenseParticipant {
     private Long memberId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "share_type", nullable = false, length = 30)
+    @Column(name = "share_type", length = 30) // 기본값 생성을 위해 nullable 허용 혹은 초기값 설정
     private ShareType shareType;
 
-    @Column(name = "share_amount", nullable = false, precision = 15, scale = 2)
-    private BigDecimal shareAmount;
+    @Column(name = "amount", nullable = false, precision = 15, scale = 2)
+    private BigDecimal amount;
 
     public enum ShareType {
         EQUAL,

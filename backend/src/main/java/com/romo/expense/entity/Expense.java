@@ -1,22 +1,19 @@
 package com.romo.expense.entity;
 
+import com.romo.plan.entity.Plan;
+import jakarta.persistence.*;
+import lombok.*;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-import jakarta.persistence.Version;
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
+import java.util.ArrayList;
+import java.util.List;
 
 @Getter
+@Setter
 @Entity
+@Builder
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "expenses")
 public class Expense {
@@ -25,8 +22,9 @@ public class Expense {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "plan_id", nullable = false)
-    private Long planId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "plan_id", nullable = false)
+    private Plan plan;
 
     @Column(name = "title", nullable = false, length = 100)
     private String title;
@@ -34,18 +32,6 @@ public class Expense {
     @Enumerated(EnumType.STRING)
     @Column(name = "category", length = 30)
     private ExpenseCategory category;
-
-    @Column(name = "subtotal_amount", nullable = false, precision = 15, scale = 2)
-    private BigDecimal subtotalAmount;
-
-    @Column(name = "tax_amount", nullable = false, precision = 15, scale = 2)
-    private BigDecimal taxAmount;
-
-    @Column(name = "service_charge", nullable = false, precision = 15, scale = 2)
-    private BigDecimal serviceCharge;
-
-    @Column(name = "discount_amount", nullable = false, precision = 15, scale = 2)
-    private BigDecimal discountAmount;
 
     @Column(name = "total_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal totalAmount;
@@ -83,6 +69,9 @@ public class Expense {
     @Column(name = "is_settled", nullable = false)
     private boolean isSettled;
 
+    @Column(name = "location_name", length = 255)
+    private String locationName;
+
     @Column(name = "latitude", precision = 10, scale = 7)
     private BigDecimal latitude;
 
@@ -99,17 +88,21 @@ public class Expense {
     @Column(name = "location_captured_at")
     private LocalDateTime locationCapturedAt;
 
-    @Column(name = "created_at", nullable = false)
+    @Builder.Default
+    @Column(name = "display_order", nullable = false)
+    private Integer displayOrder = 0;
+
+    @Builder.Default
+    @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
+    @Builder.Default
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt = LocalDateTime.now();
 
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
-    // 추후 고도화를 위한 컬럼
-    // 낙관적 잠금(Optimistic Locking)
     @Version
     @Column(name = "version")
     private Long version;
@@ -123,49 +116,35 @@ public class Expense {
     @Column(name = "editing_started_at")
     private LocalDateTime editingStartedAt;
 
-    public enum ExpenseType {
-        PERSONAL, // 개인
-        SHARED // 공유
+    @Builder.Default
+    @OneToMany(mappedBy = "expense", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ExpenseItem> items = new ArrayList<>();
+
+    @Builder.Default
+    @OneToMany(mappedBy = "expense", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ExpensePayer> payers = new ArrayList<>();
+
+    @Builder.Default
+    @OneToMany(mappedBy = "expense", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ExpenseParticipant> participants = new ArrayList<>();
+
+    public void update(String title, ExpenseCategory category, BigDecimal totalAmount, LocalDateTime expenseDate, String receiptUrl) {
+        this.title = title;
+        this.category = category;
+        this.totalAmount = totalAmount;
+        this.expenseDate = expenseDate;
+        this.receiptUrl = receiptUrl;
+        this.updatedAt = LocalDateTime.now();
     }
 
-    public enum SourceType {
-        MANUAL, // 수동
-        OCR // OCR
-    }
-
-    public enum LocationSource {
-        NONE, // 없음
-        GPS // GPS
-    }
-
-    public enum ExpenseCategory {
-        FOOD,           // 식비
-        TRANSPORT,      // 교통
-        LODGING,        // 숙박
-        SHOPPING,       // 쇼핑
-        ATTRACTION,     // 관광
-        OTHER           // 기타
-    }
-
-    public enum Currency {
-        // 주요 통화 (Top Traded)
-        KRW, USD, JPY, EUR, GBP, CNY, AUD, CAD, CHF, HKD, SGD,
-        
-        // 아시아/오세아니아
-        TWD, THB, VND, PHP, IDR, MYR, INR, NZD, MOP, KHR, LAK, 
-        MMK, MNT, PKR, LKR, BDT, KZT, UZS,
-        
-        // 중동/아프리카
-        AED, SAR, QAR, KWD, BHD, OMR, ILS, TRY, EGP, ZAR, 
-        MAD, KES, NGN, GHS,
-        
-        // 유럽 (비유로존)
-        SEK, NOK, DKK, PLN, CZK, HUF, RON, BGN, ISK, UAH, RUB,
-        
-        // 미주
-        MXN, BRL, ARS, CLP, COP, PEN, UYU,
-        
-        // 기타
-        ETC
-    }
+    @Getter @RequiredArgsConstructor
+    public enum ExpenseType { PERSONAL("개인 지출"), SHARED("공유 지출"); private final String displayName; }
+    @Getter @RequiredArgsConstructor
+    public enum SourceType { MANUAL("직접 입력"), OCR("영수증 스캔"); private final String displayName; }
+    @Getter @RequiredArgsConstructor
+    public enum LocationSource { NONE("없음"), GPS("GPS 수신"); private final String displayName; }
+    @Getter @RequiredArgsConstructor
+    public enum ExpenseCategory { FOOD("식비"), TRANSPORT("교통"), LODGING("숙박"), SHOPPING("쇼핑"), ATTRACTION("관광"), OTHER("기타"); private final String displayName; }
+    @Getter @RequiredArgsConstructor
+    public enum Currency { KRW("₩"), USD("$"), JPY("¥"), EUR("€"), GBP("£"), CNY("¥"), VND("₫"), THB("฿"), PHP("₱"), ETC("-"); private final String symbol; }
 }

@@ -75,6 +75,21 @@ public class ExpenseController {
     }
 
     /**
+     * [지출 순서 일괄 수정]
+     * 드래그 앤 드롭 등으로 변경된 지출의 정렬 순서를 일괄 수정
+     * @param expenseIds 변경된 순서의 지출 ID 리스트
+     */
+    @Operation(summary = "지출 순서 일괄 수정", description = "드래그 앤 드롭 등으로 변경된 지출의 정렬 순서를 일괄 수정합니다.")
+    @PatchMapping("/order")
+    public ResponseEntity<ApiResponse<Void>> updateExpenseOrders(
+            @RequestBody List<Long> expenseIds) {
+
+        expenseService.updateExpenseOrders(expenseIds);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "순서 변경 완료"));
+    }
+
+    /**
      * [지출 내역 삭제]
      * 특정 지출 내역 삭제 및 정산 합계 재계산
      * @param authentication 인증 객체

@@ -22,22 +22,42 @@ Auth 구현은 회원가입, 로그인, 인증 상태 관리, API 연결을 단�
 권장 순서:
 
 ```text
-1. Signup 정적 UI
-2. Login 정적 UI
-3. Signup 상태 / validation
-4. Signup API 연결
-5. Login 상태 / validation
-6. Login API 연결
-7. 인증 상태 저장 / 복원 / logout
-8. 소셜 로그인 연결
+1. Auth 전용 UI 보조 컴포넌트 추가
+2. Signup 정적 UI
+3. Login 정적 UI
+4. Signup 상태 / validation
+5. Signup API 연결
+6. Login 상태 / validation
+7. Login API 연결
+8. 인증 상태 저장 / 복원 / logout
+9. 소셜 로그인 연결
 ```
 
 ## 3. 커밋 단위
 
-### 1단계: Signup 정적 UI 구현
+### 1단계: Auth 전용 UI 보조 컴포넌트 추가
+
+- Figma 기준으로 로그인/회원가입에서만 반복되는 UI 부품을 먼저 분리한다.
+- 이 단계에서는 화면 배치, `useState`, submit handler, API 호출을 넣지 않는다.
+- 공통 컴포넌트로 처리 가능한 부분은 그대로 두고, Auth 전용으로 필요한 입력창과 소셜 버튼만 추가한다.
+
+수정 후보:
+
+- `src/components/auth/AuthField.tsx`
+- `src/components/auth/AuthInput.tsx`
+- `src/components/auth/AuthPasswordInput.tsx`
+- `src/components/auth/SocialLoginButton.tsx`
+
+커밋 예시:
+
+```text
+feat: add auth ui components
+```
+
+### 2단계: Signup 정적 UI 구현
 
 - Figma 회원가입 화면을 기준으로 정적 UI를 구현한다.
-- 기존 공통 컴포넌트를 우선 사용한다.
+- 기존 공통 컴포넌트와 Auth 전용 UI 컴포넌트를 조합해서 사용한다.
 - 이 단계에서는 `useState`, submit handler, API 호출을 넣지 않는다.
 
 수정 후보:
@@ -51,7 +71,7 @@ Auth 구현은 회원가입, 로그인, 인증 상태 관리, API 연결을 단�
 feat: add static signup page
 ```
 
-### 2단계: Login 정적 UI 구현
+### 3단계: Login 정적 UI 구현
 
 - Figma 로그인 화면을 기준으로 정적 UI를 구현한다.
 - Signup 화면과 공통으로 쓸 수 있는 구조가 있으면 중복을 최소화한다.
@@ -69,7 +89,7 @@ feat: add static signup page
 feat: add static login page
 ```
 
-### 3단계: Signup 폼 상태와 validation 연결
+### 4단계: Signup 폼 상태와 validation 연결
 
 - `"use client"`가 필요한 폼 컴포넌트를 분리한다.
 - 회원가입 입력값을 로컬 상태로 관리한다.
@@ -88,7 +108,7 @@ feat: add static login page
 feat: connect signup form state
 ```
 
-### 4단계: Signup API 연결
+### 5단계: Signup API 연결
 
 - 백엔드 API 명세 기준으로 회원가입 요청/응답 타입을 정의한다.
 - 회원가입 API 함수는 UI 컴포넌트와 분리한다.
@@ -107,7 +127,7 @@ feat: connect signup form state
 feat: connect signup api
 ```
 
-### 5단계: Login 폼 상태와 validation 연결
+### 6단계: Login 폼 상태와 validation 연결
 
 - email, password 입력값을 로컬 상태로 관리한다.
 - submit handler를 연결한다.
@@ -125,7 +145,7 @@ feat: connect signup api
 feat: connect login form state
 ```
 
-### 6단계: Login API 연결
+### 7단계: Login API 연결
 
 - 백엔드 API 명세 기준으로 로그인 요청/응답 타입을 정의한다.
 - loading, error, success redirect를 처리한다.
@@ -143,7 +163,7 @@ feat: connect login form state
 feat: connect login api
 ```
 
-### 7단계: 인증 상태 관리
+### 8단계: 인증 상태 관리
 
 - 로그인 성공 후 사용자 인증 상태를 앱에서 사용할 수 있게 정리한다.
 - token 저장 위치와 refresh 정책은 백엔드 인증 방식에 맞춘다.
@@ -161,7 +181,7 @@ feat: connect login api
 feat: add auth session state
 ```
 
-### 8단계: 소셜 로그인 연결
+### 9단계: 소셜 로그인 연결
 
 - Figma에 소셜 로그인 버튼이 있으면 별도 컴포넌트로 분리한다.
 - OAuth 시작 URL, provider 이름, 아이콘, disabled/loading 상태를 고려한다.
@@ -264,7 +284,67 @@ src/components/auth/AuthPageShell.tsx
 
 여러 폼에서 반복되면 그때 `Button`에 `loading` prop 추가를 검토한다.
 
-## 6. Signup 입력 필드 후보
+## 6. Auth 전용 UI 분리 기준
+
+Figma 확인 결과 로그인/회원가입 입력창은 일반 입력창과 시각 규칙이 다르다. 따라서 모든 입력창을 `src/components/ui/Input.tsx` 하나로 억지로 맞추지 않는다.
+
+기본 원칙:
+
+- 공통에서 가져올 수 있는 레이아웃, 버튼, 기본 폼 구조는 재사용한다.
+- 로그인/회원가입 화면에서만 반복되는 입력창, 비밀번호 입력창, 소셜 로그인 버튼은 Auth 전용 컴포넌트로 추가한다.
+- 지출 입력처럼 다른 도메인에서만 필요한 입력 스타일은 Auth 컴포넌트에 섞지 않는다.
+- 공통 컴포넌트 수정은 여러 화면에서 같은 요구가 반복될 때만 검토한다.
+
+Auth 전용으로 추가할 수 있는 컴포넌트:
+
+```text
+src/components/auth/AuthField.tsx
+- Auth 화면 label, hint, error 영역
+- Figma의 Auth label 색상과 간격 기준 반영
+
+src/components/auth/AuthInput.tsx
+- 로그인/회원가입용 pill 형태 입력창
+- 흰 배경, 그림자, 56px 높이, 큰 radius 기준
+- placeholder, disabled, invalid 상태 지원
+
+src/components/auth/AuthPasswordInput.tsx
+- AuthInput 기반 password 입력창
+- 우측 eye icon 영역 포함
+- 초기 정적 UI 단계에서는 토글 이벤트 없이 표시만 한다
+
+src/components/auth/SocialLoginButton.tsx
+- Naver, Kakao, Google 버튼 스타일 분리
+- provider별 label, icon, background, shadow 관리
+```
+
+공통 컴포넌트에서 계속 사용할 것:
+
+```text
+Button
+- 기본 CTA 버튼은 우선 공통 Button을 사용한다.
+- Auth 화면에서만 필요한 radius, height, 위치 조정은 className 조합으로 처리한다.
+- 여러 화면에서 같은 loading 패턴이 반복되면 나중에 loading prop 추가를 검토한다.
+
+AppShell / PageContainer / AppHeader
+- 화면 전체 폭, 상단 영역, safe area 같은 레이아웃 기준은 공통 컴포넌트를 우선 사용한다.
+
+FormField / Input
+- 일반 입력 UI와 개발 확인용 UI에서는 계속 사용한다.
+- Auth 화면처럼 Figma에서 명확히 다른 입력 스타일이 필요한 경우 AuthInput을 사용한다.
+```
+
+추천 작업 순서:
+
+```text
+1. Auth 전용 UI 보조 컴포넌트 추가
+2. Signup 정적 UI를 Figma 기준으로 재정렬
+3. Login 정적 UI를 Figma 기준으로 추가
+4. Signup/Login 상태, validation, API 연결 진행
+```
+
+이렇게 나누면 `/dev/ui`의 공통 컴포넌트 확인 화면은 유지하면서, `/signup`, `/login`은 Figma에 맞는 Auth 전용 UI로 구현할 수 있다.
+
+## 7. Signup 입력 필드 후보
 
 백엔드 API 명세와 Figma에 맞춰 최종 확정한다.
 
@@ -286,7 +366,7 @@ src/components/auth/AuthPageShell.tsx
 - name 또는 nickname 필수
 - 약관 동의가 필수이면 체크 여부 확인
 
-## 7. Login 입력 필드 후보
+## 8. Login 입력 필드 후보
 
 백엔드 API 명세와 Figma에 맞춰 최종 확정한다.
 
@@ -303,7 +383,7 @@ src/components/auth/AuthPageShell.tsx
 - submit 중 버튼 disabled
 - 서버 에러는 폼 하단 또는 관련 필드에 표시
 
-## 8. 상태 관리 방식
+## 9. 상태 관리 방식
 
 폼 입력값은 로컬 상태로 충분하다.
 
@@ -323,7 +403,7 @@ const [isSubmitting, setIsSubmitting] = useState(false);
 
 폼 입력값 자체는 전역 store에 넣지 않는다.
 
-## 9. API 연결 방식
+## 10. API 연결 방식
 
 컴포넌트 안에서 직접 endpoint 문자열과 fetch 옵션을 흩뿌리지 않는다.
 
@@ -361,7 +441,7 @@ await signup({ email, password, name });
 await login({ email, password });
 ```
 
-## 10. `/dev/ui` 유지 이유
+## 11. `/dev/ui` 유지 이유
 
 `/dev/ui`는 Auth 화면 구현 이후에도 유지하는 것이 좋다.
 
@@ -378,7 +458,7 @@ await login({ email, password });
 - 운영 배포 전 제거
 - `NODE_ENV === "production"`일 때 `notFound()` 처리
 
-## 11. Figma 검증 기준
+## 12. Figma 검증 기준
 
 Figma 링크를 받은 뒤 다음 항목을 비교한다.
 
@@ -406,7 +486,7 @@ Figma 링크를 받은 뒤 다음 항목을 비교한다.
 - Auth 화면에만 필요한 문구 배치
 - 특정 CTA 영역의 예외 레이아웃
 
-## 12. 완료 기준
+## 13. 완료 기준
 
 - Signup 정적 UI가 Figma 기준으로 구현되어 있다.
 - Login 정적 UI가 Figma 기준으로 구현되어 있다.

@@ -1,26 +1,88 @@
 @import "tailwindcss";
 
+/* 앱 전역 디자인 토큰 */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* 색상 */
+  --background: #f9fafb;
+  --foreground: #212121;
+  --primary: #55d2c3;
+  --primary-foreground: #ffffff;
+  --muted: #a0a0a0;
+  --muted-foreground: #6b7280;
+  --surface: #ffffff;
+  --surface-subtle: #f3f4f6;
+  --border: #e5e7eb;
+  --danger: #ef4444;
+
+  /* 모서리 반경 */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 9999px;
+
+  /* 그림자 */
+  --shadow-button: 0 10px 15px rgba(0, 0, 0, 0.1), 0 4px 6px rgba(0, 0, 0, 0.1);
+  --shadow-card: 0 8px 24px rgba(15, 23, 42, 0.06);
+
+  /* 레이아웃 */
+  --app-max-width: 448px;
 }
 
+/* Tailwind v4에서 CSS 변수를 utility token으로 노출합니다. */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-border: var(--border);
+  --color-danger: var(--danger);
   --font-sans: Arial, Helvetica, sans-serif;
   --font-mono: "Courier New", Courier, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* 전역 box model */
+* {
+  box-sizing: border-box;
 }
 
+/* 앱 기본 문서 높이 */
+html {
+  min-height: 100%;
+}
+
+/* 앱 기본 body 스타일 */
 body {
+  min-height: 100dvh;
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+/* 폼 요소는 앱 기본 폰트를 상속합니다. */
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+/* 버튼 상호작용 기본값 */
+button {
+  cursor: pointer;
+}
+
+/* 비활성 요소의 클릭 가능성을 시각적으로 구분합니다. */
+button:disabled,
+input:disabled {
+  cursor: not-allowed;
+}
+
+/* 링크 기본 스타일 초기화 */
+a {
+  color: inherit;
+  text-decoration: none;
 }

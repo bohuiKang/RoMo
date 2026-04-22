@@ -137,9 +137,6 @@ Docker build context는 ./frontend 입니다.
 Dockerfile 위치는 ./frontend/Dockerfile 입니다.
 컨테이너 내부 포트는 3000입니다.
 Nginx에서 / 경로는 frontend:3000으로 프록시하면 됩니다.
-API 요청은 /api/... 상대 경로를 사용할 예정입니다.
-Nginx에서 /api 경로는 백엔드 서비스로 프록시하면 됩니다.
-외부 포트, 도메인, SSL, docker-compose 서비스 정의는 infra 쪽 설정에 맞춰 결정하면 됩니다.
 ```
 
 ## 현재 확인된 내용

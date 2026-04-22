@@ -58,7 +58,7 @@ public class DataInitializer implements ApplicationRunner {
                     .password(passwordEncoder.encode(password))
                     .username(username)
                     .role(role)
-                    .provider("local")
+                    .provider(User.SocialProvider.LOCAL)
                     .build();
 
             userRepository.save(user);

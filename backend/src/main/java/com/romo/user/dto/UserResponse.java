@@ -34,7 +34,7 @@ public class UserResponse {
                 .email(user.getEmail())
                 .username(user.getUsername())
                 .role(user.getRole().name())
-                .provider(user.getProvider())
+                .provider(user.getProvider().name())
                 .createdAt(user.getCreatedAt())
                 .build();
     }

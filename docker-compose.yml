@@ -57,6 +57,7 @@ services:
 
   ai:
     build: ./ai
+    image: romo-ai
     container_name: ai
     ports:
       - "8000:8000"
@@ -73,14 +74,13 @@ services:
 
   ai-worker:
     build: ./ai
+    image: romo-ai
     container_name: ai-worker
     command: arq app.worker.ocr_worker.WorkerSettings
     env_file:
       - ./ai/.env
     depends_on:
       redis:
-        condition: service_healthy
-      ai:
         condition: service_healthy
     restart: unless-stopped
 

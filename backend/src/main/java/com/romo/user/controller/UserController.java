@@ -30,6 +30,7 @@ public class UserController {
     /**
      * [내 정보 조회]
      * 사용자 프로필 데이터 조회
+     * @param authentication 인증 객체
      */
     @Operation(summary = "내 정보 조회", description = "로그인 유저 프로필 조회")
     @GetMapping("/me")
@@ -48,12 +49,14 @@ public class UserController {
     /**
      * [닉네임 수정]
      * 사용자 닉네임(username) 변경
+     * @param authentication 인증 객체
+     * @param request 닉네임 수정 요청 데이터
      */
     @Operation(summary = "닉네임 수정", description = "유저 닉네임 변경")
     @PatchMapping("/username")
     public ResponseEntity<ApiResponse<UserResponse>> updateUsername(
-            Authentication authentication,
-            @RequestBody UserUpdateRequest request) {
+            Authentication authentication
+          , @RequestBody UserUpdateRequest request) {
 
         // 인증된 사용자의 이메일을 기반으로 ID 조회
         String email = authentication.getName();
@@ -67,12 +70,14 @@ public class UserController {
     /**
      * [프로필 이미지 수정]
      * 사용자 프로필 사진 URL 변경
+     * @param authentication 인증 객체
+     * @param request 이미지 URL 수정 요청 데이터
      */
     @Operation(summary = "프로필 이미지 수정", description = "유저 프로필 이미지 변경")
     @PatchMapping("/profile-image")
     public ResponseEntity<ApiResponse<UserResponse>> updateProfileImage(
-            Authentication authentication,
-            @RequestBody UserUpdateProfileImageRequest request) {
+            Authentication authentication
+          , @RequestBody UserUpdateProfileImageRequest request) {
 
         // 인증된 사용자의 이메일을 기반으로 ID 조회
         String email = authentication.getName();
@@ -86,12 +91,14 @@ public class UserController {
     /**
      * [비밀번호 변경]
      * 현재 비밀번호 확인 후 새 비밀번호 설정
+     * @param authentication 인증 객체
+     * @param request 비밀번호 변경 요청 데이터
      */
     @Operation(summary = "비밀번호 변경", description = "유저 비밀번호 변경")
     @PatchMapping("/password")
     public ResponseEntity<ApiResponse<Void>> updatePassword(
-            Authentication authentication,
-            @RequestBody PasswordChangeRequest request) {
+            Authentication authentication
+          , @RequestBody PasswordChangeRequest request) {
 
         // 인증된 사용자의 이메일을 기반으로 ID 조회
         String email = authentication.getName();
@@ -105,6 +112,7 @@ public class UserController {
     /**
      * [회원 탈퇴]
      * 계정 정보 삭제
+     * @param authentication 인증 객체
      */
     @Operation(summary = "회원 탈퇴", description = "계정 탈퇴 처리")
     @DeleteMapping("/me")

@@ -1,13 +1,23 @@
 import time
 import logging
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from app.core import redis
 from app.api.ocr import router as ocr_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Romo AI Server", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await redis.init()
+    yield
+    await redis.close()
+
+
+app = FastAPI(title="Romo AI Server", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

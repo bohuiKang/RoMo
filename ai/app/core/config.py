@@ -3,10 +3,11 @@ from typing import Literal
 
 
 class Settings(BaseSettings):
-    OCR_ENGINE: Literal["CLOVA", "EASYOCR_LLM"] = "CLOVA"
-    CLOVA_API_URL: str = ""
-    CLOVA_API_KEY: str = ""
-    CLOVA_API_SECRET: str = ""
+    OCR_ENGINE: Literal["GEMINI_VISION", "CUSTOM_VLM"] = "GEMINI_VISION"
+    GEMINI_API_KEY: str = ""
+
+    REDIS_HOST: str = "localhost"
+    REDIS_PORT: int = 6379
 
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 8000

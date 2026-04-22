@@ -13,6 +13,9 @@ class OCRResult(BaseModel):
     merchant_name: str
     total_amount: int
     date: Optional[date] = None
+    time: Optional[str] = None
+    category: Optional[str] = None
+    business_number: Optional[str] = None
     items: list[OCRItem] = Field(default_factory=list)
     ocr_engine: Literal["GEMINI_VISION", "CUSTOM_VLM"]
     ocr_confidence: float

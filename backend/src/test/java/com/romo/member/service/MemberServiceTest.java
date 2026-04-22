@@ -56,9 +56,11 @@ class MemberServiceTest {
         User member = user(memberUserId, "member");
 
         when(planService.getPlan(plan.getId())).thenReturn(plan);
-        when(memberRepository.findAllByPlanIdAndStatus(plan.getId(), MemberStatus.ACTIVE))
-                .thenReturn(List.of(ownerMember, activeMember));
-        when(userRepository.findAllById(List.of(ownerId, memberUserId))).thenReturn(List.of(owner, member));
+        when(memberRepository.findActiveMembersWithUsersByPlanId(plan.getId()))
+                .thenReturn(List.of(
+                        new Object[]{ownerMember, owner},
+                        new Object[]{activeMember, member}
+                ));
 
         List<MemberResponse> responses = memberService.getMembers(ownerId, plan.getId());
 

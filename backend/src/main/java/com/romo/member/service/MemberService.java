@@ -16,10 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -34,18 +31,11 @@ public class MemberService {
         Plan plan = planService.getPlan(planId);
         validateActiveMemberOrOwner(plan, currentUserId);
 
-        List<Member> members = memberRepository.findAllByPlanIdAndStatus(planId, MemberStatus.ACTIVE);
-        Map<Long, User> usersById = userRepository.findAllById(
-                        members.stream().map(Member::getUserId).toList()
-                ).stream()
-                .collect(Collectors.toMap(User::getId, Function.identity()));
-
-        return members.stream()
-                .map(member -> MemberResponse.from(
-                        member,
-                        usersById.get(member.getUserId()),
-                        plan.getOwnerId()
-                ))
+        return memberRepository.findActiveMembersWithUsersByPlanId(planId).stream()
+                .map(row -> MemberResponse.from(
+                        (Member) row[0],
+                        (User) row[1],
+                        plan.getOwnerId()))
                 .toList();
     }
 
@@ -98,6 +88,8 @@ public class MemberService {
         planService.changeOwner(planId, currentUserId, newOwnerUserId);
     }
 
+    // TODO: 마지막 owner 나가기 처리에서 MemberService가 PlanService를 직접 호출하는 구조는 현재 MVP 기준으로 유지하되, 추후 LastMemberLeftEvent 등 도메인 이벤트 기반으로 분리하는 방향 검토
+    // TODO: 서비스 간 결합도 완화를 위해 플랜 삭제 위임 구조를 이벤트 기반으로 전환할지 추후 리팩터링 후보로 관리
     @Transactional
     public void leavePlan(Long currentUserId, Long planId) {
         Plan plan = planService.getPlan(planId);

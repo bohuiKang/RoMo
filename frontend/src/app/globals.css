@@ -40,8 +40,8 @@
   --color-surface-subtle: var(--surface-subtle);
   --color-border: var(--border);
   --color-danger: var(--danger);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: Arial, Helvetica, sans-serif;
+  --font-mono: "Courier New", Courier, monospace;
 }
 
 /* 전역 box model */
@@ -59,7 +59,7 @@ body {
   min-height: 100dvh;
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-family: Arial, Helvetica, sans-serif;
 }
 
 /* 폼 요소는 앱 기본 폰트를 상속합니다. */

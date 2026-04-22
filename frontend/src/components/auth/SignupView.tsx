@@ -1,9 +1,6 @@
 import Link from "next/link";
-import { AuthField } from "@/components/auth/AuthField";
-import { AuthInput } from "@/components/auth/AuthInput";
-import { AuthPasswordInput } from "@/components/auth/AuthPasswordInput";
+import { SignupForm } from "@/components/auth/SignupForm";
 import { SocialLoginButton } from "@/components/auth/SocialLoginButton";
-import { Button } from "@/components/ui/Button";
 
 function BackIcon() {
   return (
@@ -42,48 +39,7 @@ export function SignupView() {
             회원가입
           </h1>
 
-          <form className="flex flex-col gap-4">
-            <AuthField label="사용자명" htmlFor="signup-username">
-              <AuthInput id="signup-username" placeholder="사용자명을 입력해주세요." />
-            </AuthField>
-
-            <AuthField label="이메일" htmlFor="signup-email">
-              <div className="flex h-14 gap-2">
-                <AuthInput
-                  id="signup-email"
-                  type="email"
-                  placeholder="이메일을 입력해주세요."
-                />
-                <button
-                  type="button"
-                  className="h-14 w-16 shrink-0 rounded-[var(--radius-pill)] bg-primary text-sm font-medium leading-5 text-primary-foreground opacity-50 shadow-[0_6px_20px_rgba(0,0,0,0.05)]"
-                >
-                  전송
-                </button>
-              </div>
-            </AuthField>
-
-            <AuthField label="비밀번호" htmlFor="signup-password">
-              <AuthPasswordInput
-                id="signup-password"
-                placeholder="비밀번호를 입력해주세요."
-              />
-            </AuthField>
-
-            <AuthField label="비밀번호 확인" htmlFor="signup-password-confirm">
-              <AuthPasswordInput
-                id="signup-password-confirm"
-                placeholder="비밀번호를 한번 더 입력해주세요."
-              />
-            </AuthField>
-          </form>
-
-          <Button
-            fullWidth
-            className="h-12 text-sm leading-5 shadow-[0_1px_3px_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.1)]"
-          >
-            회원가입
-          </Button>
+          <SignupForm />
 
           <div className="relative flex h-5 items-center justify-center">
             <div className="absolute inset-x-0 top-1/2 border-t border-border" />

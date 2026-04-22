@@ -1,6 +1,7 @@
 package com.romo.expense.controller;
 
 import com.romo.common.dto.ApiResponse;
+import com.romo.common.util.SecurityUtil;
 import com.romo.expense.dto.ExpenseCreateRequest;
 import com.romo.expense.dto.ExpenseResponse;
 import com.romo.expense.dto.ExpenseUpdateRequest;
@@ -27,6 +28,7 @@ import java.util.List;
 public class ExpenseController {
 
     private final ExpenseService expenseService;
+    private final SecurityUtil securityUtil;
 
     /**
      * [지출 내역 생성]
@@ -40,11 +42,11 @@ public class ExpenseController {
             Authentication authentication
           , @Valid @RequestBody ExpenseCreateRequest request) {
 
-        // 인증된 사용자 이메일 추출
-        String email = authentication.getName();
+        // SecurityUtil을 사용하여 현재 유저 ID 조회
+        Long userId = securityUtil.getCurrentUserId(authentication);
 
-        // 지출 생성
-        ExpenseResponse response = expenseService.createExpense(request, email);
+        // 지출 생성 (ID 기반)
+        ExpenseResponse response = expenseService.createExpense(request, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.CREATED.value(), "생성 완료", response));
     }
@@ -63,11 +65,11 @@ public class ExpenseController {
           , @PathVariable Long id
           , @Valid @RequestBody ExpenseUpdateRequest request) {
 
-        // 인증된 사용자 이메일 추출
-        String email = authentication.getName();
+        // 현재 유저 ID 조회
+        Long userId = securityUtil.getCurrentUserId(authentication);
 
         // 지출 수정
-        ExpenseResponse response = expenseService.updateExpense(id, request, email);
+        ExpenseResponse response = expenseService.updateExpense(id, request, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", response));
     }
@@ -84,11 +86,11 @@ public class ExpenseController {
             Authentication authentication
           , @PathVariable Long id) {
 
-        // 인증된 사용자 이메일 추출
-        String email = authentication.getName();
+        // 현재 유저 ID 조회
+        Long userId = securityUtil.getCurrentUserId(authentication);
 
         // 지출 삭제
-        expenseService.deleteExpense(id, email);
+        expenseService.deleteExpense(id, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "삭제 완료"));
     }

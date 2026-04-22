@@ -16,7 +16,7 @@ public class ExpenseService {
      * [지출 생성]
      */
     @Transactional
-    public ExpenseResponse createExpense(ExpenseCreateRequest request, String userEmail) {
+    public ExpenseResponse createExpense(ExpenseCreateRequest request, Long userId) {
         // TODO: 구현 필요
         return null;
     }
@@ -25,7 +25,7 @@ public class ExpenseService {
      * [지출 수정]
      */
     @Transactional
-    public ExpenseResponse updateExpense(Long id, ExpenseUpdateRequest request, String userEmail) {
+    public ExpenseResponse updateExpense(Long id, ExpenseUpdateRequest request, Long userId) {
         // TODO: 구현 필요
         return null;
     }
@@ -34,7 +34,7 @@ public class ExpenseService {
      * [지출 삭제]
      */
     @Transactional
-    public void deleteExpense(Long id, String userEmail) {
+    public void deleteExpense(Long id, Long userId) {
         // TODO: 구현 필요
     }
 

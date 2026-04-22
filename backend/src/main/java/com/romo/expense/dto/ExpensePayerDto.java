@@ -22,6 +22,12 @@ public class ExpensePayerDto {
     @Schema(description = "결제자 멤버 ID", example = "1")
     private Long memberId;
 
+    @Schema(description = "결제자 닉네임 (응답 시 포함)", example = "김철수")
+    private String nickname;
+
+    @Schema(description = "결제자 프로필 이미지 URL (응답 시 포함)")
+    private String profileImageUrl;
+
     @NotNull
     @PositiveOrZero // 0 포함
     @Schema(description = "결제한 금액", example = "49500")

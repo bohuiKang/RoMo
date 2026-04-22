@@ -23,6 +23,12 @@ public class ExpenseParticipantDto {
     @Schema(description = "참여자 멤버 ID", example = "2")
     private Long memberId;
 
+    @Schema(description = "참여자 닉네임 (응답 시 포함)", example = "프로여행러")
+    private String nickname;
+
+    @Schema(description = "참여자 프로필 이미지 URL (응답 시 포함)")
+    private String profileImageUrl;
+
     @NotNull
     @PositiveOrZero // 0 포함
     @Schema(description = "할당된 정산 금액", example = "16500")

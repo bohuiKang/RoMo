@@ -19,21 +19,12 @@ import java.math.BigDecimal;
 @Schema(description = "지출 세부 항목 정보")
 public class ExpenseItemDto {
 
-    @NotBlank
+    @NotBlank(message = "항목 이름을 입력해주세요.")
     @Schema(description = "항목 이름", example = "삼겹살 3인분")
     private String itemName;
 
-    @NotNull
-    @PositiveOrZero
-    @Schema(description = "단가", example = "15000")
-    private BigDecimal unitPrice;
-
-    @NotNull
-    @Schema(description = "수량", example = "3")
-    private Integer quantity;
-
-    @NotNull
-    @PositiveOrZero
+    @NotNull(message = "해당 항목 총액을 입력해주세요.")
+    @PositiveOrZero(message = "총액은 0 이상이어야 합니다.")
     @Schema(description = "해당 항목 총액", example = "45000")
     private BigDecimal totalPrice;
 }

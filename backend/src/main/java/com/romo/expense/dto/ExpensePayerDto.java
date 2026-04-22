@@ -18,7 +18,7 @@ import java.math.BigDecimal;
 @Schema(description = "지출 결제자 정보")
 public class ExpensePayerDto {
 
-    @NotNull
+    @NotNull(message = "결제자 ID는 필수입니다.")
     @Schema(description = "결제자 멤버 ID", example = "1")
     private Long memberId;
 
@@ -28,8 +28,8 @@ public class ExpensePayerDto {
     @Schema(description = "결제자 프로필 이미지 URL (응답 시 포함)")
     private String profileImageUrl;
 
-    @NotNull
-    @PositiveOrZero // 0 포함
+    @NotNull(message = "결제 금액을 입력해주세요.")
+    @PositiveOrZero(message = "결제 금액은 0 이상이어야 합니다.") // 0 포함
     @Schema(description = "결제한 금액", example = "49500")
     private BigDecimal amount;
 }

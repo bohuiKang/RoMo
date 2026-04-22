@@ -18,11 +18,11 @@ import java.util.List;
 @Schema(description = "지출 생성 요청 데이터")
 public class ExpenseCreateRequest {
 
-    @NotNull
+    @NotNull(message = "플랜 ID는 필수입니다.")
     @Schema(description = "여행 플랜 ID", example = "1")
     private Long planId;
 
-    @NotBlank
+    @NotBlank(message = "지출 제목을 입력해주세요.")
     @Schema(description = "지출 제목", example = "점심 식사")
     private String title;
 

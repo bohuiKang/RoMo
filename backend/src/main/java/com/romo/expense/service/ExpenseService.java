@@ -79,8 +79,6 @@ public class ExpenseService {
                 expense.getItems().add(ExpenseItem.builder()
                         .expense(expense)
                         .itemName(itemDto.getItemName())
-                        .unitPrice(itemDto.getUnitPrice())
-                        .quantity(itemDto.getQuantity())
                         .totalPrice(itemDto.getTotalPrice())
                         .build());
             });
@@ -226,8 +224,6 @@ public class ExpenseService {
                 .items(expense.getItems().stream()
                         .map(i -> ExpenseItemDto.builder()
                                 .itemName(i.getItemName())
-                                .unitPrice(i.getUnitPrice())
-                                .quantity(i.getQuantity())
                                 .totalPrice(i.getTotalPrice())
                                 .build())
                         .collect(Collectors.toList()))

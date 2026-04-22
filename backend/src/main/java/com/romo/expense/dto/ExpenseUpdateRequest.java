@@ -24,22 +24,22 @@ import java.util.List;
 @Schema(description = "지출 내역 수정 요청 데이터")
 public class ExpenseUpdateRequest {
 
-    @NotNull
+    @NotNull(message = "버전 정보는 필수입니다.")
     @Schema(description = "동시성 제어를 위한 현재 버전번호 (DB의 version 값과 일치해야 함)", example = "1")
     private Long version;
 
-    @NotBlank
+    @NotBlank(message = "지출 제목을 입력해주세요.")
     @Schema(description = "지출 제목", example = "점심 식사 (수정)")
     private String title;
 
     @Schema(description = "카테고리")
     private Expense.ExpenseCategory category;
 
-    @NotNull
-    @PositiveOrZero
+    @NotNull(message = "지출 금액을 입력해주세요.")
+    @PositiveOrZero(message = "금액은 0 이상이어야 합니다.")
     private BigDecimal totalAmount;
 
-    @NotNull
+    @NotNull(message = "지출 날짜를 선택해주세요.")
     @Schema(description = "지출 일시")
     private LocalDateTime expenseDate;
 
@@ -51,12 +51,12 @@ public class ExpenseUpdateRequest {
     private List<ExpenseItemDto> items;
 
     @Valid
-    @NotEmpty
+    @NotEmpty(message = "결제자를 최소 한 명 지정해주세요.")
     @Schema(description = "결제인 정보 리스트")
     private List<ExpensePayerDto> payers;
 
     @Valid
-    @NotEmpty
+    @NotEmpty(message = "참여자를 최소 한 명 지정해주세요.")
     @Schema(description = "참여자 정보 리스트 (정산 대상)")
     private List<ExpenseParticipantDto> participants;
 }

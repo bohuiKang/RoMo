@@ -1,25 +1,23 @@
+import uuid
+import json
 from fastapi import APIRouter, UploadFile, File, HTTPException
 from app.core.config import settings
-from app.schemas.ocr import OCRResult
-from app.engines.clova import ClovaOCRAdapter
+from app.core.redis import get_redis, ping_redis
+from app.schemas.ocr import JobQueued, JobStatus
 
 router = APIRouter(prefix="/ocr", tags=["ocr"])
 
-_adapters = {
-    "CLOVA": ClovaOCRAdapter,
-}
-
-
-def get_adapter():
-    adapter_cls = _adapters.get(settings.OCR_ENGINE)
-    if adapter_cls is None:
-        raise HTTPException(status_code=503, detail=f"OCR 엔진 미지원: {settings.OCR_ENGINE}")
-    return adapter_cls()
+OCR_JOB_TTL = 600  # 10분
 
 
 @router.get("/health")
 async def health():
-    return {"status": "ok", "ocr_engine": settings.OCR_ENGINE}
+    redis_ok = await ping_redis()
+    return {
+        "status": "ok" if redis_ok else "degraded",
+        "ocr_engine": settings.OCR_ENGINE,
+        "redis": "ok" if redis_ok else "unreachable",
+    }
 
 
 @router.get("/engine")
@@ -27,15 +25,30 @@ async def engine():
     return {"ocr_engine": settings.OCR_ENGINE}
 
 
-@router.post("/receipt", response_model=OCRResult)
+@router.post("/receipt", response_model=JobQueued)
 async def receipt(file: UploadFile = File(...)):
     if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(status_code=422, detail="이미지 파일만 업로드 가능합니다.")
 
     image_bytes = await file.read()
-    adapter = get_adapter()
-    try:
-        result = await adapter.process(image_bytes)
-    except NotImplementedError as e:
-        raise HTTPException(status_code=503, detail=str(e))
-    return result
+    if not image_bytes:
+        raise HTTPException(status_code=422, detail="빈 파일입니다.")
+    if len(image_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="파일 크기는 10MB 이하여야 합니다.")
+
+    job_id = f"ocr_{uuid.uuid4().hex[:8]}"
+    r = await get_redis()
+    await r.setex(f"ocr:job:{job_id}", OCR_JOB_TTL, json.dumps({"status": "queued"}))
+    await r.enqueue_job("process_ocr", job_id, image_bytes)
+
+    return JobQueued(job_id=job_id)
+
+
+@router.get("/status/{job_id}", response_model=JobStatus)
+async def status(job_id: str):
+    r = await get_redis()
+    raw = await r.get(f"ocr:job:{job_id}")
+    if raw is None:
+        raise HTTPException(status_code=404, detail="존재하지 않거나 만료된 job_id입니다.")
+    data = json.loads(raw)
+    return JobStatus(job_id=job_id, **data)

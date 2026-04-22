@@ -27,7 +27,7 @@ class JobQueued(BaseModel):
     estimated_seconds: int = 3
 
 
-class JobStatus(BaseModel):
+class JobStatusResponse(BaseModel):
     job_id: str
     status: Literal["queued", "processing", "done", "failed"]
     result: Optional[OCRResult] = None

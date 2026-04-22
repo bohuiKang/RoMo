@@ -3,11 +3,10 @@ import json
 from fastapi import APIRouter, UploadFile, File, HTTPException
 from app.core.config import settings
 from app.core.redis import get_redis, ping_redis
-from app.schemas.ocr import JobQueued, JobStatus
+from app.core.constants import OCR_JOB_TTL, OCR_JOB_KEY_PREFIX, JobStatus
+from app.schemas.ocr import JobQueued, JobStatusResponse
 
 router = APIRouter(prefix="/ocr", tags=["ocr"])
-
-OCR_JOB_TTL = 600  # 10분
 
 
 @router.get("/health")
@@ -38,17 +37,17 @@ async def receipt(file: UploadFile = File(...)):
 
     job_id = f"ocr_{uuid.uuid4().hex[:8]}"
     r = await get_redis()
-    await r.setex(f"ocr:job:{job_id}", OCR_JOB_TTL, json.dumps({"status": "queued"}))
+    await r.setex(f"{OCR_JOB_KEY_PREFIX}{job_id}", OCR_JOB_TTL, json.dumps({"status": JobStatus.QUEUED}))
     await r.enqueue_job("process_ocr", job_id, image_bytes)
 
     return JobQueued(job_id=job_id)
 
 
-@router.get("/status/{job_id}", response_model=JobStatus)
+@router.get("/status/{job_id}", response_model=JobStatusResponse)
 async def status(job_id: str):
     r = await get_redis()
-    raw = await r.get(f"ocr:job:{job_id}")
+    raw = await r.get(f"{OCR_JOB_KEY_PREFIX}{job_id}")
     if raw is None:
         raise HTTPException(status_code=404, detail="존재하지 않거나 만료된 job_id입니다.")
     data = json.loads(raw)
-    return JobStatus(job_id=job_id, **data)
+    return JobStatusResponse(job_id=job_id, **data)

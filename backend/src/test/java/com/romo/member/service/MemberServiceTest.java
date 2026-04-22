@@ -1,0 +1,289 @@
+package com.romo.member.service;
+
+import com.romo.common.exception.CustomException;
+import com.romo.common.exception.ErrorCode;
+import com.romo.member.dto.InviteLinkResponse;
+import com.romo.member.dto.MemberResponse;
+import com.romo.member.entity.Member;
+import com.romo.member.entity.MemberStatus;
+import com.romo.member.repository.MemberRepository;
+import com.romo.plan.entity.Plan;
+import com.romo.plan.entity.PlanType;
+import com.romo.plan.service.PlanService;
+import com.romo.user.entity.User;
+import com.romo.user.repository.UserRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class MemberServiceTest {
+
+    @Mock
+    private MemberRepository memberRepository;
+
+    @Mock
+    private PlanService planService;
+
+    @Mock
+    private UserRepository userRepository;
+
+    @InjectMocks
+    private MemberService memberService;
+
+    @Test
+    void getMembersReturnsActiveMembers() {
+        Long ownerId = 1L;
+        Long memberUserId = 2L;
+        Plan plan = plan(1L, ownerId);
+        Member ownerMember = member(10L, plan.getId(), ownerId);
+        Member activeMember = member(11L, plan.getId(), memberUserId);
+        User owner = user(ownerId, "owner");
+        User member = user(memberUserId, "member");
+
+        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(memberRepository.findAllByPlanIdAndStatus(plan.getId(), MemberStatus.ACTIVE))
+                .thenReturn(List.of(ownerMember, activeMember));
+        when(userRepository.findAllById(List.of(ownerId, memberUserId))).thenReturn(List.of(owner, member));
+
+        List<MemberResponse> responses = memberService.getMembers(ownerId, plan.getId());
+
+        assertThat(responses).hasSize(2);
+        assertThat(responses)
+                .extracting(MemberResponse::getUserId)
+                .containsExactly(ownerId, memberUserId);
+        assertThat(responses.get(0).isOwner()).isTrue();
+        assertThat(responses.get(1).isOwner()).isFalse();
+    }
+
+    @Test
+    void getMembersRejectsNonMember() {
+        Long ownerId = 1L;
+        Long nonMemberId = 3L;
+        Plan plan = plan(1L, ownerId);
+
+        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(memberRepository.existsByPlanIdAndUserIdAndStatus(plan.getId(), nonMemberId, MemberStatus.ACTIVE))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> memberService.getMembers(nonMemberId, plan.getId()))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.MEMBER_ACCESS_DENIED);
+    }
+
+    @Test
+    void createInviteLinkReusesExistingShareUrl() {
+        Long userId = 2L;
+        Plan plan = plan(1L, 1L);
+        ReflectionTestUtils.setField(plan, "shareUrl", "existing-share-url");
+
+        when(memberRepository.existsByPlanIdAndUserIdAndStatus(plan.getId(), userId, MemberStatus.ACTIVE))
+                .thenReturn(true);
+        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(planService.createInviteLink(userId, plan.getId(), "existing-share-url"))
+                .thenReturn("existing-share-url");
+
+        InviteLinkResponse response = memberService.createInviteLink(userId, plan.getId());
+
+        assertThat(response.getShareUrl()).isEqualTo("existing-share-url");
+        verify(planService).createInviteLink(userId, plan.getId(), "existing-share-url");
+    }
+
+    @Test
+    void createInviteLinkCreatesShareUrlOnlyWhenMissing() {
+        Long userId = 2L;
+        Plan plan = plan(1L, 1L);
+
+        when(memberRepository.existsByPlanIdAndUserIdAndStatus(plan.getId(), userId, MemberStatus.ACTIVE))
+                .thenReturn(true);
+        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(planService.createInviteLink(userId, plan.getId(), any(String.class)))
+                .thenAnswer(invocation -> invocation.getArgument(2));
+
+        InviteLinkResponse response = memberService.createInviteLink(userId, plan.getId());
+
+        assertThat(response.getShareUrl()).startsWith("romo-plan-1-");
+    }
+
+    @Test
+    void activeMemberCanCreateInviteLink() {
+        Long activeMemberId = 2L;
+        Plan plan = plan(1L, 1L);
+        ReflectionTestUtils.setField(plan, "shareUrl", "share-url");
+
+        when(memberRepository.existsByPlanIdAndUserIdAndStatus(plan.getId(), activeMemberId, MemberStatus.ACTIVE))
+                .thenReturn(true);
+        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(planService.createInviteLink(activeMemberId, plan.getId(), "share-url")).thenReturn("share-url");
+
+        InviteLinkResponse response = memberService.createInviteLink(activeMemberId, plan.getId());
+
+        assertThat(response.getShareUrl()).isEqualTo("share-url");
+    }
+
+    @Test
+    void joinPlanReactivatesLeftMember() {
+        Long userId = 2L;
+        Plan plan = plan(1L, 1L);
+        Member leftMember = member(10L, plan.getId(), userId);
+        leftMember.leave();
+        User user = user(userId, "member");
+
+        when(planService.getPlanByShareUrl("share-url")).thenReturn(plan);
+        when(memberRepository.findByPlanIdAndUserId(plan.getId(), userId)).thenReturn(Optional.of(leftMember));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
+        MemberResponse response = memberService.joinPlan(userId, "share-url");
+
+        assertThat(leftMember.getStatus()).isEqualTo(MemberStatus.ACTIVE);
+        assertThat(leftMember.getLeftAt()).isNull();
+        assertThat(response.getUserId()).isEqualTo(userId);
+        verify(memberRepository, never()).save(leftMember);
+    }
+
+    @Test
+    void joinPlanRejectsAlreadyActiveMember() {
+        Long userId = 2L;
+        Plan plan = plan(1L, 1L);
+        Member activeMember = member(10L, plan.getId(), userId);
+
+        when(planService.getPlanByShareUrl("share-url")).thenReturn(plan);
+        when(memberRepository.findByPlanIdAndUserId(plan.getId(), userId)).thenReturn(Optional.of(activeMember));
+
+        assertThatThrownBy(() -> memberService.joinPlan(userId, "share-url"))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.MEMBER_ALREADY_ACTIVE);
+    }
+
+    @Test
+    void transferOwnerSucceedsWhenNewOwnerIsActiveMember() {
+        Long ownerId = 1L;
+        Long newOwnerId = 2L;
+        Plan plan = plan(1L, ownerId);
+
+        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(memberRepository.existsByPlanIdAndUserIdAndStatus(plan.getId(), newOwnerId, MemberStatus.ACTIVE))
+                .thenReturn(true);
+
+        memberService.transferOwner(ownerId, plan.getId(), newOwnerId);
+
+        verify(planService).changeOwner(plan.getId(), ownerId, newOwnerId);
+    }
+
+    @Test
+    void transferOwnerRejectsNonOwner() {
+        Long ownerId = 1L;
+        Long nonOwnerId = 2L;
+        Long newOwnerId = 3L;
+        Plan plan = plan(1L, ownerId);
+
+        when(planService.getPlan(plan.getId())).thenReturn(plan);
+
+        assertThatThrownBy(() -> memberService.transferOwner(nonOwnerId, plan.getId(), newOwnerId))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.OWNER_REQUIRED);
+    }
+
+    @Test
+    void leavePlanMarksRegularMemberLeft() {
+        Long ownerId = 1L;
+        Long memberId = 2L;
+        Plan plan = plan(1L, ownerId);
+        Member member = member(10L, plan.getId(), memberId);
+
+        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(plan.getId(), memberId, MemberStatus.ACTIVE))
+                .thenReturn(Optional.of(member));
+
+        memberService.leavePlan(memberId, plan.getId());
+
+        assertThat(member.getStatus()).isEqualTo(MemberStatus.LEFT);
+        assertThat(member.getLeftAt()).isNotNull();
+        verify(planService, never()).deletePlanByMemberService(plan.getId());
+    }
+
+    @Test
+    void leavePlanDeletesPlanWhenOwnerIsLastActiveMember() {
+        Long ownerId = 1L;
+        Plan plan = plan(1L, ownerId);
+        Member ownerMember = member(10L, plan.getId(), ownerId);
+
+        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(plan.getId(), ownerId, MemberStatus.ACTIVE))
+                .thenReturn(Optional.of(ownerMember));
+        when(memberRepository.countByPlanIdAndStatus(plan.getId(), MemberStatus.ACTIVE)).thenReturn(1L);
+
+        memberService.leavePlan(ownerId, plan.getId());
+
+        assertThat(ownerMember.getStatus()).isEqualTo(MemberStatus.LEFT);
+        assertThat(ownerMember.getLeftAt()).isNotNull();
+        verify(planService).deletePlanByMemberService(plan.getId());
+    }
+
+    @Test
+    void leavePlanRejectsOwnerWhenOtherActiveMemberExists() {
+        Long ownerId = 1L;
+        Plan plan = plan(1L, ownerId);
+        Member ownerMember = member(10L, plan.getId(), ownerId);
+
+        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(plan.getId(), ownerId, MemberStatus.ACTIVE))
+                .thenReturn(Optional.of(ownerMember));
+        when(memberRepository.countByPlanIdAndStatus(plan.getId(), MemberStatus.ACTIVE)).thenReturn(2L);
+
+        assertThatThrownBy(() -> memberService.leavePlan(ownerId, plan.getId()))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.OWNER_LEAVE_NOT_ALLOWED);
+
+        assertThat(ownerMember.getStatus()).isEqualTo(MemberStatus.ACTIVE);
+        verify(planService, never()).deletePlanByMemberService(plan.getId());
+    }
+
+    private Plan plan(Long planId, Long ownerId) {
+        Plan plan = Plan.builder()
+                .title("plan")
+                .ownerId(ownerId)
+                .type(PlanType.MEETING)
+                .planStart(LocalDate.now())
+                .build();
+        ReflectionTestUtils.setField(plan, "id", planId);
+        return plan;
+    }
+
+    private Member member(Long memberId, Long planId, Long userId) {
+        Member member = Member.builder()
+                .planId(planId)
+                .userId(userId)
+                .build();
+        ReflectionTestUtils.setField(member, "id", memberId);
+        return member;
+    }
+
+    private User user(Long userId, String username) {
+        User user = User.builder()
+                .email(username + "@romo.com")
+                .username(username)
+                .role(User.Role.ROLE_USER)
+                .build();
+        ReflectionTestUtils.setField(user, "id", userId);
+        return user;
+    }
+}

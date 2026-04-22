@@ -55,6 +55,45 @@ curl http://localhost:3000
 
 HTML이 출력되면 프론트엔드 컨테이너가 정상적으로 실행된 것입니다.
 
+## Docker Compose 실행
+
+루트 `docker-compose.yml`에 `frontend` 서비스가 추가되어 있습니다.
+
+`.env` 파일에는 다음 값이 필요합니다.
+
+```env
+FRONTEND_PORT=3000
+FRONTEND_URL=http://localhost:3000
+```
+
+프론트엔드 서비스만 빌드하고 실행하려면 레포지토리 루트에서 다음 명령을 사용합니다.
+
+```bash
+docker compose up -d --build frontend
+```
+
+로그 확인:
+
+```bash
+docker compose logs -f frontend
+```
+
+healthcheck 상태 확인:
+
+```bash
+docker compose ps frontend
+```
+
+`healthy`로 표시되면 Next.js 서버가 컨테이너 내부에서 HTTP 응답을 정상적으로 반환하는 상태입니다.
+
+중지:
+
+```bash
+docker compose stop frontend
+```
+
+전체 서비스를 함께 실행하는 경우에는 기존 compose 실행 방식에 따라 실행하면 됩니다.
+
 ## 백그라운드 실행
 
 터미널을 점유하지 않고 실행하려면 `-d` 옵션을 사용합니다.
@@ -84,18 +123,18 @@ docker run -d --name romo-frontend -p 3000:3000 romo-frontend:local
 
 ## API 호출 방식
 
-현재 배포 구조에서는 Nginx가 프론트엔드와 백엔드 요청을 나눠서 처리하는 것을 기준으로 합니다.
+API 호출 경로는 백엔드 API 명세와 Nginx 프록시 설정에 맞춰 연동합니다.
 
-예상 구조:
+예를 들어 Nginx가 같은 도메인에서 API 요청을 백엔드로 프록시하는 구조라면, 프론트엔드에서는 상대 경로를 사용할 수 있습니다.
 
 ```text
 사용자 브라우저
 → Nginx
-   → /      : frontend:3000
-   → /api   : backend:8080
+   → 프론트엔드 요청 : frontend:3000
+   → API 요청       : backend
 ```
 
-따라서 프론트엔드에서는 백엔드 API를 호출할 때 서버 내부 주소를 직접 사용하지 않습니다.
+이 경우 프론트엔드에서는 서버 내부 주소를 직접 사용하지 않습니다.
 
 사용하지 않는 방식:
 
@@ -104,13 +143,13 @@ fetch("http://backend:8080/api/plans");
 fetch("http://localhost:8080/api/plans");
 ```
 
-권장 방식:
+상대 경로 예시:
 
 ```ts
 fetch("/api/plans");
 ```
 
-즉, 프론트엔드는 `/api/...` 상대 경로로 요청하고, Nginx가 해당 요청을 백엔드로 프록시합니다.
+단, 실제 API prefix와 endpoint는 백엔드 API 명세 및 infra의 Nginx 설정에 맞춰 결정합니다.
 
 ## 환경 변수
 
@@ -125,7 +164,7 @@ docker build \
   ./frontend
 ```
 
-현재 Nginx에서 `/api`를 백엔드로 프록시하는 구조라면, 프론트엔드는 별도 API 도메인을 몰라도 됩니다.
+Nginx에서 같은 도메인으로 API 요청을 프록시하는 구조라면, 프론트엔드는 별도 API 도메인을 몰라도 됩니다.
 
 ## Infra 전달 내용
 
@@ -136,7 +175,10 @@ infra 담당자에게 전달할 핵심 내용은 다음과 같습니다.
 Docker build context는 ./frontend 입니다.
 Dockerfile 위치는 ./frontend/Dockerfile 입니다.
 컨테이너 내부 포트는 3000입니다.
-Nginx에서 / 경로는 frontend:3000으로 프록시하면 됩니다.
+루트 docker-compose.yml에 frontend 서비스가 추가되어 있습니다.
+외부 포트는 FRONTEND_PORT 값으로 조정할 수 있습니다.
+frontend 서비스에는 Next.js 서버 응답 확인용 healthcheck가 포함되어 있습니다.
+외부 포트, 도메인, SSL, Nginx 라우팅은 infra 쪽 설정에 맞춰 결정하면 됩니다.
 ```
 
 ## 현재 확인된 내용
@@ -145,6 +187,7 @@ Nginx에서 / 경로는 frontend:3000으로 프록시하면 됩니다.
 
 - Docker 이미지 빌드 성공
 - Docker 컨테이너 실행 성공
+- Docker Compose frontend 서비스 인식 확인
 - Next.js 서버 Ready 로그 확인
 - `curl http://localhost:3000` 실행 시 HTML 출력 확인
 

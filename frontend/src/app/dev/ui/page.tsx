@@ -3,6 +3,8 @@ import { AppShell } from "@/components/layout/AppShell";
 import { BottomActionBar } from "@/components/layout/BottomActionBar";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/Button";
+import { FormField } from "@/components/ui/FormField";
+import { Input } from "@/components/ui/Input";
 
 export default function DevUiPage() {
   return (
@@ -128,6 +130,67 @@ export default function DevUiPage() {
               <p className="text-sm font-medium text-foreground">Full width</p>
               <Button fullWidth>Continue</Button>
             </div>
+          </div>
+        </section>
+
+        {/* Input과 FormField 컴포넌트의 기본 입력, 안내 문구, 오류 상태를 확인합니다. */}
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold text-foreground">
+              Input / FormField
+            </h2>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">
+              label, placeholder, hint, required, error, invalid 조합을
+              확인합니다.
+            </p>
+          </div>
+
+          <div className="space-y-5 rounded-[var(--radius-md)] border border-border bg-surface p-5 shadow-card">
+            {/* 기본 label과 placeholder가 있는 입력 필드를 확인합니다. */}
+            <FormField label="Plan name" htmlFor="showcase-plan-name">
+              <Input
+                id="showcase-plan-name"
+                placeholder="여행 이름을 입력하세요"
+              />
+            </FormField>
+
+            {/* required 표시와 hint 문구가 함께 보이는지 확인합니다. */}
+            <FormField
+              label="Member name"
+              htmlFor="showcase-member-name"
+              required
+              hint="초대할 멤버의 이름을 입력합니다."
+            >
+              <Input id="showcase-member-name" placeholder="예: 김싸피" />
+            </FormField>
+
+            {/* invalid input border와 error message가 danger 색상으로 표시되는지 확인합니다. */}
+            <FormField
+              label="Budget"
+              htmlFor="showcase-budget"
+              error="예산은 0보다 큰 숫자로 입력해야 합니다."
+            >
+              <Input
+                id="showcase-budget"
+                inputMode="numeric"
+                invalid
+                placeholder="0"
+                defaultValue="-1000"
+              />
+            </FormField>
+
+            {/* disabled 입력 필드가 브라우저 기본 비활성 상태와 함께 보이는지 확인합니다. */}
+            <FormField
+              label="Invite code"
+              htmlFor="showcase-invite-code"
+              hint="초대 코드가 발급되면 자동으로 채워집니다."
+            >
+              <Input
+                id="showcase-invite-code"
+                disabled
+                placeholder="자동 생성 예정"
+              />
+            </FormField>
           </div>
         </section>
       </PageContainer>

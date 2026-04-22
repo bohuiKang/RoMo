@@ -11,6 +11,7 @@ services:
       - ./infra/nginx/certs:/etc/nginx/certs:ro
 
     depends_on:
+      - frontend
       - backend-blue
     restart: unless-stopped
 

@@ -62,7 +62,7 @@ const providerConfig: Record<
       </svg>
     ),
     className:
-      "bg-white text-[#636363] shadow-[0_0_3px_rgba(0,0,0,0.08),0_2px_3px_rgba(0,0,0,0.17)]",
+      "bg-surface text-[#636363] shadow-[0_0_3px_rgba(0,0,0,0.08),0_2px_3px_rgba(0,0,0,0.17)]",
   },
 };
 

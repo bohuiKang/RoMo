@@ -18,7 +18,7 @@ export function AuthInput({
   return (
     <div
       className={cn(
-        "flex h-14 w-full items-center rounded-[var(--radius-pill)] border bg-white px-6 shadow-[0_6px_20px_2px_rgba(0,0,0,0.05)]",
+        "flex h-14 w-full items-center rounded-[var(--radius-pill)] border bg-surface px-6 shadow-[0_6px_20px_2px_rgba(0,0,0,0.05)]",
         invalid ? "border-danger" : "border-transparent",
         disabled && "opacity-60",
         wrapperClassName,

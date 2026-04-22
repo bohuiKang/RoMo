@@ -25,8 +25,8 @@ function BackIcon() {
 
 export function SignupView() {
   return (
-    <div className="min-h-dvh bg-[#f9fafb] text-[#101828]">
-      <div className="mx-auto flex min-h-dvh w-full max-w-[448px] flex-col bg-[#f9fafb]">
+    <div className="min-h-dvh bg-background text-[#101828]">
+      <div className="mx-auto flex min-h-dvh w-full max-w-[var(--app-max-width)] flex-col bg-background">
         <header className="flex h-[65px] shrink-0 items-center px-5">
           <Link
             href="/login"
@@ -56,7 +56,7 @@ export function SignupView() {
                 />
                 <button
                   type="button"
-                  className="h-14 w-16 shrink-0 rounded-[var(--radius-pill)] bg-[#55d2c3] text-sm font-medium leading-5 text-white opacity-50 shadow-[0_6px_20px_rgba(0,0,0,0.05)]"
+                  className="h-14 w-16 shrink-0 rounded-[var(--radius-pill)] bg-primary text-sm font-medium leading-5 text-primary-foreground opacity-50 shadow-[0_6px_20px_rgba(0,0,0,0.05)]"
                 >
                   전송
                 </button>
@@ -86,8 +86,8 @@ export function SignupView() {
           </Button>
 
           <div className="relative flex h-5 items-center justify-center">
-            <div className="absolute inset-x-0 top-1/2 border-t border-[#e5e7eb]" />
-            <span className="relative bg-[#f9fafb] px-4 text-sm leading-5 text-[#6a7282]">
+            <div className="absolute inset-x-0 top-1/2 border-t border-border" />
+            <span className="relative bg-background px-4 text-sm leading-5 text-[#6a7282]">
               또는 이메일로
             </span>
           </div>
@@ -100,11 +100,11 @@ export function SignupView() {
 
           <p className="px-[18px] text-center text-sm leading-[22.75px] text-[#6a7282]">
             가입 시{" "}
-            <Link href="/terms" className="text-[#55d2c3]">
+            <Link href="/terms" className="text-primary">
               서비스 약관
             </Link>
             과{" "}
-            <Link href="/privacy" className="text-[#55d2c3]">
+            <Link href="/privacy" className="text-primary">
               개인정보 처리방침
             </Link>
             에 동의하게 됩니다
@@ -112,7 +112,7 @@ export function SignupView() {
 
           <p className="text-center text-sm leading-5 text-[#4a5565]">
             계정이 있으신가요?{" "}
-            <Link href="/login" className="text-[#55d2c3]">
+            <Link href="/login" className="text-primary">
               로그인
             </Link>
           </p>

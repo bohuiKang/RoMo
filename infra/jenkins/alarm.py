@@ -8,7 +8,7 @@ RULES = {
     "INFRA": [r"docker", r"compose", r"yaml", r"context canceled", r"nginx", r"certificate"],
     "AI": [r"uvicorn", r"fastapi", r"pydantic", r"ocr_engine", r"gemini", r"arq"],
     "BACKEND": [r"spring", r"gradle", r"junit", r"nullpointerexception", r"sqlexception"],
-    "FRONTEND": [r"next\\.js", r"next build", r"npm", r"eslint", r"react"],
+    "FRONTEND": [r"next\.js", r"next build", r"npm", r"eslint", r"react"],
 }
 
 # 로그 내용을 분석하여 관련 팀을 감지하는 함수

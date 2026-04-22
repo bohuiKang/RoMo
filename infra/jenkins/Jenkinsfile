@@ -26,6 +26,7 @@ pipeline {
         MM_WEBHOOK = credentials('mattermost-webhook-url')
         DEPLOY_PATH = '/home/ubuntu/S14P31F204'
         GIT_CREDENTIALS_ID = 'gitlab-http-creds'
+        GIT_REPO_URL = 'https://lab.ssafy.com/s14-final/S14P31F204.git'
     }
 
     stages {
@@ -86,10 +87,11 @@ pipeline {
                 '''
             }
         }
-
+        // Deploy 단계는 dev 브랜치에서만 실행
+        // 현재는 블루 그린 배포 방식이 적용되어있지 않지만, 추후 적용 시 배포 스크립트 수정 필요
         stage('Deploy') {
             when {
-                expression { env.BUILT_BRANCH == 'develop' }
+                expression { env.BUILT_BRANCH == 'dev' }
             }
             steps {
                 withCredentials([usernamePassword(
@@ -106,20 +108,24 @@ pipeline {
                         echo "[Deploy] git safe.directory 등록"
                         git config --global --add safe.directory "${DEPLOY_PATH}"
 
-                        echo "[Deploy] origin URL 설정"
-                        git remote set-url origin https://lab.ssafy.com/s14-final/S14P31F204.git
-
                         echo "[Deploy] develop 최신 코드 fetch"
-                        git -c "credential.helper=!f() { echo username=${GIT_USERNAME}; echo password=${GIT_PASSWORD}; }; f" fetch origin develop
+                        ASKPASS_SCRIPT="$(mktemp)"
+                        cat > "${ASKPASS_SCRIPT}" <<EOF
+#!/bin/sh
+case "\$1" in
+  *Username*) echo "${GIT_USERNAME}" ;;
+  *Password*) echo "${GIT_PASSWORD}" ;;
+esac
+EOF
+                        chmod 700 "${ASKPASS_SCRIPT}"
+                        GIT_ASKPASS="${ASKPASS_SCRIPT}" GIT_TERMINAL_PROMPT=0 git fetch "${GIT_REPO_URL}" develop
+                        rm -f "${ASKPASS_SCRIPT}"
 
                         echo "[Deploy] origin/develop 기준 동기화"
-                        git reset --hard origin/develop
+                        git reset --hard FETCH_HEAD
 
                         echo "[Deploy] 앱 서비스만 재배포"
                         docker compose -f docker-compose.deploy.yml up -d --build frontend backend-blue backend-green ai nginx
-
-                        echo "[Deploy] 미사용 이미지 정리"
-                        docker image prune -f
                     '''
                 }
 

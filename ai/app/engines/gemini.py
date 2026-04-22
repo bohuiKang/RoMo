@@ -10,15 +10,8 @@ from app.engines.base import OCRAdapter
 from app.schemas.ocr import OCRResult, OCRItem
 from app.core.config import settings
 
-# 신뢰도 계산에 사용할 필수 필드
-_CONFIDENCE_FIELDS = ["merchant_name", "date", "time", "total_amount", "business_number"]
-
-
-def _calc_confidence(parsed: dict) -> float:
-    """필수 필드 채움률로 OCR 신뢰도를 계산 (0.0 ~ 1.0)"""
-    filled = sum(1 for f in _CONFIDENCE_FIELDS if parsed.get(f))
-    return round(filled / len(_CONFIDENCE_FIELDS), 2)
-
+# 지원 카테고리 목록 (프롬프트와 단일 출처로 관리)
+_RECEIPT_CATEGORIES = ["숙박", "항공", "교통", "관광", "식비", "쇼핑"]
 
 # JSON Schema 강제 모드: 모델이 이 스키마에 맞는 토큰만 샘플링
 # → 마크다운 코드블록 wrap, 자연어 전환 불필요
@@ -47,10 +40,21 @@ _RESPONSE_SCHEMA = {
     "required": ["merchant_name", "date", "time", "total_amount", "business_number", "items"],
 }
 
-_PROMPT = """영수증 이미지에서 아래 필드를 추출하세요.
+# _RESPONSE_SCHEMA의 required에서 파생 → 스키마 변경 시 자동 반영 (items 제외: 배열이라 항상 채워짐)
+_CONFIDENCE_FIELDS = [f for f in _RESPONSE_SCHEMA["required"] if f != "items"]
+
+
+def _calc_confidence(parsed: dict) -> float:
+    """필수 필드 채움률로 OCR 신뢰도를 계산 (0.0 ~ 1.0)"""
+    filled = sum(1 for f in _CONFIDENCE_FIELDS if parsed.get(f))
+    return round(filled / len(_CONFIDENCE_FIELDS), 2)
+
+
+_CATEGORIES_STR = ", ".join(f'"{c}"' for c in _RECEIPT_CATEGORIES)
+_PROMPT = f"""영수증 이미지에서 아래 필드를 추출하세요.
 
 - merchant_name: 가맹점(상호)명 (없으면 null)
-- category: merchant_name과 items를 보고 판단하여 "숙박", "항공", "교통", "관광", "식비", "쇼핑" 중 하나로 작성 (없으면 null)
+- category: merchant_name과 items를 보고 판단하여 {_CATEGORIES_STR} 중 하나로 작성 (없으면 null)
 - date: 날짜 (YYYY-MM-DD, 없으면 null)
 - time: 시간 (HH:MM, 없으면 null)
 - total_amount: 최종 실결제 금액 (정수, 없으면 null)

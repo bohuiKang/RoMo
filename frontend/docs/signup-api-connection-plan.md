@@ -168,6 +168,44 @@ export const env = {
 개발 기본값은 `http://localhost:8080`으로 둔다.
 나중에 배포 환경에서는 `NEXT_PUBLIC_API_BASE_URL`로 교체한다.
 
+이 설정은 백엔드를 Docker로 실행하는지, 로컬에서 직접 실행하는지와 별개로 필요하다.
+프론트는 회원가입 API를 호출할 때 백엔드가 어느 origin에 있는지 알아야 한다.
+
+로컬 개발에서는 다음 구조를 기본으로 본다.
+
+```text
+Frontend: http://localhost:3000
+Backend:  http://localhost:8080
+```
+
+따라서 지금 단계에서는 코드에 fallback 값을 둔다.
+
+```ts
+export const env = {
+  apiBaseUrl: process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080",
+} as const;
+```
+
+이렇게 하면 `frontend/.env.local`이 없어도 로컬 백엔드가 `8080` 포트로 떠 있으면 API 연결을 확인할 수 있다.
+
+추후 환경별로 API 주소를 분리할 때는 `frontend/.env.local` 또는 배포 환경 변수에 다음 값을 둔다.
+
+```env
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8080
+```
+
+운영/개발 서버에서는 다음처럼 실제 API 주소로 바꾼다.
+
+```env
+NEXT_PUBLIC_API_BASE_URL=https://api.example.com
+```
+
+주의:
+
+- `NEXT_PUBLIC_` prefix가 붙은 값은 브라우저 번들에 노출된다.
+- API base URL은 비밀값이 아니므로 노출되어도 괜찮다.
+- DB password, JWT secret, OAuth client secret 같은 값은 절대 `NEXT_PUBLIC_` 환경변수에 넣지 않는다.
+
 ### 5.2 공통 API client 추가
 
 파일:
@@ -494,4 +532,3 @@ git switch -c codex/connect-signup-api
 - 성공 시 `/login`으로 이동한다.
 - 실패 시 백엔드 에러 메시지가 표시된다.
 - `npm.cmd run lint`가 통과한다.
-

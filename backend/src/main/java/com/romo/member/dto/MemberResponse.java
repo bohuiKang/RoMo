@@ -40,7 +40,7 @@ public class MemberResponse {
                 .username(user.getUsername())
                 .profileImageUrl(user.getProfileImageUrl())
                 .status(member.getStatus().name())
-                .owner(member.getUserId().equals(ownerId))
+                .owner(java.util.Objects.equals(member.getUserId(), ownerId))
                 .leftAt(member.getLeftAt())
                 .build();
     }

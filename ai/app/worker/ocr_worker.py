@@ -1,6 +1,5 @@
 import json
 from arq import ArqRedis
-from app.core.config import settings
 from app.core.constants import OCR_JOB_TTL, OCR_JOB_KEY_PREFIX, JobStatus
 from app.engines.gemini import GeminiVisionOCRAdapter
 
@@ -25,10 +24,3 @@ async def process_ocr(ctx: dict, job_id: str, image: bytes) -> None:
         }))
 
 
-class WorkerSettings:
-    functions = [process_ocr]
-    redis_settings = {
-        "host": settings.REDIS_HOST,
-        "port": settings.REDIS_PORT,
-    }
-    job_timeout = 30

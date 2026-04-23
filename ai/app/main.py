@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from app.core import redis
 from app.api.ocr import router as ocr_router
+from app.api.stt import router as stt_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -37,3 +38,4 @@ async def log_requests(request: Request, call_next):
 
 
 app.include_router(ocr_router)
+# app.include_router(stt_router)  # Phase 2에서 활성화

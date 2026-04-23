@@ -34,12 +34,18 @@ public class MemberResponse {
     private LocalDateTime leftAt;
 
     public static MemberResponse from(Member member, User user, Long ownerId) {
+        if (member == null) {
+            throw new IllegalArgumentException("member must not be null");
+        }
+        if (user == null) {
+            throw new IllegalArgumentException("user must not be null");
+        }
         return MemberResponse.builder()
                 .memberId(member.getId())
                 .userId(member.getUserId())
                 .username(user.getUsername())
                 .profileImageUrl(user.getProfileImageUrl())
-                .status(member.getStatus().name())
+                .status(member.getStatus() != null ? member.getStatus().name() : null)
                 .owner(java.util.Objects.equals(member.getUserId(), ownerId))
                 .leftAt(member.getLeftAt())
                 .build();

@@ -80,8 +80,8 @@ export function SignupForm() {
     };
 
   /**
-    * 회원가입 폼 validation을 실행한 뒤 백엔드 회원가입 API를 호출합니다.
-    */
+   * 회원가입 폼 validation을 실행한 뒤 백엔드 회원가입 API를 호출합니다.
+   */
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     // 브라우저가 자동 새로고침하는거 막음
     event.preventDefault();
@@ -90,7 +90,7 @@ export function SignupForm() {
     const nextErrors = validateSignup(values);
     setErrors(nextErrors);
     
-    // error 상태면 제출을 안함
+    // validation 에러가 있으면 API 요청을 보내지 않음
     if (Object.keys(nextErrors).length > 0) {
       return;
     }
@@ -188,7 +188,7 @@ export function SignupForm() {
           />
         </AuthField>
       </div>
-      
+
         {formError ? (
           <p className="text-center text-sm leading-5 text-danger">{formError}</p>
         ) : null}
@@ -196,9 +196,10 @@ export function SignupForm() {
       <Button
         type="submit"
         fullWidth
+        disabled={isSubmitting}
         className="h-12 text-sm leading-5 shadow-[0_1px_3px_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.1)]"
       >
-        회원가입
+        {isSubmitting ? "회원가입 중..." : "회원가입"}
       </Button>
     </form>
   );

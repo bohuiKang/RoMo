@@ -25,7 +25,8 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.any;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -114,7 +115,7 @@ class MemberServiceTest {
         when(memberRepository.existsByPlanIdAndUserIdAndStatus(plan.getId(), userId, MemberStatus.ACTIVE))
                 .thenReturn(true);
         when(planService.getPlan(plan.getId())).thenReturn(plan);
-        when(planService.createInviteLink(userId, plan.getId(), any(String.class)))
+        when(planService.createInviteLink(eq(userId), eq(plan.getId()), any(String.class)))
                 .thenAnswer(invocation -> invocation.getArgument(2));
 
         InviteLinkResponse response = memberService.createInviteLink(userId, plan.getId());

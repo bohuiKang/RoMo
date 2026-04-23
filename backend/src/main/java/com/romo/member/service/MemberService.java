@@ -16,8 +16,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.List;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -28,6 +29,8 @@ public class MemberService {
     private final PlanService planService;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     public List<MemberResponse> getMembers(Long currentUserId, Long planId) {
         Plan plan = planService.getPlan(planId);
@@ -48,7 +51,7 @@ public class MemberService {
         Plan plan = planService.getPlan(planId);
         String inviteToken = plan.getInviteToken();
         if (inviteToken == null || inviteToken.isBlank()) {
-            inviteToken = "romo-plan-" + planId + "-" + UUID.randomUUID();
+            inviteToken = generateInviteToken();
         }
 
         String savedInviteToken = planService.createInviteLink(currentUserId, planId, inviteToken);
@@ -138,5 +141,11 @@ public class MemberService {
         if (!plan.getOwnerId().equals(userId)) {
             throw new CustomException(ErrorCode.OWNER_REQUIRED);
         }
+    }
+
+    private String generateInviteToken() {
+        byte[] randomBytes = new byte[20];
+        SECURE_RANDOM.nextBytes(randomBytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
     }
 }

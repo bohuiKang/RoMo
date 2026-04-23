@@ -124,7 +124,10 @@ class MemberServiceTest {
 
         InviteLinkResponse response = memberService.createInviteLink(userId, plan.getId());
 
-        assertThat(response.getInviteToken()).startsWith("romo-plan-1-");
+        assertThat(response.getInviteToken())
+                .hasSizeGreaterThanOrEqualTo(27)
+                .matches("^[A-Za-z0-9_-]+$")
+                .doesNotContain("romo-plan-");
     }
 
     @Test

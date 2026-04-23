@@ -2,6 +2,10 @@ package com.romo.security.config;
 
 import com.romo.security.jwt.JwtAuthenticationFilter;
 import com.romo.security.jwt.JwtProvider;
+import com.romo.security.oauth2.CustomOAuth2UserService;
+import com.romo.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository;
+import com.romo.security.oauth2.OAuth2FailureHandler;
+import com.romo.security.oauth2.OAuth2SuccessHandler;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -33,6 +37,10 @@ public class SecurityConfig {
 
     private final JwtProvider jwtProvider;
     private final CustomAuthenticationEntryPoint authenticationEntryPoint;
+    private final CustomOAuth2UserService customOAuth2UserService;
+    private final OAuth2SuccessHandler oAuth2SuccessHandler;
+    private final OAuth2FailureHandler oAuth2FailureHandler;
+    private final HttpCookieOAuth2AuthorizationRequestRepository authorizationRequestRepository;
 
     @Value("${frontend.url:http://localhost:5173}")
     private String frontendBaseUrl;
@@ -65,10 +73,10 @@ public class SecurityConfig {
             // 요청 권한 설정
             .authorizeHttpRequests(auth -> auth
                 // 1. 인증 없이 접근 가능한 정적 리소스
-                .requestMatchers("/", "/index.html", "/signup-test.html", "/static/**", "/css/**", "/js/**", "/images/**", "/favicon.ico").permitAll()
+                .requestMatchers("/", "/index.html", "/signup-test.html", "/expense-test.html", "/static/**", "/css/**", "/js/**", "/images/**", "/favicon.ico").permitAll()
                 
                 // 2. 인증 없이 접근 가능한 API (Auth, Swagger, Actuator)
-                .requestMatchers("/api/auth/**", "/oauth2/**", "/login/**", "/error").permitAll()
+                .requestMatchers("/api/auth/**", "/oauth2/**", "/login/**", "/api/login/oauth2/code/**", "/error").permitAll()
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-resources/**", "/webjars/**").permitAll()
                 .requestMatchers("/actuator/**").permitAll()
                 
@@ -79,6 +87,17 @@ public class SecurityConfig {
                 .anyRequest().authenticated())
 
             // JWT 필터 추가
+            .oauth2Login(oauth2 -> oauth2
+                .authorizationEndpoint(endpoint -> endpoint
+                    .baseUri("/oauth2/authorization")
+                    .authorizationRequestRepository(authorizationRequestRepository))
+                .redirectionEndpoint(endpoint -> endpoint
+                    .baseUri("/api/login/oauth2/code/*"))
+                .userInfoEndpoint(endpoint -> endpoint
+                    .userService(customOAuth2UserService))
+                .successHandler(oAuth2SuccessHandler)
+                .failureHandler(oAuth2FailureHandler))
+
             .addFilterBefore(new JwtAuthenticationFilter(jwtProvider),
                 UsernamePasswordAuthenticationFilter.class);
 

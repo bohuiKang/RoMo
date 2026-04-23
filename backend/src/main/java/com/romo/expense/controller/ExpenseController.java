@@ -4,71 +4,83 @@ import com.romo.common.dto.ApiResponse;
 import com.romo.common.util.SecurityUtil;
 import com.romo.expense.dto.ExpenseCreateRequest;
 import com.romo.expense.dto.ExpenseResponse;
+import com.romo.expense.dto.ExpenseSettlementCompleteResponse;
+import com.romo.expense.dto.ExpenseSettlementDateSummaryResponse;
+import com.romo.expense.dto.ExpenseSettlementPreviewResponse;
+import com.romo.expense.dto.ExpenseSettlementRequest;
 import com.romo.expense.dto.ExpenseUpdateRequest;
+import com.romo.expense.dto.ReceiptUploadResponse;
 import com.romo.expense.service.ExpenseService;
+import com.romo.expense.service.ReceiptStorageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
 /**
- * 지출 관리 컨트롤러
- * 인증 회원 전용 API
+ * 지출 정보 관리 컨트롤러
+ * 프론트 연동용 CRUD 및 정산 API
  */
-@Tag(name = "Expense", description = "지출 관리 API")
+@Tag(name = "Expense", description = "지출 정보 관리 API")
 @RestController
 @RequestMapping("/api/expense")
 @RequiredArgsConstructor
 public class ExpenseController {
 
     private final ExpenseService expenseService;
+    private final ReceiptStorageService receiptStorageService;
     private final SecurityUtil securityUtil;
 
     /**
-     * [지출 내역 생성]
-     * 여행 중 발생한 신규 지출 등록 및 정산 데이터 생성
+     * [지출 정보 생성]
+     * 플랜 내 새로운 지출 정보를 입력받아 생성
      * @param authentication 인증 객체
      * @param request 지출 생성 요청 데이터
      */
-    @Operation(summary = "지출 내역 생성", description = "여행 중 발생한 지출 내역을 생성합니다.")
+    @Operation(summary = "지출 정보 생성", description = "플랜 내 새로운 지출 정보를 생성합니다.")
     @PostMapping
     public ResponseEntity<ApiResponse<ExpenseResponse>> createExpense(
-            Authentication authentication
-          , @Valid @RequestBody ExpenseCreateRequest request) {
+            Authentication authentication,
+            @Valid @RequestBody ExpenseCreateRequest request) {
 
-        // SecurityUtil을 사용하여 현재 유저 ID 조회
         Long userId = securityUtil.getCurrentUserId(authentication);
-
-        // 지출 생성 (ID 기반)
         ExpenseResponse response = expenseService.createExpense(request, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.CREATED.value(), "생성 완료", response));
     }
 
     /**
-     * [지출 내역 수정]
-     * 기존 지출 정보를 수정하며, 낙관적 잠금(Version)을 사용하여 동시성 제어
+     * [지출 정보 수정]
+     * 기존 지출 정보를 수정, 충돌 방지를 위해 version 값을 함께 전달
      * @param authentication 인증 객체
-     * @param id 지출 내역 ID
+     * @param id 지출 ID
      * @param request 지출 수정 요청 데이터
      */
-    @Operation(summary = "지출 내역 수정", description = "기존 지출 내역을 수정합니다. 낙관적 잠금을 사용하여 동시 수정을 방지합니다.")
+    @Operation(summary = "지출 정보 수정", description = "기존 지출 정보를 수정합니다. 버전 충돌 검사를 함께 수행합니다.")
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<ExpenseResponse>> updateExpense(
-            Authentication authentication
-          , @PathVariable Long id
-          , @Valid @RequestBody ExpenseUpdateRequest request) {
+            Authentication authentication,
+            @PathVariable Long id,
+            @Valid @RequestBody ExpenseUpdateRequest request) {
 
-        // 현재 유저 ID 조회
         Long userId = securityUtil.getCurrentUserId(authentication);
-
-        // 지출 수정
         ExpenseResponse response = expenseService.updateExpense(id, request, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", response));
@@ -76,69 +88,149 @@ public class ExpenseController {
 
     /**
      * [지출 순서 일괄 수정]
-     * 드래그 앤 드롭 등으로 변경된 지출의 정렬 순서를 일괄 수정
-     * @param expenseIds 변경된 순서의 지출 ID 리스트
+     * 사용자가 정렬한 지출 순서를 일괄 반영
+     * @param authentication 인증 객체
+     * @param expenseIds 정렬된 순서의 지출 ID 목록
      */
-    @Operation(summary = "지출 순서 일괄 수정", description = "드래그 앤 드롭 등으로 변경된 지출의 정렬 순서를 일괄 수정합니다.")
+    @Operation(summary = "지출 순서 일괄 수정", description = "사용자가 정렬한 지출 순서를 일괄 수정합니다.")
     @PatchMapping("/order")
     public ResponseEntity<ApiResponse<Void>> updateExpenseOrders(
+            Authentication authentication,
             @RequestBody List<Long> expenseIds) {
 
-        expenseService.updateExpenseOrders(expenseIds);
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        expenseService.updateExpenseOrders(expenseIds, userId);
 
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "순서 변경 완료"));
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "순서 반영 완료"));
     }
 
     /**
-     * [지출 내역 삭제]
-     * 특정 지출 내역 삭제 및 정산 합계 재계산
+     * [지출 정보 삭제]
+     * 특정 지출 정보를 삭제
      * @param authentication 인증 객체
-     * @param id 지출 내역 ID
+     * @param id 지출 ID
      */
-    @Operation(summary = "지출 내역 삭제", description = "특정 지출 내역을 삭제합니다.")
+    @Operation(summary = "지출 정보 삭제", description = "특정 지출 정보를 삭제합니다.")
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> deleteExpense(
-            Authentication authentication
-          , @PathVariable Long id) {
+            Authentication authentication,
+            @PathVariable Long id) {
 
-        // 현재 유저 ID 조회
         Long userId = securityUtil.getCurrentUserId(authentication);
-
-        // 지출 삭제
         expenseService.deleteExpense(id, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "삭제 완료"));
     }
 
     /**
-     * [여행별 지출 목록 조회]
-     * 특정 플랜(여행)에 딸린 모든 지출 내역 조회
-     * @param planId 여행 플랜 ID
+     * [플랜별 지출 목록 조회]
+     * 특정 플랜에 포함된 전체 지출 목록 조회
+     * @param authentication 인증 객체
+     * @param planId 플랜 ID
      */
-    @Operation(summary = "여행별 지출 목록 조회", description = "특정 여행(Plan)에 등록된 모든 지출 목록을 조회합니다.")
+    @Operation(summary = "플랜별 지출 목록 조회", description = "특정 플랜에 포함된 전체 지출 목록을 조회합니다.")
     @GetMapping("/plan/{planId}")
     public ResponseEntity<ApiResponse<List<ExpenseResponse>>> getExpensesByPlan(
+            Authentication authentication,
             @PathVariable Long planId) {
 
-        // 목록 조회
-        List<ExpenseResponse> responses = expenseService.getExpensesByPlan(planId);
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        List<ExpenseResponse> responses = expenseService.getExpensesByPlan(planId, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "조회 완료", responses));
     }
 
     /**
      * [지출 상세 조회]
-     * 특정 지출 내역의 참여자, 결제자 등 상세 데이터 정보 조회
-     * @param id 지출 내역 ID
+     * 특정 지출 정보의 상세 데이터 조회
+     * @param authentication 인증 객체
+     * @param id 지출 ID
      */
-    @Operation(summary = "지출 상세 조회", description = "특정 지출 내역의 상세 정보를 조회합니다.")
+    @Operation(summary = "지출 상세 조회", description = "특정 지출 정보의 상세 데이터를 조회합니다.")
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<ExpenseResponse>> getExpenseDetail(
+            Authentication authentication,
             @PathVariable Long id) {
 
-        // 상세 조회
-        ExpenseResponse response = expenseService.getExpenseDetail(id);
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        ExpenseResponse response = expenseService.getExpenseDetail(id, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "조회 완료", response));
+    }
+
+    /**
+     * [영수증 임시 업로드]
+     * 지출 저장 전 OCR 및 미리보기에 사용할 영수증 이미지를 S3 temp 영역에 업로드
+     * @param authentication 인증 객체
+     * @param file 영수증 이미지 파일
+     */
+    @Operation(summary = "영수증 임시 업로드", description = "지출 저장 전 사용할 영수증 이미지를 S3 임시 영역에 업로드합니다.")
+    @PostMapping(value = "/receipt/temp", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<ReceiptUploadResponse>> uploadTempReceipt(
+            Authentication authentication,
+            @RequestPart("file") MultipartFile file) {
+
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        ReceiptUploadResponse response = receiptStorageService.uploadTempReceipt(file, userId);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.CREATED.value(), "영수증 임시 업로드 완료", response));
+    }
+
+    /**
+     * [정산 일자별 조회]
+     * 공동 지출을 일자별로 묶어 정산 완료/미정산 상태를 함께 조회
+     * @param authentication 인증 객체
+     * @param planId 플랜 ID
+     */
+    @Operation(summary = "정산 일자별 조회", description = "공동 지출을 일자별로 묶어 정산 완료/미정산 상태를 함께 조회합니다.")
+    @GetMapping("/plan/{planId}/settlement/dates")
+    public ResponseEntity<ApiResponse<List<ExpenseSettlementDateSummaryResponse>>> getSettlementDateSummaries(
+            Authentication authentication,
+            @PathVariable Long planId) {
+
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        List<ExpenseSettlementDateSummaryResponse> response = expenseService.getSettlementDateSummaries(planId, userId);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 일자별 조회 완료", response));
+    }
+
+    /**
+     * [정산 계산 미리보기]
+     * 선택한 일자의 미정산 공동 지출을 기준으로 최소 송금 정산 결과 계산
+     * @param authentication 인증 객체
+     * @param planId 플랜 ID
+     * @param request 정산 대상 일자 요청 데이터
+     */
+    @Operation(summary = "정산 계산 미리보기", description = "선택한 일자의 미정산 공동 지출을 기준으로 정산 결과를 계산합니다.")
+    @PostMapping("/plan/{planId}/settlement/calculate")
+    public ResponseEntity<ApiResponse<ExpenseSettlementPreviewResponse>> calculateSettlement(
+            Authentication authentication,
+            @PathVariable Long planId,
+            @Valid @RequestBody ExpenseSettlementRequest request) {
+
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        ExpenseSettlementPreviewResponse response = expenseService.calculateSettlement(planId, request, userId);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 계산 완료", response));
+    }
+
+    /**
+     * [정산 완료 처리]
+     * 선택한 일자의 미정산 공동 지출을 정산 완료 상태로 변경
+     * @param authentication 인증 객체
+     * @param planId 플랜 ID
+     * @param request 정산 완료 처리 대상 일자 요청 데이터
+     */
+    @Operation(summary = "정산 완료 처리", description = "선택한 일자의 미정산 공동 지출을 정산 완료 처리합니다.")
+    @PatchMapping("/plan/{planId}/settlement/complete")
+    public ResponseEntity<ApiResponse<ExpenseSettlementCompleteResponse>> completeSettlement(
+            Authentication authentication,
+            @PathVariable Long planId,
+            @Valid @RequestBody ExpenseSettlementRequest request) {
+
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        ExpenseSettlementCompleteResponse response = expenseService.completeSettlement(planId, request, userId);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 완료 처리 완료", response));
     }
 }

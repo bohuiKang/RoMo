@@ -26,4 +26,6 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
             "AND e.expenseType = com.romo.expense.entity.Expense.ExpenseType.SHARED " +
             "AND e.deletedAt IS NULL")
     java.math.BigDecimal sumSharedAmountInKrwByPlanId(@org.springframework.data.repository.query.Param("planId") Long planId);
+
+    List<Expense> findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(Long planId, Expense.ExpenseType expenseType);
 }

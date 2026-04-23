@@ -3,6 +3,7 @@ package com.romo.expense.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -27,4 +28,16 @@ public class ExpenseItemDto {
     @PositiveOrZero(message = "총액은 0 이상이어야 합니다.")
     @Schema(description = "해당 항목 총액", example = "45000")
     private BigDecimal totalPrice;
+
+    @Positive(message = "수량은 1 이상이어야 합니다.")
+    @Schema(description = "항목 수량", example = "2")
+    private Integer quantity;
+
+    @PositiveOrZero(message = "항목 할인 금액은 0 이상이어야 합니다.")
+    @Schema(description = "항목별 할인 금액", example = "5000")
+    private BigDecimal discountAmount;
+
+    @PositiveOrZero(message = "항목 단가는 0 이상이어야 합니다.")
+    @Schema(description = "항목 단가", example = "15980")
+    private BigDecimal unitPrice;
 }

@@ -65,7 +65,7 @@ public class SecurityConfig {
             // 요청 권한 설정
             .authorizeHttpRequests(auth -> auth
                 // 1. 인증 없이 접근 가능한 정적 리소스
-                .requestMatchers("/", "/index.html", "/signup-test.html", "/static/**", "/css/**", "/js/**", "/images/**", "/favicon.ico").permitAll()
+                .requestMatchers("/", "/index.html", "/signup-test.html", "/expense-test.html", "/static/**", "/css/**", "/js/**", "/images/**", "/favicon.ico").permitAll()
                 
                 // 2. 인증 없이 접근 가능한 API (Auth, Swagger, Actuator)
                 .requestMatchers("/api/auth/**", "/oauth2/**", "/login/**", "/error").permitAll()

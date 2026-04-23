@@ -7,6 +7,7 @@ import com.romo.member.dto.MemberResponse;
 import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
+import com.romo.notification.service.NotificationService;
 import com.romo.plan.entity.Plan;
 import com.romo.plan.entity.PlanType;
 import com.romo.plan.service.PlanService;
@@ -42,6 +43,9 @@ class MemberServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private NotificationService notificationService;
 
     @InjectMocks
     private MemberService memberService;

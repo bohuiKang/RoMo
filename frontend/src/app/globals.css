@@ -40,7 +40,7 @@
   --color-surface-subtle: var(--surface-subtle);
   --color-border: var(--border);
   --color-danger: var(--danger);
-  --font-sans: Arial, Helvetica, sans-serif;
+  --font-sans: "Pretendard", Arial, Helvetica, sans-serif;
   --font-mono: "Courier New", Courier, monospace;
 }
 
@@ -59,7 +59,7 @@ body {
   min-height: 100dvh;
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: "Pretendard", Arial, Helvetica, sans-serif;
 }
 
 /* 폼 요소는 앱 기본 폰트를 상속합니다. */
@@ -83,6 +83,5 @@ input:disabled {
 
 /* 링크 기본 스타일 초기화 */
 a {
-  color: inherit;
   text-decoration: none;
 }

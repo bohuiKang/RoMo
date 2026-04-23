@@ -76,7 +76,7 @@ public class MemberController {
             @Valid @RequestBody JoinPlanRequest request) {
 
         Long userId = getUserId(authentication);
-        MemberResponse response = memberService.joinPlan(userId, request.getShareUrl());
+        MemberResponse response = memberService.joinPlan(userId, request.getInviteToken());
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 참여 완료", response));
     }

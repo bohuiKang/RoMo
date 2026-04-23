@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class JoinPlanRequest {
 
-    @Schema(description = "초대 링크", example = "romo-plan-1-550e8400-e29b-41d4-a716-446655440000")
-    @NotBlank(message = "초대 링크는 필수입니다.")
-    private String shareUrl;
+    @Schema(description = "초대 토큰", example = "romo-plan-1-550e8400-e29b-41d4-a716-446655440000")
+    @NotBlank(message = "초대 토큰은 필수입니다.")
+    private String inviteToken;
 }

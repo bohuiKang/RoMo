@@ -46,22 +46,22 @@ public class MemberService {
         validateActiveMember(planId, currentUserId);
 
         Plan plan = planService.getPlan(planId);
-        String shareUrl = plan.getShareUrl();
-        if (shareUrl == null || shareUrl.isBlank()) {
-            shareUrl = "romo-plan-" + planId + "-" + UUID.randomUUID();
+        String inviteToken = plan.getInviteToken();
+        if (inviteToken == null || inviteToken.isBlank()) {
+            inviteToken = "romo-plan-" + planId + "-" + UUID.randomUUID();
         }
 
-        String savedShareUrl = planService.createInviteLink(currentUserId, planId, shareUrl);
+        String savedInviteToken = planService.createInviteLink(currentUserId, planId, inviteToken);
 
         return InviteLinkResponse.builder()
                 .planId(planId)
-                .shareUrl(savedShareUrl)
+                .inviteToken(savedInviteToken)
                 .build();
     }
 
     @Transactional
-    public MemberResponse joinPlan(Long currentUserId, String shareUrl) {
-        Plan plan = planService.getPlanByShareUrl(shareUrl);
+    public MemberResponse joinPlan(Long currentUserId, String inviteToken) {
+        Plan plan = planService.getPlanByInviteToken(inviteToken);
         Member member = memberRepository.findByPlanIdAndUserId(plan.getId(), currentUserId)
                 .map(existingMember -> {
                     if (existingMember.getStatus() == MemberStatus.ACTIVE) {

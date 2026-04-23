@@ -2,11 +2,14 @@
 
 import type { ChangeEvent, FormEvent } from "react";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthPasswordInput } from "@/components/auth/AuthPasswordInput";
 import { Button } from "@/components/ui/Button";
+import { signup } from "@/features/auth/api";
 import { cn } from "@/lib/utils/cn";
+import next from "next";
 
 type SignupValues = {
   username: string;
@@ -55,8 +58,13 @@ function validateSignup(values: SignupValues): SignupErrors {
 }
 
 export function SignupForm() {
+  const router = useRouter();
   const [values, setValues] = useState<SignupValues>(initialValues);
   const [errors, setErrors] = useState<SignupErrors>({});
+  // 백엔드 에러 메시지를 폼 전체 에러로 보여주기 위함
+  const [formError, setFormError] = useState<string | null>(null);
+  // 회원가입 api 요청 중인지 표시하는 상태
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const isEmailReady = emailPattern.test(values.email.trim());
 
   const updateValue =

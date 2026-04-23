@@ -64,7 +64,8 @@ public class ExpenseService {
     public ExpenseResponse createExpense(ExpenseCreateRequest request, Long userId) {
         Plan plan = planRepository.findById(request.getPlanId())
                 .orElseThrow(() -> new IllegalArgumentException("조회 대상 플랜을 찾을 수 없습니다."));
-        Long currentMemberId = getActiveMemberId(plan.getId(), userId);
+        validatePlanAccess(plan.getId(), userId);
+        Long currentMemberId = getCurrentMemberId(plan.getId(), userId);
 
         User creator = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("사용자 정보를 찾을 수 없습니다."));
@@ -81,6 +82,7 @@ public class ExpenseService {
 
         // 개인 지출(PERSONAL)은 결제자와 참여자가 모두 본인 1명이어야 한다.
         if (Expense.ExpenseType.PERSONAL.equals(request.getExpenseType())) {
+            currentMemberId = getRequiredCurrentMemberId(plan.getId(), userId);
             boolean isOnlyMePayer = request.getPayers().size() == 1
                     && request.getPayers().get(0).getMemberId().equals(currentMemberId);
             boolean isOnlyMeParticipant = request.getParticipants().size() == 1
@@ -96,6 +98,7 @@ public class ExpenseService {
                 .title(request.getTitle())
                 .category(request.getCategory())
                 .totalAmount(request.getTotalAmount())
+                .totalDiscountAmount(request.getTotalDiscountAmount())
                 .currency(request.getCurrency())
                 .exchangeRate(request.getExchangeRate())
                 .amountInKrw(amountInKrw)
@@ -127,7 +130,8 @@ public class ExpenseService {
     public ExpenseResponse updateExpense(Long id, ExpenseUpdateRequest request, Long userId) {
         Expense expense = expenseRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("지출 정보를 찾을 수 없습니다."));
-        Long currentMemberId = getActiveMemberId(expense.getPlan().getId(), userId);
+        validatePlanAccess(expense.getPlan().getId(), userId);
+        Long currentMemberId = getCurrentMemberId(expense.getPlan().getId(), userId);
         validateExpenseNotSettled(expense);
 
         validateActiveMemberIds(expense.getPlan().getId(), request.getPayers().stream()
@@ -145,12 +149,15 @@ public class ExpenseService {
                 request.getTitle(),
                 request.getCategory(),
                 request.getTotalAmount(),
+                request.getTotalDiscountAmount(),
                 request.getExpenseDate(),
                 request.getReceiptUrl()
         );
         expense.setAmountInKrw(request.getTotalAmount().multiply(expense.getExchangeRate()));
 
+        // 개인 지출(PERSONAL)은 결제자와 참여자가 모두 본인일때만 가능
         if (Expense.ExpenseType.PERSONAL.equals(expense.getExpenseType())) {
+            currentMemberId = getRequiredCurrentMemberId(expense.getPlan().getId(), userId);
             boolean isOnlyMePayer = request.getPayers().size() == 1
                     && request.getPayers().get(0).getMemberId().equals(currentMemberId);
             boolean isOnlyMeParticipant = request.getParticipants().size() == 1
@@ -177,7 +184,7 @@ public class ExpenseService {
     public void deleteExpense(Long id, Long userId) {
         Expense expense = expenseRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("지출 정보를 찾을 수 없습니다."));
-        getActiveMemberId(expense.getPlan().getId(), userId);
+        validatePlanAccess(expense.getPlan().getId(), userId);
         validateExpenseNotSettled(expense);
 
         expenseRepository.delete(expense);
@@ -188,7 +195,7 @@ public class ExpenseService {
      * [플랜별 지출 목록 조회]
      */
     public List<ExpenseResponse> getExpensesByPlan(Long planId, Long userId) {
-        getActiveMemberId(planId, userId);
+        validatePlanAccess(planId, userId);
 
         List<Expense> expenses = expenseRepository.findByPlanIdOrderByDisplayOrderAscExpenseDateDesc(planId);
         return expenses.stream()
@@ -202,7 +209,7 @@ public class ExpenseService {
     public ExpenseResponse getExpenseDetail(Long id, Long userId) {
         Expense expense = expenseRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("지출 정보를 찾을 수 없습니다."));
-        getActiveMemberId(expense.getPlan().getId(), userId);
+        validatePlanAccess(expense.getPlan().getId(), userId);
 
         return convertToResponse(expense);
     }
@@ -211,13 +218,18 @@ public class ExpenseService {
      * [지출 순서 일괄 업데이트]
      * 사용자가 정렬한 순서대로 지출 display order를 갱신한다.
      */
+    /**
+     * [정산 일자별 요약 조회]
+     * 공동 지출을 일자별로 묶어 정산 완료/미정산 금액과 건수를 함께 조회
+     */
     public List<ExpenseSettlementDateSummaryResponse> getSettlementDateSummaries(Long planId, Long userId) {
-        getActiveMemberId(planId, userId);
+        validatePlanAccess(planId, userId);
 
         return getSharedExpenses(planId).stream()
                 .collect(Collectors.groupingBy(expense -> expense.getExpenseDate().toLocalDate()))
                 .entrySet().stream()
                 .map(entry -> {
+                        // 해당 일자의 정산 완료 금액과 미완료 금액 계산
                     BigDecimal settledAmount = entry.getValue().stream()
                             .filter(Expense::isSettled)
                             .map(Expense::getTotalAmount)
@@ -240,8 +252,12 @@ public class ExpenseService {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * [정산 계산 미리보기]
+     * 선택한 일자의 미정산 공동 지출을 기준으로 멤버별 정산 결과와 송금 관계를 계산
+     */
     public ExpenseSettlementPreviewResponse calculateSettlement(Long planId, ExpenseSettlementRequest request, Long userId) {
-        getActiveMemberId(planId, userId);
+        validatePlanAccess(planId, userId);
 
         List<Expense> targetExpenses = getUnsettledSharedExpensesByDates(planId, request.getExpenseDates());
         if (targetExpenses.isEmpty()) {
@@ -251,9 +267,13 @@ public class ExpenseService {
         return buildSettlementPreview(planId, request.getExpenseDates(), targetExpenses);
     }
 
+    /**
+     * [정산 완료 처리]
+     * 선택한 일자의 미정산 공동 지출을 정산 완료 상태로 변경
+     */
     @Transactional
     public ExpenseSettlementCompleteResponse completeSettlement(Long planId, ExpenseSettlementRequest request, Long userId) {
-        getActiveMemberId(planId, userId);
+        validatePlanAccess(planId, userId);
 
         List<Expense> targetExpenses = getUnsettledSharedExpensesByDates(planId, request.getExpenseDates());
         if (targetExpenses.isEmpty()) {
@@ -272,6 +292,10 @@ public class ExpenseService {
                 .build();
     }
 
+    /**
+     * [지출 순서 변경]
+     * 사용자가 전달한 순서대로 동일 플랜 지출의 display order를 재정렬
+     */
     @Transactional
     public void updateExpenseOrders(List<Long> expenseIds, Long userId) {
         if (expenseIds.isEmpty()) {
@@ -291,7 +315,7 @@ public class ExpenseService {
             throw new IllegalArgumentException("동일한 플랜의 지출만 순서를 변경할 수 있습니다.");
         }
 
-        getActiveMemberId(planIds.iterator().next(), userId);
+        validatePlanAccess(planIds.iterator().next(), userId);
 
         for (int i = 0; i < expenseIds.size(); i++) {
             Long expenseId = expenseIds.get(i);
@@ -311,6 +335,7 @@ public class ExpenseService {
                 .category(expense.getCategory())
                 .categoryDisplayName(expense.getCategory() != null ? expense.getCategory().getDisplayName() : null)
                 .totalAmount(expense.getTotalAmount())
+                .totalDiscountAmount(expense.getTotalDiscountAmount())
                 .currency(expense.getCurrency())
                 .currencySymbol(expense.getCurrency() != null ? expense.getCurrency().getSymbol() : null)
                 .convertedAmount(expense.getTotalAmount().multiply(expense.getExchangeRate()))
@@ -347,6 +372,9 @@ public class ExpenseService {
                 .items(expense.getItems().stream()
                         .map(item -> ExpenseItemDto.builder()
                                 .itemName(item.getItemName())
+                                .quantity(item.getQuantity())
+                                .discountAmount(item.getDiscountAmount())
+                                .unitPrice(item.getUnitPrice())
                                 .totalPrice(item.getTotalPrice())
                                 .build())
                         .collect(Collectors.toList()))
@@ -364,6 +392,9 @@ public class ExpenseService {
         itemDtos.forEach(itemDto -> expense.getItems().add(ExpenseItem.builder()
                 .expense(expense)
                 .itemName(itemDto.getItemName())
+                .unitPrice(itemDto.getUnitPrice())
+                .quantity(itemDto.getQuantity())
+                .discountAmount(itemDto.getDiscountAmount())
                 .totalPrice(itemDto.getTotalPrice())
                 .build()));
     }
@@ -388,7 +419,25 @@ public class ExpenseService {
                 .build()));
     }
 
-    private Long getActiveMemberId(Long planId, Long userId) {
+    private void validatePlanAccess(Long planId, Long userId) {
+        Plan plan = planRepository.findById(planId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 플랜입니다."));
+
+        boolean isOwner = plan.getOwnerId().equals(userId);
+        boolean isActiveMember = memberRepository.existsByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE);
+
+        if (!isOwner && !isActiveMember) {
+            throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+        }
+    }
+
+    private Long getCurrentMemberId(Long planId, Long userId) {
+        return memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)
+                .map(Member::getId)
+                .orElse(null);
+    }
+
+    private Long getRequiredCurrentMemberId(Long planId, Long userId) {
         return memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)
                 .map(Member::getId)
                 .orElseThrow(() -> new CustomException(ErrorCode.MEMBER_ACCESS_DENIED));
@@ -417,10 +466,18 @@ public class ExpenseService {
         }
     }
 
+    /**
+     * [공동 지출 목록 조회]
+     * 플랜의 공동 지출만 날짜 순으로 조회
+     */
     private List<Expense> getSharedExpenses(Long planId) {
         return expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(planId, Expense.ExpenseType.SHARED);
     }
 
+    /**
+     * [미정산 공동 지출 필터링]
+     * 선택한 일자에 해당하는 미정산 공동 지출만 추출
+     */
     private List<Expense> getUnsettledSharedExpensesByDates(Long planId, List<LocalDate> expenseDates) {
         Set<LocalDate> selectedDates = Set.copyOf(expenseDates);
         return getSharedExpenses(planId).stream()
@@ -429,6 +486,10 @@ public class ExpenseService {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * [정산 미리보기 응답 생성]
+     * 멤버별 결제/부담 금액과 송금 결과를 계산해 미리보기 응답으로 변환
+     */
     private ExpenseSettlementPreviewResponse buildSettlementPreview(Long planId, List<LocalDate> expenseDates, List<Expense> targetExpenses) {
         Map<Long, BigDecimal> paidAmounts = new HashMap<>();
         Map<Long, BigDecimal> usedAmounts = new HashMap<>();
@@ -472,6 +533,10 @@ public class ExpenseService {
                 .build();
     }
 
+    /**
+     * [송금 관계 생성]
+     * 받을 사람과 보낼 사람의 차액을 상계해 최소 횟수에 가깝게 송금 관계를 생성
+     */
     private List<ExpenseSettlementTransferDto> buildTransfers(List<ExpenseSettlementMemberSummaryDto> memberSummaries) {
         List<ExpenseSettlementMemberSummaryDto> creditors = memberSummaries.stream()
                 .filter(summary -> summary.getBalanceAmount().compareTo(BigDecimal.ZERO) > 0)
@@ -522,6 +587,10 @@ public class ExpenseService {
         return transfers;
     }
 
+    /**
+     * [멤버-유저 매핑 조회]
+     * 멤버 ID 기준으로 닉네임/프로필 조회용 User 정보를 매핑
+     */
     private Map<Long, User> getMemberUserMap(Set<Long> memberIds) {
         List<Member> members = memberRepository.findAllById(memberIds);
         Map<Long, Long> memberUserMap = members.stream()

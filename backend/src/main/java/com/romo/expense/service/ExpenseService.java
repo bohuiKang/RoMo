@@ -22,6 +22,7 @@ import com.romo.expense.repository.ExpenseRepository;
 import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
+import com.romo.notification.service.NotificationService;
 import com.romo.plan.entity.Plan;
 import com.romo.plan.repository.PlanRepository;
 import com.romo.user.entity.User;
@@ -56,6 +57,7 @@ public class ExpenseService {
     private final PlanRepository planRepository;
     private final MemberRepository memberRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     /**
      * [지출 생성]
@@ -118,6 +120,7 @@ public class ExpenseService {
         replaceExpenseParticipants(expense, request.getParticipants());
 
         Expense savedExpense = expenseRepository.save(expense);
+        sendExpenseNotifications(savedExpense, userId, creator.getUsername());
         log.info("[지출 생성] 수동 지출 생성 완료: ID={}, 생성자={}", savedExpense.getId(), creator.getUsername());
 
         return convertToResponse(savedExpense);
@@ -458,6 +461,28 @@ public class ExpenseService {
         if (hasInvalidMember) {
             throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
         }
+    }
+
+    /**
+     * [지출 포함 알림 전송]
+     * 작성자를 제외한 지출 결제자/참여자에게 지출 포함 알림을 전송합니다.
+     */
+    private void sendExpenseNotifications(Expense expense, Long actorUserId, String actorName) {
+        Set<Long> memberIds = Stream.concat(
+                        expense.getPayers().stream().map(ExpensePayer::getMemberId),
+                        expense.getParticipants().stream().map(ExpenseParticipant::getMemberId))
+                .collect(Collectors.toSet());
+
+        memberRepository.findAllById(memberIds).stream()
+                .map(Member::getUserId)
+                .filter(targetUserId -> !targetUserId.equals(actorUserId))
+                .distinct()
+                .forEach(targetUserId -> notificationService.createExpenseNotification(
+                        targetUserId,
+                        expense.getId(),
+                        expense.getTitle(),
+                        actorName
+                ));
     }
 
     private void validateExpenseNotSettled(Expense expense) {

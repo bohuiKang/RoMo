@@ -45,10 +45,12 @@ export async function apiRequest<T>(
     ...rest,
     credentials: "include",
     headers: requestHeaders,
+    // TODO: FormData 지원 시 body 직렬화 방식 분기 필요
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
   if (response.status === 204) {
+    // TODO: void 응답 처리 정책을 확정하면 타입 반환 방식 정리
     return undefined as T;
   }
 

@@ -157,13 +157,11 @@ frontend/src/components/auth/SignupForm.tsx
 frontend/src/lib/config/env.ts
 ```
 
-구현:
+정리 내용:
 
-```ts
-export const env = {
-  apiBaseUrl: process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080",
-} as const;
-```
+- 프론트에서 사용할 백엔드 API base URL을 한 곳에서 관리한다.
+- 로컬 개발 기본값은 `http://localhost:8080`으로 둔다.
+- 환경별 API 주소는 `NEXT_PUBLIC_API_BASE_URL`로 교체할 수 있게 한다.
 
 개발 기본값은 `http://localhost:8080`으로 둔다.
 나중에 배포 환경에서는 `NEXT_PUBLIC_API_BASE_URL`로 교체한다.
@@ -178,27 +176,13 @@ Frontend: http://localhost:3000
 Backend:  http://localhost:8080
 ```
 
-따라서 지금 단계에서는 코드에 fallback 값을 둔다.
-
-```ts
-export const env = {
-  apiBaseUrl: process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080",
-} as const;
-```
+따라서 지금 단계에서는 환경변수가 없어도 로컬 백엔드에 연결되도록 fallback 값을 둔다.
 
 이렇게 하면 `frontend/.env.local`이 없어도 로컬 백엔드가 `8080` 포트로 떠 있으면 API 연결을 확인할 수 있다.
 
-추후 환경별로 API 주소를 분리할 때는 `frontend/.env.local` 또는 배포 환경 변수에 다음 값을 둔다.
+추후 환경별로 API 주소를 분리할 때는 `frontend/.env.local` 또는 배포 환경 변수에 API base URL을 둔다.
 
-```env
-NEXT_PUBLIC_API_BASE_URL=http://localhost:8080
-```
-
-운영/개발 서버에서는 다음처럼 실제 API 주소로 바꾼다.
-
-```env
-NEXT_PUBLIC_API_BASE_URL=https://api.example.com
-```
+운영/개발 서버에서는 실제 API 서버 주소로 바꾼다.
 
 주의:
 
@@ -224,57 +208,10 @@ frontend/src/lib/api/client.ts
 
 구현 방향:
 
-```ts
-import { env } from "@/lib/config/env";
-
-export type ApiResponse<T> = {
-  status: number;
-  message: string;
-  data: T;
-};
-
-export class ApiError extends Error {
-  status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-  }
-}
-
-type ApiRequestOptions = Omit<RequestInit, "body"> & {
-  body?: unknown;
-};
-
-export async function apiRequest<T>(
-  path: string,
-  options: ApiRequestOptions = {},
-): Promise<T> {
-  const { body, headers, ...rest } = options;
-
-  const response = await fetch(`${env.apiBaseUrl}${path}`, {
-    ...rest,
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...headers,
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-
-  const payload = (await response.json()) as ApiResponse<T>;
-
-  if (!response.ok) {
-    throw new ApiError(
-      payload.message || "요청 처리 중 오류가 발생했습니다.",
-      response.status,
-    );
-  }
-
-  return payload.data;
-}
-```
+- 백엔드 공통 응답 형식인 `{ status, message, data }`를 처리한다.
+- 성공 응답에서는 실제 화면에서 사용할 `data`를 반환한다.
+- 실패 응답에서는 백엔드 `message`와 HTTP status를 공통 에러 객체로 변환한다.
+- JSON 요청을 기본으로 처리하고, 쿠키 기반 인증을 고려해 `credentials` 옵션을 포함한다.
 
 주의:
 
@@ -289,49 +226,15 @@ export async function apiRequest<T>(
 frontend/src/features/auth/api.ts
 ```
 
-구현:
+구현 방향:
 
-```ts
-import { apiRequest } from "@/lib/api/client";
-
-export type TermResponse = {
-  id: number;
-  title: string;
-  content: string;
-  version: string;
-  isRequired: boolean;
-  isActive: boolean;
-};
-
-export type SignupRequest = {
-  email: string;
-  password: string;
-  username: string;
-  termIds: number[];
-};
-
-export type SignupResponse = {
-  email: string;
-  username: string;
-  role: string;
-  provider?: string | null;
-  createdAt?: string;
-};
-
-export function getTerms() {
-  return apiRequest<TermResponse[]>("/api/terms");
-}
-
-export function signup(request: SignupRequest) {
-  return apiRequest<SignupResponse>("/api/auth/signup", {
-    method: "POST",
-    body: request,
-  });
-}
-```
+- 회원가입 요청 타입은 백엔드 `RegisterRequest` 기준으로 맞춘다.
+- 회원가입 응답 타입은 백엔드 `UserResponse` 기준으로 맞춘다.
+- `signup` 함수는 `POST /api/auth/signup` 호출만 담당한다.
+- 약관 조회 함수는 약관 UI/API 연결 단계에서 별도로 다룬다.
 
 `SignupResponse`는 백엔드 `UserResponse` 기준으로 둔다.
-프론트에서 당장 사용하지 않는 필드는 선택 타입으로 둔다.
+프론트에서 당장 사용하지 않더라도 백엔드 응답 구조와 맞춰 둔다.
 
 ### 5.4 SignupForm에 API 연결
 
@@ -341,78 +244,14 @@ export function signup(request: SignupRequest) {
 frontend/src/components/auth/SignupForm.tsx
 ```
 
-추가 import:
+연결 방향:
 
-```ts
-import { useRouter } from "next/navigation";
-import { getTerms, signup } from "@/features/auth/api";
-```
-
-추가 state:
-
-```ts
-const router = useRouter();
-const [formError, setFormError] = useState<string | null>(null);
-const [isSubmitting, setIsSubmitting] = useState(false);
-```
-
-submit 흐름:
-
-```ts
-const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-  event.preventDefault();
-  setFormError(null);
-
-  const nextErrors = validateSignup(values);
-  setErrors(nextErrors);
-
-  if (Object.keys(nextErrors).length > 0) {
-    return;
-  }
-
-  setIsSubmitting(true);
-
-  try {
-    const terms = await getTerms();
-    const requiredTermIds = terms
-      .filter((term) => term.isRequired)
-      .map((term) => term.id);
-
-    await signup({
-      username: values.username.trim(),
-      email: values.email.trim(),
-      password: values.password,
-      termIds: requiredTermIds,
-    });
-
-    router.push("/login");
-  } catch (error) {
-    setFormError(
-      error instanceof Error
-        ? error.message
-        : "회원가입 처리 중 오류가 발생했습니다.",
-    );
-  } finally {
-    setIsSubmitting(false);
-  }
-};
-```
-
-버튼 처리:
-
-```tsx
-<Button type="submit" fullWidth disabled={isSubmitting}>
-  {isSubmitting ? "처리 중" : "회원가입"}
-</Button>
-```
-
-폼 에러 표시:
-
-```tsx
-{formError ? (
-  <p className="text-center text-sm leading-5 text-danger">{formError}</p>
-) : null}
-```
+- 회원가입 폼에서 기존 validation을 먼저 실행한다.
+- validation 통과 후 `signup` API를 호출한다.
+- 요청 중에는 submit 버튼을 비활성화하고 loading 문구를 표시한다.
+- 성공 시 `/login`으로 이동한다.
+- 실패 시 백엔드 에러 메시지를 form-level error로 표시한다.
+- 입력값이 변경되면 form-level error를 초기화한다.
 
 ## 6. 이메일 전송 버튼 처리
 

@@ -9,7 +9,6 @@ import { AuthPasswordInput } from "@/components/auth/AuthPasswordInput";
 import { Button } from "@/components/ui/Button";
 import { signup } from "@/features/auth/api";
 import { cn } from "@/lib/utils/cn";
-import next from "next";
 
 type SignupValues = {
   username: string;
@@ -80,15 +79,45 @@ export function SignupForm() {
       }));
     };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  /**
+    * 회원가입 폼 validation을 실행한 뒤 백엔드 회원가입 API를 호출합니다.
+    */
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    // 브라우저가 자동 새로고침하는거 막음
     event.preventDefault();
+    setFormError(null);
 
     const nextErrors = validateSignup(values);
     setErrors(nextErrors);
-
+    
+    // error 상태면 제출을 안함
     if (Object.keys(nextErrors).length > 0) {
       return;
     }
+    
+    // 제출 진행 중
+    setIsSubmitting(true);
+    
+    try {
+      await signup({
+        // username, email 공백제거
+        username: values.username.trim(),
+        email: values.email.trim(),
+        password: values.password,
+        termIds: [1, 2], // TODO: 약관 UI/API 연결 시 동적 약관 ID로 교체
+      });
+
+      router.push("/login");
+    } catch (error) {
+      setFormError(
+        error instanceof Error
+          ? error.message
+          : "회원가입 중 오류가 발생했습니다.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+
   };
 
   return (
@@ -159,6 +188,10 @@ export function SignupForm() {
           />
         </AuthField>
       </div>
+      
+        {formError ? (
+          <p className="text-center text-sm leading-5 text-danger">{formError}</p>
+        ) : null}
 
       <Button
         type="submit"

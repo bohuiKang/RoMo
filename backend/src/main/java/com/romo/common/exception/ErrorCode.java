@@ -21,6 +21,13 @@ public enum ErrorCode {
     // User
     USER_NOT_FOUND(404, "사용자를 찾을 수 없습니다."),
 
+    // Budget
+    BUDGET_ACCESS_DENIED(403, "예산 등록/수정 권한은 플랜 Owner에게만 있습니다."),
+    BUDGET_ALREADY_EXISTS(409, "이미 예산이 등록되어 있습니다. 수정은 PATCH를 사용해주세요."),
+    BUDGET_NOT_FOUND_FOR_UPDATE(404, "수정할 예산이 등록되어 있지 않습니다. 먼저 예산을 등록해주세요."),
+    INVALID_PLAN_TYPE_FOR_BUDGET(400, "예산은 TRAVEL 타입 플랜에서만 사용할 수 있습니다."),
+    PLAN_CLOSED_FOR_BUDGET(400, "종료된 플랜은 예산을 등록하거나 수정할 수 없습니다."),
+
     // Validation
     INVALID_INPUT_VALUE(400, "입력값이 올바르지 않습니다."),
 

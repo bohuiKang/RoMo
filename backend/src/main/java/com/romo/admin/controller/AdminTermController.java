@@ -1,7 +1,9 @@
 package com.romo.admin.controller;
 
+import com.romo.admin.dto.AdminTermCreateRequest;
+import com.romo.admin.dto.AdminTermResponse;
+import com.romo.admin.dto.AdminTermUpdateRequest;
 import com.romo.common.dto.ApiResponse;
-import com.romo.term.dto.TermDto;
 import com.romo.term.service.TermService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,25 +26,25 @@ public class AdminTermController {
 
     @Operation(summary = "전체 약관 목록 조회", description = "관리자가 비활성화된 약관을 포함한 모든 약관 목록을 조회합니다.")
     @GetMapping
-    public ResponseEntity<ApiResponse<List<TermDto.TermResponse>>> getAllTerms() {
+    public ResponseEntity<ApiResponse<List<AdminTermResponse>>> getAllTerms() {
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "전체 약관 목록을 성공적으로 조회했습니다.", termService.getAllTermsForAdmin()));
     }
 
     @Operation(summary = "새로운 약관 등록", description = "관리자가 새로운 약관을 시스템에 등록합니다.")
     @PostMapping
-    public ResponseEntity<ApiResponse<TermDto.TermResponse>> createTerm(
-        @RequestBody TermDto.TermCreateRequest requestDto) {
-        TermDto.TermResponse response = termService.createTerm(requestDto);
+    public ResponseEntity<ApiResponse<AdminTermResponse>> createTerm(
+            @RequestBody AdminTermCreateRequest requestDto) {
+        AdminTermResponse response = termService.createTerm(requestDto);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(HttpStatus.CREATED.value(), "약관이 성공적으로 등록되었습니다.", response));
     }
 
     @Operation(summary = "약관 수정", description = "관리자가 기존 약관의 내용을 수정합니다.")
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<TermDto.TermResponse>> updateTerm(
-           @PathVariable Long id
-         , @RequestBody TermDto.TermCreateRequest requestDto) {
-        TermDto.TermResponse response = termService.updateTerm(id, requestDto);
+    public ResponseEntity<ApiResponse<AdminTermResponse>> updateTerm(
+            @PathVariable Long id
+          , @RequestBody AdminTermUpdateRequest requestDto) {
+        AdminTermResponse response = termService.updateTerm(id, requestDto);
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "약관이 성공적으로 수정되었습니다.", response));
     }
 

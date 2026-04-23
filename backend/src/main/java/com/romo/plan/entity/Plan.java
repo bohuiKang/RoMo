@@ -95,6 +95,10 @@ public class Plan extends BaseEntity {
         this.status = status;
     }
 
+    public void changeOwner(Long ownerId) {
+        this.ownerId = ownerId;
+    }
+
     public void updateTotalSpent(BigDecimal totalSpent) {
         this.totalSpent = totalSpent != null ? totalSpent : BigDecimal.ZERO;
     }

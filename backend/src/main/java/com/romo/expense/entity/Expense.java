@@ -1,10 +1,150 @@
 package com.romo.expense.entity;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
+import com.romo.plan.entity.Plan;
+import jakarta.persistence.*;
+import lombok.*;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+@Getter
+@Setter
 @Entity
+@Builder
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Table(name = "expenses")
 public class Expense {
+
     @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "plan_id", nullable = false)
+    private Plan plan;
+
+    @Column(name = "title", nullable = false, length = 100)
+    private String title;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "category", length = 30)
+    private ExpenseCategory category;
+
+    @Column(name = "total_amount", nullable = false, precision = 15, scale = 2)
+    private BigDecimal totalAmount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "currency", nullable = false, length = 10)
+    private Currency currency;
+
+    @Column(name = "exchange_rate", nullable = false, precision = 15, scale = 6)
+    private BigDecimal exchangeRate;
+
+    @Column(name = "amount_in_krw", nullable = false, precision = 15, scale = 2)
+    private BigDecimal amountInKrw;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "expense_type", nullable = false, length = 30)
+    private ExpenseType expenseType;
+
+    @Column(name = "expense_date", nullable = false)
+    private LocalDateTime expenseDate;
+
+    @Column(name = "receipt_url", length = 255)
+    private String receiptUrl;
+
+    @Column(name = "ocr_raw_data", columnDefinition = "TEXT")
+    private String ocrRawData;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source_type", nullable = false, length = 30)
+    private SourceType sourceType;
+
+    @Column(name = "client_temp_id", length = 100)
+    private String clientTempId;
+
+    @Column(name = "is_settled", nullable = false)
+    private boolean isSettled;
+
+    @Column(name = "location_name", length = 255)
+    private String locationName;
+
+    @Column(name = "latitude", precision = 10, scale = 7)
+    private BigDecimal latitude;
+
+    @Column(name = "longitude", precision = 11, scale = 7)
+    private BigDecimal longitude;
+
+    @Column(name = "location_accuracy_m", precision = 8, scale = 2)
+    private BigDecimal locationAccuracyM;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "location_source", nullable = false, length = 30)
+    private LocationSource locationSource;
+
+    @Column(name = "location_captured_at")
+    private LocalDateTime locationCapturedAt;
+
+    @Builder.Default
+    @Column(name = "display_order", nullable = false)
+    private Integer displayOrder = 0;
+
+    @Builder.Default
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt = LocalDateTime.now();
+
+    @Builder.Default
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt = LocalDateTime.now();
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
+    @Version
+    @Column(name = "version")
+    private Long version;
+
+    @Column(name = "last_modified_by")
+    private Long lastModifiedBy;
+
+    @Column(name = "editing_user_id")
+    private Long editingUserId;
+
+    @Column(name = "editing_started_at")
+    private LocalDateTime editingStartedAt;
+
+    @Builder.Default
+    @OneToMany(mappedBy = "expense", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ExpenseItem> items = new ArrayList<>();
+
+    @Builder.Default
+    @OneToMany(mappedBy = "expense", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ExpensePayer> payers = new ArrayList<>();
+
+    @Builder.Default
+    @OneToMany(mappedBy = "expense", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ExpenseParticipant> participants = new ArrayList<>();
+
+    public void update(String title, ExpenseCategory category, BigDecimal totalAmount, LocalDateTime expenseDate, String receiptUrl) {
+        this.title = title;
+        this.category = category;
+        this.totalAmount = totalAmount;
+        this.expenseDate = expenseDate;
+        this.receiptUrl = receiptUrl;
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    @Getter @RequiredArgsConstructor
+    public enum ExpenseType { PERSONAL("개인 지출"), SHARED("공유 지출"); private final String displayName; }
+    @Getter @RequiredArgsConstructor
+    public enum SourceType { MANUAL("직접 입력"), OCR("영수증 스캔"); private final String displayName; }
+    @Getter @RequiredArgsConstructor
+    public enum LocationSource { NONE("없음"), GPS("GPS 수신"); private final String displayName; }
+    @Getter @RequiredArgsConstructor
+    public enum ExpenseCategory { FOOD("식비"), TRANSPORT("교통"), LODGING("숙박"), SHOPPING("쇼핑"), ATTRACTION("관광"), OTHER("기타"); private final String displayName; }
+    @Getter @RequiredArgsConstructor
+    public enum Currency { KRW("₩"), USD("$"), JPY("¥"), EUR("€"), GBP("£"), CNY("¥"), VND("₫"), THB("฿"), PHP("₱"), ETC("-"); private final String symbol; }
 }

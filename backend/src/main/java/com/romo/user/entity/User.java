@@ -37,8 +37,9 @@ public class User {
     @Column(name = "role", nullable = false, length = 20)
     private Role role;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "provider", length = 20)
-    private String provider;
+    private SocialProvider provider;
 
     @Column(name = "provider_id")
     private String providerId;
@@ -60,13 +61,26 @@ public class User {
         ROLE_USER
     }
 
+    public enum SocialProvider {
+        LOCAL, KAKAO, NAVER, GOOGLE;
+
+        public static SocialProvider from(String provider) {
+            if (provider == null) return LOCAL;
+            try {
+                return SocialProvider.valueOf(provider.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                return LOCAL;
+            }
+        }
+    }
+
     @Builder
-    public User(String email, String password, String username, Role role, String provider, String providerId, String profileImageUrl) {
+    public User(String email, String password, String username, Role role, SocialProvider provider, String providerId, String profileImageUrl) {
         this.email = email;
         this.password = password;
         this.username = username;
         this.role = role != null ? role : Role.ROLE_USER;
-        this.provider = provider;
+        this.provider = provider != null ? provider : SocialProvider.LOCAL;
         this.providerId = providerId;
         this.profileImageUrl = profileImageUrl;
     }
@@ -86,7 +100,7 @@ public class User {
         this.updatedAt = LocalDateTime.now();
     }
 
-    public void updateSocialInfo(String provider, String providerId) {
+    public void updateSocialInfo(SocialProvider provider, String providerId) {
         this.provider = provider;
         this.providerId = providerId;
         this.updatedAt = LocalDateTime.now();

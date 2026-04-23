@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.core.Authentication;
 import com.romo.common.dto.ApiResponse;
+import com.romo.common.util.SecurityUtil;
 import com.romo.user.dto.UserUpdateRequest;
 import com.romo.user.dto.UserUpdateProfileImageRequest;
 import com.romo.user.dto.PasswordChangeRequest;
@@ -26,6 +27,7 @@ import com.romo.user.dto.PasswordChangeRequest;
 public class UserController {
 
     private final UserService userService;
+    private final SecurityUtil securityUtil;
 
     /**
      * [내 정보 조회]
@@ -37,12 +39,12 @@ public class UserController {
     public ResponseEntity<ApiResponse<UserResponse>> getMyInfo(
             Authentication authentication) {
 
-        // 인증된 사용자의 이메일을 기반으로 ID 조회
-        String email = authentication.getName();
-        Long userId = userService.getUserByEmail(email).getId();
+        // SecurityUtil을 사용하여 현재 로그인한 유저 ID 조회
+        Long userId = securityUtil.getCurrentUserId(authentication);
 
         // 유저 정보 조회
         User user = userService.getUserInfo(userId);
+
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "조회 완료", UserResponse.from(user)));
     }
 
@@ -58,12 +60,12 @@ public class UserController {
             Authentication authentication
           , @RequestBody UserUpdateRequest request) {
 
-        // 인증된 사용자의 이메일을 기반으로 ID 조회
-        String email = authentication.getName();
-        Long userId = userService.getUserByEmail(email).getId();
+        // 현재 유저 ID 조회
+        Long userId = securityUtil.getCurrentUserId(authentication);
 
         // 닉네임 변경
         User user = userService.updateUsername(userId, request.getUsername());
+
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user)));
     }
 
@@ -79,12 +81,12 @@ public class UserController {
             Authentication authentication
           , @RequestBody UserUpdateProfileImageRequest request) {
 
-        // 인증된 사용자의 이메일을 기반으로 ID 조회
-        String email = authentication.getName();
-        Long userId = userService.getUserByEmail(email).getId();
+        // 현재 유저 ID 조회
+        Long userId = securityUtil.getCurrentUserId(authentication);
 
         // 프로필 이미지 변경
         User user = userService.updateProfileImage(userId, request.getProfileImageUrl());
+
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user)));
     }
 
@@ -100,12 +102,12 @@ public class UserController {
             Authentication authentication
           , @RequestBody PasswordChangeRequest request) {
 
-        // 인증된 사용자의 이메일을 기반으로 ID 조회
-        String email = authentication.getName();
-        Long userId = userService.getUserByEmail(email).getId();
+        // 현재 유저 ID 조회
+        Long userId = securityUtil.getCurrentUserId(authentication);
 
         // 비밀번호 변경
         userService.updatePassword(userId, request.getCurrentPassword(), request.getNewPassword());
+
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "변경 완료"));
     }
 
@@ -119,12 +121,12 @@ public class UserController {
     public ResponseEntity<ApiResponse<Void>> deleteUser(
             Authentication authentication) {
 
-        // 인증된 사용자의 이메일을 기반으로 ID 조회
-        String email = authentication.getName();
-        Long userId = userService.getUserByEmail(email).getId();
+        // 현재 유저 ID 조회
+        Long userId = securityUtil.getCurrentUserId(authentication);
 
         // 회원 탈퇴
         userService.withdraw(userId);
+
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "탈퇴 완료"));
     }
 }

@@ -2,6 +2,9 @@ package com.romo.plan.service;
 
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
+import com.romo.member.entity.Member;
+import com.romo.member.entity.MemberStatus;
+import com.romo.member.repository.MemberRepository;
 import com.romo.plan.dto.PlanCreateRequest;
 import com.romo.plan.dto.PlanDetailResponse;
 import com.romo.plan.dto.PlanSummaryResponse;
@@ -18,6 +21,17 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * [플랜 관련 비즈니스 로직 서비스]
+ *
+ * TODO: 아키텍처 개선 제안 (향후 리팩토링 시 반영)
+ * 1. 검증 로직의 엔티티 이동:
+ *    - Service의 validate 계열 메서드를 Plan 엔티티 내부(예: plan.update())로 이동하여
+ *      객체가 스스로의 상태(CLOSED 등)와 규칙을 책임지는 풍부한 도메인 모델 구조로 개선 검토.
+ * 2. 에러 코드 세분화:
+ *    - INVALID_INPUT_VALUE를 START_DATE_AFTER_END_DATE, INVALID_DATE_FOR_DAY_PROMISE 등
+ *      구체적인 에러 코드로 분리하여 클라이언트 응답 및 디버깅 가독성 향상 검토.
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -25,6 +39,7 @@ import java.util.List;
 public class PlanService {
 
     private final PlanRepository planRepository;
+    private final MemberRepository memberRepository;
 
     /**
      * [플랜 생성]
@@ -48,6 +63,10 @@ public class PlanService {
                 .build();
 
         Plan savedPlan = planRepository.save(plan);
+        memberRepository.save(Member.builder()
+                .planId(savedPlan.getId())
+                .userId(userId)
+                .build());
         log.info("[플랜 생성] 완료 (UserId: {}, PlanId: {})", userId, savedPlan.getId());
 
         return PlanDetailResponse.from(savedPlan);
@@ -117,6 +136,11 @@ public class PlanService {
     public void deletePlan(Long userId, Long planId) {
         Plan plan = planRepository.findByIdAndOwnerId(planId, userId)
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+        long activeMemberCount = memberRepository.countByPlanIdAndStatus(planId, MemberStatus.ACTIVE);
+        if (activeMemberCount >= 2) {
+            throw new CustomException(ErrorCode.OWNER_LEAVE_NOT_ALLOWED);
+        }
+        memberRepository.deleteByPlanId(planId);
 
         // TODO: 향후 멤버 기능 도입 시, '나 외의 다른 멤버'가 존재하는지 확인하는 로직 추가 필요
         // - 멤버가 1명 이상 있을 경우 바로 삭제 불가 (권한 위임 또는 멤버 정리 선행 필수)
@@ -128,6 +152,49 @@ public class PlanService {
     /**
      * [내부 로직] 플랜 타입별 날짜 유효성 검증
      */
+    public Plan getPlan(Long planId) {
+        return planRepository.findById(planId)
+                .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+    }
+
+    public Plan getPlanByShareUrl(String shareUrl) {
+        return planRepository.findByShareUrl(shareUrl)
+                .orElseThrow(() -> new CustomException(ErrorCode.INVALID_INVITE_LINK));
+    }
+
+    @Transactional
+    public String createInviteLink(Long userId, Long planId, String shareUrl) {
+        if (!memberRepository.existsByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)) {
+            throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+        }
+
+        Plan plan = planRepository.findById(planId)
+                .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+
+        if (plan.getShareUrl() == null || plan.getShareUrl().isBlank()) {
+            plan.updateShareUrl(shareUrl);
+        }
+        return plan.getShareUrl();
+    }
+
+    @Transactional
+    public void changeOwner(Long planId, Long currentOwnerId, Long newOwnerId) {
+        Plan plan = planRepository.findByIdAndOwnerId(planId, currentOwnerId)
+                .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+
+        plan.changeOwner(newOwnerId);
+    }
+
+    @Transactional
+    public void deletePlanByMemberService(Long planId) {
+        Plan plan = planRepository.findById(planId)
+                .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+
+        memberRepository.deleteByPlanId(planId);
+        planRepository.delete(plan);
+        log.info("[플랜 삭제] 멤버 나가기 정책으로 삭제 완료 (PlanId: {})", planId);
+    }
+
     private void validatePlanDates(PlanType type, LocalDate start, LocalDate end) {
         if (start == null) {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);

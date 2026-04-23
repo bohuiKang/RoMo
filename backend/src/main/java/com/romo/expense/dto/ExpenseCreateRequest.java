@@ -1,0 +1,73 @@
+package com.romo.expense.dto;
+
+import com.romo.expense.entity.Expense;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
+import lombok.*;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Getter
+@Builder
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@Schema(description = "지출 생성 요청 데이터")
+public class ExpenseCreateRequest {
+
+    @NotNull(message = "플랜 ID는 필수입니다.")
+    @Schema(description = "여행 플랜 ID", example = "1")
+    private Long planId;
+
+    @NotBlank(message = "지출 제목을 입력해주세요.")
+    @Schema(description = "지출 제목", example = "점심 식사")
+    private String title;
+
+    @Schema(description = "카테고리", example = "FOOD")
+    private Expense.ExpenseCategory category;
+
+    @NotNull
+    @PositiveOrZero
+    @Schema(description = "결제 총액", example = "49500")
+    private BigDecimal totalAmount;
+
+    @NotNull
+    @Schema(description = "통화단위", example = "KRW")
+    private Expense.Currency currency;
+
+    @NotNull
+    @Schema(description = "환율 (현지통화 -> KRW)", example = "1.0")
+    private BigDecimal exchangeRate;
+
+    @NotNull
+    @Schema(description = "지출 유형", example = "SHARED")
+    private Expense.ExpenseType expenseType;
+
+    @NotNull
+    @Schema(description = "지출 발생 일시")
+    private LocalDateTime expenseDate;
+
+    @Schema(description = "영수증 이미지 URL")
+    private String receiptUrl;
+
+    @Schema(description = "장소 이름/주소", example = "도쿄 타워 이치란 라멘")
+    private String locationName;
+
+    @Schema(description = "위도")
+    private BigDecimal latitude;
+
+    @Schema(description = "경도")
+    private BigDecimal longitude;
+
+    @Schema(description = "결제자 정보 리스트")
+    private List<ExpensePayerDto> payers;
+
+    @Schema(description = "참여자 정보 리스트")
+    private List<ExpenseParticipantDto> participants;
+
+    @Schema(description = "세부 품목 정보 리스트 (선택)")
+    private List<ExpenseItemDto> items;
+}

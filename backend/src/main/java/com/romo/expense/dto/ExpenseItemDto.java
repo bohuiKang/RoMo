@@ -1,0 +1,30 @@
+package com.romo.expense.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+
+@Getter
+@Builder
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@Schema(description = "지출 세부 항목 정보")
+public class ExpenseItemDto {
+
+    @NotBlank(message = "항목 이름을 입력해주세요.")
+    @Schema(description = "항목 이름", example = "삼겹살 3인분")
+    private String itemName;
+
+    @NotNull(message = "해당 항목 총액을 입력해주세요.")
+    @PositiveOrZero(message = "총액은 0 이상이어야 합니다.")
+    @Schema(description = "해당 항목 총액", example = "45000")
+    private BigDecimal totalPrice;
+}

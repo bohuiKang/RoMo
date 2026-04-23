@@ -12,6 +12,7 @@ services:
       
     depends_on:
       - backend
+      - frontend
     restart: unless-stopped
 
   jenkins:
@@ -82,6 +83,7 @@ services:
 
   ai:
     build: ./ai
+    image: romo-ai
     container_name: ai
     ports:
       - "8000:8000"
@@ -95,6 +97,18 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
+
+  ai-worker:
+    build: ./ai
+    image: romo-ai
+    container_name: ai-worker
+    command: arq app.worker.ocr_worker.WorkerSettings
+    env_file:
+      - ./ai/.env
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
 
   postgres:
     image: postgres:16-alpine

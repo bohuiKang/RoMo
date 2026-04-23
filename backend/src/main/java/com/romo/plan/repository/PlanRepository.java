@@ -16,4 +16,6 @@ public interface PlanRepository extends JpaRepository<Plan, Long> {
     // 소유자(owner)와 플랜 ID 기준 상세 조회 (보안 강화)
     Optional<Plan> findByIdAndOwnerId(Long id, Long ownerId);
 
+    Optional<Plan> findByShareUrl(String shareUrl);
+
 }

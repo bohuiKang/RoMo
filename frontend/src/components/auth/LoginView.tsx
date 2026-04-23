@@ -1,10 +1,10 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthPasswordInput } from "@/components/auth/AuthPasswordInput";
 import { SocialLoginButton } from "@/components/auth/SocialLoginButton";
 import { Button } from "@/components/ui/Button";
-import { ArrowLeft } from "lucide-react";
 
 export function LoginView() {
   return (
@@ -31,6 +31,7 @@ export function LoginView() {
                 id="login-email"
                 type="email"
                 placeholder="이메일을 입력해주세요."
+                maxLength={255}
               />
             </AuthField>
 
@@ -38,6 +39,7 @@ export function LoginView() {
               <AuthPasswordInput
                 id="login-password"
                 placeholder="비밀번호를 입력해주세요."
+                maxLength={255}
               />
             </AuthField>
           </form>
@@ -66,7 +68,7 @@ export function LoginView() {
             계정이 없으신가요?{" "}
             <Link href="/signup" className="text-primary">
               회원가입 하기
-              </Link>
+            </Link>
           </p>
 
           <p className="text-center text-sm leading-5 text-[#4a5565]">

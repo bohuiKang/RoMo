@@ -1,4 +1,7 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+"use client";
+
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from "react";
+import { env } from "@/lib/config/env";
 import { cn } from "@/lib/utils/cn";
 
 type SocialProvider = "naver" | "kakao" | "google";
@@ -13,6 +16,7 @@ const providerConfig: Record<
     label: string;
     icon: ReactNode;
     className: string;
+    oauthPath: string | null;
   }
 > = {
   naver: {
@@ -26,6 +30,7 @@ const providerConfig: Record<
       </span>
     ),
     className: "bg-[#03a94d] text-white",
+    oauthPath: null,
   },
   kakao: {
     label: "카카오로 시작하기",
@@ -38,6 +43,7 @@ const providerConfig: Record<
       </svg>
     ),
     className: "bg-[#fee500] text-[rgba(0,0,0,0.85)]",
+    oauthPath: "/oauth2/authorization/kakao",
   },
   google: {
     label: "Google로 시작하기",
@@ -63,6 +69,7 @@ const providerConfig: Record<
     ),
     className:
       "bg-surface text-[#636363] shadow-[0_0_3px_rgba(0,0,0,0.08),0_2px_3px_rgba(0,0,0,0.17)]",
+    oauthPath: "/oauth2/authorization/google",
   },
 };
 
@@ -70,15 +77,30 @@ export function SocialLoginButton({
   provider,
   className,
   type = "button",
+  disabled,
+  onClick,
   ...props
 }: SocialLoginButtonProps) {
   const config = providerConfig[provider];
+  const isDisabled = disabled || !config.oauthPath;
+
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    onClick?.(event);
+
+    if (event.defaultPrevented || isDisabled || !config.oauthPath) {
+      return;
+    }
+
+    window.location.assign(`${env.apiBaseUrl}${config.oauthPath}`);
+  };
 
   return (
     <button
       type={type}
+      disabled={isDisabled}
+      onClick={handleClick}
       className={cn(
-        "grid h-12 w-full grid-cols-[32px_1fr_32px] items-center rounded-[var(--radius-pill)] px-7 text-sm font-semibold leading-6 tracking-normal disabled:opacity-50",
+        "grid h-12 w-full grid-cols-[32px_1fr_32px] items-center rounded-[var(--radius-pill)] px-7 text-sm font-semibold leading-6 tracking-normal transition disabled:cursor-not-allowed disabled:opacity-50",
         config.className,
         className,
       )}

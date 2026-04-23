@@ -1,24 +1,3 @@
-/*
- * Jenkins 파이프라인
- *
- * 목적
- * - 모든 빌드에서 기본 검증 수행
- *   - backend: Gradle test
- *   - frontend: Next.js build
- *   - ai: Docker build 가능 여부 확인
- * - develop 브랜치일 때만 배포 수행
- * - 배포 시 앱 서비스만 재기동
- *   - frontend
- *   - backend-blue
- *   - backend-green
- *   - ai
- *   - nginx
- *
- * 제외 대상
- * - jenkins
- * - postgres
- * - redis
- */
 pipeline {
     agent any
 
@@ -30,34 +9,52 @@ pipeline {
     }
 
     stages {
-        stage('Checkout') {
-            steps {
-                echo 'SCM checkout 완료'
-            }
-        }
-
         stage('Prepare Metadata') {
             steps {
                 script {
-                    env.BUILT_BRANCH = env.gitlabBranch ?: env.BRANCH_NAME ?: 'unknown'
-                    env.DEPLOY_STATUS = '배포: 미실행'
+                    env.PIPELINE_MODE = env.JOB_NAME == 'gitlab-cd' ? 'cd' : 'ci'
+                    def checkedOutBranch = sh(
+                        script: '''
+                            git branch -r --contains HEAD \
+                              | grep -v 'origin/HEAD' \
+                              | head -n 1 \
+                              | sed 's#^[ *]*origin/##'
+                        ''',
+                        returnStdout: true
+                    ).trim()
 
+                    env.BUILT_BRANCH = env.PIPELINE_MODE == 'cd'
+                        ? 'dev'
+                        : (checkedOutBranch ?: env.gitlabBranch ?: env.BRANCH_NAME ?: 'unknown')
+                    env.DEPLOY_STATUS = env.PIPELINE_MODE == 'cd' ? 'Deploy: pending' : 'Deploy: skipped (CI job)'
+                    env.SKIP_PIPELINE = env.PIPELINE_MODE == 'ci' && env.BUILT_BRANCH == 'dev' ? 'true' : 'false'
+
+                    echo "JOB_NAME=${env.JOB_NAME}"
+                    echo "PIPELINE_MODE=${env.PIPELINE_MODE}"
+                    echo "CHECKED_OUT_BRANCH=${checkedOutBranch ?: 'unknown'}"
                     echo "BUILT_BRANCH=${env.BUILT_BRANCH}"
+                    echo "SKIP_PIPELINE=${env.SKIP_PIPELINE}"
                 }
             }
         }
 
         stage('Infrastructure Check') {
+            when {
+                expression { env.SKIP_PIPELINE != 'true' }
+            }
             steps {
                 sh '''
                     set -e
                     [ -f docker-compose.deploy.yml ]
-                    echo "docker-compose.deploy.yml 확인 완료"
+                    echo "docker-compose.deploy.yml exists"
                 '''
             }
         }
 
         stage('Backend Test') {
+            when {
+                expression { env.SKIP_PIPELINE != 'true' }
+            }
             steps {
                 sh '''
                     set -e
@@ -69,6 +66,9 @@ pipeline {
         }
 
         stage('Frontend Build') {
+            when {
+                expression { env.SKIP_PIPELINE != 'true' }
+            }
             steps {
                 sh '''
                     set -e
@@ -80,6 +80,9 @@ pipeline {
         }
 
         stage('AI Build Check') {
+            when {
+                expression { env.SKIP_PIPELINE != 'true' }
+            }
             steps {
                 sh '''
                     set -e
@@ -87,11 +90,14 @@ pipeline {
                 '''
             }
         }
-        // Deploy 단계는 dev 브랜치에서만 실행
-        // 현재는 블루 그린 배포 방식이 적용되어있지 않지만, 추후 적용 시 배포 스크립트 수정 필요
+
         stage('Deploy') {
             when {
-                expression { env.BUILT_BRANCH == 'dev' }
+                allOf {
+                    expression { env.SKIP_PIPELINE != 'true' }
+                    expression { env.PIPELINE_MODE == 'cd' }
+                    expression { env.BUILT_BRANCH == 'dev' }
+                }
             }
             steps {
                 withCredentials([usernamePassword(
@@ -102,17 +108,17 @@ pipeline {
                     sh '''
                         set -e
 
-                        echo "[Deploy] 배포 경로 이동: ${DEPLOY_PATH}"
+                        echo "[Deploy] move to ${DEPLOY_PATH}"
                         cd "${DEPLOY_PATH}"
 
-                        echo "[Deploy] git safe.directory 등록"
+                        echo "[Deploy] register git safe.directory"
                         git config --global --add safe.directory "${DEPLOY_PATH}"
 
-                        echo "[Deploy] develop 최신 코드 fetch"
+                        echo "[Deploy] fetch latest develop"
                         ASKPASS_SCRIPT="$(mktemp)"
                         cat > "${ASKPASS_SCRIPT}" <<EOF
 #!/bin/sh
-case "\$1" in
+case "$1" in
   *Username*) echo "${GIT_USERNAME}" ;;
   *Password*) echo "${GIT_PASSWORD}" ;;
 esac
@@ -121,16 +127,29 @@ EOF
                         GIT_ASKPASS="${ASKPASS_SCRIPT}" GIT_TERMINAL_PROMPT=0 git fetch "${GIT_REPO_URL}" develop
                         rm -f "${ASKPASS_SCRIPT}"
 
-                        echo "[Deploy] origin/develop 기준 동기화"
+                        echo "[Deploy] reset to fetched develop"
                         git reset --hard FETCH_HEAD
 
-                        echo "[Deploy] 앱 서비스만 재배포"
+                        echo "[Deploy] recreate deploy services"
                         docker compose -f docker-compose.deploy.yml up -d --build frontend backend-blue backend-green ai nginx
                     '''
                 }
 
                 script {
-                    env.DEPLOY_STATUS = '배포: develop 반영 완료'
+                    env.DEPLOY_STATUS = 'Deploy: applied develop'
+                }
+            }
+        }
+
+        stage('Skip Dev On CI') {
+            when {
+                expression { env.SKIP_PIPELINE == 'true' }
+            }
+            steps {
+                script {
+                    env.DEPLOY_STATUS = 'Deploy: skipped (dev branch handled by CD job)'
+                    currentBuild.description = 'Skipped on CI for dev branch'
+                    echo 'Skipping CI pipeline for dev branch. CD job is responsible for validation and deployment.'
                 }
             }
         }
@@ -141,7 +160,7 @@ EOF
             sh """
             curl -X POST -H 'Content-Type: application/json' \\
             -d '{
-              "text":"Jenkins 빌드 성공\\n- 프로젝트: ${env.JOB_NAME}\\n- 빌드 번호: #${env.BUILD_NUMBER}\\n- 브랜치: ${env.BUILT_BRANCH}\\n- ${env.DEPLOY_STATUS}\\n- 확인: ${env.BUILD_URL}"
+              "text":"Jenkins build success\\n- Job: ${env.JOB_NAME}\\n- Mode: ${env.PIPELINE_MODE}\\n- Build: #${env.BUILD_NUMBER}\\n- Branch: ${env.BUILT_BRANCH}\\n- ${env.DEPLOY_STATUS}\\n- URL: ${env.BUILD_URL}"
             }' \\
             ${MM_WEBHOOK}
             """
@@ -150,31 +169,27 @@ EOF
         failure {
             script {
                 def logFile = "${env.WORKSPACE}/extracted_log.txt"
+                def payloadFile = "${env.WORKSPACE}/mattermost_payload.json"
+                def recentLog = currentBuild.rawBuild.getLog(50).join('\n') + '\n'
 
-                sh """
-                if [ -f /var/jenkins_home/jobs/${env.JOB_NAME}/builds/${env.BUILD_NUMBER}/log ]; then
-                  tail -n 50 /var/jenkins_home/jobs/${env.JOB_NAME}/builds/${env.BUILD_NUMBER}/log > ${logFile}
-                else
-                  echo "No Jenkins raw log file found" > ${logFile}
-                fi
-                """
+                writeFile file: logFile, text: recentLog
 
                 def analyzeStatus = sh(
-                    script: "python3 infra/jenkins/alarm.py ${logFile} ${env.JOB_NAME} ${env.BUILD_NUMBER} ${env.BUILD_URL}",
+                    script: "python3 infra/jenkins/alarm.py '${logFile}' '${env.JOB_NAME}' '${env.BUILD_NUMBER}' '${env.BUILD_URL}'",
                     returnStatus: true
                 )
 
-                if (analyzeStatus == 0) {
+                if (analyzeStatus == 0 && fileExists(payloadFile)) {
                     sh """
                     curl -X POST -H 'Content-Type: application/json' \\
-                    -d @${env.WORKSPACE}/mattermost_payload.json \\
+                    -d @${payloadFile} \\
                     ${MM_WEBHOOK}
                     """
                 } else {
                     sh """
                     curl -X POST -H 'Content-Type: application/json' \\
                     -d '{
-                      "text":"Jenkins 빌드 실패\\n- 프로젝트: ${env.JOB_NAME}\\n- 빌드 번호: #${env.BUILD_NUMBER}\\n- 브랜치: ${env.BUILT_BRANCH}\\n- 확인: ${env.BUILD_URL}console\\n- 비고: alarm.py 실행 실패"
+                      "text":"Jenkins build failure\\n- Job: ${env.JOB_NAME}\\n- Mode: ${env.PIPELINE_MODE}\\n- Build: #${env.BUILD_NUMBER}\\n- Branch: ${env.BUILT_BRANCH}\\n- URL: ${env.BUILD_URL}console\\n- Note: alarm.py failed"
                     }' \\
                     ${MM_WEBHOOK}
                     """

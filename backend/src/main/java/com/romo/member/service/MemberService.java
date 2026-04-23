@@ -31,6 +31,7 @@ public class MemberService {
     private final NotificationService notificationService;
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final String INVITE_URL_PREFIX = "https://zeromemo.site/invite/";
 
     public List<MemberResponse> getMembers(Long currentUserId, Long planId) {
         Plan plan = planService.getPlan(planId);
@@ -59,6 +60,7 @@ public class MemberService {
         return InviteLinkResponse.builder()
                 .planId(planId)
                 .inviteToken(savedInviteToken)
+                .inviteUrl(INVITE_URL_PREFIX + savedInviteToken)
                 .build();
     }
 

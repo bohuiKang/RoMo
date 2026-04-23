@@ -108,6 +108,7 @@ class MemberServiceTest {
         InviteLinkResponse response = memberService.createInviteLink(userId, plan.getId());
 
         assertThat(response.getInviteToken()).isEqualTo("existing-invite-token");
+        assertThat(response.getInviteUrl()).isEqualTo("https://zeromemo.site/invite/existing-invite-token");
         verify(planService).createInviteLink(userId, plan.getId(), "existing-invite-token");
     }
 
@@ -128,6 +129,9 @@ class MemberServiceTest {
                 .hasSizeGreaterThanOrEqualTo(27)
                 .matches("^[A-Za-z0-9_-]+$")
                 .doesNotContain("romo-plan-");
+        assertThat(response.getInviteUrl())
+                .startsWith("https://zeromemo.site/invite/")
+                .endsWith(response.getInviteToken());
     }
 
     @Test
@@ -144,6 +148,7 @@ class MemberServiceTest {
         InviteLinkResponse response = memberService.createInviteLink(activeMemberId, plan.getId());
 
         assertThat(response.getInviteToken()).isEqualTo("invite-token");
+        assertThat(response.getInviteUrl()).isEqualTo("https://zeromemo.site/invite/invite-token");
     }
 
     @Test

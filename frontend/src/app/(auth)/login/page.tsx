@@ -1,5 +1,5 @@
-import { PlaceholderPage } from "@/components/common/PlaceholderPage";
+import { LoginView } from "@/components/auth/LoginView";
 
 export default function LoginPage() {
-  return <PlaceholderPage title="Login" />;
+  return <LoginView />;
 }

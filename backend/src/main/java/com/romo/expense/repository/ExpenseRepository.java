@@ -14,4 +14,6 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
      * 커스텀 순서(displayOrder) 오름차순, 동일 순서 내에서는 지출 일시 역순(최신순)으로 정렬
      */
     List<Expense> findByPlanIdOrderByDisplayOrderAscExpenseDateDesc(Long planId);
+
+    List<Expense> findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(Long planId, Expense.ExpenseType expenseType);
 }

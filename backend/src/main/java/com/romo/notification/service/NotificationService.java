@@ -83,6 +83,49 @@ return NotificationCreateResponse.builder()
     }
 
     /**
+     * [지출 관련 알림 생성]
+     * 지출에 포함된 사용자에게 알림을 생성하고 SSE로 전송합니다.
+     */
+    @Transactional
+    public void createExpenseNotification(Long userId, Long expenseId, String expenseTitle, String actorName) {
+        NotificationSetting setting = getOrCreateNotificationSetting(userId);
+        if (!setting.isExpenseAlert()) {
+            return;
+        }
+
+        String title = "지출에 포함되었습니다";
+        String message = actorName + "님이 '" + expenseTitle + "' 지출에 회원님을 포함했습니다.";
+        createAndSendNotification(userId, Notification.NotificationType.EXPENSE, title, message, expenseId, "EXPENSE");
+    }
+
+    /**
+     * [멤버 참여 알림 생성]
+     * 플랜 owner에게 새 멤버 참여 알림을 생성하고 SSE로 전송합니다.
+     */
+    @Transactional
+    public void createJoinNotification(Long ownerUserId, Long planId, String planTitle, String joinedUserName) {
+        NotificationSetting setting = getOrCreateNotificationSetting(ownerUserId);
+        if (!setting.isJoinAlert()) {
+            return;
+        }
+
+        String title = "새 멤버가 참여했습니다";
+        String message = joinedUserName + "님이 '" + planTitle + "' 플랜에 참여했습니다.";
+        createAndSendNotification(ownerUserId, Notification.NotificationType.JOIN, title, message, planId, "PLAN");
+    }
+
+    /**
+     * [문의 답변 알림 생성]
+     * 문의 작성자에게 답변 등록/수정 알림을 생성하고 SSE로 전송합니다.
+     */
+    @Transactional
+    public void createInquiryAnswerNotification(Long userId, Long inquiryId, String inquiryTitle) {
+        String title = "문의에 답변이 등록되었습니다";
+        String message = "'" + inquiryTitle + "' 문의에 답변이 도착했습니다.";
+        createAndSendNotification(userId, Notification.NotificationType.SYSTEM, title, message, inquiryId, "INQUIRY");
+    }
+
+    /**
      * [특정 알림 읽음 처리]
      */
     @Transactional
@@ -136,15 +179,7 @@ return NotificationCreateResponse.builder()
      * [알림 설정 조회]
      */
     public NotificationSettingsResponse getNotificationSettings(Long userId) {
-        NotificationSetting setting = notificationSettingRepository.findByUserId(userId)
-                .orElseGet(() -> {
-                    NotificationSetting newSetting = NotificationSetting.builder()
-                            .userId(userId)
-                            .expenseAlert(true)
-                            .joinAlert(true)
-                            .build();
-                    return notificationSettingRepository.save(newSetting);
-                });
+        NotificationSetting setting = getOrCreateNotificationSetting(userId);
 
         return NotificationSettingsResponse.from(setting);
     }
@@ -154,16 +189,43 @@ return NotificationCreateResponse.builder()
      */
     @Transactional
     public void updateNotificationSettings(Long userId, NotificationSettingsRequest request) {
-        NotificationSetting setting = notificationSettingRepository.findByUserId(userId)
-                .orElseGet(() -> NotificationSetting.builder()
-                        .userId(userId)
-                        .expenseAlert(true)
-                        .joinAlert(true)
-                        .build());
+        NotificationSetting setting = getOrCreateNotificationSetting(userId);
 
         setting.update(request.isExpenseAlert(), request.isJoinAlert());
         notificationSettingRepository.save(setting);
         log.info("[notification] settings updated. userId={}", userId);
+    }
+
+    private NotificationSetting getOrCreateNotificationSetting(Long userId) {
+        return notificationSettingRepository.findByUserId(userId)
+                .orElseGet(() -> notificationSettingRepository.save(NotificationSetting.builder()
+                        .userId(userId)
+                        .expenseAlert(true)
+                        .joinAlert(true)
+                        .build()));
+    }
+
+    private void createAndSendNotification(
+            Long userId,
+            Notification.NotificationType type,
+            String title,
+            String message,
+            Long targetId,
+            String targetType
+    ) {
+        Notification notification = Notification.builder()
+                .userId(userId)
+                .type(type)
+                .title(title)
+                .message(message)
+                .targetId(targetId)
+                .targetType(targetType)
+                .build();
+
+        Notification savedNotification = notificationRepository.save(notification);
+        NotificationResponse response = NotificationResponse.from(savedNotification);
+        notificationSseService.sendNotification(userId, response);
+        log.info("[notification] notification created. userId={}, notificationId={}, type={}", userId, savedNotification.getId(), type);
     }
 
     private Notification.NotificationType resolveType(String type) {

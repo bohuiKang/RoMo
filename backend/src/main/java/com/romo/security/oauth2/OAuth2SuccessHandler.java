@@ -2,7 +2,6 @@ package com.romo.security.oauth2;
 
 import com.romo.security.jwt.JwtProvider;
 import com.romo.user.entity.User;
-import com.romo.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -30,8 +29,8 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
     private final StringRedisTemplate redisTemplate;
     private final HttpCookieOAuth2AuthorizationRequestRepository httpCookieOAuth2AuthorizationRequestRepository;
 
-    @Value("${frontend.url:http://localhost:5173}")
-    private String frontendUrl;
+    @Value("${oauth2.redirect-uri:${frontend.url:http://localhost:5173}/oauth/callback}")
+    private String oauth2RedirectUri;
 
     private static final String RT_PREFIX = "rt:";
 
@@ -57,8 +56,9 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         httpCookieOAuth2AuthorizationRequestRepository.removeAuthorizationRequestCookies(request, response);
 
         // 프론트 리다이렉트
-        String targetUrl = UriComponentsBuilder.fromUriString(frontendUrl + "/oauth/callback")
+        String targetUrl = UriComponentsBuilder.fromUriString(oauth2RedirectUri)
                 .queryParam("accessToken", accessToken)
+                .queryParam("needsOnboarding", oAuth2User.isNeedsOnboarding())
                 .build().toUriString();
 
         getRedirectStrategy().sendRedirect(request, response, targetUrl);

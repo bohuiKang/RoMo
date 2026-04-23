@@ -37,6 +37,9 @@ public class ExpenseResponse {
     @Schema(description = "현지 결제 총액", example = "49500")
     private BigDecimal totalAmount;
 
+    @Schema(description = "전체 지출 할인 금액", example = "10000")
+    private BigDecimal totalDiscountAmount;
+
     @Schema(description = "통화단위 (ISO)", example = "KRW")
     private Expense.Currency currency;
 

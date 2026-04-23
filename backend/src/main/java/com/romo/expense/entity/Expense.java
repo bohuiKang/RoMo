@@ -36,6 +36,9 @@ public class Expense {
     @Column(name = "total_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal totalAmount;
 
+    @Column(name = "total_discount_amount", precision = 15, scale = 2)
+    private BigDecimal totalDiscountAmount;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "currency", nullable = false, length = 10)
     private Currency currency;
@@ -128,10 +131,11 @@ public class Expense {
     @OneToMany(mappedBy = "expense", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ExpenseParticipant> participants = new ArrayList<>();
 
-    public void update(String title, ExpenseCategory category, BigDecimal totalAmount, LocalDateTime expenseDate, String receiptUrl) {
+    public void update(String title, ExpenseCategory category, BigDecimal totalAmount, BigDecimal totalDiscountAmount, LocalDateTime expenseDate, String receiptUrl) {
         this.title = title;
         this.category = category;
         this.totalAmount = totalAmount;
+        this.totalDiscountAmount = totalDiscountAmount;
         this.expenseDate = expenseDate;
         this.receiptUrl = receiptUrl;
         this.updatedAt = LocalDateTime.now();

@@ -7,6 +7,7 @@ import com.romo.member.dto.MemberResponse;
 import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
+import com.romo.notification.service.NotificationService;
 import com.romo.plan.entity.Plan;
 import com.romo.plan.service.PlanService;
 import com.romo.user.entity.User;
@@ -26,6 +27,7 @@ public class MemberService {
     private final MemberRepository memberRepository;
     private final PlanService planService;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     public List<MemberResponse> getMembers(Long currentUserId, Long planId) {
         Plan plan = planService.getPlan(planId);
@@ -75,6 +77,15 @@ public class MemberService {
 
         User user = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+
+        if (!plan.getOwnerId().equals(currentUserId)) {
+            notificationService.createJoinNotification(
+                    plan.getOwnerId(),
+                    plan.getId(),
+                    plan.getTitle(),
+                    user.getUsername()
+            );
+        }
 
         return MemberResponse.from(member, user, plan.getOwnerId());
     }

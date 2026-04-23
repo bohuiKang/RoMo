@@ -1,7 +1,6 @@
 package com.romo.faq.controller;
 
 import com.romo.common.dto.ApiResponse;
-import com.romo.faq.dto.FaqRequest;
 import com.romo.faq.dto.FaqResponse;
 import com.romo.faq.service.FaqService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -9,7 +8,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;

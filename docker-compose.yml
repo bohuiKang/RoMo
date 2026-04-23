@@ -102,7 +102,7 @@ services:
     build: ./ai
     image: romo-ai
     container_name: ai-worker
-    command: arq app.worker.ocr_worker.WorkerSettings
+    command: arq app.worker.settings.WorkerSettings
     env_file:
       - ./ai/.env
     depends_on:

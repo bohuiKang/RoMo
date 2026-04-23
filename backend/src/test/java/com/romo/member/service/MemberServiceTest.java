@@ -9,6 +9,7 @@ import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
 import com.romo.notification.service.NotificationService;
 import com.romo.plan.entity.Plan;
+import com.romo.plan.entity.PlanStatus;
 import com.romo.plan.entity.PlanType;
 import com.romo.plan.service.PlanService;
 import com.romo.user.entity.User;
@@ -172,7 +173,7 @@ class MemberServiceTest {
     }
 
     @Test
-    void joinPlanRejectsAlreadyActiveMember() {
+    void joinPlanRejectsAlreadyActiveMemberOnActivePlan() {
         Long userId = 2L;
         Plan plan = plan(1L, 1L);
         Member activeMember = member(10L, plan.getId(), userId);
@@ -184,6 +185,38 @@ class MemberServiceTest {
                 .isInstanceOf(CustomException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.MEMBER_ALREADY_ACTIVE);
+    }
+
+    @Test
+    void joinPlanRejectsClosedPlan() {
+        Long userId = 2L;
+        Plan plan = plan(1L, 1L);
+        ReflectionTestUtils.setField(plan, "status", PlanStatus.CLOSED);
+
+        when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
+
+        assertThatThrownBy(() -> memberService.joinPlan(userId, "invite-token"))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.PLAN_CLOSED);
+
+        verify(memberRepository, never()).findByPlanIdAndUserId(any(), any());
+    }
+
+    @Test
+    void joinPlanRejectsClosedPlanEvenForLeftMember() {
+        Long userId = 2L;
+        Plan plan = plan(1L, 1L);
+        ReflectionTestUtils.setField(plan, "status", PlanStatus.CLOSED);
+
+        when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
+
+        assertThatThrownBy(() -> memberService.joinPlan(userId, "invite-token"))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.PLAN_CLOSED);
+
+        verify(memberRepository, never()).findByPlanIdAndUserId(any(), any());
     }
 
     @Test
@@ -270,6 +303,63 @@ class MemberServiceTest {
 
         assertThat(ownerMember.getStatus()).isEqualTo(MemberStatus.ACTIVE);
         verify(planService, never()).deletePlanByMemberService(plan.getId());
+    }
+
+    @Test
+    void reissueInviteLinkSucceedsForOwner() {
+        Long ownerId = 1L;
+        Plan plan = plan(1L, ownerId);
+
+        when(planService.reissueInviteToken(eq(ownerId), eq(plan.getId()), any(String.class)))
+                .thenReturn("new-token");
+
+        InviteLinkResponse response = memberService.reissueInviteLink(ownerId, plan.getId());
+
+        assertThat(response.getInviteToken()).isEqualTo("new-token");
+        assertThat(response.getInviteUrl()).isEqualTo("https://zeromemo.site/invite/new-token");
+    }
+
+    @Test
+    void reissueInviteLinkRejectsNonOwner() {
+        Long ownerId = 1L;
+        Long memberId = 2L;
+        Plan plan = plan(1L, ownerId);
+
+        when(planService.reissueInviteToken(eq(memberId), eq(plan.getId()), any(String.class)))
+                .thenThrow(new CustomException(ErrorCode.OWNER_REQUIRED));
+
+        assertThatThrownBy(() -> memberService.reissueInviteLink(memberId, plan.getId()))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.OWNER_REQUIRED);
+    }
+
+    @Test
+    void reissueInviteLinkRejectsNonMember() {
+        Long nonMemberId = 3L;
+        Long planId = 1L;
+
+        when(planService.reissueInviteToken(eq(nonMemberId), eq(planId), any(String.class)))
+                .thenThrow(new CustomException(ErrorCode.OWNER_REQUIRED));
+
+        assertThatThrownBy(() -> memberService.reissueInviteLink(nonMemberId, planId))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.OWNER_REQUIRED);
+    }
+
+    @Test
+    void joinPlanFailsWithOldTokenAfterReissue() {
+        String oldToken = "old-token";
+        Long userId = 2L;
+
+        when(planService.getPlanByInviteToken(oldToken))
+                .thenThrow(new CustomException(ErrorCode.INVALID_INVITE_LINK));
+
+        assertThatThrownBy(() -> memberService.joinPlan(userId, oldToken))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_INVITE_LINK);
     }
 
     private Plan plan(Long planId, Long ownerId) {

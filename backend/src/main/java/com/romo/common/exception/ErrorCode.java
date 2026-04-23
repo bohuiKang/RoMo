@@ -9,6 +9,7 @@ public enum ErrorCode {
 
     // Plan
     PLAN_NOT_FOUND(404, "플랜을 찾을 수 없습니다."),
+    PLAN_CLOSED(400, "이미 종료된 플랜입니다."),
 
     // Member
     MEMBER_NOT_FOUND(404, "멤버를 찾을 수 없습니다."),

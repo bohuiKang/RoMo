@@ -178,6 +178,19 @@ public class PlanService {
     }
 
     @Transactional
+    public String reissueInviteToken(Long userId, Long planId, String newInviteToken) {
+        Plan plan = planRepository.findById(planId)
+                .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+
+        if (!plan.getOwnerId().equals(userId)) {
+            throw new CustomException(ErrorCode.OWNER_REQUIRED);
+        }
+
+        plan.updateInviteToken(newInviteToken);
+        return plan.getInviteToken();
+    }
+
+    @Transactional
     public void changeOwner(Long planId, Long currentOwnerId, Long newOwnerId) {
         Plan plan = planRepository.findByIdAndOwnerId(planId, currentOwnerId)
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));

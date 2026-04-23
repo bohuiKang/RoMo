@@ -69,6 +69,18 @@ public class MemberController {
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "초대 링크 생성 완료", response));
     }
 
+    @Operation(summary = "초대 링크 재발급", description = "owner가 기존 초대 링크를 무효화하고 새로운 링크를 발급합니다.")
+    @PostMapping("/{planId}/invite-link/reissue")
+    public ResponseEntity<ApiResponse<InviteLinkResponse>> reissueInviteLink(
+            Authentication authentication,
+            @PathVariable Long planId) {
+
+        Long userId = getUserId(authentication);
+        InviteLinkResponse response = memberService.reissueInviteLink(userId, planId);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "초대 링크 재발급 완료", response));
+    }
+
     @Operation(summary = "초대 링크 참여", description = "초대 링크로 플랜에 참여합니다.")
     @PostMapping("/join")
     public ResponseEntity<ApiResponse<MemberResponse>> joinPlan(

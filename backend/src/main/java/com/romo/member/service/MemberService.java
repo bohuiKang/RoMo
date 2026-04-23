@@ -9,6 +9,7 @@ import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
 import com.romo.notification.service.NotificationService;
 import com.romo.plan.entity.Plan;
+import com.romo.plan.entity.PlanStatus;
 import com.romo.plan.service.PlanService;
 import com.romo.user.entity.User;
 import com.romo.user.repository.UserRepository;
@@ -63,10 +64,27 @@ public class MemberService {
                 .inviteUrl(INVITE_URL_PREFIX + savedInviteToken)
                 .build();
     }
+ 
+    @Transactional
+    public InviteLinkResponse reissueInviteLink(Long currentUserId, Long planId) {
+        String newInviteToken = generateInviteToken();
+        String savedInviteToken = planService.reissueInviteToken(currentUserId, planId, newInviteToken);
+ 
+        return InviteLinkResponse.builder()
+                .planId(planId)
+                .inviteToken(savedInviteToken)
+                .inviteUrl(INVITE_URL_PREFIX + savedInviteToken)
+                .build();
+    }
 
     @Transactional
     public MemberResponse joinPlan(Long currentUserId, String inviteToken) {
         Plan plan = planService.getPlanByInviteToken(inviteToken);
+ 
+        if (plan.getStatus() == PlanStatus.CLOSED) {
+            throw new CustomException(ErrorCode.PLAN_CLOSED);
+        }
+ 
         Member member = memberRepository.findByPlanIdAndUserId(plan.getId(), currentUserId)
                 .map(existingMember -> {
                     if (existingMember.getStatus() == MemberStatus.ACTIVE) {

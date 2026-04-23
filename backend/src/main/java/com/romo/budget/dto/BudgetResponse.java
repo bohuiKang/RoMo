@@ -1,5 +1,6 @@
 package com.romo.budget.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -10,14 +11,24 @@ import java.math.RoundingMode;
  * 예산 정보 응답 DTO
  * - Lombok @Getter, @Builder 활용
  */
+@Schema(description = "예산 정보 및 지출 현황 응답")
 @Getter
 @Builder
 public class BudgetResponse {
     
+    @Schema(description = "총 예산 금액 (미등록 시 null)", example = "1000000")
     private final BigDecimal totalBudget;
+
+    @Schema(description = "공동 지출 합계 (지출 없는 경우 0)", example = "450000")
     private final BigDecimal totalSpent;
+
+    @Schema(description = "남은 예산 (totalBudget - totalSpent, 미등록 시 null)", example = "550000")
     private final BigDecimal remainingBudget;
+
+    @Schema(description = "예산 사용률 (소수점 2자리 반올림, 예산 미등록 또는 계산 불가 시 null)", example = "45.00")
     private final BigDecimal usageRate;
+
+    @Schema(description = "예산 초과 여부 (spent > budget, 미등록 시 null)", example = "false")
     private final Boolean isOverBudget;
 
     /**

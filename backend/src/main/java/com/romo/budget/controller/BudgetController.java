@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.*;
 /**
  * 예산 관리 컨트롤러
  */
-@Tag(name = "Budget", description = "예산 관리 API")
+@Tag(name = "Budget", description = "예산 관리 API (TRAVEL 플랜 전용)")
 @RestController
 @RequestMapping("/api/plans/{planId}/budget")
 @RequiredArgsConstructor
@@ -35,16 +35,16 @@ public class BudgetController {
     private Long getUserId(Authentication authentication) {
         Long userId = securityUtil.getCurrentUserId(authentication);
         if (userId == null) {
-            // [주의] 현재 컨트롤러는 CustomException/ErrorCode를 사용하지만 서비스는 임시 예외를 사용 중임.
-            // 프로젝트 통합 시점에 예외 체계를 ErrorCode 기반으로 통일해야 함.
             throw new CustomException(ErrorCode.USER_NOT_FOUND);
         }
         return userId;
     }
 
-    @Operation(summary = "예산 등록", description = "특정 플랜에 새로운 예산을 최초 등록합니다. (Owner 전용, TRAVEL 타입 전용)")
+    @Operation(summary = "예산 등록", description = "특정 플랜에 새로운 예산을 최초 등록합니다. " +
+            "**[권한: Owner] [플랜타입: TRAVEL]** " +
+            "이미 예산이 등록된 경우 409 에러가 발생하며, 수정은 PATCH를 사용해야 합니다.")
     @PostMapping
-    public ResponseEntity<ApiResponse<Void>> createBudget(
+    public ResponseEntity<com.romo.common.dto.ApiResponse<Void>> createBudget(
             Authentication authentication,
             @PathVariable Long planId,
             @Valid @RequestBody BudgetCreateRequest request) {
@@ -53,27 +53,30 @@ public class BudgetController {
         budgetService.createBudget(userId, planId, request);
 
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(HttpStatus.CREATED.value(), "예산 등록이 완료되었습니다."));
+                .body(com.romo.common.dto.ApiResponse.success(HttpStatus.CREATED.value(), "예산 등록이 완료되었습니다."));
     }
 
     @Operation(summary = "예산 조회", description = "특정 플랜의 예산 및 지출 현황을 조회합니다. " +
-            "예산 미등록 상태에서도 에러 대신 200 OK와 함께 정상 응답을 반환하며, " +
-            "이 경우 totalBudget, remainingBudget, usageRate, isOverBudget 필드는 null로 내려갈 수 있습니다. " +
-            "(플랜 조회 권한 정책과 동일하게 적용됩니다.)")
+            "**[권한: Owner 또는 ACTIVE 멤버]** " +
+            "\n\n**[Null 정책]** 예산 미등록 상태인 경우 에러가 아닌 **200 OK**를 반환하며, " +
+            "`totalBudget`을 포함한 계산 필드(`remainingBudget`, `usageRate`, `isOverBudget`)는 **null**로 내려갑니다. " +
+            "`totalSpent`는 지출이 없더라도 항상 **0** 이상의 값으로 반환됩니다.")
     @GetMapping
-    public ResponseEntity<ApiResponse<BudgetResponse>> getBudget(
+    public ResponseEntity<com.romo.common.dto.ApiResponse<BudgetResponse>> getBudget(
             Authentication authentication,
             @PathVariable Long planId) {
 
         Long userId = getUserId(authentication);
         BudgetResponse response = budgetService.getBudget(userId, planId);
 
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "예산 조회가 완료되었습니다.", response));
+        return ResponseEntity.ok(com.romo.common.dto.ApiResponse.success(HttpStatus.OK.value(), "예산 조회가 완료되었습니다.", response));
     }
 
-    @Operation(summary = "예산 수정", description = "기존 예산 값을 전달받은 금액으로 덮어씁니다. (Owner 전용, TRAVEL 타입 전용)")
+    @Operation(summary = "예산 수정", description = "기존 예산 금액을 새로운 금액으로 덮어씁니다(Overwrite). " +
+            "**[권한: Owner] [플랜타입: TRAVEL]** " +
+            "등록된 예산이 없는 경우 404 에러가 발생합니다.")
     @PatchMapping
-    public ResponseEntity<ApiResponse<Void>> updateBudget(
+    public ResponseEntity<com.romo.common.dto.ApiResponse<Void>> updateBudget(
             Authentication authentication,
             @PathVariable Long planId,
             @Valid @RequestBody BudgetUpdateRequest request) {
@@ -81,6 +84,6 @@ public class BudgetController {
         Long userId = getUserId(authentication);
         budgetService.updateBudget(userId, planId, request);
 
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "예산 수정이 완료되었습니다."));
+        return ResponseEntity.ok(com.romo.common.dto.ApiResponse.success(HttpStatus.OK.value(), "예산 수정이 완료되었습니다."));
     }
 }

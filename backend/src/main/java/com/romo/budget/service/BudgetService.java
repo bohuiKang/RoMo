@@ -9,6 +9,7 @@ import com.romo.plan.entity.Plan;
 import com.romo.plan.entity.PlanStatus;
 import com.romo.plan.entity.PlanType;
 import com.romo.plan.repository.PlanRepository;
+import com.romo.expense.repository.ExpenseRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -30,9 +31,7 @@ public class BudgetService {
 
     private final PlanBudgetRepository planBudgetRepository;
     private final PlanRepository planRepository;
-    
-    // TODO: [의존성 확인] 공동 지출 합계 조회를 담당할 도메인(ExpenseRepository or ExpenseService) 주입 필요
-    // private final ExpenseRepository expenseRepository;
+    private final ExpenseRepository expenseRepository;
 
     /**
      * [예산 등록]
@@ -94,10 +93,8 @@ public class BudgetService {
         
         // 조회는 플랜이 CLOSED(종료) 상태여도 항상 가능해야 함.
         
-        // 2. 유효한 공동 지출액 계산
-        // TODO: [우선 구현 목록 2] expenseType == SHARED, deletedAt IS NULL 기준의 지출액을 합산하여 연동 필요
-        // 현재는 지출 서비스/레포지토리가 연동되지 않아, 임시값인 0원(BigDecimal.ZERO)으로 처리하고 있습니다.
-        BigDecimal totalSpent = BigDecimal.ZERO; 
+        // 2. 유효한 공동 지출액 계산 (expenseType == SHARED, deletedAt IS NULL 기준)
+        BigDecimal totalSpent = expenseRepository.sumSharedAmountInKrwByPlanId(planId);
         
         // 3. 예산 미등록 상태 처리 (레코드 없음)
         PlanBudget planBudget = planBudgetRepository.findByPlanId(planId).orElse(null);

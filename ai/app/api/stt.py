@@ -2,6 +2,7 @@ import uuid
 import json
 from fastapi import APIRouter, UploadFile, File, HTTPException
 from app.core.redis import get_redis, ping_redis
+from app.core.config import settings
 from app.core.constants import STT_JOB_TTL, STT_JOB_KEY_PREFIX, JobStatus
 from app.schemas.stt import STTJobQueued, STTJobStatusResponse
 
@@ -13,14 +14,14 @@ async def health():
     redis_ok = await ping_redis()
     return {
         "status": "ok" if redis_ok else "degraded",
-        "model": "large-v3-turbo",
+        "model": settings.WHISPER_MODEL_NAME,
         "redis": "ok" if redis_ok else "unreachable",
     }
 
 
 @router.get("/model")
 async def model():
-    return {"model": "large-v3-turbo", "engine": "faster-whisper"}
+    return {"model": settings.WHISPER_MODEL_NAME, "engine": "faster-whisper"}
 
 
 @router.post("/audio", response_model=STTJobQueued)

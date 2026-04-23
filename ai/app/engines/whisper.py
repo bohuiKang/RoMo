@@ -106,7 +106,7 @@ def _decode_audio(audio_bytes: bytes) -> np.ndarray:
 class WhisperSTTAdapter:
     def __init__(self):
         self._model = WhisperModel(
-            "large-v3-turbo",
+            settings.WHISPER_MODEL_NAME,
             device=settings.WHISPER_DEVICE,
             compute_type=settings.WHISPER_COMPUTE_TYPE,
         )

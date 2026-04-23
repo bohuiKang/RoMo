@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     OCR_ENGINE: Literal["GEMINI_VISION", "CUSTOM_VLM"] = "GEMINI_VISION"
     GEMINI_API_KEY: str = ""
 
+    WHISPER_MODEL_NAME: str = "large-v3-turbo"
     WHISPER_DEVICE: Literal["cpu", "cuda"] = "cpu"
     WHISPER_COMPUTE_TYPE: str = "int8"
 

@@ -44,7 +44,7 @@ export function SignupView() {
           <div className="relative flex h-5 items-center justify-center">
             <div className="absolute inset-x-0 top-1/2 border-t border-border" />
             <span className="relative bg-background px-4 text-sm leading-5 text-[#6a7282]">
-              또는 이메일로
+              다른 방법으로 로그인
             </span>
           </div>
 

@@ -9,12 +9,15 @@ import com.romo.expense.dto.ExpenseSettlementDateSummaryResponse;
 import com.romo.expense.dto.ExpenseSettlementPreviewResponse;
 import com.romo.expense.dto.ExpenseSettlementRequest;
 import com.romo.expense.dto.ExpenseUpdateRequest;
+import com.romo.expense.dto.ReceiptUploadResponse;
 import com.romo.expense.service.ExpenseService;
+import com.romo.expense.service.ReceiptStorageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -25,7 +28,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -40,6 +45,7 @@ import java.util.List;
 public class ExpenseController {
 
     private final ExpenseService expenseService;
+    private final ReceiptStorageService receiptStorageService;
     private final SecurityUtil securityUtil;
 
     /**
@@ -150,6 +156,24 @@ public class ExpenseController {
         ExpenseResponse response = expenseService.getExpenseDetail(id, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "조회 완료", response));
+    }
+
+    /**
+     * [영수증 임시 업로드]
+     * 지출 저장 전 OCR 및 미리보기에 사용할 영수증 이미지를 S3 temp 영역에 업로드
+     * @param authentication 인증 객체
+     * @param file 영수증 이미지 파일
+     */
+    @Operation(summary = "영수증 임시 업로드", description = "지출 저장 전 사용할 영수증 이미지를 S3 임시 영역에 업로드합니다.")
+    @PostMapping(value = "/receipt/temp", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<ReceiptUploadResponse>> uploadTempReceipt(
+            Authentication authentication,
+            @RequestPart("file") MultipartFile file) {
+
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        ReceiptUploadResponse response = receiptStorageService.uploadTempReceipt(file, userId);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.CREATED.value(), "영수증 임시 업로드 완료", response));
     }
 
     /**

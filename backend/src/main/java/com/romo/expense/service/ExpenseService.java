@@ -58,6 +58,7 @@ public class ExpenseService {
     private final MemberRepository memberRepository;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
+    private final ReceiptStorageService receiptStorageService;
 
     /**
      * [지출 생성]
@@ -72,6 +73,7 @@ public class ExpenseService {
         User creator = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("사용자 정보를 찾을 수 없습니다."));
 
+                // 결제자/참여자에 플랜의 활성 멤버만 포함되어 있는지 검증
         validateActiveMemberIds(plan.getId(), request.getPayers().stream()
                 .map(ExpensePayerDto::getMemberId)
                 .collect(Collectors.toSet()));
@@ -120,6 +122,7 @@ public class ExpenseService {
         replaceExpenseParticipants(expense, request.getParticipants());
 
         Expense savedExpense = expenseRepository.save(expense);
+        finalizeReceiptIfNeeded(savedExpense, userId);
         sendExpenseNotifications(savedExpense, userId, creator.getUsername());
         log.info("[지출 생성] 수동 지출 생성 완료: ID={}, 생성자={}", savedExpense.getId(), creator.getUsername());
 
@@ -148,13 +151,21 @@ public class ExpenseService {
             throw new CustomException(ErrorCode.EXPENSE_VERSION_CONFLICT);
         }
 
+        // 영수증 URL이 temp 영역이면 final 영역으로 옮기고 URL도 업데이트
+        String receiptUrl = finalizeReceiptUrlIfNeeded(
+                request.getReceiptUrl(),
+                userId,
+                expense.getPlan().getId(),
+                expense.getId()
+        );
+
         expense.update(
                 request.getTitle(),
                 request.getCategory(),
                 request.getTotalAmount(),
                 request.getTotalDiscountAmount(),
                 request.getExpenseDate(),
-                request.getReceiptUrl()
+                receiptUrl
         );
         expense.setAmountInKrw(request.getTotalAmount().multiply(expense.getExchangeRate()));
 
@@ -638,5 +649,23 @@ public class ExpenseService {
                         expense.getParticipants().stream().map(ExpenseParticipant::getMemberId))
                 .collect(Collectors.toSet());
         return getMemberUserMap(memberIds);
+    }
+
+    /**
+     * [영수증 이미지 저장 확정]
+     * temp 영역의 영수증 이미지를 final 영역으로 옮긴 뒤 DB에는 final URL만 남긴다.
+     */
+    private void finalizeReceiptIfNeeded(Expense expense, Long userId) {
+        String finalReceiptUrl = finalizeReceiptUrlIfNeeded(
+                expense.getReceiptUrl(),
+                userId,
+                expense.getPlan().getId(),
+                expense.getId()
+        );
+        expense.setReceiptUrl(finalReceiptUrl);
+    }
+
+    private String finalizeReceiptUrlIfNeeded(String receiptUrl, Long userId, Long planId, Long expenseId) {
+        return receiptStorageService.finalizeReceiptUrl(receiptUrl, userId, planId, expenseId);
     }
 }

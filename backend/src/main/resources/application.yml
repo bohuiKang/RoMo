@@ -69,6 +69,12 @@ oauth2:
   redirect-uri: ${OAUTH2_REDIRECT_URI:${FRONTEND_URL:http://localhost:3000}/oauth/callback}
 
 # JWT (공통 - 값은 .env에서 주입)
+aws:
+  region: ${AWS_REGION:ap-northeast-2}
+  s3:
+    bucket: ${AWS_S3_BUCKET:}
+    presigned-expiration-minutes: ${AWS_S3_PRESIGNED_EXPIRATION_MINUTES:10}
+
 jwt:
   secret: ${JWT_SECRET:your_jwt_secret_key_at_least_32_characters_long}
   access:

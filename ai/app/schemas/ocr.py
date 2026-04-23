@@ -7,17 +7,22 @@ class OCRItem(BaseModel):
     name: str
     price: int
     quantity: int
+    discount: Optional[int] = None
 
 
 class OCRResult(BaseModel):
     merchant_name: str
     total_amount: int
+    total_discount: Optional[int] = None
+    currency: Optional[str] = None
     date: Optional[date] = None
     time: Optional[str] = None
     category: Optional[str] = None
     business_number: Optional[str] = None
     items: list[OCRItem] = Field(default_factory=list)
     ocr_engine: Literal["GEMINI_VISION", "CUSTOM_VLM"]
+    ocr_model: Optional[str] = None
+    elapsed_sec: Optional[float] = None
     ocr_confidence: float
     raw_text: str
     warning: Optional[str] = None

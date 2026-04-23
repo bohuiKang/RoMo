@@ -5,6 +5,8 @@ import com.romo.budget.dto.BudgetResponse;
 import com.romo.budget.dto.BudgetUpdateRequest;
 import com.romo.budget.entity.PlanBudget;
 import com.romo.budget.repository.PlanBudgetRepository;
+import com.romo.member.entity.MemberStatus;
+import com.romo.member.repository.MemberRepository;
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
 import com.romo.plan.entity.Plan;
@@ -32,6 +34,7 @@ public class BudgetService {
 
     private final PlanBudgetRepository planBudgetRepository;
     private final PlanRepository planRepository;
+    private final MemberRepository memberRepository;
     private final ExpenseRepository expenseRepository;
 
     /**
@@ -80,24 +83,26 @@ public class BudgetService {
 
     /**
      * [예산 조회]
-     * 등록/수정 권한과 달리 '소속 멤버' 전체가 조회 가능하며, 미등록 시 예외가 아닌 null 값을 반환함
+     * - 권한: 플랜 Owner 또는 현재 참여 중인(ACTIVE) 멤버
+     * - 특징: 예산 미등록 상태(레코드 없음)인 경우 예외를 던지지 않고 null 정책(BudgetResponse.of(null, spent))에 따라 정상 응답함
      */
     public BudgetResponse getBudget(Long userId, Long planId) {
-        // 1. 플랜 조회 및 조회 권한 검증
-        // TODO: [우선 구현 목록 1] 요청 사용자가 이 플랜(방)에 소속된 유효 멤버인지 조회 권한을 확인하는 정책 연동 필요
+        // 1. 플랜 존재 여부 확인
         Plan plan = planRepository.findById(planId)
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+
+        // 2. 조회 권한 검증 (Owner 또는 ACTIVE 멤버)
+        // - 조회는 플랜이 CLOSED(종료) 상태여도 항상 가능해야 함
+        validatePlanAccessForRead(plan, userId);
         
-        // 조회는 플랜이 CLOSED(종료) 상태여도 항상 가능해야 함.
-        
-        // 2. 유효한 공동 지출액 계산 (expenseType == SHARED, deletedAt IS NULL 기준)
+        // 3. 유효한 공동 지출액 계산 (expenseType == SHARED, deletedAt IS NULL 기준)
         BigDecimal totalSpent = expenseRepository.sumSharedAmountInKrwByPlanId(planId);
-        
-        // 3. 예산 미등록 상태 처리 (레코드 없음)
+
+        // 4. 예산 미등록 상태 처리 (레코드 없음 → null 정책, 예외 아님)
         PlanBudget planBudget = planBudgetRepository.findByPlanId(planId).orElse(null);
         BigDecimal totalBudget = planBudget != null ? planBudget.getBudgetAmount() : null;
-        
-        // 4. 정책을 내장한 정적 팩터리 메서드로 생성 
+
+        // 5. 정책을 내장한 정적 팩터리 메서드로 생성
         // (totalBudget이 null이면 내부적으로 totalSpent만 반환하고 나머지는 null 처리함)
         return BudgetResponse.of(totalBudget, totalSpent);
     }
@@ -105,7 +110,22 @@ public class BudgetService {
     // ────────────────────────────────────────────────────────────────────────
     // 공통 검증 메서드
     // ────────────────────────────────────────────────────────────────────────
-    
+
+    /**
+     * 예산 조회 권한 검증 (기존 플랜 조회 권한 정책과 동일)
+     * - owner이면 바로 통과 (멤버 테이블 조회 생략)
+     * - owner가 아니면 ACTIVE 멤버 여부 확인
+     * - 조회이므로 CLOSED 상태는 별도로 방어하지 않음
+     */
+    private void validatePlanAccessForRead(Plan plan, Long userId) {
+        if (plan.getOwnerId().equals(userId)) {
+            return;
+        }
+        if (!memberRepository.existsByPlanIdAndUserIdAndStatus(plan.getId(), userId, MemberStatus.ACTIVE)) {
+            throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+        }
+    }
+
     private Plan findPlanAndValidateOwnership(Long userId, Long planId) {
         Plan plan = planRepository.findById(planId)
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));

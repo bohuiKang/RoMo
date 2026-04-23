@@ -57,7 +57,8 @@ public class AuthService {
     public String getEmailProvider(String email) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("가입되지 않은 이메일입니다."));
-        return user.getProvider() != null ? user.getProvider() : "local";
+        // provider가 null이면 LOCAL로 반환
+        return user.getProvider() != null ? user.getProvider().name() : User.SocialProvider.LOCAL.name();
     }
 
     /**

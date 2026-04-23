@@ -7,6 +7,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * 회원가입 요청 DTO
@@ -15,9 +16,12 @@ import lombok.NoArgsConstructor;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
+@Schema(description = "회원가입 요청 DTO")
 public class RegisterRequest {
+
     @NotBlank(message = "이메일은 필수 입력값입니다.")
     @Email(message = "올바른 이메일 형식이 아닙니다.")
+    @Schema(description = "사용자 이메일", example = "user@example.com")
     private String email;
 
     @NotBlank(message = "비밀번호는 필수 입력값입니다.")
@@ -25,6 +29,7 @@ public class RegisterRequest {
     private String password;
 
     @NotBlank(message = "사용자명은 필수 입력값입니다.")
+    @Size(max = 20, message = "사용자명은 20자 이내여야 합니다.")
     private String username;
 
     private java.util.List<Long> termIds;

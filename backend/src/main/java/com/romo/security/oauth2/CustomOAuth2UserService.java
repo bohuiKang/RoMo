@@ -61,7 +61,8 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
             user = userRepository.findByEmail(oAuth2UserInfo.getEmail())
                     .map(existingUser -> {
                         // 기존 유저가 있으면 소셜 정보 통합
-                        existingUser.updateSocialInfo(registrationId, oAuth2UserInfo.getId());
+                        // provider가 null이면 LOCAL로 설정
+                        existingUser.updateSocialInfo(User.SocialProvider.from(registrationId), oAuth2UserInfo.getId());
                         log.info("[소셜 통합] 기존 계정({})에 {} 연동 완료", oAuth2UserInfo.getEmail(), registrationId);
                         return userRepository.save(existingUser);
                     })
@@ -84,7 +85,7 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
         User user = User.builder()
                 .email(oAuth2UserInfo.getEmail())
                 .username(oAuth2UserInfo.getEmail())
-                .provider(registrationId)
+                .provider(User.SocialProvider.from(registrationId))
                 .providerId(oAuth2UserInfo.getId())
                 .role(User.Role.ROLE_USER)
                 .build();

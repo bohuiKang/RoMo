@@ -3,11 +3,11 @@ package com.romo.expense.controller;
 import com.romo.common.dto.ApiResponse;
 import com.romo.common.util.SecurityUtil;
 import com.romo.expense.dto.ExpenseCreateRequest;
+import com.romo.expense.dto.ExpenseResponse;
 import com.romo.expense.dto.ExpenseSettlementCompleteResponse;
 import com.romo.expense.dto.ExpenseSettlementDateSummaryResponse;
 import com.romo.expense.dto.ExpenseSettlementPreviewResponse;
 import com.romo.expense.dto.ExpenseSettlementRequest;
-import com.romo.expense.dto.ExpenseResponse;
 import com.romo.expense.dto.ExpenseUpdateRequest;
 import com.romo.expense.service.ExpenseService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,7 +31,7 @@ import java.util.List;
 
 /**
  * 지출 정보 관리 컨트롤러
- * 프론트 연동용 CRUD API
+ * 프론트 연동용 CRUD 및 정산 API
  */
 @Tag(name = "Expense", description = "지출 정보 관리 API")
 @RestController
@@ -136,7 +136,7 @@ public class ExpenseController {
 
     /**
      * [지출 상세 조회]
-     * 특정 지출 정보의 상세 데이터를 조회
+     * 특정 지출 정보의 상세 데이터 조회
      * @param authentication 인증 객체
      * @param id 지출 ID
      */
@@ -151,7 +151,14 @@ public class ExpenseController {
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "조회 완료", response));
     }
-    @Operation(summary = "ì •ì‚° ì¼ìžë³„ ì¡°íšŒ", description = "ê³µë™ ì§€ì¶œì„ ì¼ìžë³„ë¡œ ë¬¶ì–´ ì •ì‚° ì™„ë£Œ/ë¯¸ì •ì‚° ìƒíƒœë¥¼ í•¨ê»˜ ì¡°íšŒí•©ë‹ˆë‹¤.")
+
+    /**
+     * [정산 일자별 조회]
+     * 공동 지출을 일자별로 묶어 정산 완료/미정산 상태를 함께 조회
+     * @param authentication 인증 객체
+     * @param planId 플랜 ID
+     */
+    @Operation(summary = "정산 일자별 조회", description = "공동 지출을 일자별로 묶어 정산 완료/미정산 상태를 함께 조회합니다.")
     @GetMapping("/plan/{planId}/settlement/dates")
     public ResponseEntity<ApiResponse<List<ExpenseSettlementDateSummaryResponse>>> getSettlementDateSummaries(
             Authentication authentication,
@@ -160,10 +167,17 @@ public class ExpenseController {
         Long userId = securityUtil.getCurrentUserId(authentication);
         List<ExpenseSettlementDateSummaryResponse> response = expenseService.getSettlementDateSummaries(planId, userId);
 
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "ì •ì‚° ì¼ìžë³„ ì¡°íšŒ ì™„ë£Œ", response));
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 일자별 조회 완료", response));
     }
 
-    @Operation(summary = "ì •ì‚° ê³„ì‚° ë¯¸ë¦¬ë³´ê¸°", description = "ì„ íƒí•œ ì¼ìžì˜ ë¯¸ì •ì‚° ê³µë™ ì§€ì¶œì„ ê¸°ì¤€ìœ¼ë¡œ ì •ì‚° ê²°ê³¼ë¥¼ ê³„ì‚°í•©ë‹ˆë‹¤.")
+    /**
+     * [정산 계산 미리보기]
+     * 선택한 일자의 미정산 공동 지출을 기준으로 최소 송금 정산 결과 계산
+     * @param authentication 인증 객체
+     * @param planId 플랜 ID
+     * @param request 정산 대상 일자 요청 데이터
+     */
+    @Operation(summary = "정산 계산 미리보기", description = "선택한 일자의 미정산 공동 지출을 기준으로 정산 결과를 계산합니다.")
     @PostMapping("/plan/{planId}/settlement/calculate")
     public ResponseEntity<ApiResponse<ExpenseSettlementPreviewResponse>> calculateSettlement(
             Authentication authentication,
@@ -173,10 +187,17 @@ public class ExpenseController {
         Long userId = securityUtil.getCurrentUserId(authentication);
         ExpenseSettlementPreviewResponse response = expenseService.calculateSettlement(planId, request, userId);
 
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "ì •ì‚° ê³„ì‚° ì™„ë£Œ", response));
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 계산 완료", response));
     }
 
-    @Operation(summary = "ì •ì‚° ì™„ë£Œ ì²˜ë¦¬", description = "ì„ íƒí•œ ì¼ìžì˜ ë¯¸ì •ì‚° ê³µë™ ì§€ì¶œì„ ì •ì‚° ì™„ë£Œ ì²˜ë¦¬í•©ë‹ˆë‹¤.")
+    /**
+     * [정산 완료 처리]
+     * 선택한 일자의 미정산 공동 지출을 정산 완료 상태로 변경
+     * @param authentication 인증 객체
+     * @param planId 플랜 ID
+     * @param request 정산 완료 처리 대상 일자 요청 데이터
+     */
+    @Operation(summary = "정산 완료 처리", description = "선택한 일자의 미정산 공동 지출을 정산 완료 처리합니다.")
     @PatchMapping("/plan/{planId}/settlement/complete")
     public ResponseEntity<ApiResponse<ExpenseSettlementCompleteResponse>> completeSettlement(
             Authentication authentication,
@@ -186,6 +207,6 @@ public class ExpenseController {
         Long userId = securityUtil.getCurrentUserId(authentication);
         ExpenseSettlementCompleteResponse response = expenseService.completeSettlement(planId, request, userId);
 
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "ì •ì‚° ì™„ë£Œ ì²˜ë¦¬ ì™„ë£Œ", response));
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 완료 처리 완료", response));
     }
 }

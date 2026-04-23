@@ -2,10 +2,12 @@
 
 import type { ChangeEvent, FormEvent } from "react";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthPasswordInput } from "@/components/auth/AuthPasswordInput";
 import { Button } from "@/components/ui/Button";
+import { signup } from "@/features/auth/api";
 import { cn } from "@/lib/utils/cn";
 
 type SignupValues = {
@@ -55,8 +57,13 @@ function validateSignup(values: SignupValues): SignupErrors {
 }
 
 export function SignupForm() {
+  const router = useRouter();
   const [values, setValues] = useState<SignupValues>(initialValues);
   const [errors, setErrors] = useState<SignupErrors>({});
+  // 백엔드 에러 메시지를 폼 전체 에러로 보여주기 위함
+  const [formError, setFormError] = useState<string | null>(null);
+  // 회원가입 api 요청 중인지 표시하는 상태
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const isEmailReady = emailPattern.test(values.email.trim());
 
   const updateValue =
@@ -72,15 +79,45 @@ export function SignupForm() {
       }));
     };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  /**
+   * 회원가입 폼 validation을 실행한 뒤 백엔드 회원가입 API를 호출합니다.
+   */
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    // 브라우저가 자동 새로고침하는거 막음
     event.preventDefault();
+    setFormError(null);
 
     const nextErrors = validateSignup(values);
     setErrors(nextErrors);
-
+    
+    // validation 에러가 있으면 API 요청을 보내지 않음
     if (Object.keys(nextErrors).length > 0) {
       return;
     }
+    
+    // 제출 진행 중
+    setIsSubmitting(true);
+    
+    try {
+      await signup({
+        // username, email 공백제거
+        username: values.username.trim(),
+        email: values.email.trim(),
+        password: values.password,
+        termIds: [1, 2], // TODO: 약관 UI/API 연결 시 동적 약관 ID로 교체
+      });
+
+      router.push("/login");
+    } catch (error) {
+      setFormError(
+        error instanceof Error
+          ? error.message
+          : "회원가입 중 오류가 발생했습니다.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+
   };
 
   return (
@@ -152,12 +189,17 @@ export function SignupForm() {
         </AuthField>
       </div>
 
+        {formError ? (
+          <p className="text-center text-sm leading-5 text-danger">{formError}</p>
+        ) : null}
+
       <Button
         type="submit"
         fullWidth
+        disabled={isSubmitting}
         className="h-12 text-sm leading-5 shadow-[0_1px_3px_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.1)]"
       >
-        회원가입
+        {isSubmitting ? "회원가입 중..." : "회원가입"}
       </Button>
     </form>
   );

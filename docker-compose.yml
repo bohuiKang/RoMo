@@ -25,6 +25,12 @@ services:
       - "${JENKINS_AGENT_PORT}:50000"
     environment:
       TZ: Asia/Seoul
+      SPRING_PROFILES_ACTIVE: dev
+      SPRING_DATASOURCE_URL: ${RDS_URL}
+      SPRING_DATASOURCE_USERNAME: ${RDS_USERNAME}
+      SPRING_DATASOURCE_PASSWORD: ${RDS_PASSWORD}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: ${SPRING_DATA_REDIS_PORT}
     volumes:
       - jenkins-home:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock

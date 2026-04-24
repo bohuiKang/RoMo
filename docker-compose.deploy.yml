@@ -12,7 +12,6 @@ services:
 
     depends_on:
       - frontend
-      - backend-blue
     restart: unless-stopped
 
   jenkins:
@@ -34,6 +33,7 @@ services:
     volumes:
       - jenkins-home:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock
+      - /home/ubuntu/S14P31F204:/home/ubuntu/S14P31F204
     restart: unless-stopped
 
   frontend:

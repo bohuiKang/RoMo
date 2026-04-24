@@ -8,6 +8,7 @@ import com.romo.inquiry.dto.InquiryListResponse;
 import com.romo.inquiry.dto.InquiryRequest;
 import com.romo.inquiry.dto.InquiryResponse;
 import com.romo.inquiry.entity.Inquiry;
+import com.romo.notification.service.NotificationService;
 import com.romo.inquiry.repository.InquiryRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +27,7 @@ public class InquiryService {
     private final InquiryRepository inquiryRepository;
     private final MailService mailService;
     private final SecurityUtil securityUtil;
+    private final NotificationService notificationService;
     
     /**
      * [문의 등록]
@@ -187,6 +189,9 @@ public class InquiryService {
         if (inquiry.getEmail() != null && !inquiry.getEmail().isBlank()) {
             mailService.sendInquiryAnswerNotification(inquiry.getEmail(), inquiry.getContent(), request.getAnswer());
         }
+        if (!inquiry.getUserId().equals(adminId)) {
+            notificationService.createInquiryAnswerNotification(inquiry.getUserId(), inquiry.getId(), inquiry.getTitle());
+        }
         
         log.info("[답변 등록] 문의 답변 완료: {}", id);
     }
@@ -219,6 +224,9 @@ public class InquiryService {
         // 답변 수정 시에도 메일 재발송
         if (inquiry.getEmail() != null && !inquiry.getEmail().isBlank()) {
             mailService.sendInquiryAnswerNotification(inquiry.getEmail(), inquiry.getContent(), request.getAnswer());
+        }
+        if (!inquiry.getUserId().equals(adminId)) {
+            notificationService.createInquiryAnswerNotification(inquiry.getUserId(), inquiry.getId(), inquiry.getTitle());
         }
 
         log.info("[답변 수정] 문의 답변 수정 완료: {}", id);

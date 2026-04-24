@@ -34,8 +34,6 @@ public class PlanDetailResponse {
     private BigDecimal totalSpent;
     @Schema(description = "플랜 상태", example = "ACTIVE")
     private String status;
-    @Schema(description = "비회원 공유용 URL", example = "https://romo.com/share/abcd123")
-    private String shareUrl;
     @Schema(description = "플랜 시작일", example = "2024-05-01")
     private LocalDate planStart;
     @Schema(description = "플랜 종료일", example = "2024-05-04")
@@ -54,7 +52,6 @@ public class PlanDetailResponse {
                 .totalBudget(plan.getTotalBudget())
                 .totalSpent(plan.getTotalSpent())
                 .status(plan.getStatus().name())
-                .shareUrl(plan.getShareUrl())
                 .planStart(plan.getPlanStart())
                 .planEnd(plan.getPlanEnd())
                 .createdAt(plan.getCreatedAt())

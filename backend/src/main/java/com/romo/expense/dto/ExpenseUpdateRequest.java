@@ -39,6 +39,10 @@ public class ExpenseUpdateRequest {
     @PositiveOrZero(message = "금액은 0 이상이어야 합니다.")
     private BigDecimal totalAmount;
 
+    @PositiveOrZero(message = "전체 지출 할인 금액은 0 이상이어야 합니다.")
+    @Schema(description = "전체 지출 할인 금액", example = "10000")
+    private BigDecimal totalDiscountAmount;
+
     @NotNull(message = "지출 날짜를 선택해주세요.")
     @Schema(description = "지출 일시")
     private LocalDateTime expenseDate;

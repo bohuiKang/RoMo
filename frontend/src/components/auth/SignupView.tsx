@@ -1,26 +1,15 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
 import { SignupForm } from "@/components/auth/SignupForm";
 import { SocialLoginButton } from "@/components/auth/SocialLoginButton";
-
-function BackIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      className="size-5"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="2"
-    >
-      <path d="M19 12H5" />
-      <path d="m12 19-7-7 7-7" />
-    </svg>
-  );
-}
+import { TermAgreementModal } from "@/features/term/TermAgreementModal";
+import { ArrowLeft } from "lucide-react";
 
 export function SignupView() {
+  const [isTermModalOpen, setIsTermModalOpen] = useState(false);
+
   return (
     <div className="min-h-dvh bg-background text-[#101828]">
       <div className="mx-auto flex min-h-dvh w-full max-w-[var(--app-max-width)] flex-col bg-background">
@@ -30,12 +19,12 @@ export function SignupView() {
             aria-label="로그인 화면으로 이동"
             className="flex size-8 items-center justify-center text-[#364153]"
           >
-            <BackIcon />
+            <ArrowLeft className="size-5" />
           </Link>
         </header>
 
         <main className="flex flex-col gap-[26px] px-[21px] pb-10">
-          <h1 className="text-[30px] font-bold leading-9 tracking-normal text-[#101828]">
+          <h1 className="pointer-events-none text-[30px] font-bold leading-9 tracking-normal text-[#101828]">
             회원가입
           </h1>
 
@@ -44,7 +33,7 @@ export function SignupView() {
           <div className="relative flex h-5 items-center justify-center">
             <div className="absolute inset-x-0 top-1/2 border-t border-border" />
             <span className="relative bg-background px-4 text-sm leading-5 text-[#6a7282]">
-              또는 이메일로
+              다른 방법으로 로그인
             </span>
           </div>
 
@@ -56,13 +45,21 @@ export function SignupView() {
 
           <p className="px-[18px] text-center text-sm leading-[22.75px] text-[#6a7282]">
             가입 시{" "}
-            <Link href="/terms" className="text-primary">
+            <button
+              type="button"
+              className="text-primary"
+              onClick={() => setIsTermModalOpen(true)}
+            >
               서비스 약관
-            </Link>
+            </button>
             과{" "}
-            <Link href="/privacy" className="text-primary">
+            <button
+              type="button"
+              className="text-primary"
+              onClick={() => setIsTermModalOpen(true)}
+            >
               개인정보 처리방침
-            </Link>
+            </button>
             에 동의하게 됩니다
           </p>
 
@@ -74,6 +71,11 @@ export function SignupView() {
           </p>
         </main>
       </div>
+
+      <TermAgreementModal
+        open={isTermModalOpen}
+        onClose={() => setIsTermModalOpen(false)}
+      />
     </div>
   );
 }

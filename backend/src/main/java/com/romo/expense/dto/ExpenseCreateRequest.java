@@ -34,6 +34,10 @@ public class ExpenseCreateRequest {
     @Schema(description = "결제 총액", example = "49500")
     private BigDecimal totalAmount;
 
+    @PositiveOrZero
+    @Schema(description = "전체 지출 할인 금액", example = "10000")
+    private BigDecimal totalDiscountAmount;
+
     @NotNull
     @Schema(description = "통화단위", example = "KRW")
     private Expense.Currency currency;

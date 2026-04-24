@@ -157,13 +157,13 @@ public class PlanService {
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
     }
 
-    public Plan getPlanByShareUrl(String shareUrl) {
-        return planRepository.findByShareUrl(shareUrl)
+    public Plan getPlanByInviteToken(String inviteToken) {
+        return planRepository.findByInviteToken(inviteToken)
                 .orElseThrow(() -> new CustomException(ErrorCode.INVALID_INVITE_LINK));
     }
 
     @Transactional
-    public String createInviteLink(Long userId, Long planId, String shareUrl) {
+    public String createInviteLink(Long userId, Long planId, String inviteToken) {
         if (!memberRepository.existsByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)) {
             throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
         }
@@ -171,10 +171,23 @@ public class PlanService {
         Plan plan = planRepository.findById(planId)
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
 
-        if (plan.getShareUrl() == null || plan.getShareUrl().isBlank()) {
-            plan.updateShareUrl(shareUrl);
+        if (plan.getInviteToken() == null || plan.getInviteToken().isBlank()) {
+            plan.updateInviteToken(inviteToken);
         }
-        return plan.getShareUrl();
+        return plan.getInviteToken();
+    }
+
+    @Transactional
+    public String reissueInviteToken(Long userId, Long planId, String newInviteToken) {
+        Plan plan = planRepository.findById(planId)
+                .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+
+        if (!plan.getOwnerId().equals(userId)) {
+            throw new CustomException(ErrorCode.OWNER_REQUIRED);
+        }
+
+        plan.updateInviteToken(newInviteToken);
+        return plan.getInviteToken();
     }
 
     @Transactional

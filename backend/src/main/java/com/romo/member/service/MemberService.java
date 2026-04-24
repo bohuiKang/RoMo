@@ -7,7 +7,9 @@ import com.romo.member.dto.MemberResponse;
 import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
+import com.romo.notification.service.NotificationService;
 import com.romo.plan.entity.Plan;
+import com.romo.plan.entity.PlanStatus;
 import com.romo.plan.service.PlanService;
 import com.romo.user.entity.User;
 import com.romo.user.repository.UserRepository;
@@ -15,8 +17,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.List;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -26,6 +29,10 @@ public class MemberService {
     private final MemberRepository memberRepository;
     private final PlanService planService;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final String INVITE_URL_PREFIX = "https://zeromemo.site/invite/";
 
     public List<MemberResponse> getMembers(Long currentUserId, Long planId) {
         Plan plan = planService.getPlan(planId);
@@ -44,22 +51,40 @@ public class MemberService {
         validateActiveMember(planId, currentUserId);
 
         Plan plan = planService.getPlan(planId);
-        String shareUrl = plan.getShareUrl();
-        if (shareUrl == null || shareUrl.isBlank()) {
-            shareUrl = "romo-plan-" + planId + "-" + UUID.randomUUID();
+        String inviteToken = plan.getInviteToken();
+        if (inviteToken == null || inviteToken.isBlank()) {
+            inviteToken = generateInviteToken();
         }
 
-        String savedShareUrl = planService.createInviteLink(currentUserId, planId, shareUrl);
+        String savedInviteToken = planService.createInviteLink(currentUserId, planId, inviteToken);
 
         return InviteLinkResponse.builder()
                 .planId(planId)
-                .shareUrl(savedShareUrl)
+                .inviteToken(savedInviteToken)
+                .inviteUrl(INVITE_URL_PREFIX + savedInviteToken)
+                .build();
+    }
+ 
+    @Transactional
+    public InviteLinkResponse reissueInviteLink(Long currentUserId, Long planId) {
+        String newInviteToken = generateInviteToken();
+        String savedInviteToken = planService.reissueInviteToken(currentUserId, planId, newInviteToken);
+ 
+        return InviteLinkResponse.builder()
+                .planId(planId)
+                .inviteToken(savedInviteToken)
+                .inviteUrl(INVITE_URL_PREFIX + savedInviteToken)
                 .build();
     }
 
     @Transactional
-    public MemberResponse joinPlan(Long currentUserId, String shareUrl) {
-        Plan plan = planService.getPlanByShareUrl(shareUrl);
+    public MemberResponse joinPlan(Long currentUserId, String inviteToken) {
+        Plan plan = planService.getPlanByInviteToken(inviteToken);
+ 
+        if (plan.getStatus() == PlanStatus.CLOSED) {
+            throw new CustomException(ErrorCode.PLAN_CLOSED);
+        }
+ 
         Member member = memberRepository.findByPlanIdAndUserId(plan.getId(), currentUserId)
                 .map(existingMember -> {
                     if (existingMember.getStatus() == MemberStatus.ACTIVE) {
@@ -75,6 +100,15 @@ public class MemberService {
 
         User user = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+
+        if (!plan.getOwnerId().equals(currentUserId)) {
+            notificationService.createJoinNotification(
+                    plan.getOwnerId(),
+                    plan.getId(),
+                    plan.getTitle(),
+                    user.getUsername()
+            );
+        }
 
         return MemberResponse.from(member, user, plan.getOwnerId());
     }
@@ -127,5 +161,11 @@ public class MemberService {
         if (!plan.getOwnerId().equals(userId)) {
             throw new CustomException(ErrorCode.OWNER_REQUIRED);
         }
+    }
+
+    private String generateInviteToken() {
+        byte[] randomBytes = new byte[20];
+        SECURE_RANDOM.nextBytes(randomBytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
     }
 }

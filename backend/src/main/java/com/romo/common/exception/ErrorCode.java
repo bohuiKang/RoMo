@@ -9,6 +9,7 @@ public enum ErrorCode {
 
     // Plan
     PLAN_NOT_FOUND(404, "플랜을 찾을 수 없습니다."),
+    PLAN_CLOSED(400, "이미 종료된 플랜입니다."),
 
     // Member
     MEMBER_NOT_FOUND(404, "멤버를 찾을 수 없습니다."),
@@ -19,7 +20,24 @@ public enum ErrorCode {
     INVALID_INVITE_LINK(404, "유효하지 않은 초대 링크입니다."),
 
     // User
-    USER_NOT_FOUND(404, "사용자를 찾을 수 없습니다."),
+    USER_NOT_FOUND(404, "사용자 정보를 찾을 수 없습니다."),
+
+    // Expense
+    EXPENSE_VERSION_CONFLICT(409, "이미 다른 사용자가 수정한 지출입니다. 최신 데이터를 확인한 뒤 다시 시도해주세요."),
+
+    EXPENSE_ALREADY_SETTLED(400, "?ì´ë¯¸ ì •ì‚° ì™„ë£Œëœ ì§€ì¶œì€ ìˆ˜ì •í•˜ê±°ë‚˜ ì‚­ì œí•  ìˆ˜ ì—†ìŠµë‹ˆë‹¤."),
+
+    // Notification
+    NOTIFICATION_NOT_FOUND(404, "알림 정보를 찾을 수 없습니다."),
+    NOTIFICATION_ACCESS_DENIED(403, "해당 알림에 접근할 권한이 없습니다."),
+    NOTIFICATION_SSE_CONNECTION_FAILED(500, "알림 SSE 연결에 실패했습니다."),
+
+    // Budget
+    BUDGET_ACCESS_DENIED(403, "예산 등록/수정 권한은 플랜 Owner에게만 있습니다."),
+    BUDGET_ALREADY_EXISTS(409, "이미 예산이 등록되어 있습니다. 수정은 PATCH를 사용해주세요."),
+    BUDGET_NOT_FOUND_FOR_UPDATE(404, "수정할 예산이 등록되어 있지 않습니다. 먼저 예산을 등록해주세요."),
+    INVALID_PLAN_TYPE_FOR_BUDGET(400, "예산은 TRAVEL 타입 플랜에서만 사용할 수 있습니다."),
+    PLAN_CLOSED_FOR_BUDGET(400, "종료된 플랜은 예산을 등록하거나 수정할 수 없습니다."),
 
     // Validation
     INVALID_INPUT_VALUE(400, "입력값이 올바르지 않습니다."),

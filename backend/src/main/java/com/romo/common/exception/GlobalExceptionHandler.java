@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 
 import java.util.stream.Collectors;
 
@@ -36,33 +37,32 @@ public class GlobalExceptionHandler {
     }
 
 
-    // 잘못된 요청 파라미터 에러
-    // 클라이언트 요청 검증 실패
+    /**
+     * 잘못된 요청 파라미터 에러 (IllegalArgumentException)
+     * TODO: 모든 도메인이 CustomException으로 전환되면 제거 검토 (현재는 과도기적 유지)
+     */
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResponse<?>> handleIllegalArgumentException(
             IllegalArgumentException ex,
             HttpServletRequest request) {
         log.warn("[User: {}] Request Validation Failed: {}", getCurrentUserId(), ex.getMessage());
 
-        ApiResponse<?> response = ApiResponse.error(
-                HttpStatus.BAD_REQUEST.value(),
-                ex.getMessage());
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error(HttpStatus.BAD_REQUEST.value(), ex.getMessage()));
     }
 
-    // 잘못된 상태에서의 요청 에러
+    /**
+     * 잘못된 상태에서의 요청 에러 (IllegalStateException)
+     * TODO: 모든 도메인이 CustomException으로 전환되면 제거 검토
+     */
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ApiResponse<?>> handleIllegalStateException(
             IllegalStateException ex,
             HttpServletRequest request) {
         log.warn("[User: {}] Invalid State: {}", getCurrentUserId(), ex.getMessage());
 
-        ApiResponse<?> response = ApiResponse.error(
-                HttpStatus.BAD_REQUEST.value(),
-                ex.getMessage());
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error(HttpStatus.BAD_REQUEST.value(), ex.getMessage()));
     }
 
     // @Valid 유효성 검사 실패 (DTO 검증 에러 - POST/GET 모두 대응)
@@ -90,11 +90,8 @@ public class GlobalExceptionHandler {
 
         log.warn("[User: {}] Validation Error: {}", getCurrentUserId(), errorMessage);
 
-        ApiResponse<?> response = ApiResponse.error(
-                HttpStatus.BAD_REQUEST.value(),
-                errorMessage);
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error(ErrorCode.INVALID_INPUT_VALUE.getStatus(), errorMessage));
     }
 
     // 잘못된 HTTP Method 요청
@@ -105,6 +102,20 @@ public class GlobalExceptionHandler {
         log.warn("[User: {}] Method Not Supported: {}", getCurrentUserId(), ex.getMessage());
         return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
                 .body(ApiResponse.error(HttpStatus.METHOD_NOT_ALLOWED.value(), "지원하지 않는 HTTP 메서드입니다."));
+    }
+
+    /**
+     * JSON 파싱 에러 (잘못된 형식의 JSON이나 타입 불일치 등)
+     * 예산 도메인에서 숫자 필드(BigDecimal)에 문자열이 들어오는 경우 등을 처리
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<?>> handleHttpMessageNotReadableException(
+            HttpMessageNotReadableException ex,
+            HttpServletRequest request) {
+        log.warn("[User: {}] Message Not Readable: {}", getCurrentUserId(), ex.getMessage());
+
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error(ErrorCode.INVALID_INPUT_VALUE.getStatus(), "요청 본문의 형식이 올바르지 않거나 데이터 타입이 맞지 않습니다."));
     }
 
     // 존재하지 않는 정적 자원/URL 무차별 대입 요청 (ex: 봇 스캐닝)
@@ -155,11 +166,15 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
     }
 
+    /**
+     * 현재 인증된 사용자의 식별자(Principal) 추출
+     * - JwtAuthenticationFilter에서 저장한 email(String)을 반환
+     */
     private String getCurrentUserId() {
         try {
             Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-            if (authentication != null && authentication.getPrincipal() instanceof String) {
-                return (String) authentication.getPrincipal();
+            if (authentication != null && authentication.isAuthenticated() && authentication.getPrincipal() instanceof String principal) {
+                return principal;
             }
         } catch (Exception e) {
             // ignore

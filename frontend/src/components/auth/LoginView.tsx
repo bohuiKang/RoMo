@@ -1,27 +1,10 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthPasswordInput } from "@/components/auth/AuthPasswordInput";
 import { SocialLoginButton } from "@/components/auth/SocialLoginButton";
 import { Button } from "@/components/ui/Button";
-
-function BackIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      className="size-5"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="2"
-    >
-      <path d="M19 12H5" />
-      <path d="m12 19-7-7 7-7" />
-    </svg>
-  );
-}
 
 export function LoginView() {
   return (
@@ -33,7 +16,7 @@ export function LoginView() {
             aria-label="이전 화면으로 이동"
             className="flex size-8 items-center justify-center text-[#364153]"
           >
-            <BackIcon />
+            <ArrowLeft className="size-5" />
           </Link>
         </header>
 
@@ -48,6 +31,7 @@ export function LoginView() {
                 id="login-email"
                 type="email"
                 placeholder="이메일을 입력해주세요."
+                maxLength={255}
               />
             </AuthField>
 
@@ -55,6 +39,7 @@ export function LoginView() {
               <AuthPasswordInput
                 id="login-password"
                 placeholder="비밀번호를 입력해주세요."
+                maxLength={255}
               />
             </AuthField>
           </form>
@@ -69,7 +54,7 @@ export function LoginView() {
           <div className="relative flex h-5 items-center justify-center">
             <div className="absolute inset-x-0 top-1/2 border-t border-border" />
             <span className="relative bg-background px-4 text-sm leading-5 text-[#6a7282]">
-              또는 이메일로
+              다른 방법으로 로그인
             </span>
           </div>
 
@@ -79,17 +64,12 @@ export function LoginView() {
             <SocialLoginButton provider="google" />
           </div>
 
-          {/* <p className="px-[18px] text-center text-sm leading-[22.75px] text-[#6a7282]">
-            가입 시{" "}
-            <Link href="/terms" className="text-primary">
-              서비스 약관
+          <p className="px-[18px] text-center text-sm leading-[22.75px] text-[#6a7282]">
+            계정이 없으신가요?{" "}
+            <Link href="/signup" className="text-primary">
+              회원가입 하기
             </Link>
-            과{" "}
-            <Link href="/privacy" className="text-primary">
-              개인정보 처리방침
-            </Link>
-            에 동의하게 됩니다
-          </p> */}
+          </p>
 
           <p className="text-center text-sm leading-5 text-[#4a5565]">
             로그인에 문제가 있나요?{" "}

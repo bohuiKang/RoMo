@@ -1,6 +1,8 @@
 package com.romo.plan.repository;
 
 import com.romo.plan.entity.Plan;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -17,5 +19,7 @@ public interface PlanRepository extends JpaRepository<Plan, Long> {
     Optional<Plan> findByIdAndOwnerId(Long id, Long ownerId);
 
     Optional<Plan> findByInviteToken(String inviteToken);
+
+    Page<Plan> findByTitleContainingIgnoreCase(String title, Pageable pageable);
 
 }

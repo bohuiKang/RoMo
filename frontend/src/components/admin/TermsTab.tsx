@@ -158,7 +158,7 @@ export function TermsTab({ setError, setNotice }: TermsTabProps) {
   return (
     <section className="space-y-4">
       <div className="flex justify-end">
-        <Button type="button" onClick={beginAddTerm}>
+        <Button type="button" size="sm" onClick={beginAddTerm}>
           약관 추가
         </Button>
       </div>

@@ -35,26 +35,28 @@ export default function AdminPage() {
   return (
     <AppShell>
       <AppHeader
-        title="Admin"
-        description="서비스 운영 및 관리를 위한 대시보드입니다."
+        title="관리자 대시보드"
+        description="서비스 운영 및 관리"
       />
       <PageContainer className="space-y-6 pb-20">
-        <section className="flex flex-wrap gap-2 overflow-x-auto pb-2 scrollbar-hide">
+        <section className="border-b border-border">
+          <div className="flex w-full">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => handleTabChange(tab.id)}
               className={cn(
-                "whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition",
+                "flex-1 border-b-2 px-4 py-3 text-center text-sm font-semibold transition",
                 activeTab === tab.id
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "bg-surface-subtle text-[#4a5565] hover:bg-gray-200",
+                  ? "border-primary text-primary"
+                  : "border-transparent text-[#667085] hover:border-[#d0d5dd] hover:text-[#344054]",
               )}
             >
               {tab.label}
             </button>
           ))}
+          </div>
         </section>
 
         {notice ? (

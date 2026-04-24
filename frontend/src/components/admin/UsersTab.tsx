@@ -88,13 +88,13 @@ export function UsersTab({ setError, setNotice }: UsersTabProps) {
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-1">
         {usersPage?.content.map((user) => (
-          <Card key={user.id} className="p-4 hover:shadow-md transition-shadow">
+          <Card key={user.id} className="relative p-4 hover:shadow-md transition-shadow">
             <div className="flex items-center gap-4">
-              <Avatar name={user.username || user.email} imageUrl={user.profileImageUrl ?? undefined} className="h-12 w-12" />
-              <div className="min-w-0 flex-1">
+              <Avatar name={user.username || user.email} imageUrl={user.profileImageUrl ?? undefined} className="h-12 w-12 shrink-0" />
+              <div className="min-w-0 flex-1 pr-8">
                 <div className="flex items-center gap-2 mb-0.5">
                   <strong className="text-base font-bold text-[#101828] truncate">{user.username}</strong>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
                     user.role === 'ADMIN' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'
                   }`}>
                     {user.role}
@@ -102,20 +102,18 @@ export function UsersTab({ setError, setNotice }: UsersTabProps) {
                 </div>
                 <div className="flex items-center gap-2 text-sm text-[#475467]">
                   <span className="truncate">{user.email}</span>
-                  <span>•</span>
-                  <span className="text-xs uppercase">{user.provider || "LOCAL"}</span>
+                  <span className="text-xs uppercase text-[#98a2b3]">{user.provider || "LOCAL"}</span>
                 </div>
                 <p className="text-[11px] text-[#98a2b3] mt-1">가입일: {formatDate(user.createdAt)}</p>
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-red-500 hover:text-red-600 hover:bg-red-50 h-9 w-9 p-0"
+              <button
+                type="button"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#98a2b3] hover:text-red-500 p-2 transition-colors"
                 onClick={() => handleDeleteUser(user)}
                 disabled={isBusy}
               >
                 <Trash2 size={18} />
-              </Button>
+              </button>
             </div>
           </Card>
         ))}

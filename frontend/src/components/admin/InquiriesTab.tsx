@@ -21,6 +21,15 @@ interface InquiriesTabProps {
   setNotice: (msg: string | null) => void;
 }
 
+const INQUIRY_CATEGORIES = [
+  { value: "ACCOUNT", label: "계정/로그인" },
+  { value: "BUG", label: "오류 제보" },
+  { value: "FEATURE", label: "기능 제안" },
+  { value: "USAGE", label: "이용 방법" },
+  { value: "REPORT", label: "신고" },
+  { value: "ETC", label: "기타" },
+];
+
 export function InquiriesTab({ setError, setNotice }: InquiriesTabProps) {
   const [inquiryKeyword, setInquiryKeyword] = useState("");
   const [inquiryStatus, setInquiryStatus] = useState("");
@@ -30,6 +39,10 @@ export function InquiriesTab({ setError, setNotice }: InquiriesTabProps) {
   const [inquiryAnswer, setInquiryAnswer] = useState("");
   const [isBusy, setIsBusy] = useState(false);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+
+  const getCategoryLabel = (value: string) => {
+    return INQUIRY_CATEGORIES.find(c => c.value === value)?.label || value;
+  };
 
   const runAction = async (action: () => Promise<void>) => {
     setError(null);
@@ -240,7 +253,7 @@ export function InquiriesTab({ setError, setNotice }: InquiriesTabProps) {
                   )}>
                     {item.status === "ANSWERED" ? "DONE" : "WAIT"}
                   </span>
-                  <span className="text-xs font-medium text-[#667085]">{item.category}</span>
+                  <span className="text-xs font-medium text-[#667085]">{getCategoryLabel(item.category)}</span>
                 </div>
                 <h3 className="text-base font-bold text-[#101828] truncate">{item.title}</h3>
                 <p className="text-xs text-[#667085] mt-1">{formatDate(item.createdAt)}</p>

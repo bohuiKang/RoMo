@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/Input";
 import type { AdminPlan, PageResponse } from "@/types/admin";
 import { formatDate, formatMoney } from "./utils";
 import { Search, Trash2, Calendar, User as UserIcon } from "lucide-react";
+import { cn } from "@/lib/utils/cn";
 
 interface PlansTabProps {
   setError: (msg: string | null) => void;
@@ -87,53 +88,49 @@ export function PlansTab({ setError, setNotice }: PlansTabProps) {
 
       <div className="grid gap-4 sm:grid-cols-1">
         {plansPage?.content.map((plan) => (
-          <Card key={plan.id} className="p-5 hover:shadow-md transition-shadow overflow-hidden group">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+          <Card key={plan.id} className="relative p-4 hover:shadow-md transition-shadow">
+            <div className="flex gap-3">
               {plan.thumbnail ? (
-                <img src={plan.thumbnail} alt="" className="h-16 w-16 rounded-xl object-cover" />
+                <img src={plan.thumbnail} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
               ) : (
-                <div className="h-16 w-16 rounded-xl bg-gray-100 flex items-center justify-center text-gray-400">
+                <div className="h-14 w-14 shrink-0 rounded-xl bg-surface-subtle flex items-center justify-center text-[#98a2b3]">
                   <Calendar size={24} />
                 </div>
               )}
               
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 mb-1">
-                  <h3 className="text-lg font-bold text-[#101828] truncate">{plan.title}</h3>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                    plan.status === 'COMPLETED' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'
-                  }`}>
-                    {plan.status || "IN_PROGRESS"}
+              <div className="min-w-0 flex-1 pr-8">
+                <div className="flex items-center gap-2 mb-0.5">
+                  <h3 className="text-base font-bold text-[#101828] truncate">{plan.title}</h3>
+                  <span className={cn(
+                    "px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0",
+                    plan.status === 'COMPLETED' ? 'bg-green-50 text-green-700' : 'bg-blue-50 text-blue-700'
+                  )}>
+                    {plan.status || "ACTIVE"}
                   </span>
                 </div>
                 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-2 gap-x-4 text-sm text-[#475467]">
+                <div className="space-y-1 text-[13px] text-[#475467]">
                   <div className="flex items-center gap-1.5 truncate">
-                    <UserIcon size={14} className="text-[#98a2b3]" />
+                    <UserIcon size={12} className="text-[#98a2b3]" />
                     <span className="truncate">{plan.ownerUsername || `User ${plan.ownerId}`}</span>
+                    <span className="text-[#d0d5dd]">|</span>
+                    <span className="font-medium text-[#101828]">예산: {formatMoney(plan.totalBudget ?? 0)}</span>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[#98a2b3]">예산:</span>
-                    <span className="font-medium">{formatMoney(plan.totalBudget ?? 0)}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 col-span-2 sm:col-span-1">
-                    <Calendar size={14} className="text-[#98a2b3]" />
+                  <div className="flex items-center gap-1.5 text-[11px] text-[#98a2b3]">
+                    <Calendar size={12} />
                     <span>{formatDate(plan.planStart || plan.createdAt)}</span>
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 sm:flex-col sm:items-end">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-red-500 hover:text-red-600 hover:bg-red-50 h-9 w-9 p-0"
-                  onClick={() => handleDeletePlan(plan)}
-                  disabled={isBusy}
-                >
-                  <Trash2 size={18} />
-                </Button>
-              </div>
+              <button
+                type="button"
+                className="absolute right-2 top-2 text-[#98a2b3] hover:text-red-500 p-2 transition-colors"
+                onClick={() => handleDeletePlan(plan)}
+                disabled={isBusy}
+              >
+                <Trash2 size={18} />
+              </button>
             </div>
           </Card>
         ))}

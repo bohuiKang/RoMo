@@ -7,9 +7,10 @@ import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthPasswordInput } from "@/components/auth/AuthPasswordInput";
 import { Button } from "@/components/ui/Button";
-import { checkEmail, sendEmail, signup, verifyEmail } from "@/features/auth/api";
-import { getTerms, type TermResponse } from "@/features/term/api";
+import { checkEmail, sendEmail, signup, verifyEmail } from "@/api/authapi";
+import { getTerms } from "@/api/termsapi";
 import { cn } from "@/lib/utils/cn";
+import type { TermResponse } from "@/types/term";
 
 type SignupValues = {
   username: string;

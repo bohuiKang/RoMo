@@ -1,4 +1,4 @@
-import { LoginView } from "@/components/auth/LoginView";
+import { LoginView } from "@/view/LoginView";
 
 export default function LoginPage() {
   return <LoginView />;

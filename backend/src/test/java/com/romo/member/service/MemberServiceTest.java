@@ -173,7 +173,7 @@ class MemberServiceTest {
         when(memberRepository.findByPlanIdAndUserId(plan.getId(), userId)).thenReturn(Optional.of(leftMember));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
 
-        MemberResponse response = memberService.joinPlan(userId, "invite-token");
+        MemberResponse response = memberService.joinPlan(userId, "invite-token", null);
 
         assertThat(leftMember.getStatus()).isEqualTo(MemberStatus.ACTIVE);
         assertThat(leftMember.getLeftAt()).isNull();
@@ -190,7 +190,7 @@ class MemberServiceTest {
         when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
         when(memberRepository.findByPlanIdAndUserId(plan.getId(), userId)).thenReturn(Optional.of(activeMember));
 
-        assertThatThrownBy(() -> memberService.joinPlan(userId, "invite-token"))
+        assertThatThrownBy(() -> memberService.joinPlan(userId, "invite-token", null))
                 .isInstanceOf(CustomException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.MEMBER_ALREADY_ACTIVE);
@@ -204,7 +204,7 @@ class MemberServiceTest {
 
         when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
 
-        assertThatThrownBy(() -> memberService.joinPlan(userId, "invite-token"))
+        assertThatThrownBy(() -> memberService.joinPlan(userId, "invite-token", null))
                 .isInstanceOf(CustomException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.PLAN_CLOSED);
@@ -220,7 +220,7 @@ class MemberServiceTest {
 
         when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
 
-        assertThatThrownBy(() -> memberService.joinPlan(userId, "invite-token"))
+        assertThatThrownBy(() -> memberService.joinPlan(userId, "invite-token", null))
                 .isInstanceOf(CustomException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.PLAN_CLOSED);
@@ -365,7 +365,7 @@ class MemberServiceTest {
         when(planService.getPlanByInviteToken(oldToken))
                 .thenThrow(new CustomException(ErrorCode.INVALID_INVITE_LINK));
 
-        assertThatThrownBy(() -> memberService.joinPlan(userId, oldToken))
+        assertThatThrownBy(() -> memberService.joinPlan(userId, oldToken, null))
                 .isInstanceOf(CustomException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.INVALID_INVITE_LINK);
@@ -442,6 +442,28 @@ class MemberServiceTest {
         // Since hasUsageHistory is currently hardcoded to true, it should mark as REMOVED
         assertThat(tempMember.getStatus()).isEqualTo(MemberStatus.REMOVED);
         verify(memberRepository, never()).delete(tempMember);
+    }
+
+    @Test
+    void joinPlanWithTempMemberIdSucceeds() {
+        Long userId = 2L;
+        Long tempMemberId = 100L;
+        Plan plan = plan(1L, 1L);
+        Member tempMember = Member.createTemp(plan.getId(), "Temp Name");
+        ReflectionTestUtils.setField(tempMember, "id", tempMemberId);
+        User user = user(userId, "realUser");
+
+        when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(memberRepository.findByPlanIdAndUserId(plan.getId(), userId)).thenReturn(Optional.empty());
+        when(memberRepository.findById(tempMemberId)).thenReturn(Optional.of(tempMember));
+
+        MemberResponse response = memberService.joinPlan(userId, "invite-token", tempMemberId);
+
+        assertThat(tempMember.getType()).isEqualTo(com.romo.member.entity.MemberType.REAL);
+        assertThat(tempMember.getUserId()).isEqualTo(userId);
+        assertThat(tempMember.getDisplayName()).isEqualTo("realUser");
+        assertThat(response.getUserId()).isEqualTo(userId);
     }
 
     private Plan plan(Long planId, Long ownerId) {

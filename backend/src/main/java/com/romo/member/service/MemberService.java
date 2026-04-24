@@ -80,28 +80,60 @@ public class MemberService {
     }
 
     @Transactional
-    public MemberResponse joinPlan(Long currentUserId, String inviteToken) {
+    public MemberResponse joinPlan(Long currentUserId, String inviteToken, Long tempMemberId) {
         Plan plan = planService.getPlanByInviteToken(inviteToken);
  
         if (plan.getStatus() == PlanStatus.CLOSED) {
             throw new CustomException(ErrorCode.PLAN_CLOSED);
         }
- 
-        Member member = memberRepository.findByPlanIdAndUserId(plan.getId(), currentUserId)
-                .map(existingMember -> {
-                    if (existingMember.getStatus() == MemberStatus.ACTIVE) {
-                        throw new CustomException(ErrorCode.MEMBER_ALREADY_ACTIVE);
-                    }
-                    existingMember.activate();
-                    return existingMember;
-                })
-                .orElseGet(() -> memberRepository.save(Member.builder()
-                        .planId(plan.getId())
-                        .userId(currentUserId)
-                        .build()));
 
         User user = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+ 
+        Member member;
+
+        if (tempMemberId != null) {
+            // 이미 참여 중이거나 과거 참여 이력이 있는 경우 매칭 불가 (UNIQUE 제약 방어 및 정책)
+            memberRepository.findByPlanIdAndUserId(plan.getId(), currentUserId)
+                    .ifPresent(existing -> {
+                        if (existing.getStatus() == MemberStatus.ACTIVE) {
+                            throw new CustomException(ErrorCode.MEMBER_ALREADY_ACTIVE);
+                        } else {
+                            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE); // 과거 이력이 있으면 신규 매칭 불가
+                        }
+                    });
+
+            member = memberRepository.findById(tempMemberId)
+                    .orElseThrow(() -> new CustomException(ErrorCode.MEMBER_NOT_FOUND));
+
+            if (!member.getPlanId().equals(plan.getId())) {
+                throw new CustomException(ErrorCode.MEMBER_NOT_FOUND);
+            }
+            if (member.getType() != com.romo.member.entity.MemberType.TEMP) {
+                throw new CustomException(ErrorCode.NOT_TEMP_MEMBER);
+            }
+            if (member.getStatus() == MemberStatus.REMOVED) {
+                throw new CustomException(ErrorCode.ALREADY_REMOVED);
+            }
+            if (member.getStatus() != MemberStatus.ACTIVE || member.getUserId() != null) {
+                throw new CustomException(ErrorCode.INVALID_INPUT_VALUE); // 이미 매칭되었거나 비활성 상태
+            }
+
+            member.matchWithRealUser(currentUserId, user.getUsername());
+        } else {
+            member = memberRepository.findByPlanIdAndUserId(plan.getId(), currentUserId)
+                    .map(existingMember -> {
+                        if (existingMember.getStatus() == MemberStatus.ACTIVE) {
+                            throw new CustomException(ErrorCode.MEMBER_ALREADY_ACTIVE);
+                        }
+                        existingMember.activate();
+                        return existingMember;
+                    })
+                    .orElseGet(() -> memberRepository.save(Member.builder()
+                            .planId(plan.getId())
+                            .userId(currentUserId)
+                            .build()));
+        }
 
         if (!plan.getOwnerId().equals(currentUserId)) {
             notificationService.createJoinNotification(

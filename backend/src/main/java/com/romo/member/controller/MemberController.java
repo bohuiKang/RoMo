@@ -89,7 +89,7 @@ public class MemberController {
 
     @Operation(
             summary = "초대 링크 참여",
-            description = "유효한 초대 토큰을 사용하여 플랜에 멤버로 참여합니다. 종료(CLOSED)된 플랜은 참여할 수 없으며, 소유자가 링크를 재발급한 경우 이전 링크는 더 이상 사용할 수 없습니다."
+            description = "유효한 초대 토큰을 사용하여 플랜에 멤버로 참여합니다. 종료(CLOSED)된 플랜은 참여할 수 없으며, 소유자가 링크를 재발급한 경우 이전 링크는 더 이상 사용할 수 없습니다. tempMemberId를 전달하면 임시 멤버와 매칭됩니다."
     )
     @PostMapping("/join")
     public ResponseEntity<ApiResponse<MemberResponse>> joinPlan(
@@ -97,7 +97,7 @@ public class MemberController {
             @Valid @RequestBody JoinPlanRequest request) {
 
         Long userId = getUserId(authentication);
-        MemberResponse response = memberService.joinPlan(userId, request.getInviteToken());
+        MemberResponse response = memberService.joinPlan(userId, request.getInviteToken(), request.getTempMemberId());
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 참여 완료", response));
     }

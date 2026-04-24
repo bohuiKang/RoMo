@@ -7,6 +7,8 @@ import com.romo.common.util.SecurityUtil;
 import com.romo.member.dto.InviteLinkResponse;
 import com.romo.member.dto.JoinPlanRequest;
 import com.romo.member.dto.MemberResponse;
+import com.romo.member.dto.TempMemberCreateRequest;
+import com.romo.member.dto.TempMemberUpdateRequest;
 import com.romo.member.dto.TransferOwnerRequest;
 import com.romo.member.service.MemberService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -122,5 +125,45 @@ public class MemberController {
         memberService.leavePlan(userId, planId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 나가기 완료"));
+    }
+
+    @Operation(summary = "임시 멤버 추가", description = "플랜 소유자(owner)가 임시 멤버를 추가합니다.")
+    @PostMapping("/{planId}/temp-members")
+    public ResponseEntity<ApiResponse<MemberResponse>> createTempMember(
+            Authentication authentication,
+            @PathVariable Long planId,
+            @Valid @RequestBody TempMemberCreateRequest request) {
+
+        Long userId = getUserId(authentication);
+        MemberResponse response = memberService.createTempMember(userId, planId, request);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.CREATED.value(), "임시 멤버 추가 완료", response));
+    }
+
+    @Operation(summary = "임시 멤버 수정", description = "플랜 소유자(owner)가 임시 멤버의 이름을 수정합니다.")
+    @PatchMapping("/{planId}/temp-members/{memberId}")
+    public ResponseEntity<ApiResponse<MemberResponse>> updateTempMember(
+            Authentication authentication,
+            @PathVariable Long planId,
+            @PathVariable Long memberId,
+            @Valid @RequestBody TempMemberUpdateRequest request) {
+
+        Long userId = getUserId(authentication);
+        MemberResponse response = memberService.updateTempMember(userId, planId, memberId, request);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "임시 멤버 수정 완료", response));
+    }
+
+    @Operation(summary = "임시 멤버 삭제", description = "플랜 소유자(owner)가 임시 멤버를 삭제합니다.")
+    @DeleteMapping("/{planId}/temp-members/{memberId}")
+    public ResponseEntity<ApiResponse<Void>> deleteTempMember(
+            Authentication authentication,
+            @PathVariable Long planId,
+            @PathVariable Long memberId) {
+
+        Long userId = getUserId(authentication);
+        memberService.deleteTempMember(userId, planId, memberId);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "임시 멤버 제거 처리 완료"));
     }
 }

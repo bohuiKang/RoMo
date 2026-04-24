@@ -33,6 +33,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.romo.member.dto.TempMemberCreateRequest;
+import com.romo.member.dto.TempMemberUpdateRequest;
+
 @ExtendWith(MockitoExtension.class)
 class MemberServiceTest {
 
@@ -366,6 +369,79 @@ class MemberServiceTest {
                 .isInstanceOf(CustomException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.INVALID_INVITE_LINK);
+    }
+
+    @Test
+    void createTempMemberSucceedsForOwner() {
+        Long ownerId = 1L;
+        Plan plan = plan(1L, ownerId);
+        TempMemberCreateRequest request = new TempMemberCreateRequest();
+        ReflectionTestUtils.setField(request, "displayName", "Temp User");
+
+        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(memberRepository.save(any(Member.class))).thenAnswer(invocation -> {
+            Member saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 100L);
+            return saved;
+        });
+
+        MemberResponse response = memberService.createTempMember(ownerId, plan.getId(), request);
+
+        assertThat(response.getMemberId()).isEqualTo(100L);
+        assertThat(response.getUsername()).isEqualTo("Temp User");
+        assertThat(response.getMemberType()).isEqualTo("TEMP");
+        assertThat(response.isOwner()).isFalse();
+    }
+
+    @Test
+    void createTempMemberRejectsNonOwner() {
+        Long nonOwnerId = 2L;
+        Plan plan = plan(1L, 1L);
+        TempMemberCreateRequest request = new TempMemberCreateRequest();
+
+        when(planService.getPlan(plan.getId())).thenReturn(plan);
+
+        assertThatThrownBy(() -> memberService.createTempMember(nonOwnerId, plan.getId(), request))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.OWNER_REQUIRED);
+    }
+
+    @Test
+    void updateTempMemberSucceedsForOwner() {
+        Long ownerId = 1L;
+        Long memberId = 100L;
+        Plan plan = plan(1L, ownerId);
+        Member tempMember = Member.createTemp(plan.getId(), "Old Name");
+        ReflectionTestUtils.setField(tempMember, "id", memberId);
+        TempMemberUpdateRequest request = new TempMemberUpdateRequest();
+        ReflectionTestUtils.setField(request, "displayName", "New Name");
+
+        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(memberRepository.findById(memberId)).thenReturn(Optional.of(tempMember));
+
+        MemberResponse response = memberService.updateTempMember(ownerId, plan.getId(), memberId, request);
+
+        assertThat(response.getUsername()).isEqualTo("New Name");
+        assertThat(tempMember.getDisplayName()).isEqualTo("New Name");
+    }
+
+    @Test
+    void deleteTempMemberMarksRemovedWhenUsageHistoryUnknown() {
+        Long ownerId = 1L;
+        Long memberId = 100L;
+        Plan plan = plan(1L, ownerId);
+        Member tempMember = Member.createTemp(plan.getId(), "Temp Name");
+        ReflectionTestUtils.setField(tempMember, "id", memberId);
+
+        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(memberRepository.findById(memberId)).thenReturn(Optional.of(tempMember));
+
+        memberService.deleteTempMember(ownerId, plan.getId(), memberId);
+
+        // Since hasUsageHistory is currently hardcoded to true, it should mark as REMOVED
+        assertThat(tempMember.getStatus()).isEqualTo(MemberStatus.REMOVED);
+        verify(memberRepository, never()).delete(tempMember);
     }
 
     private Plan plan(Long planId, Long ownerId) {

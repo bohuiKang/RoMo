@@ -4,6 +4,8 @@ import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
 import com.romo.member.dto.InviteLinkResponse;
 import com.romo.member.dto.MemberResponse;
+import com.romo.member.dto.TempMemberCreateRequest;
+import com.romo.member.dto.TempMemberUpdateRequest;
 import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
@@ -142,6 +144,62 @@ public class MemberService {
         }
 
         member.leave();
+    }
+
+    @Transactional
+    public MemberResponse createTempMember(Long currentUserId, Long planId, TempMemberCreateRequest request) {
+        Plan plan = planService.getPlan(planId);
+        validateOwner(plan, currentUserId);
+
+        Member tempMember = memberRepository.save(Member.createTemp(planId, request.getDisplayName()));
+        return MemberResponse.from(tempMember, null, plan.getOwnerId());
+    }
+
+    @Transactional
+    public MemberResponse updateTempMember(Long currentUserId, Long planId, Long memberId, TempMemberUpdateRequest request) {
+        Plan plan = planService.getPlan(planId);
+        validateOwner(plan, currentUserId);
+
+        Member tempMember = getTempMember(planId, memberId);
+        tempMember.updateTempName(request.getDisplayName());
+
+        return MemberResponse.from(tempMember, null, plan.getOwnerId());
+    }
+
+    @Transactional
+    public void deleteTempMember(Long currentUserId, Long planId, Long memberId) {
+        Plan plan = planService.getPlan(planId);
+        validateOwner(plan, currentUserId);
+
+        Member tempMember = getTempMember(planId, memberId);
+
+        // TODO: 향후 예산/지출/정산 연결 시 사용 이력(expenseRepository.existsByMemberId 등) 검증 로직 추가
+        boolean hasUsageHistory = true; // 외부 도메인 검증이 연결되기 전까지는 가장 안전한 보수적 정책(REMOVED)을 기본(fallback)으로 설정
+
+        if (hasUsageHistory) {
+            tempMember.remove();
+        } else {
+            memberRepository.delete(tempMember);
+        }
+    }
+
+    private Member getTempMember(Long planId, Long memberId) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new CustomException(ErrorCode.MEMBER_NOT_FOUND));
+
+        if (!member.getPlanId().equals(planId)) {
+            throw new CustomException(ErrorCode.MEMBER_NOT_FOUND);
+        }
+
+        if (member.getType() != com.romo.member.entity.MemberType.TEMP) {
+            throw new CustomException(ErrorCode.NOT_TEMP_MEMBER);
+        }
+
+        if (member.getStatus() == MemberStatus.REMOVED) {
+            throw new CustomException(ErrorCode.ALREADY_REMOVED);
+        }
+
+        return member;
     }
 
     private void validateActiveMemberOrOwner(Plan plan, Long userId) {

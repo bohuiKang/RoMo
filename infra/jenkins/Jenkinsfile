@@ -170,7 +170,9 @@ EOF
             script {
                 def logFile = "${env.WORKSPACE}/extracted_log.txt"
                 def payloadFile = "${env.WORKSPACE}/mattermost_payload.json"
-                def recentLog = currentBuild.rawBuild.getLog(50).join('\n') + '\n'
+                // Keep a wider failure window so alarm.py can inspect the real error,
+                // not only the post-stage "skipped due to earlier failure" tail.
+                def recentLog = currentBuild.rawBuild.getLog(300).join('\n') + '\n'
 
                 writeFile file: logFile, text: recentLog
 

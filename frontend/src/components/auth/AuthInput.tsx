@@ -16,10 +16,14 @@ export function AuthInput({
   ...props
 }: AuthInputProps) {
   return (
-    <div
+    <label
       className={cn(
-        "flex h-14 w-full items-center rounded-[var(--radius-pill)] border bg-surface px-6 shadow-[0_6px_20px_2px_rgba(0,0,0,0.05)]",
+        "flex h-14 w-full items-center rounded-[var(--radius-pill)] border bg-surface px-6 shadow-[0_6px_20px_2px_rgba(0,0,0,0.05)] transition-colors",
         invalid ? "border-danger" : "border-transparent",
+        // hover (전체 박스)
+        "hover:border-primary/50",
+        // focus (input 클릭 시 전체 박스 반응)
+        "focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/50",
         disabled && "opacity-60",
         wrapperClassName,
       )}
@@ -34,6 +38,6 @@ export function AuthInput({
         {...props}
       />
       {rightSlot ? <div className="-mr-1 ml-3 flex shrink-0 items-center">{rightSlot}</div> : null}
-    </div>
+    </label>
   );
 }

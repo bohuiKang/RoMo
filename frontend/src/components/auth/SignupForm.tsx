@@ -1,18 +1,20 @@
 "use client";
 
 import type { ChangeEvent, FormEvent } from "react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthPasswordInput } from "@/components/auth/AuthPasswordInput";
 import { Button } from "@/components/ui/Button";
-import { signup } from "@/features/auth/api";
+import { checkEmail, sendEmail, signup, verifyEmail } from "@/features/auth/api";
+import { getTerms, type TermResponse } from "@/features/term/api";
 import { cn } from "@/lib/utils/cn";
 
 type SignupValues = {
   username: string;
   email: string;
+  verificationCode: string;
   password: string;
   passwordConfirm: string;
 };
@@ -22,33 +24,50 @@ type SignupErrors = Partial<Record<keyof SignupValues, string>>;
 const initialValues: SignupValues = {
   username: "",
   email: "",
+  verificationCode: "",
   password: "",
   passwordConfirm: "",
 };
 
+const USERNAME_MAX_LENGTH = 20;
+const EMAIL_MAX_LENGTH = 255;
+const PASSWORD_MIN_LENGTH = 8;
+const PASSWORD_MAX_LENGTH = 255;
+const VERIFICATION_CODE_LENGTH = 6;
+
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function validateSignup(values: SignupValues): SignupErrors {
+function validateSignup(values: SignupValues, isEmailVerified: boolean): SignupErrors {
   const errors: SignupErrors = {};
+  const username = values.username.trim();
+  const email = values.email.trim();
 
-  if (!values.username.trim()) {
+  if (!username) {
     errors.username = "사용자명을 입력해주세요.";
+  } else if (username.length > USERNAME_MAX_LENGTH) {
+    errors.username = `사용자명은 ${USERNAME_MAX_LENGTH}자 이내여야 합니다.`;
   }
 
-  if (!values.email.trim()) {
+  if (!email) {
     errors.email = "이메일을 입력해주세요.";
-  } else if (!emailPattern.test(values.email)) {
+  } else if (email.length > EMAIL_MAX_LENGTH) {
+    errors.email = `이메일은 ${EMAIL_MAX_LENGTH}자 이내여야 합니다.`;
+  } else if (!emailPattern.test(email)) {
     errors.email = "올바른 이메일 형식이 아닙니다.";
+  } else if (!isEmailVerified) {
+    errors.email = "이메일 인증을 완료해주세요.";
   }
 
   if (!values.password) {
     errors.password = "비밀번호를 입력해주세요.";
-  } else if (values.password.length < 8) {
-    errors.password = "비밀번호는 8자 이상이어야 합니다.";
+  } else if (values.password.length < PASSWORD_MIN_LENGTH) {
+    errors.password = `비밀번호는 ${PASSWORD_MIN_LENGTH}자 이상이어야 합니다.`;
+  } else if (values.password.length > PASSWORD_MAX_LENGTH) {
+    errors.password = `비밀번호는 ${PASSWORD_MAX_LENGTH}자 이내여야 합니다.`;
   }
 
   if (!values.passwordConfirm) {
-    errors.passwordConfirm = "비밀번호를 한번 더 입력해주세요.";
+    errors.passwordConfirm = "비밀번호를 한 번 더 입력해주세요.";
   } else if (values.password !== values.passwordConfirm) {
     errors.passwordConfirm = "비밀번호가 일치하지 않습니다.";
   }
@@ -60,51 +79,182 @@ export function SignupForm() {
   const router = useRouter();
   const [values, setValues] = useState<SignupValues>(initialValues);
   const [errors, setErrors] = useState<SignupErrors>({});
-  // 백엔드 에러 메시지를 폼 전체 에러로 보여주기 위함
   const [formError, setFormError] = useState<string | null>(null);
-  // 회원가입 api 요청 중인지 표시하는 상태
+  const [formMessage, setFormMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const isEmailReady = emailPattern.test(values.email.trim());
+  const [isSendingEmail, setIsSendingEmail] = useState(false);
+  const [isVerifyingEmail, setIsVerifyingEmail] = useState(false);
+  const [isEmailCodeSent, setIsEmailCodeSent] = useState(false);
+  const [isEmailVerified, setIsEmailVerified] = useState(false);
+  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
+  const [terms, setTerms] = useState<TermResponse[]>([]);
+  const [isTermsLoading, setIsTermsLoading] = useState(true);
+
+  const email = values.email.trim();
+  const verificationCode = values.verificationCode.trim();
+  const isEmailReady = email.length <= EMAIL_MAX_LENGTH && emailPattern.test(email);
+  const isVerificationReady = verificationCode.length === VERIFICATION_CODE_LENGTH;
+  const requiredTermIds = useMemo(
+    () => terms.filter((term) => term.isRequired).map((term) => term.id),
+    [terms],
+  );
+
+  useEffect(() => {
+    let ignore = false;
+
+    async function loadTerms() {
+      try {
+        const nextTerms = await getTerms();
+        if (!ignore) {
+          setTerms(nextTerms);
+        }
+      } catch (error) {
+        if (!ignore) {
+          setFormError(
+            error instanceof Error
+              ? error.message
+              : "약관 정보를 불러오는 중 오류가 발생했습니다.",
+          );
+        }
+      } finally {
+        if (!ignore) {
+          setIsTermsLoading(false);
+        }
+      }
+    }
+
+    loadTerms();
+
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   const updateValue =
     (field: keyof SignupValues) => (event: ChangeEvent<HTMLInputElement>) => {
+      const nextValue = event.target.value;
+
       setValues((current) => ({
         ...current,
-        [field]: event.target.value,
+        [field]: nextValue,
+        ...(field === "email" ? { verificationCode: "" } : {}),
       }));
 
       setErrors((current) => ({
         ...current,
         [field]: undefined,
+        ...(field === "email" ? { verificationCode: undefined } : {}),
       }));
+
+      setFormMessage(null);
+
+      if (field === "email") {
+        setIsEmailCodeSent(false);
+        setIsEmailVerified(false);
+        setVerifiedEmail(null);
+      }
     };
 
-  /**
-   * 회원가입 폼 validation을 실행한 뒤 백엔드 회원가입 API를 호출합니다.
-   */
+  const handleSendEmail = async () => {
+    setFormError(null);
+    setFormMessage(null);
+
+    if (!isEmailReady) {
+      setErrors((current) => ({
+        ...current,
+        email: "올바른 이메일을 입력해주세요.",
+      }));
+      return;
+    }
+
+    setIsSendingEmail(true);
+
+    try {
+      await checkEmail({ email });
+      await sendEmail({ email });
+      setIsEmailCodeSent(true);
+      setIsEmailVerified(false);
+      setVerifiedEmail(null);
+      setValues((current) => ({
+        ...current,
+        verificationCode: "",
+      }));
+      setErrors((current) => ({
+        ...current,
+        verificationCode: undefined,
+      }));
+      setFormMessage("인증 코드가 발송되었습니다.");
+    } catch (error) {
+      setFormError(
+        error instanceof Error
+          ? error.message
+          : "인증 코드를 발송하는 중 오류가 발생했습니다.",
+      );
+    } finally {
+      setIsSendingEmail(false);
+    }
+  };
+
+  const handleVerifyEmail = async () => {
+    setFormError(null);
+    setFormMessage(null);
+
+    if (!isVerificationReady) {
+      setErrors((current) => ({
+        ...current,
+        verificationCode: `인증번호 ${VERIFICATION_CODE_LENGTH}자리를 입력해주세요.`,
+      }));
+      return;
+    }
+
+    setIsVerifyingEmail(true);
+
+    try {
+      await verifyEmail({
+        email,
+        code: verificationCode,
+      });
+      setIsEmailVerified(true);
+      setVerifiedEmail(email);
+      setFormMessage("이메일 인증이 완료되었습니다.");
+    } catch (error) {
+      setIsEmailVerified(false);
+      setVerifiedEmail(null);
+      setFormError(
+        error instanceof Error
+          ? error.message
+          : "이메일 인증 중 오류가 발생했습니다.",
+      );
+    } finally {
+      setIsVerifyingEmail(false);
+    }
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    // 브라우저가 자동 새로고침하는거 막음
     event.preventDefault();
     setFormError(null);
+    setFormMessage(null);
 
-    const nextErrors = validateSignup(values);
+    const nextErrors = validateSignup(values, isEmailVerified && verifiedEmail === email);
     setErrors(nextErrors);
-    
-    // validation 에러가 있으면 API 요청을 보내지 않음
+
     if (Object.keys(nextErrors).length > 0) {
       return;
     }
-    
-    // 제출 진행 중
+
+    if (isTermsLoading) {
+      setFormError("약관 정보를 불러오는 중입니다. 잠시 후 다시 시도해주세요.");
+      return;
+    }
+
     setIsSubmitting(true);
-    
+
     try {
       await signup({
-        // username, email 공백제거
         username: values.username.trim(),
-        email: values.email.trim(),
+        email,
         password: values.password,
-        termIds: [1, 2], // TODO: 약관 UI/API 연결 시 동적 약관 ID로 교체
+        termIds: requiredTermIds,
       });
 
       router.push("/login");
@@ -117,7 +267,6 @@ export function SignupForm() {
     } finally {
       setIsSubmitting(false);
     }
-
   };
 
   return (
@@ -134,6 +283,7 @@ export function SignupForm() {
             onChange={updateValue("username")}
             placeholder="사용자명을 입력해주세요."
             invalid={Boolean(errors.username)}
+            maxLength={USERNAME_MAX_LENGTH}
           />
         </AuthField>
 
@@ -146,19 +296,70 @@ export function SignupForm() {
               onChange={updateValue("email")}
               placeholder="이메일을 입력해주세요."
               invalid={Boolean(errors.email)}
+              maxLength={EMAIL_MAX_LENGTH}
             />
             <button
               type="button"
-              disabled={!isEmailReady}
+              disabled={!isEmailReady || isSendingEmail}
+              onClick={handleSendEmail}
               className={cn(
                 "h-14 w-16 shrink-0 rounded-[var(--radius-pill)] bg-primary text-sm font-medium leading-5 text-primary-foreground shadow-[0_6px_20px_rgba(0,0,0,0.05)] transition",
-                isEmailReady ? "opacity-100" : "opacity-50",
+                isEmailReady && !isSendingEmail ? "opacity-100" : "opacity-50",
               )}
             >
-              전송
+              {isSendingEmail ? "전송중" : isEmailCodeSent ? "재전송" : "전송"}
             </button>
           </div>
         </AuthField>
+
+        {isEmailCodeSent ? (
+          <AuthField
+            label="인증번호"
+            htmlFor="signup-verification-code"
+            error={errors.verificationCode}
+          >
+            <div className="flex h-14 gap-2">
+              <AuthInput
+                id="signup-verification-code"
+                inputMode="numeric"
+                value={values.verificationCode}
+                onChange={updateValue("verificationCode")}
+                placeholder="인증번호 6자리를 입력해주세요."
+                invalid={Boolean(errors.verificationCode)}
+                disabled={isEmailVerified}
+                maxLength={VERIFICATION_CODE_LENGTH}
+              />
+              <button
+                type="button"
+                disabled={isEmailVerified || !isVerificationReady || isVerifyingEmail}
+                onClick={handleVerifyEmail}
+                className={cn(
+                  "h-14 w-16 shrink-0 rounded-[var(--radius-pill)] bg-primary text-sm font-medium leading-5 text-primary-foreground shadow-[0_6px_20px_rgba(0,0,0,0.05)] transition",
+                  !isEmailVerified && isVerificationReady && !isVerifyingEmail
+                    ? "opacity-100"
+                    : "opacity-50",
+                )}
+              >
+                {isEmailVerified ? "완료" : isVerifyingEmail ? "확인중" : "확인"}
+              </button>
+            </div>
+            {!isEmailVerified ? (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={!isEmailReady || isSendingEmail}
+                  onClick={handleSendEmail}
+                  className={cn(
+                    "text-sm font-medium leading-5 text-primary transition",
+                    isEmailReady && !isSendingEmail ? "opacity-100" : "opacity-50",
+                  )}
+                >
+                  인증번호 재전송
+                </button>
+              </div>
+            ) : null}
+          </AuthField>
+        ) : null}
 
         <AuthField
           label="비밀번호"
@@ -171,6 +372,7 @@ export function SignupForm() {
             onChange={updateValue("password")}
             placeholder="비밀번호를 입력해주세요."
             invalid={Boolean(errors.password)}
+            maxLength={PASSWORD_MAX_LENGTH}
           />
         </AuthField>
 
@@ -183,23 +385,32 @@ export function SignupForm() {
             id="signup-password-confirm"
             value={values.passwordConfirm}
             onChange={updateValue("passwordConfirm")}
-            placeholder="비밀번호를 한번 더 입력해주세요."
+            placeholder="비밀번호를 한 번 더 입력해주세요."
             invalid={Boolean(errors.passwordConfirm)}
+            maxLength={PASSWORD_MAX_LENGTH}
           />
         </AuthField>
       </div>
 
-        {formError ? (
-          <p className="text-center text-sm leading-5 text-danger">{formError}</p>
-        ) : null}
+      {formMessage ? (
+        <p className="text-center text-sm leading-5 text-primary">{formMessage}</p>
+      ) : null}
+
+      {formError ? (
+        <p className="text-center text-sm leading-5 text-danger">{formError}</p>
+      ) : null}
 
       <Button
         type="submit"
         fullWidth
-        disabled={isSubmitting}
+        disabled={isSubmitting || isTermsLoading}
         className="h-12 text-sm leading-5 shadow-[0_1px_3px_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.1)]"
       >
-        {isSubmitting ? "회원가입 중..." : "회원가입"}
+        {isTermsLoading
+          ? "약관 불러오는 중..."
+          : isSubmitting
+            ? "회원가입 중..."
+            : "회원가입"}
       </Button>
     </form>
   );

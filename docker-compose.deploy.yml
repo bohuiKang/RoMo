@@ -12,7 +12,6 @@ services:
 
     depends_on:
       - frontend
-      - backend-blue
     restart: unless-stopped
 
   jenkins:

@@ -155,36 +155,24 @@ EOF
                         echo "[Deploy] current active=${CURRENT_ACTIVE}, target=${INACTIVE_BACKEND}"
 
                         echo "[Deploy] recreate target backend and shared services"
-                        docker compose -f docker-compose.deploy.yml up -d --build frontend ai nginx "${INACTIVE_BACKEND}"
+                        docker compose -f docker-compose.deploy.yml up -d --build frontend ai "${INACTIVE_BACKEND}"
 
                         echo "[Deploy] wait for ${INACTIVE_BACKEND} health"
                         BACKEND_URL="http://${INACTIVE_BACKEND}:8080/actuator/health"
-                        export BACKEND_URL
-                        python3 - <<'PY'
-import os
-import sys
-import time
-import urllib.request
+                        for attempt in $(seq 1 24); do
+                          if curl -fsS "${BACKEND_URL}" >/dev/null; then
+                            echo "[Deploy] health check passed on attempt ${attempt}: ${BACKEND_URL}"
+                            break
+                          fi
 
-url = os.environ["BACKEND_URL"]
-last_error = None
+                          if [ "${attempt}" -eq 24 ]; then
+                            echo "[Deploy] health check failed: ${BACKEND_URL}"
+                            exit 1
+                          fi
 
-for attempt in range(1, 25):
-    try:
-        with urllib.request.urlopen(url, timeout=5) as response:
-            if response.status == 200:
-                print(f"[Deploy] health check passed on attempt {attempt}: {url}")
-                sys.exit(0)
-            last_error = f"unexpected status {response.status}"
-    except Exception as exc:
-        last_error = str(exc)
-
-    print(f"[Deploy] health check retry {attempt}/24 failed: {last_error}")
-    time.sleep(5)
-
-print(f"[Deploy] health check failed: {last_error}", file=sys.stderr)
-sys.exit(1)
-PY
+                          echo "[Deploy] health check retry ${attempt}/24 failed: ${BACKEND_URL}"
+                          sleep 5
+                        done
 
                         PREVIOUS_ACTIVE_BACKEND_FILE="$(mktemp)"
                         cp "${ACTIVE_BACKEND_FILE}" "${PREVIOUS_ACTIVE_BACKEND_FILE}"

@@ -34,6 +34,7 @@ services:
     volumes:
       - jenkins-home:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock
+      - /home/ubuntu/S14P31F204:/home/ubuntu/S14P31F204
     restart: unless-stopped
 
   frontend:
@@ -83,7 +84,6 @@ services:
       MAIL_USERNAME: ${MAIL_USERNAME}
       MAIL_PASSWORD: ${MAIL_PASSWORD}
       EMAIL_VERIFICATION_ENABLED: ${ROMO_AUTH_EMAIL_VERIFICATION_ENABLED}
-      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       JWT_SECRET: ${JWT_SECRET}
       JWT_ACCESS_EXPIRATION: ${JWT_ACCESS_EXPIRATION}
       JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION}

@@ -16,6 +16,7 @@ RUN apt-get update \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
         docker-ce-cli \
+        docker-buildx-plugin \
         docker-compose-plugin \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*

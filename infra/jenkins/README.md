@@ -9,6 +9,7 @@
 - 실패 알림 요약 스크립트: `infra/jenkins/alarm.py`
 - 기본 플러그인 목록: `infra/jenkins/plugins.txt`
 - 배포용 compose: `docker-compose.deploy.yml`
+- blue-green 배포 설명: `infra/jenkins/BLUE_GREEN_DEPLOY.md`
 
 현재 Jenkins는 Docker Compose로 실행되며, Jenkins 데이터는 named volume `jenkins-home`에 저장된다. 따라서 Jenkins 이미지를 재빌드해도 `down -v`만 하지 않으면 Job, Credential, 빌드 이력은 유지된다.
 
@@ -24,6 +25,7 @@
 - 볼륨:
   - `jenkins-home:/var/jenkins_home`
   - `/var/run/docker.sock:/var/run/docker.sock`
+  - `/home/ubuntu/S14P31F204:/home/ubuntu/S14P31F204`
 
 Jenkins 이미지는 `infra/jenkins/Dockerfile`에서 빌드한다.
 
@@ -31,6 +33,7 @@ Jenkins 이미지는 `infra/jenkins/Dockerfile`에서 빌드한다.
 
 - `python3`
 - `docker-ce-cli`
+- `docker-buildx-plugin`
 - `docker-compose-plugin`
 
 Jenkins 컨트롤러 이미지는 최소 도구만 포함한다. 프론트엔드 빌드는 Jenkins 컨테이너 내부가 아니라, 파이프라인에서 실행하는 일회성 Node 컨테이너에서 수행한다.
@@ -141,13 +144,15 @@ CD 모드에서는 `dev` 기준 검증 후 배포를 시도한다.
 2. Git safe.directory 등록
 3. Git credential로 원격 저장소 fetch
 4. `FETCH_HEAD` 기준으로 워킹트리 갱신
-5. `docker compose -f docker-compose.deploy.yml up -d --build frontend backend-blue backend-green ai nginx`
+5. `DOCKER_BUILDKIT=1`, `COMPOSE_DOCKER_CLI_BUILD=1` 환경에서 BuildKit 기반 Docker build 수행
+6. blue-green 방식으로 inactive backend를 배포하고 Nginx upstream을 전환
 
 주의:
 
 - 현재 Jenkinsfile의 배포 스크립트는 `git fetch ... develop`를 사용한다.
 - Job 메타데이터와 배포 조건은 `dev` 기준으로 동작한다.
 - 브랜치명 정책을 변경할 경우 이 부분도 함께 점검해야 한다.
+- blue-green 배포의 상세 동작과 설계 의도는 `infra/jenkins/BLUE_GREEN_DEPLOY.md` 문서에 정리되어 있다.
 
 ## Credential 설정
 

@@ -1,13 +1,13 @@
 import { env } from "@/lib/config/env";
 
-// 벡엔드 응답 타입
+// 백엔드 응답 타입
 export type ApiResponse<T> = {
   status: number;
   message: string;
   data: T | null;
 };
 
-// 에러 났을 때 status 까지 담아서 던지기 위한 에러 객체
+// 에러 발생 시 status까지 담아서 던지기 위한 에러 객체
 export class ApiError extends Error {
   readonly status: number;
 
@@ -56,7 +56,7 @@ export async function apiRequest<T>(
 
   // 본문이 없는 성공 응답은 바로 종료
   if (response.status === 204) {
-    // TODO: void 응답 처리 정책을 확정하면 타입 반환 방식 정리
+    // TODO: void 응답 처리 정책을 확정하면 타입 반환 방식을 정리
     return undefined as T;
   }
 
@@ -79,6 +79,6 @@ export async function apiRequest<T>(
     throw new ApiError("API 응답 형식이 올바르지 않습니다.", response.status);
   }
 
-  // 공통 응답 객체에서 실제 사용 데이터만 반환, DATA null인 경우 호출부가 지정한 타입으로 반환
+  // 공통 응답 객체에서 실제 사용 데이터만 반환
   return payload.data as T;
 }

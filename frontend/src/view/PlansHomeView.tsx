@@ -65,7 +65,7 @@ function RomoLogo() {
 export function PlansHomeView() {
   return (
     <AppShell className="bg-[#f9fafb]">
-      <main className="flex min-h-0 flex-1 flex-col gap-8 px-[21px] pt-8 pb-7">
+      <main className="flex min-h-0 flex-1 flex-col gap-8 px-[21px] pb-7 pt-8">
         <header className="flex items-center justify-between gap-4">
           <RomoLogo />
 

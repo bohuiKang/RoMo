@@ -2,19 +2,16 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
-import { getTerms, type TermResponse } from "@/features/term/api";
-import {
-  findTermDocument,
-  termDocumentConfig,
-  termDocumentKinds,
-} from "@/features/term/model";
+import { getTerms } from "@/api/termsapi";
+import { findTermDocument, termDocumentConfig, termDocumentKinds } from "@/lib/term";
+import type { TermResponse } from "@/types/term";
 
-type TermAgreementModalProps = {
+type TermAgreementViewProps = {
   open: boolean;
   onClose: () => void;
 };
 
-export function TermAgreementModal({ open, onClose }: TermAgreementModalProps) {
+export function TermAgreementView({ open, onClose }: TermAgreementViewProps) {
   const [terms, setTerms] = useState<TermResponse[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);

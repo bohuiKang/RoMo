@@ -1,16 +1,5 @@
-import { apiRequest } from "@/lib/api/client";
-
-export type TermAgreementRequest = {
-  termIds: number[];
-};
-
-export type TermResponse = {
-  id: number;
-  title: string;
-  content: string;
-  version: string;
-  isRequired: boolean;
-};
+import { apiRequest } from "@/api/client";
+import { TermAgreementRequest, TermResponse } from "@/types/term";
 
 export function getTerms() {
   return apiRequest<TermResponse[]>("/api/terms");

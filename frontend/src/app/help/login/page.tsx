@@ -1,4 +1,4 @@
-import { LoginHelpView } from "@/components/auth/LoginHelpView";
+import { LoginHelpView } from "@/view/LoginHelpView";
 
 export default function LoginHelpPage() {
   return <LoginHelpView />;

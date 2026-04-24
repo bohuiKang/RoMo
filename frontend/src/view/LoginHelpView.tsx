@@ -14,7 +14,7 @@ import {
   findPassword,
   resetPassword,
   verifyResetCode,
-} from "@/features/auth/api";
+} from "@/api/authapi";
 import { cn } from "@/lib/utils/cn";
 
 type HelpMode = "account" | "password";

@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { ArrowLeft } from "lucide-react";
 import { SignupForm } from "@/components/auth/SignupForm";
 import { SocialLoginButton } from "@/components/auth/SocialLoginButton";
-import { TermAgreementModal } from "@/features/term/TermAgreementModal";
-import { ArrowLeft } from "lucide-react";
+import { TermAgreementView } from "@/view/TermAgreementView";
 
 export function SignupView() {
   const [isTermModalOpen, setIsTermModalOpen] = useState(false);
@@ -72,7 +72,7 @@ export function SignupView() {
         </main>
       </div>
 
-      <TermAgreementModal
+      <TermAgreementView
         open={isTermModalOpen}
         onClose={() => setIsTermModalOpen(false)}
       />

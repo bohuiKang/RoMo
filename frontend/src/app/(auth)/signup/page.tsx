@@ -1,4 +1,4 @@
-import { SignupView } from "@/components/auth/SignupView";
+import { SignupView } from "@/view/SignupView";
 
 export default function SignupPage() {
   return <SignupView />;

@@ -1,5 +1,5 @@
-import { TermDocumentPage } from "@/features/term/TermDocumentPage";
+import { TermDocumentView } from "@/view/TermDocumentView";
 
 export default function PrivacyPage() {
-  return <TermDocumentPage kind="privacy" />;
+  return <TermDocumentView kind="privacy" />;
 }

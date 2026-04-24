@@ -1,4 +1,4 @@
-import type { TermResponse } from "@/features/term/api";
+import type { TermResponse } from "@/types/term";
 
 export type TermDocumentKind = "terms" | "privacy";
 

@@ -3,18 +3,15 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import { getTerms, type TermResponse } from "@/features/term/api";
-import {
-  findTermDocument,
-  termDocumentConfig,
-  type TermDocumentKind,
-} from "@/features/term/model";
+import { getTerms } from "@/api/termsapi";
+import { findTermDocument, termDocumentConfig, type TermDocumentKind } from "@/lib/term";
+import type { TermResponse } from "@/types/term";
 
-type TermDocumentPageProps = {
+type TermDocumentViewProps = {
   kind: TermDocumentKind;
 };
 
-export function TermDocumentPage({ kind }: TermDocumentPageProps) {
+export function TermDocumentView({ kind }: TermDocumentViewProps) {
   const [terms, setTerms] = useState<TermResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);

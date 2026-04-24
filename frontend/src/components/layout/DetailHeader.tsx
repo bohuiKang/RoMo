@@ -1,0 +1,46 @@
+"use client";
+
+import { ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { cn } from "@/lib/utils/cn";
+
+type DetailHeaderProps = {
+  title: string;
+  right?: ReactNode;
+  onBack?: () => void;
+  className?: string;
+};
+
+export function DetailHeader({ title, right, onBack, className }: DetailHeaderProps) {
+  const router = useRouter();
+
+  const handleBack = () => {
+    if (onBack) {
+      onBack();
+    } else {
+      router.back();
+    }
+  };
+
+  return (
+    <header className={cn("flex h-[65px] shrink-0 items-center justify-between px-5", className)}>
+      <button
+        type="button"
+        onClick={handleBack}
+        aria-label="뒤로 가기"
+        className="flex items-center text-[#101828]"
+      >
+        <ArrowLeft className="size-5" strokeWidth={2} />
+      </button>
+      
+      <h1 className="text-[18px] font-semibold leading-7 text-[#101828]">
+        {title}
+      </h1>
+      
+      <div className="flex w-5 items-center justify-end text-[#101828]">
+        {right}
+      </div>
+    </header>
+  );
+}

@@ -116,23 +116,23 @@ class GeminiVisionOCRAdapter(OCRAdapter):
 
         # items.price = 해당 품목의 총금액(단가×수량, 할인 전)
         items = [OCRItem(**item) for item in data.get("items", [])]
-        
-        parsed_total = data.get("total_amount")
-        total = parsed_total if parsed_total is not None else sum(i.price for i in items)
-        
+
+        parsed_total   = data.get("total_amount")
         total_discount = data.get("total_discount")
         currency       = data.get("currency")
         confidence     = _calc_confidence(data)
 
+        # 할인 후 품목 합계 (fallback 및 warning 검증 공통 사용)
+        net_items_total = sum(i.price - (i.discount or 0) for i in items)
+        expected_total  = net_items_total - (total_discount or 0)
+
+        # total_amount가 null이면 계산된 실결제 예상액으로 대체
+        total = parsed_total if parsed_total is not None else expected_total
+
+        # warning: total_amount가 명시된 경우에만 불일치 검증
         warning = None
-        if items:
-            # 각 품목의 실제 지불 금액 = price(할인 전) - discount(해당 품목 할인)
-            net_items_total = sum(i.price - (i.discount or 0) for i in items)
-            # 최종 예상 총 결제액 = 품목들 지불 합계 - 전체 총액 할인
-            expected_total = net_items_total - (total_discount or 0)
-            
-            if total != expected_total:
-                warning = f"계산된 합계({expected_total})와 명시된 총액({total})이 일치하지 않습니다."
+        if items and parsed_total is not None and parsed_total != expected_total:
+            warning = f"계산된 합계({expected_total})와 명시된 총액({parsed_total})이 일치하지 않습니다."
 
         return OCRResult(
             merchant_name=data.get("merchant_name") or "",

@@ -1,5 +1,3 @@
-import { env } from "@/lib/config/env";
-
 // 백엔드 응답 타입
 export type ApiResponse<T> = {
   status: number;
@@ -46,7 +44,7 @@ export async function apiRequest<T>(
   }
 
   // 공통 base URL, 쿠키 포함 옵션을 적용해 API 요청 수행
-  const response = await fetch(`${env.apiBaseUrl}${path}`, {
+  const response = await fetch(path, {
     ...rest,
     credentials: "include",
     headers: requestHeaders,

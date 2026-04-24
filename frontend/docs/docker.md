@@ -159,7 +159,7 @@ fetch("/api/plans");
 
 ```bash
 docker build \
-  --build-arg NEXT_PUBLIC_API_BASE_URL=/api \
+  --build-arg BACKEND_INTERNAL_URL=http://backend:8080 \
   -t romo-frontend:local \
   ./frontend
 ```

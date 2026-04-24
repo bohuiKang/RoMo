@@ -1,7 +1,6 @@
 "use client";
 
 import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from "react";
-import { env } from "@/lib/config/env";
 import { cn } from "@/lib/utils/cn";
 
 type SocialProvider = "naver" | "kakao" | "google";
@@ -91,7 +90,7 @@ export function SocialLoginButton({
       return;
     }
 
-    window.location.assign(`${env.apiBaseUrl}${config.oauthPath}`);
+    window.location.assign(config.oauthPath);
   };
 
   return (

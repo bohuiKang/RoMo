@@ -47,8 +47,8 @@ public class Plan extends BaseEntity {
     @Column(name = "status", nullable = false, length = 20)
     private PlanStatus status;
 
-    @Column(name = "share_url")
-    private String shareUrl;
+    @Column(name = "invite_token")
+    private String inviteToken;
 
     @Column(name = "plan_start")
     private LocalDate planStart;
@@ -103,7 +103,7 @@ public class Plan extends BaseEntity {
         this.totalSpent = totalSpent != null ? totalSpent : BigDecimal.ZERO;
     }
 
-    public void updateShareUrl(String shareUrl) {
-        this.shareUrl = shareUrl;
+    public void updateInviteToken(String inviteToken) {
+        this.inviteToken = inviteToken;
     }
 }

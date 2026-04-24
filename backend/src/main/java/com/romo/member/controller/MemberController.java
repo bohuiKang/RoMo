@@ -69,14 +69,32 @@ public class MemberController {
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "초대 링크 생성 완료", response));
     }
 
-    @Operation(summary = "초대 링크 참여", description = "초대 링크로 플랜에 참여합니다.")
+    @Operation(
+            summary = "초대 링크 재발급",
+            description = "플랜 소유자(owner)가 현재의 초대 링크를 즉시 무효화하고 새로운 링크를 발급합니다. 일반 멤버가 호출할 경우 OWNER_REQUIRED 에러가 발생합니다."
+    )
+    @PostMapping("/{planId}/invite-link/reissue")
+    public ResponseEntity<ApiResponse<InviteLinkResponse>> reissueInviteLink(
+            Authentication authentication,
+            @PathVariable Long planId) {
+
+        Long userId = getUserId(authentication);
+        InviteLinkResponse response = memberService.reissueInviteLink(userId, planId);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "초대 링크 재발급 완료", response));
+    }
+
+    @Operation(
+            summary = "초대 링크 참여",
+            description = "유효한 초대 토큰을 사용하여 플랜에 멤버로 참여합니다. 종료(CLOSED)된 플랜은 참여할 수 없으며, 소유자가 링크를 재발급한 경우 이전 링크는 더 이상 사용할 수 없습니다."
+    )
     @PostMapping("/join")
     public ResponseEntity<ApiResponse<MemberResponse>> joinPlan(
             Authentication authentication,
             @Valid @RequestBody JoinPlanRequest request) {
 
         Long userId = getUserId(authentication);
-        MemberResponse response = memberService.joinPlan(userId, request.getShareUrl());
+        MemberResponse response = memberService.joinPlan(userId, request.getInviteToken());
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 참여 완료", response));
     }

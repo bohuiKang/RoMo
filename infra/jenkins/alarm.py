@@ -70,10 +70,10 @@ def summarize_lines(log_content: str) -> str:
 
 
 def main() -> None:
-    if len(sys.argv) != 5:
-        raise SystemExit("usage: alarm.py <log_path> <job_name> <build_num> <build_url>")
+    if len(sys.argv) != 6:
+        raise SystemExit("usage: alarm.py <log_path> <job_name> <build_num> <branch> <build_url>")
 
-    log_path, job_name, build_num, build_url = sys.argv[1:5]
+    log_path, job_name, build_num, branch, build_url = sys.argv[1:6]
 
     with open(log_path, "r", encoding="utf-8", errors="replace") as file:
         log_content = file.read()
@@ -88,6 +88,7 @@ def main() -> None:
             f"### 🚨 [{target_team}] 빌드 실패\n"
             f"- 프로젝트: {job_name}\n"
             f"- 빌드 번호: #{build_num}\n"
+            f"- 👉 브랜치: {branch}\n"
             f"- 콘솔 로그: {build_url}console\n"
             f"```\n{summary}\n```"
         ),

@@ -21,7 +21,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.util.StringUtils;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -69,5 +71,12 @@ public class AdminPlanController {
                         result.hasNext()
                 )
         ));
+    }
+
+    @Operation(summary = "플랜 삭제", description = "관리자 권한으로 플랜을 삭제합니다.")
+    @DeleteMapping("/{id}")
+    public ResponseEntity<ApiResponse<Void>> deletePlan(@PathVariable Long id) {
+        planRepository.deleteById(id);
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 삭제 완료"));
     }
 }

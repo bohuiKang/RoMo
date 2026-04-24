@@ -30,10 +30,22 @@ export function getAdminUsers(keyword?: string, page = 0, size = 10) {
   );
 }
 
+export function deleteAdminUser(id: number) {
+  return apiRequest<void>(`/api/admin/users/${id}`, {
+    method: "DELETE",
+  });
+}
+
 export function getAdminPlans(keyword?: string, page = 0, size = 10) {
   return apiRequest<PageResponse<AdminPlan>>(
     `/api/admin/plans${toQuery({ keyword, page, size })}`,
   );
+}
+
+export function deleteAdminPlan(id: number) {
+  return apiRequest<void>(`/api/admin/plans/${id}`, {
+    method: "DELETE",
+  });
 }
 
 export function getAdminInquiries(params: {
@@ -99,6 +111,13 @@ export function updateAdminFaq(id: number, payload: FaqPayload) {
 export function deleteAdminFaq(id: number) {
   return apiRequest<void>(`/api/admin/faq/${id}`, {
     method: "DELETE",
+  });
+}
+
+export function updateAdminFaqOrder(requests: { id: number; displayOrder: number }[]) {
+  return apiRequest<void>("/api/admin/faq/order", {
+    method: "PUT",
+    body: requests,
   });
 }
 

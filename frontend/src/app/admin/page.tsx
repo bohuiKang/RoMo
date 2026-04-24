@@ -14,9 +14,9 @@ import { cn } from "@/lib/utils/cn";
 type AdminTab = "users" | "plans" | "inquiries" | "faq" | "terms";
 
 const tabs: { id: AdminTab; label: string }[] = [
-  { id: "users", label: "유저 관리" },
-  { id: "plans", label: "플랜 조회" },
-  { id: "inquiries", label: "문의사항" },
+  { id: "users", label: "유저" },
+  { id: "plans", label: "플랜" },
+  { id: "inquiries", label: "문의" },
   { id: "faq", label: "FAQ" },
   { id: "terms", label: "약관" },
 ];
@@ -36,20 +36,20 @@ export default function AdminPage() {
     <AppShell>
       <AppHeader
         title="Admin"
-        description="유저, 플랜, 문의, FAQ, 약관을 한 화면에서 관리합니다."
+        description="서비스 운영 및 관리를 위한 대시보드입니다."
       />
-      <PageContainer className="space-y-6">
-        <section className="flex flex-wrap gap-2">
+      <PageContainer className="space-y-6 pb-20">
+        <section className="flex flex-wrap gap-2 overflow-x-auto pb-2 scrollbar-hide">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => handleTabChange(tab.id)}
               className={cn(
-                "rounded-full px-4 py-2 text-sm transition",
+                "whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition",
                 activeTab === tab.id
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-surface-subtle text-[#4a5565]",
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "bg-surface-subtle text-[#4a5565] hover:bg-gray-200",
               )}
             >
               {tab.label}
@@ -58,22 +58,24 @@ export default function AdminPage() {
         </section>
 
         {notice ? (
-          <div className="rounded-[16px] bg-surface px-4 py-3 text-sm text-[#1d4ed8] shadow-[var(--shadow-card)]">
+          <div className="rounded-[var(--radius-lg)] bg-white border border-blue-100 px-4 py-3 text-sm text-blue-600 shadow-[var(--shadow-card)]">
             {notice}
           </div>
         ) : null}
 
         {error ? (
-          <div className="rounded-[16px] bg-surface px-4 py-3 text-sm text-danger shadow-[var(--shadow-card)]">
+          <div className="rounded-[var(--radius-lg)] bg-white border border-red-100 px-4 py-3 text-sm text-danger shadow-[var(--shadow-card)]">
             {error}
           </div>
         ) : null}
 
-        {activeTab === "users" ? <UsersTab setError={setError} /> : null}
-        {activeTab === "plans" ? <PlansTab setError={setError} /> : null}
-        {activeTab === "inquiries" ? <InquiriesTab setError={setError} setNotice={setNotice} /> : null}
-        {activeTab === "faq" ? <FaqTab setError={setError} setNotice={setNotice} /> : null}
-        {activeTab === "terms" ? <TermsTab setError={setError} setNotice={setNotice} /> : null}
+        <div className="min-h-[400px]">
+          {activeTab === "users" ? <UsersTab setError={setError} setNotice={setNotice} /> : null}
+          {activeTab === "plans" ? <PlansTab setError={setError} setNotice={setNotice} /> : null}
+          {activeTab === "inquiries" ? <InquiriesTab setError={setError} setNotice={setNotice} /> : null}
+          {activeTab === "faq" ? <FaqTab setError={setError} setNotice={setNotice} /> : null}
+          {activeTab === "terms" ? <TermsTab setError={setError} setNotice={setNotice} /> : null}
+        </div>
       </PageContainer>
     </AppShell>
   );

@@ -1,43 +1,54 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getAdminUsers } from "@/api/adminapi";
+import { getAdminUsers, deleteAdminUser } from "@/api/adminapi";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import type { AdminUser, PageResponse } from "@/types/admin";
 import { formatDate } from "./utils";
+import { Search, Trash2 } from "lucide-react";
 
-export function UsersTab({ setError }: { setError: (msg: string | null) => void }) {
+interface UsersTabProps {
+  setError: (msg: string | null) => void;
+  setNotice: (msg: string | null) => void;
+}
+
+export function UsersTab({ setError, setNotice }: UsersTabProps) {
   const [userKeyword, setUserKeyword] = useState("");
   const [usersPage, setUsersPage] = useState<PageResponse<AdminUser> | null>(null);
   const [isBusy, setIsBusy] = useState(false);
-  const usersPageIndex = 0;
+  const [page, setPage] = useState(0);
 
-  const loadUsers = async () => {
+  const runAction = async (action: () => Promise<void>) => {
     setError(null);
+    setNotice(null);
     setIsBusy(true);
     try {
-      const response = await getAdminUsers(userKeyword.trim() || undefined, usersPageIndex);
-      setUsersPage(response);
+      await action();
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "관리자 데이터를 불러오지 못했습니다.");
+      setError(caughtError instanceof Error ? caughtError.message : "작업에 실패했습니다.");
     } finally {
       setIsBusy(false);
     }
   };
 
+  const loadUsers = async () => {
+    const response = await getAdminUsers(userKeyword.trim() || undefined, page);
+    setUsersPage(response);
+  };
+
   useEffect(() => {
     let cancelled = false;
     const initLoad = async () => {
-      setError(null);
       setIsBusy(true);
+      setError(null);
       try {
-        const response = await getAdminUsers(userKeyword.trim() || undefined, usersPageIndex);
+        const response = await getAdminUsers(userKeyword.trim() || undefined, page);
         if (!cancelled) setUsersPage(response);
       } catch (caughtError) {
-        if (!cancelled) setError(caughtError instanceof Error ? caughtError.message : "관리자 데이터를 불러오지 못했습니다.");
+        if (!cancelled) setError(caughtError instanceof Error ? caughtError.message : "유저 데이터를 불러오지 못했습니다.");
       } finally {
         if (!cancelled) setIsBusy(false);
       }
@@ -46,41 +57,73 @@ export function UsersTab({ setError }: { setError: (msg: string | null) => void 
     return () => {
       cancelled = true;
     };
-  }, [userKeyword, setError, usersPageIndex]);
+  }, [userKeyword, setError, page]);
+
+  const handleDeleteUser = async (user: AdminUser) => {
+    if (window.confirm(`정말로 ${user.username || user.email} 유저를 삭제하시겠습니까?`)) {
+      await runAction(async () => {
+        await deleteAdminUser(user.id);
+        setNotice("유저를 삭제했습니다.");
+        await loadUsers();
+      });
+    }
+  };
 
   return (
     <section className="space-y-4">
       <div className="flex gap-3">
-        <Input
-          value={userKeyword}
-          onChange={(event) => setUserKeyword(event.target.value)}
-          placeholder="이름 또는 이메일 검색"
-        />
+        <div className="relative flex-1">
+          <Input
+            value={userKeyword}
+            onChange={(event) => setUserKeyword(event.target.value)}
+            placeholder="이름 또는 이메일 검색"
+            className="pl-10"
+          />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+        </div>
         <Button type="button" onClick={() => void loadUsers()} disabled={isBusy}>
           조회
         </Button>
       </div>
-      <div className="space-y-3">
+
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-1">
         {usersPage?.content.map((user) => (
-          <Card key={user.id} className="p-4">
-            <div className="flex items-start gap-4">
-              <Avatar name={user.username || user.email} imageUrl={user.profileImageUrl ?? undefined} />
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <strong className="text-sm text-[#101828]">{user.username}</strong>
-                  <span className="rounded-full bg-surface-subtle px-2 py-1 text-xs text-[#4a5565]">
+          <Card key={user.id} className="p-4 hover:shadow-md transition-shadow">
+            <div className="flex items-center gap-4">
+              <Avatar name={user.username || user.email} imageUrl={user.profileImageUrl ?? undefined} className="h-12 w-12" />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 mb-0.5">
+                  <strong className="text-base font-bold text-[#101828] truncate">{user.username}</strong>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    user.role === 'ADMIN' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'
+                  }`}>
                     {user.role}
                   </span>
-                  <span className="rounded-full bg-surface-subtle px-2 py-1 text-xs text-[#4a5565]">
-                    {user.provider ?? "LOCAL"}
-                  </span>
                 </div>
-                <p className="text-sm text-[#4a5565]">{user.email}</p>
-                <p className="text-xs text-[#6a7282]">가입일 {formatDate(user.createdAt)}</p>
+                <div className="flex items-center gap-2 text-sm text-[#475467]">
+                  <span className="truncate">{user.email}</span>
+                  <span>•</span>
+                  <span className="text-xs uppercase">{user.provider || "LOCAL"}</span>
+                </div>
+                <p className="text-[11px] text-[#98a2b3] mt-1">가입일: {formatDate(user.createdAt)}</p>
               </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-red-500 hover:text-red-600 hover:bg-red-50 h-9 w-9 p-0"
+                onClick={() => handleDeleteUser(user)}
+                disabled={isBusy}
+              >
+                <Trash2 size={18} />
+              </Button>
             </div>
           </Card>
         ))}
+        {usersPage?.content.length === 0 && !isBusy && (
+          <div className="py-20 text-center">
+            <p className="text-sm text-[#667085]">검색 결과가 없습니다.</p>
+          </div>
+        )}
       </div>
     </section>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   createInquiryAnswer,
   deleteInquiryAnswer,
@@ -10,9 +10,11 @@ import {
 } from "@/api/adminapi";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Card } from "@/components/ui/Card";
 import type { AdminInquiryListItem, InquiryDetail, PageResponse } from "@/types/admin";
 import { cn } from "@/lib/utils/cn";
 import { formatDate } from "./utils";
+import { ChevronLeft } from "lucide-react";
 
 interface InquiriesTabProps {
   setError: (msg: string | null) => void;
@@ -27,11 +29,7 @@ export function InquiriesTab({ setError, setNotice }: InquiriesTabProps) {
   const [inquiryDetail, setInquiryDetail] = useState<InquiryDetail | null>(null);
   const [inquiryAnswer, setInquiryAnswer] = useState("");
   const [isBusy, setIsBusy] = useState(false);
-
-  const selectedInquiry = useMemo(
-    () => inquiriesPage?.content.find((item) => item.id === selectedInquiryId) ?? null,
-    [inquiriesPage, selectedInquiryId]
-  );
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
 
   const runAction = async (action: () => Promise<void>) => {
     setError(null);
@@ -52,23 +50,29 @@ export function InquiriesTab({ setError, setNotice }: InquiriesTabProps) {
       status: inquiryStatus || undefined,
     });
     setInquiriesPage(response);
+  };
 
-    if (response.content.length > 0) {
-      const nextId = selectedInquiryId && response.content.some((item) => item.id === selectedInquiryId)
-        ? selectedInquiryId
-        : response.content[0].id;
-      setSelectedInquiryId(nextId);
-    } else {
-      setSelectedInquiryId(null);
-      setInquiryDetail(null);
-      setInquiryAnswer("");
+  const openInquiryDetail = async (id: number) => {
+    setSelectedInquiryId(id);
+    setIsDetailOpen(true);
+    setError(null);
+    setIsBusy(true);
+    try {
+      const detail = await getInquiryDetail(id);
+      setInquiryDetail(detail);
+      setInquiryAnswer(detail.answer ?? "");
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "문의 상세를 불러오지 못했습니다.");
+    } finally {
+      setIsBusy(false);
     }
   };
 
-  const loadInquiryDetail = async (id: number) => {
-    const detail = await getInquiryDetail(id);
-    setInquiryDetail(detail);
-    setInquiryAnswer(detail.answer ?? "");
+  const closeDetail = () => {
+    setIsDetailOpen(false);
+    setInquiryDetail(null);
+    setInquiryAnswer("");
+    setSelectedInquiryId(null);
   };
 
   useEffect(() => {
@@ -83,21 +87,11 @@ export function InquiriesTab({ setError, setNotice }: InquiriesTabProps) {
           status: inquiryStatus || undefined,
         });
 
-        if (cancelled) return;
-
-        setInquiriesPage(response);
-        if (response.content.length > 0) {
-          const nextId = selectedInquiryId && response.content.some((item) => item.id === selectedInquiryId)
-            ? selectedInquiryId
-            : response.content[0].id;
-          setSelectedInquiryId(nextId);
-        } else {
-          setSelectedInquiryId(null);
-          setInquiryDetail(null);
-          setInquiryAnswer("");
+        if (!cancelled) {
+          setInquiriesPage(response);
         }
       } catch (caughtError) {
-        if (!cancelled) setError(caughtError instanceof Error ? caughtError.message : "관리자 데이터를 불러오지 못했습니다.");
+        if (!cancelled) setError(caughtError instanceof Error ? caughtError.message : "문의 데이터를 불러오지 못했습니다.");
       } finally {
         if (!cancelled) setIsBusy(false);
       }
@@ -107,160 +101,160 @@ export function InquiriesTab({ setError, setNotice }: InquiriesTabProps) {
     return () => {
       cancelled = true;
     };
-  }, [inquiryKeyword, inquiryStatus, selectedInquiryId, setError]);
+  }, [inquiryKeyword, inquiryStatus, setError]);
 
-  useEffect(() => {
-    if (!selectedInquiryId) return;
+  if (isDetailOpen && inquiryDetail) {
+    return (
+      <section className="space-y-4">
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={closeDetail} className="h-8 w-8 p-0">
+            <ChevronLeft size={20} />
+          </Button>
+          <h2 className="text-lg font-bold text-[#101828]">문의 상세</h2>
+        </div>
 
-    const currentId = selectedInquiryId;
-    let cancelled = false;
+        <Card className="p-6 space-y-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className={cn(
+                "rounded-full px-2.5 py-0.5 text-xs font-bold",
+                inquiryDetail.status === "ANSWERED" ? "bg-green-100 text-green-700" : "bg-orange-100 text-orange-700"
+              )}>
+                {inquiryDetail.status === "ANSWERED" ? "답변완료" : "답변대기"}
+              </span>
+              <span className="text-xs text-[#667085]">{formatDate(inquiryDetail.createdAt)}</span>
+            </div>
+            <h1 className="text-xl font-bold text-[#101828]">{inquiryDetail.title}</h1>
+            <p className="text-sm text-[#475467]">{inquiryDetail.email || "이메일 정보 없음"}</p>
+          </div>
+          
+          <div className="pt-4 border-t border-border">
+            <p className="whitespace-pre-wrap text-sm leading-7 text-[#344054]">
+              {inquiryDetail.content}
+            </p>
+          </div>
+        </Card>
 
-    async function loadDetail() {
-      setIsBusy(true);
-      setError(null);
-      try {
-        const detail = await getInquiryDetail(currentId);
-        if (!cancelled) {
-          setInquiryDetail(detail);
-          setInquiryAnswer(detail.answer ?? "");
-        }
-      } catch (caughtError) {
-        if (!cancelled) setError(caughtError instanceof Error ? caughtError.message : "문의 상세를 불러오지 못했습니다.");
-      } finally {
-        if (!cancelled) setIsBusy(false);
-      }
-    }
-
-    void loadDetail();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedInquiryId, setError]);
+        <Card className="p-6 space-y-4 bg-[#f9fafb] border-dashed">
+          <h3 className="text-sm font-bold text-[#101828]">답변 작성</h3>
+          <textarea
+            value={inquiryAnswer}
+            onChange={(event) => setInquiryAnswer(event.target.value)}
+            className="min-h-40 w-full rounded-[16px] border border-border bg-white px-4 py-3 text-sm outline-none resize-none focus:border-primary transition-colors"
+            placeholder="답변 내용을 입력하세요."
+          />
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              className="flex-1"
+              disabled={isBusy || !inquiryAnswer.trim()}
+              onClick={() =>
+                void runAction(async () => {
+                  if (inquiryDetail.answer) {
+                    await updateInquiryAnswer(inquiryDetail.id, inquiryAnswer.trim());
+                    setNotice("답변을 수정했습니다.");
+                  } else {
+                    await createInquiryAnswer(inquiryDetail.id, inquiryAnswer.trim());
+                    setNotice("답변을 등록했습니다.");
+                  }
+                  await loadInquiries();
+                  const updated = await getInquiryDetail(inquiryDetail.id);
+                  setInquiryDetail(updated);
+                })
+              }
+            >
+              {inquiryDetail.answer ? "답변 수정" : "답변 등록"}
+            </Button>
+            {inquiryDetail.answer && (
+              <Button
+                type="button"
+                variant="outline"
+                className="text-red-500 hover:text-red-600 hover:bg-red-50"
+                disabled={isBusy}
+                onClick={() =>
+                  void runAction(async () => {
+                    if (window.confirm("답변을 삭제하시겠습니까?")) {
+                      await deleteInquiryAnswer(inquiryDetail.id);
+                      setNotice("답변을 삭제했습니다.");
+                      await loadInquiries();
+                      const updated = await getInquiryDetail(inquiryDetail.id);
+                      setInquiryDetail(updated);
+                      setInquiryAnswer("");
+                    }
+                  })
+                }
+              >
+                답변 삭제
+              </Button>
+            )}
+          </div>
+        </Card>
+      </section>
+    );
+  }
 
   return (
-    <section className="grid gap-4 md:grid-cols-[320px_minmax(0,1fr)]">
-      <div className="space-y-4">
-        <div className="flex gap-3">
-          <Input
-            value={inquiryKeyword}
-            onChange={(event) => setInquiryKeyword(event.target.value)}
-            placeholder="문의 제목 검색"
-          />
-          <Button type="button" onClick={() => void runAction(loadInquiries)} disabled={isBusy}>
-            조회
-          </Button>
-        </div>
+    <section className="space-y-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex gap-2">
           {["", "WAITING", "ANSWERED"].map((status) => (
             <button
               key={status || "ALL"}
               type="button"
-              onClick={() => {
-                setInquiryStatus(status);
-              }}
+              onClick={() => setInquiryStatus(status)}
               className={cn(
-                "rounded-full px-3 py-2 text-sm",
+                "rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
                 inquiryStatus === status
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-surface-subtle text-[#4a5565]"
+                  ? "bg-primary text-white shadow-sm"
+                  : "bg-surface-subtle text-[#475467] hover:bg-gray-200"
               )}
             >
-              {status || "전체"}
+              {status === "" ? "전체" : status === "WAITING" ? "대기중" : "답변완료"}
             </button>
           ))}
         </div>
-        <div className="space-y-2">
-          {inquiriesPage?.content.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setSelectedInquiryId(item.id)}
-              className={cn(
-                "w-full rounded-[16px] border px-4 py-3 text-left transition",
-                selectedInquiryId === item.id
-                  ? "border-primary bg-surface"
-                  : "border-border bg-surface-subtle"
-              )}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <strong className="truncate text-sm text-[#101828]">{item.title}</strong>
-                <span className="text-xs text-[#6a7282]">{item.status}</span>
-              </div>
-              <p className="mt-1 text-xs text-[#6a7282]">
-                {item.category} / {formatDate(item.createdAt)}
-              </p>
-            </button>
-          ))}
+        <div className="relative w-full sm:w-64">
+          <Input
+            value={inquiryKeyword}
+            onChange={(event) => setInquiryKeyword(event.target.value)}
+            placeholder="제목 검색..."
+            className="pr-10"
+          />
         </div>
       </div>
 
-      <div className="space-y-4">
-        {inquiryDetail ? (
-          <>
-            <section className="space-y-3 rounded-[20px] bg-surface p-5 shadow-[var(--shadow-card)]">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg font-semibold text-[#101828]">{inquiryDetail.title}</h2>
-                <span className="rounded-full bg-surface-subtle px-2 py-1 text-xs text-[#4a5565]">
-                  {selectedInquiry?.category ?? "-"}
-                </span>
-                <span className="rounded-full bg-surface-subtle px-2 py-1 text-xs text-[#4a5565]">
-                  {inquiryDetail.status}
-                </span>
+      <div className="space-y-3">
+        {inquiriesPage?.content.map((item) => (
+          <Card
+            key={item.id}
+            className="p-4 cursor-pointer hover:shadow-md transition-all border-l-4"
+            style={{ borderLeftColor: item.status === "ANSWERED" ? "#10b981" : "#f59e0b" }}
+            onClick={() => openInquiryDetail(item.id)}
+          >
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className={cn(
+                    "text-[10px] font-bold px-1.5 py-0.5 rounded",
+                    item.status === "ANSWERED" ? "bg-green-100 text-green-700" : "bg-orange-100 text-orange-700"
+                  )}>
+                    {item.status === "ANSWERED" ? "DONE" : "WAIT"}
+                  </span>
+                  <span className="text-xs font-medium text-[#667085]">{item.category}</span>
+                </div>
+                <h3 className="text-base font-bold text-[#101828] truncate">{item.title}</h3>
+                <p className="text-xs text-[#667085] mt-1">{formatDate(item.createdAt)}</p>
               </div>
-              <p className="text-sm text-[#4a5565]">{inquiryDetail.email ?? "이메일 없음"}</p>
-              <p className="whitespace-pre-wrap text-sm leading-6 text-[#101828]">{inquiryDetail.content}</p>
-            </section>
-
-            <section className="space-y-3 rounded-[20px] bg-surface p-5 shadow-[var(--shadow-card)]">
-              <h3 className="text-sm font-semibold text-[#101828]">답변</h3>
-              <textarea
-                value={inquiryAnswer}
-                onChange={(event) => setInquiryAnswer(event.target.value)}
-                className="min-h-40 w-full rounded-[16px] border border-border bg-background px-4 py-3 text-sm outline-none"
-                placeholder="답변 내용을 입력하세요."
-              />
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  disabled={isBusy || !inquiryAnswer.trim()}
-                  onClick={() =>
-                    void runAction(async () => {
-                      if (!inquiryDetail) return;
-                      if (inquiryDetail.answer) {
-                        await updateInquiryAnswer(inquiryDetail.id, inquiryAnswer.trim());
-                        setNotice("답변을 수정했습니다.");
-                      } else {
-                        await createInquiryAnswer(inquiryDetail.id, inquiryAnswer.trim());
-                        setNotice("답변을 등록했습니다.");
-                      }
-                      await loadInquiries();
-                      await loadInquiryDetail(inquiryDetail.id);
-                    })
-                  }
-                >
-                  {inquiryDetail.answer ? "답변 수정" : "답변 등록"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={isBusy || !inquiryDetail.answer}
-                  onClick={() =>
-                    void runAction(async () => {
-                      if (!inquiryDetail) return;
-                      await deleteInquiryAnswer(inquiryDetail.id);
-                      setNotice("답변을 삭제했습니다.");
-                      await loadInquiries();
-                      await loadInquiryDetail(inquiryDetail.id);
-                    })
-                  }
-                >
-                  답변 삭제
-                </Button>
+              <div className="text-[#98a2b3]">
+                <ChevronLeft className="rotate-180" size={20} />
               </div>
-            </section>
-          </>
-        ) : (
-          <div className="rounded-[20px] bg-surface-subtle p-8" />
+            </div>
+          </Card>
+        ))}
+        {inquiriesPage?.content.length === 0 && !isBusy && (
+          <div className="py-20 text-center">
+            <p className="text-sm text-[#667085]">문의 내역이 없습니다.</p>
+          </div>
         )}
       </div>
     </section>

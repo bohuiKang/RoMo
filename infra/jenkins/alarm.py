@@ -11,6 +11,31 @@ RULES = {
     "FRONTEND": [r"next\.js", r"next build", r"npm", r"eslint", r"react"],
 }
 
+ERROR_PATTERNS = [
+    r"module not found",
+    r"can't resolve",
+    r"error:",
+    r"exception",
+    r"failed",
+    r"failure:",
+    r"what went wrong",
+]
+
+HIGH_SIGNAL_ERROR_PATTERNS = [
+    r"module not found",
+    r"can't resolve",
+    r"what went wrong",
+    r"execution failed for task",
+    r"there were failing tests",
+    r"invaliduseofmatchersexception",
+]
+
+
+def sanitize_line(line: str) -> str:
+    # Drop ANSI escape sequences and Jenkins console-note payload noise.
+    line = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", line)
+    return re.sub(r"\x1b\]8mha:[^\x1b]*\x1b\[0m", "", line)
+
 # 로그 내용을 분석하여 관련 팀을 감지하는 함수
 def detect_team(log_content: str) -> str:
     for team, patterns in RULES.items():
@@ -18,19 +43,37 @@ def detect_team(log_content: str) -> str:
             return team
     return "COMMON_OPS"
 
-# 로그의 마지막 15줄을 요약하는 함수
+# 로그의 실제 실패 지점을 우선 요약하는 함수
 def summarize_lines(log_content: str) -> str:
-    lines = [line for line in log_content.splitlines() if line.strip()]
+    lines = [sanitize_line(line) for line in log_content.splitlines()]
+    lines = [line for line in lines if line.strip()]
     if not lines:
         return "로그가 비어 있습니다."
-    return "\n".join(lines[-15:])
+
+    matched_index = None
+    for patterns in (HIGH_SIGNAL_ERROR_PATTERNS, ERROR_PATTERNS):
+        for index, line in enumerate(lines):
+            if any(re.search(pattern, line, re.IGNORECASE) for pattern in patterns):
+                matched_index = index
+                break
+        if matched_index is not None:
+            break
+
+    if matched_index is None:
+        return "\n".join(lines[-15:])
+
+    start = max(0, matched_index - 3)
+    end = min(len(lines), matched_index + 12)
+    summary_lines = lines[start:end]
+
+    return "\n".join(summary_lines[-15:])
 
 
 def main() -> None:
-    if len(sys.argv) != 5:
-        raise SystemExit("usage: alarm.py <log_path> <job_name> <build_num> <build_url>")
+    if len(sys.argv) != 6:
+        raise SystemExit("usage: alarm.py <log_path> <job_name> <build_num> <branch> <build_url>")
 
-    log_path, job_name, build_num, build_url = sys.argv[1:5]
+    log_path, job_name, build_num, branch, build_url = sys.argv[1:6]
 
     with open(log_path, "r", encoding="utf-8", errors="replace") as file:
         log_content = file.read()
@@ -45,8 +88,8 @@ def main() -> None:
             f"### 🚨 [{target_team}] 빌드 실패\n"
             f"- 프로젝트: {job_name}\n"
             f"- 빌드 번호: #{build_num}\n"
+            f"- 👉 브랜치: {branch}\n"
             f"- 콘솔 로그: {build_url}console\n"
-            f"- 최근 오류 요약:\n"
             f"```\n{summary}\n```"
         ),
     }

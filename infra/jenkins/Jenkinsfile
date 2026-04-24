@@ -72,9 +72,13 @@ pipeline {
             steps {
                 sh '''
                     set -e
-                    cd frontend
-                    npm ci
-                    npm run build
+                    docker run --rm \
+                      --volumes-from jenkins \
+                      -w "${WORKSPACE}/frontend" \
+                      -u "$(id -u):$(id -g)" \
+                      -e npm_config_cache=/tmp/npm-cache \
+                      node:22-bookworm \
+                      sh -lc "npm ci && npm run build"
                 '''
             }
         }
@@ -157,25 +161,21 @@ EOF
 
     post {
         success {
-            sh """
-            curl -X POST -H 'Content-Type: application/json' \\
-            -d '{
-              "text":"Jenkins build success\\n- Job: ${env.JOB_NAME}\\n- Mode: ${env.PIPELINE_MODE}\\n- Build: #${env.BUILD_NUMBER}\\n- Branch: ${env.BUILT_BRANCH}\\n- ${env.DEPLOY_STATUS}\\n- URL: ${env.BUILD_URL}"
-            }' \\
-            ${MM_WEBHOOK}
-            """
+            echo 'Success notification is disabled for CI/CD pipelines.'
         }
 
         failure {
             script {
                 def logFile = "${env.WORKSPACE}/extracted_log.txt"
                 def payloadFile = "${env.WORKSPACE}/mattermost_payload.json"
-                def recentLog = currentBuild.rawBuild.getLog(50).join('\n') + '\n'
+                // Keep a wider failure window so alarm.py can inspect the real error,
+                // not only the post-stage "skipped due to earlier failure" tail.
+                def recentLog = currentBuild.rawBuild.getLog(300).join('\n') + '\n'
 
                 writeFile file: logFile, text: recentLog
 
                 def analyzeStatus = sh(
-                    script: "python3 infra/jenkins/alarm.py '${logFile}' '${env.JOB_NAME}' '${env.BUILD_NUMBER}' '${env.BUILD_URL}'",
+                    script: "python3 infra/jenkins/alarm.py '${logFile}' '${env.JOB_NAME}' '${env.BUILD_NUMBER}' '${env.BUILT_BRANCH}' '${env.BUILD_URL}'",
                     returnStatus: true
                 )
 

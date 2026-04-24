@@ -4,6 +4,8 @@ import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
 import com.romo.member.dto.InviteLinkResponse;
 import com.romo.member.dto.MemberResponse;
+import com.romo.member.dto.TempMemberCreateRequest;
+import com.romo.member.dto.TempMemberUpdateRequest;
 import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
@@ -21,6 +23,17 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
 
+/**
+ * 플랜 멤버 관리 서비스
+ *
+ * [주요 정책]
+ * 1. memberId 식별자 정책:
+ *    - memberId는 지출(Expense), 예산(Budget), 정산(Settlement) 도메인에서 멤버를 식별하는 유일한 기준입니다.
+ *    - REAL 멤버와 TEMP 멤버 모두 고유한 memberId를 가지며, 타 도메인은 userId가 아닌 memberId를 참조해야 합니다.
+ * 2. TEMP 멤버 매칭:
+ *    - 초대 링크 참여 시 tempMemberId가 제공되면 기존 TEMP row에 userId를 연결하고 REAL로 전환합니다.
+ *    - 이 과정에서 memberId는 유지되므로, 이미 작성된 지출/정산 데이터와의 정합성이 보존됩니다.
+ */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -78,28 +91,60 @@ public class MemberService {
     }
 
     @Transactional
-    public MemberResponse joinPlan(Long currentUserId, String inviteToken) {
+    public MemberResponse joinPlan(Long currentUserId, String inviteToken, Long tempMemberId) {
         Plan plan = planService.getPlanByInviteToken(inviteToken);
  
         if (plan.getStatus() == PlanStatus.CLOSED) {
             throw new CustomException(ErrorCode.PLAN_CLOSED);
         }
- 
-        Member member = memberRepository.findByPlanIdAndUserId(plan.getId(), currentUserId)
-                .map(existingMember -> {
-                    if (existingMember.getStatus() == MemberStatus.ACTIVE) {
-                        throw new CustomException(ErrorCode.MEMBER_ALREADY_ACTIVE);
-                    }
-                    existingMember.activate();
-                    return existingMember;
-                })
-                .orElseGet(() -> memberRepository.save(Member.builder()
-                        .planId(plan.getId())
-                        .userId(currentUserId)
-                        .build()));
 
         User user = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+ 
+        Member member;
+
+        if (tempMemberId != null) {
+            // 이미 참여 중이거나 과거 참여 이력이 있는 경우 매칭 불가 (UNIQUE 제약 방어 및 정책)
+            memberRepository.findByPlanIdAndUserId(plan.getId(), currentUserId)
+                    .ifPresent(existing -> {
+                        if (existing.getStatus() == MemberStatus.ACTIVE) {
+                            throw new CustomException(ErrorCode.MEMBER_ALREADY_ACTIVE);
+                        } else {
+                            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE); // 과거 이력이 있으면 신규 매칭 불가
+                        }
+                    });
+
+            member = memberRepository.findById(tempMemberId)
+                    .orElseThrow(() -> new CustomException(ErrorCode.MEMBER_NOT_FOUND));
+
+            if (!member.getPlanId().equals(plan.getId())) {
+                throw new CustomException(ErrorCode.MEMBER_NOT_FOUND);
+            }
+            if (member.getType() != com.romo.member.entity.MemberType.TEMP) {
+                throw new CustomException(ErrorCode.NOT_TEMP_MEMBER);
+            }
+            if (member.getStatus() == MemberStatus.REMOVED) {
+                throw new CustomException(ErrorCode.ALREADY_REMOVED);
+            }
+            if (member.getStatus() != MemberStatus.ACTIVE || member.getUserId() != null) {
+                throw new CustomException(ErrorCode.INVALID_INPUT_VALUE); // 이미 매칭되었거나 비활성 상태
+            }
+
+            member.matchWithRealUser(currentUserId, user.getUsername());
+        } else {
+            member = memberRepository.findByPlanIdAndUserId(plan.getId(), currentUserId)
+                    .map(existingMember -> {
+                        if (existingMember.getStatus() == MemberStatus.ACTIVE) {
+                            throw new CustomException(ErrorCode.MEMBER_ALREADY_ACTIVE);
+                        }
+                        existingMember.activate();
+                        return existingMember;
+                    })
+                    .orElseGet(() -> memberRepository.save(Member.builder()
+                            .planId(plan.getId())
+                            .userId(currentUserId)
+                            .build()));
+        }
 
         if (!plan.getOwnerId().equals(currentUserId)) {
             notificationService.createJoinNotification(
@@ -142,6 +187,90 @@ public class MemberService {
         }
 
         member.leave();
+    }
+
+    @Transactional
+    public MemberResponse createTempMember(Long currentUserId, Long planId, TempMemberCreateRequest request) {
+        Plan plan = planService.getPlan(planId);
+        validateOwner(plan, currentUserId);
+
+        Member tempMember = memberRepository.save(Member.createTemp(planId, request.getDisplayName()));
+        return MemberResponse.from(tempMember, null, plan.getOwnerId());
+    }
+
+    @Transactional
+    public MemberResponse updateTempMember(Long currentUserId, Long planId, Long memberId, TempMemberUpdateRequest request) {
+        Plan plan = planService.getPlan(planId);
+        validateOwner(plan, currentUserId);
+
+        Member tempMember = getTempMember(planId, memberId);
+        tempMember.updateTempName(request.getDisplayName());
+
+        return MemberResponse.from(tempMember, null, plan.getOwnerId());
+    }
+
+    @Transactional
+    public void deleteTempMember(Long currentUserId, Long planId, Long memberId) {
+        Plan plan = planService.getPlan(planId);
+        validateOwner(plan, currentUserId);
+
+        Member tempMember = getTempMember(planId, memberId);
+
+        if (canPhysicallyDeleteTempMember(memberId)) {
+            memberRepository.delete(tempMember);
+        } else {
+            tempMember.remove();
+        }
+    }
+
+    /**
+     * TEMP 멤버를 물리 삭제할 수 있는지 판단합니다.
+     *
+     * 정책: 확실히 미사용이라고 단정된 경우에만 true, 조금이라도 불확실하면 false
+     * (false = REMOVED 처리, true = 물리 삭제)
+     *
+     * 현재 미연결 도메인:
+     * - TODO: expenseRepository.existsByPayerMemberId(memberId)  — 지출 결제자 참조
+     * - TODO: expenseRepository.existsByParticipantMemberId(memberId) — 지출 참여자 참조
+     * - TODO: settlementRepository.existsByMemberId(memberId)    — 정산 대상 참조
+     * - TODO: budgetRepository.existsMemberAllocation(memberId)  — 예산 에이전/비율 참조
+     *
+     * 위 체크가 연결되기 전까지는 보수적 fallback으로 false 반환
+     */
+    private boolean canPhysicallyDeleteTempMember(Long memberId) {
+        // TODO: expense payer 참조 체크 필요
+        // if (expenseRepository.existsByPayerMemberId(memberId)) return false;
+
+        // TODO: expense participant 참조 체크 필요
+        // if (expenseRepository.existsByParticipantMemberId(memberId)) return false;
+
+        // TODO: settlement reference 참조 체크 필요
+        // if (settlementRepository.existsByMemberId(memberId)) return false;
+
+        // TODO: budget member ratio/allocation 참조 체크 필요
+        // if (budgetRepository.existsMemberAllocation(memberId)) return false;
+
+        // 위 커마들이 모두 확인되기 전까지는 물리 삭제 불가 (REMOVED fallback)
+        return false;
+    }
+
+    private Member getTempMember(Long planId, Long memberId) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new CustomException(ErrorCode.MEMBER_NOT_FOUND));
+
+        if (!member.getPlanId().equals(planId)) {
+            throw new CustomException(ErrorCode.MEMBER_NOT_FOUND);
+        }
+
+        if (member.getType() != com.romo.member.entity.MemberType.TEMP) {
+            throw new CustomException(ErrorCode.NOT_TEMP_MEMBER);
+        }
+
+        if (member.getStatus() == MemberStatus.REMOVED) {
+            throw new CustomException(ErrorCode.ALREADY_REMOVED);
+        }
+
+        return member;
     }
 
     private void validateActiveMemberOrOwner(Plan plan, Long userId) {

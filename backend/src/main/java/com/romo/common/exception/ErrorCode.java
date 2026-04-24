@@ -18,6 +18,8 @@ public enum ErrorCode {
     OWNER_LEAVE_NOT_ALLOWED(400, "다른 활성 멤버가 있어 owner 이전 후 나갈 수 있습니다."),
     MEMBER_ALREADY_ACTIVE(400, "이미 참여 중인 플랜입니다."),
     INVALID_INVITE_LINK(404, "유효하지 않은 초대 링크입니다."),
+    NOT_TEMP_MEMBER(400, "임시 멤버만 접근할 수 있습니다."),
+    ALREADY_REMOVED(404, "이미 삭제된 멤버입니다."),
 
     // User
     USER_NOT_FOUND(404, "사용자 정보를 찾을 수 없습니다."),

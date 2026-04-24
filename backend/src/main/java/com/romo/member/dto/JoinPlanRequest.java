@@ -15,4 +15,10 @@ public class JoinPlanRequest {
     )
     @NotBlank(message = "초대 토큰은 필수입니다.")
     private String inviteToken;
+
+    @Schema(
+            description = "수동 매칭할 임시 멤버 ID (선택사항)",
+            example = "10"
+    )
+    private Long tempMemberId;
 }

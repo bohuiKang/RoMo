@@ -33,6 +33,7 @@ Jenkins 이미지는 `infra/jenkins/Dockerfile`에서 빌드한다.
 
 - `python3`
 - `docker-ce-cli`
+- `docker-buildx-plugin`
 - `docker-compose-plugin`
 
 Jenkins 컨트롤러 이미지는 최소 도구만 포함한다. 프론트엔드 빌드는 Jenkins 컨테이너 내부가 아니라, 파이프라인에서 실행하는 일회성 Node 컨테이너에서 수행한다.
@@ -143,7 +144,8 @@ CD 모드에서는 `dev` 기준 검증 후 배포를 시도한다.
 2. Git safe.directory 등록
 3. Git credential로 원격 저장소 fetch
 4. `FETCH_HEAD` 기준으로 워킹트리 갱신
-5. blue-green 방식으로 inactive backend를 배포하고 Nginx upstream을 전환
+5. `DOCKER_BUILDKIT=1`, `COMPOSE_DOCKER_CLI_BUILD=1` 환경에서 BuildKit 기반 Docker build 수행
+6. blue-green 방식으로 inactive backend를 배포하고 Nginx upstream을 전환
 
 주의:
 

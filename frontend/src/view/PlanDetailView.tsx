@@ -4,10 +4,10 @@ import { useState } from "react";
 import { Menu, Plus, UserRoundPlus, DollarSign, TrendingUp } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
-import { BottomNav } from "@/components/layout/BottomNav";
 import { Button } from "@/components/ui/Button";
 import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
 import { Card } from "@/components/ui/Card";
+import { PlanStatsTab, type CategoryStat, type MemberStatItem } from "@/components/plan/PlanStatsTab";
 import { cn } from "@/lib/utils/cn";
 
 // ─── 타입 ────────────────────────────────────────────────────────────────────
@@ -15,7 +15,8 @@ import { cn } from "@/lib/utils/cn";
 
 type Member = {
   id: string;
-  name: string;
+  name: string;       // 이니셜 (아바타 표시용)
+  fullName?: string;  // 전체 이름 (멤버 리스트 표시용)
   /** 아바타 배경/글씨 색상 테마. Avatar 컴포넌트의 variantClassName 팔레트와 연동됩니다. */
   variant?: AvatarVariant;
 };
@@ -37,14 +38,40 @@ type ExpenseGroup = {
 // API 연동 시에는 아래 목데이터 지우고 서버 데이터 채워넣어야 함
 
 const MEMBERS: Member[] = [
-  { id: "kim", name: "김", variant: "purple" },
-  { id: "park", name: "박", variant: "red" },
-  { id: "lee", name: "이", variant: "yellow" },
-  { id: "choi", name: "최", variant: "blue" },
+  { id: "kim",  name: "김", fullName: "김민수", variant: "purple" },
+  { id: "park", name: "박", fullName: "박서준", variant: "red" },
+  { id: "lee",  name: "이", fullName: "이지은", variant: "yellow" },
+  { id: "choi", name: "최", fullName: "최유진", variant: "blue" },
 ];
 
 /** 공금(그룹 공용 예산)으로 결제한 경우의 가상 결제자 멤버 */
 const PUBLIC_MEMBER: Member = { id: "public", name: "공", variant: "black" };
+
+// 플랜 기본 정보 — API 연동 시 plan API 응답으로 교체
+const PLAN = {
+  title: "제주도 여행",
+  // API 연동 시 plan.thumbnail (S3 URL)로 교체
+  imageUrl: "",
+  publicBudgetUsed: 2_370_000,  // 공금 사용액 (원)
+  publicBudget:     3_000_000,  // 공금 총 예산 (원)
+  personalBudgetUsed:  237_000, // 개인 지출액 (원)
+  personalBudget:    2_000_000, // 개인 예산 (원)
+};
+
+const CATEGORY_STATS: CategoryStat[] = [
+  { label: "식비",  percent: 52.1, color: "#000000" },
+  { label: "숙박",  percent: 22.8, color: "#92bfff" },
+  { label: "교통",  percent: 13.9, color: "#94e9b8" },
+  { label: "관광",  percent: 11.2, color: "#aec7ed" },
+];
+
+// API 연동 시 서버에서 받아온 멤버별 지출 데이터로 교체
+const MEMBER_STATS: MemberStatItem[] = [
+  { id: "kim",  name: "김", fullName: "김민수", variant: "purple", amount: 152000, percent: 34.6 },
+  { id: "park", name: "박", fullName: "박서준", variant: "red",    amount: 145000, percent: 33.0 },
+  { id: "lee",  name: "이", fullName: "이지은", variant: "yellow", amount:  98000, percent: 22.3 },
+  { id: "choi", name: "최", fullName: "최유진", variant: "blue",   amount:  44000, percent: 10.0 },
+];
 
 const EXPENSE_GROUPS: ExpenseGroup[] = [
   {
@@ -134,7 +161,7 @@ export function PlanDetailView() {
     <AppShell className="bg-[#f9fafb]">
       {/* 상단 서브 헤더 */}
       <DetailHeader
-        title="제주도 여행"
+        title={PLAN.title}
         right={
           <button type="button" aria-label="메뉴" className="flex items-center">
             <Menu className="size-[25px]" strokeWidth={2} />
@@ -145,24 +172,25 @@ export function PlanDetailView() {
       {/* 스크롤 가능한 본문 */}
       <main className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 pb-6 pt-2">
 
-        {/* 여행 대표 이미지
-             API 연동 시 src를 plan.imageUrl 로 교체해야 함 */}
-        <div className="overflow-hidden rounded-[24px] shadow-[0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="http://localhost:3845/assets/fa79ce0e18d04a8ad852e53035e4d111128127d4.png"
-            alt="제주도 여행"
-            className="h-[160px] w-full object-cover"
-          />
-        </div>
+        {/* 여행 대표 이미지 — API 연동 시 src를 plan.thumbnail로 교체 */}
+        {PLAN.imageUrl && (
+          <div className="overflow-hidden rounded-[24px] shadow-[0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={PLAN.imageUrl}
+              alt={PLAN.title}
+              className="h-[160px] w-full object-cover"
+            />
+          </div>
+        )}
 
         {/* 공금 */}
         <div className="flex flex-col gap-1.5">
           <p className="text-[14px] leading-5 text-[#6a7282]">공금</p>
           <p className="text-[0px] font-bold leading-none text-[#101828]">
-            <span className="text-[36px] leading-10">2,370,000</span>
+            <span className="text-[36px] leading-10">{PLAN.publicBudgetUsed.toLocaleString()}</span>
             <span className="text-[16px] font-semibold leading-10 text-[#6a7282]">
-              /3,000,000
+              /{PLAN.publicBudget.toLocaleString()}
             </span>
           </p>
         </div>
@@ -171,9 +199,9 @@ export function PlanDetailView() {
         <div className="flex flex-col gap-1.5">
           <p className="text-[14px] leading-5 text-[#6a7282]">개인 지출</p>
           <p className="text-[0px] font-bold leading-none text-[#101828]">
-            <span className="text-[36px] leading-10">237,000</span>
+            <span className="text-[36px] leading-10">{PLAN.personalBudgetUsed.toLocaleString()}</span>
             <span className="text-[16px] font-semibold leading-10 text-[#6a7282]">
-              /2,000,000
+              /{PLAN.personalBudget.toLocaleString()}
             </span>
           </p>
         </div>
@@ -255,15 +283,11 @@ export function PlanDetailView() {
               ))}
             </div>
           ) : (
-            <div className="flex flex-col items-center justify-center py-16 text-[#6a7282]">
-              <TrendingUp className="mb-3 size-12 opacity-30" strokeWidth={1.5} />
-              <p className="text-[14px]">통계/요약 기능이 준비 중입니다.</p>
-            </div>
+            <PlanStatsTab categoryStats={CATEGORY_STATS} memberStats={MEMBER_STATS} />
           )}
         </div>
       </main>
 
-      <BottomNav active="home" />
     </AppShell>
   );
 }

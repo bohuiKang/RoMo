@@ -28,6 +28,12 @@ target/
 !.env.example
 infra/nginx/certs/
 
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
 # --- Project Specific ---
 backend/logs/
 *.log

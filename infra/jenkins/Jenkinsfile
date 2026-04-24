@@ -6,6 +6,8 @@ pipeline {
         DEPLOY_PATH = '/home/ubuntu/S14P31F204'
         GIT_CREDENTIALS_ID = 'gitlab-http-creds'
         GIT_REPO_URL = 'https://lab.ssafy.com/s14-final/S14P31F204.git'
+        DOCKER_BUILDKIT = '1'
+        COMPOSE_DOCKER_CLI_BUILD = '1'
     }
 
     stages {

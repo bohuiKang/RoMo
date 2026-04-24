@@ -26,11 +26,14 @@ target/
 .env
 .env.*
 !.env.example
+*.pem
 infra/nginx/certs/
 
 # --- Project Specific ---
 backend/logs/
 *.log
+__pycache__/
+*.py[cod]
 
 # Visual Test Files
 vtest/

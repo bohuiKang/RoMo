@@ -32,8 +32,8 @@ Jenkins 이미지는 `infra/jenkins/Dockerfile`에서 빌드한다.
 - `python3`
 - `docker-ce-cli`
 - `docker-compose-plugin`
-- `nodejs`
-- `npm`
+
+Jenkins 컨트롤러 이미지는 최소 도구만 포함한다. 프론트엔드 빌드는 Jenkins 컨테이너 내부가 아니라, 파이프라인에서 실행하는 일회성 Node 컨테이너에서 수행한다.
 
 ## Jenkins Job 구성
 
@@ -65,8 +65,8 @@ Jenkins 이미지는 `infra/jenkins/Dockerfile`에서 빌드한다.
 
 현재 의미:
 
-- 모든 브랜치의 push 이벤트에 반응한다.
-- MR 생성 자체로는 동작하지 않는다.
+- MR 생성 시 동작한다.
+- 열려 있는 MR의 source branch에 새 커밋이 push되면 다시 동작한다.
 - `dev` 브랜치 push의 경우 파이프라인 내부에서 실제 검증은 스킵한다.
 
 ### gitlab-cd
@@ -109,8 +109,15 @@ Jenkins 이미지는 `infra/jenkins/Dockerfile`에서 빌드한다.
 CI 모드에서는 일반 브랜치 검증을 수행한다.
 
 - 백엔드: `./gradlew clean test --no-daemon`
-- 프론트엔드: `npm ci`, `npm run build`
+- 프론트엔드: 일회성 `node:22-bookworm` 컨테이너에서 `npm ci`, `npm run build`
 - AI: `docker build -t ai-ci-check ./ai`
+
+프론트엔드 빌드 방식:
+
+- Jenkins 컨테이너 안에 `node`/`npm`을 설치하지 않는다.
+- `docker run --rm --volumes-from jenkins ... node:22-bookworm` 형태로 임시 컨테이너를 실행한다.
+- Jenkins workspace는 `--volumes-from jenkins`로 동일하게 마운트한다.
+- 빌드 종료 후 임시 컨테이너는 자동 삭제된다.
 
 예외:
 
@@ -219,7 +226,7 @@ GitLab 프로젝트 Webhook 설정 시 확인해야 할 것:
 
 현재 운영 의도:
 
-- `gitlab-ci`: push 기반 브랜치 CI
+- `gitlab-ci`: MR 생성/업데이트 기반 CI
 - `gitlab-cd`: `dev` 배포용 CD
 
 만약 `gitlab-ci`를 MR 생성/업데이트 기준으로 바꾸고 싶다면 Jenkins Job 설정에서 아래처럼 조정한다.
@@ -254,7 +261,7 @@ docker logs --tail 100 jenkins
 ### Jenkins 컨테이너 내부 도구 확인
 
 ```bash
-docker exec jenkins sh -lc 'node -v && npm -v && python3 --version && docker --version'
+docker exec jenkins sh -lc 'python3 --version && docker --version'
 ```
 
 ### 최근 Job 로그 확인
@@ -281,4 +288,3 @@ docker exec jenkins sh -lc 'tail -n 200 /var/jenkins_home/jobs/gitlab-cd/builds/
 
 - `plugins.txt`
   - Jenkins 초기 플러그인 설치 목록
-

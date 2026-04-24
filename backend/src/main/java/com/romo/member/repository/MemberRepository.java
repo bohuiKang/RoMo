@@ -35,4 +35,13 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     long countByPlanIdAndStatus(Long planId, MemberStatus status);
 
     void deleteByPlanId(Long planId);
+
+    // TEMP 멤버 조회용 메서드
+    List<Member> findAllByPlanIdAndType(Long planId, com.romo.member.entity.MemberType type);
+
+    // ACTIVE TEMP 목록 조회용 메서드
+    List<Member> findAllByPlanIdAndTypeAndStatus(Long planId, com.romo.member.entity.MemberType type, MemberStatus status);
+
+    // TEMP + ACTIVE + planId + memberId 기준 검증용 메서드
+    Optional<Member> findByIdAndPlanIdAndTypeAndStatus(Long id, Long planId, com.romo.member.entity.MemberType type, MemberStatus status);
 }

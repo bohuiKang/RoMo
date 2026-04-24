@@ -18,7 +18,7 @@ public class MemberResponse {
     @Schema(description = "사용자 ID", example = "10")
     private Long userId;
 
-    @Schema(description = "사용자 닉네임 또는 임시멤버 표시명", example = "romo")
+    @Schema(description = "멤버 표시 이름(REAL은 username fallback, TEMP는 displayName)", example = "romo")
     private String username;
 
     @Schema(description = "프로필 이미지 URL", example = "https://example.com/profile.png")

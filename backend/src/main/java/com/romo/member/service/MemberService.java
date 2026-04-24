@@ -23,6 +23,17 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
 
+/**
+ * 플랜 멤버 관리 서비스
+ *
+ * [주요 정책]
+ * 1. memberId 식별자 정책:
+ *    - memberId는 지출(Expense), 예산(Budget), 정산(Settlement) 도메인에서 멤버를 식별하는 유일한 기준입니다.
+ *    - REAL 멤버와 TEMP 멤버 모두 고유한 memberId를 가지며, 타 도메인은 userId가 아닌 memberId를 참조해야 합니다.
+ * 2. TEMP 멤버 매칭:
+ *    - 초대 링크 참여 시 tempMemberId가 제공되면 기존 TEMP row에 userId를 연결하고 REAL로 전환합니다.
+ *    - 이 과정에서 memberId는 유지되므로, 이미 작성된 지출/정산 데이터와의 정합성이 보존됩니다.
+ */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)

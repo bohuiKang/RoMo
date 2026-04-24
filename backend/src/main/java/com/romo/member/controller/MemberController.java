@@ -47,7 +47,12 @@ public class MemberController {
         return userId;
     }
 
-    @Operation(summary = "멤버 목록 조회", description = "플랜의 활성 멤버 목록을 조회합니다.")
+    @Operation(
+            summary = "멤버 목록 조회",
+            description = "플랜의 활성 멤버 목록을 조회합니다. 응답에는 REAL 멤버와 TEMP 멤버가 함께 포함됩니다. " +
+                    "memberType 필드로 REAL/TEMP를 구분할 수 있으며, " +
+                    "TEMP 멤버는 username 필드에 displayName이 노출되고 userId는 null입니다."
+    )
     @GetMapping("/{planId}/members")
     public ResponseEntity<ApiResponse<List<MemberResponse>>> getMembers(
             Authentication authentication,
@@ -89,7 +94,10 @@ public class MemberController {
 
     @Operation(
             summary = "초대 링크 참여",
-            description = "유효한 초대 토큰을 사용하여 플랜에 멤버로 참여합니다. 종료(CLOSED)된 플랜은 참여할 수 없으며, 소유자가 링크를 재발급한 경우 이전 링크는 더 이상 사용할 수 없습니다. tempMemberId를 전달하면 임시 멤버와 매칭됩니다."
+            description = "유효한 초대 토큰을 사용하여 플랜에 멤버로 참여합니다. " +
+                    "종료(CLOSED)된 플랜은 참여할 수 없으며, 소유자가 링크를 재발급한 경우 이전 링크는 더 이상 사용할 수 없습니다. " +
+                    "tempMemberId(optional)를 함께 전달하면 해당 TEMP 멤버를 현재 실사용자로 수동 매칭하여 REAL로 전환합니다. " +
+                    "tempMemberId를 생략하면 기존 join 정책대로 신규 REAL 멤버로 가입합니다."
     )
     @PostMapping("/join")
     public ResponseEntity<ApiResponse<MemberResponse>> joinPlan(
@@ -127,7 +135,12 @@ public class MemberController {
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 나가기 완료"));
     }
 
-    @Operation(summary = "임시 멤버 추가", description = "플랜 소유자(owner)가 임시 멤버를 추가합니다.")
+    @Operation(
+            summary = "임시 멤버 추가",
+            description = "플랜 소유자(owner)만 호출 가능합니다. " +
+                    "displayName은 필수이며, 생성된 TEMP 멤버는 userId = null, memberType = TEMP, status = ACTIVE로 설정됩니다. " +
+                    "이 memberId는 향후 지출/정산/예산 도메인에서 동일하게 참조됩니다."
+    )
     @PostMapping("/{planId}/temp-members")
     public ResponseEntity<ApiResponse<MemberResponse>> createTempMember(
             Authentication authentication,
@@ -140,7 +153,11 @@ public class MemberController {
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.CREATED.value(), "임시 멤버 추가 완료", response));
     }
 
-    @Operation(summary = "임시 멤버 수정", description = "플랜 소유자(owner)가 임시 멤버의 이름을 수정합니다.")
+    @Operation(
+            summary = "임시 멤버 수정",
+            description = "플랜 소유자(owner)만 호출 가능합니다. " +
+                    "TEMP 타입 멤버의 displayName(표시명)만 변경할 수 있으며, REAL 멤버를 대상으로 지정하면 NOT_TEMP_MEMBER 오류가 발생합니다."
+    )
     @PatchMapping("/{planId}/temp-members/{memberId}")
     public ResponseEntity<ApiResponse<MemberResponse>> updateTempMember(
             Authentication authentication,
@@ -154,7 +171,13 @@ public class MemberController {
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "임시 멤버 수정 완료", response));
     }
 
-    @Operation(summary = "임시 멤버 삭제", description = "플랜 소유자(owner)가 임시 멤버를 삭제합니다.")
+    @Operation(
+            summary = "임시 멤버 삭제",
+            description = "플랜 소유자(owner)만 호출 가능합니다. " +
+                    "지출/정산/예산 도메인과의 연결이 완료되기 전까지는 보수적으로 REMOVED(논리 삭제) 처리되며, " +
+                    "사용 이력이 확실히 없다고 확인된 경우에만 물리 삭제됩니다. " +
+                    "이미 REMOVED 상태인 멤버를 다시 요청하면 ALREADY_REMOVED(404) 오류가 발생합니다."
+    )
     @DeleteMapping("/{planId}/temp-members/{memberId}")
     public ResponseEntity<ApiResponse<Void>> deleteTempMember(
             Authentication authentication,

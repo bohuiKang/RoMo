@@ -205,14 +205,42 @@ public class MemberService {
 
         Member tempMember = getTempMember(planId, memberId);
 
-        // TODO: 향후 예산/지출/정산 연결 시 사용 이력(expenseRepository.existsByMemberId 등) 검증 로직 추가
-        boolean hasUsageHistory = true; // 외부 도메인 검증이 연결되기 전까지는 가장 안전한 보수적 정책(REMOVED)을 기본(fallback)으로 설정
-
-        if (hasUsageHistory) {
-            tempMember.remove();
-        } else {
+        if (canPhysicallyDeleteTempMember(memberId)) {
             memberRepository.delete(tempMember);
+        } else {
+            tempMember.remove();
         }
+    }
+
+    /**
+     * TEMP 멤버를 물리 삭제할 수 있는지 판단합니다.
+     *
+     * 정책: 확실히 미사용이라고 단정된 경우에만 true, 조금이라도 불확실하면 false
+     * (false = REMOVED 처리, true = 물리 삭제)
+     *
+     * 현재 미연결 도메인:
+     * - TODO: expenseRepository.existsByPayerMemberId(memberId)  — 지출 결제자 참조
+     * - TODO: expenseRepository.existsByParticipantMemberId(memberId) — 지출 참여자 참조
+     * - TODO: settlementRepository.existsByMemberId(memberId)    — 정산 대상 참조
+     * - TODO: budgetRepository.existsMemberAllocation(memberId)  — 예산 에이전/비율 참조
+     *
+     * 위 체크가 연결되기 전까지는 보수적 fallback으로 false 반환
+     */
+    private boolean canPhysicallyDeleteTempMember(Long memberId) {
+        // TODO: expense payer 참조 체크 필요
+        // if (expenseRepository.existsByPayerMemberId(memberId)) return false;
+
+        // TODO: expense participant 참조 체크 필요
+        // if (expenseRepository.existsByParticipantMemberId(memberId)) return false;
+
+        // TODO: settlement reference 참조 체크 필요
+        // if (settlementRepository.existsByMemberId(memberId)) return false;
+
+        // TODO: budget member ratio/allocation 참조 체크 필요
+        // if (budgetRepository.existsMemberAllocation(memberId)) return false;
+
+        // 위 커마들이 모두 확인되기 전까지는 물리 삭제 불가 (REMOVED fallback)
+        return false;
     }
 
     private Member getTempMember(Long planId, Long memberId) {

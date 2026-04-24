@@ -18,11 +18,14 @@ public class MemberResponse {
     @Schema(description = "사용자 ID", example = "10")
     private Long userId;
 
-    @Schema(description = "사용자 닉네임", example = "romo")
+    @Schema(description = "사용자 닉네임 또는 임시멤버 표시명", example = "romo")
     private String username;
 
     @Schema(description = "프로필 이미지 URL", example = "https://example.com/profile.png")
     private String profileImageUrl;
+
+    @Schema(description = "멤버 타입", example = "REAL")
+    private String memberType;
 
     @Schema(description = "멤버 상태", example = "ACTIVE")
     private String status;
@@ -37,16 +40,18 @@ public class MemberResponse {
         if (member == null) {
             throw new IllegalArgumentException("member must not be null");
         }
-        if (user == null) {
-            throw new IllegalArgumentException("user must not be null");
-        }
+
+        String displayUsername = (member.getDisplayName() != null) ? member.getDisplayName() : (user != null ? user.getUsername() : null);
+        String profileImg = (user != null) ? user.getProfileImageUrl() : null;
+
         return MemberResponse.builder()
                 .memberId(member.getId())
                 .userId(member.getUserId())
-                .username(user.getUsername())
-                .profileImageUrl(user.getProfileImageUrl())
+                .username(displayUsername)
+                .profileImageUrl(profileImg)
+                .memberType(member.getType() != null ? member.getType().name() : null)
                 .status(member.getStatus() != null ? member.getStatus().name() : null)
-                .owner(java.util.Objects.equals(member.getUserId(), ownerId))
+                .owner(member.getUserId() != null && member.getUserId().equals(ownerId))
                 .leftAt(member.getLeftAt())
                 .build();
     }

@@ -58,6 +58,8 @@ class MemberServiceTest {
         Plan plan = plan(1L, ownerId);
         Member ownerMember = member(10L, plan.getId(), ownerId);
         Member activeMember = member(11L, plan.getId(), memberUserId);
+        Member tempMember = Member.createTemp(plan.getId(), "Temp User");
+        ReflectionTestUtils.setField(tempMember, "id", 12L);
         User owner = user(ownerId, "owner");
         User member = user(memberUserId, "member");
 
@@ -65,17 +67,21 @@ class MemberServiceTest {
         when(memberRepository.findActiveMembersWithUsersByPlanId(plan.getId()))
                 .thenReturn(List.of(
                         new Object[]{ownerMember, owner},
-                        new Object[]{activeMember, member}
+                        new Object[]{activeMember, member},
+                        new Object[]{tempMember, null}
                 ));
 
         List<MemberResponse> responses = memberService.getMembers(ownerId, plan.getId());
 
-        assertThat(responses).hasSize(2);
+        assertThat(responses).hasSize(3);
         assertThat(responses)
                 .extracting(MemberResponse::getUserId)
-                .containsExactly(ownerId, memberUserId);
+                .containsExactly(ownerId, memberUserId, null);
         assertThat(responses.get(0).isOwner()).isTrue();
         assertThat(responses.get(1).isOwner()).isFalse();
+        assertThat(responses.get(2).isOwner()).isFalse();
+        assertThat(responses.get(2).getUsername()).isEqualTo("Temp User");
+        assertThat(responses.get(2).getMemberType()).isEqualTo("TEMP");
     }
 
     @Test

@@ -17,7 +17,7 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     @Query("""
             select m, u
             from Member m
-            join User u on u.id = m.userId
+            left join User u on u.id = m.userId
             where m.planId = :planId
               and m.status = com.romo.member.entity.MemberStatus.ACTIVE
             """)

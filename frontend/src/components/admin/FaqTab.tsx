@@ -214,8 +214,7 @@ export function FaqTab({ setError, setNotice }: FaqTabProps) {
             </SortableContext>
           </DndContext>
           <Button onClick={saveNewOrder} disabled={isBusy} className="w-full h-12 text-base shadow-lg">
-            <Save size={18} className="mr-2" />
-            변경된 순서 저장
+            저장
           </Button>
         </div>
       </section>

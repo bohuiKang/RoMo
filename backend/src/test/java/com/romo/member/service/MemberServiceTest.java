@@ -466,6 +466,82 @@ class MemberServiceTest {
         assertThat(response.getUserId()).isEqualTo(userId);
     }
 
+    @Test
+    void updateTempMemberRejectsRealMember() {
+        Long ownerId = 1L;
+        Long realMemberId = 11L;
+        Plan plan = plan(1L, ownerId);
+        Member realMember = member(realMemberId, plan.getId(), 2L); // REAL 타입
+        TempMemberUpdateRequest request = new TempMemberUpdateRequest();
+        ReflectionTestUtils.setField(request, "displayName", "New Name");
+
+        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(memberRepository.findById(realMemberId)).thenReturn(Optional.of(realMember));
+
+        assertThatThrownBy(() -> memberService.updateTempMember(ownerId, plan.getId(), realMemberId, request))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.NOT_TEMP_MEMBER);
+    }
+
+    @Test
+    void joinPlanWithNonExistentTempMemberIdThrowsMemberNotFound() {
+        Long userId = 2L;
+        Long nonExistentId = 999L;
+        Plan plan = plan(1L, 1L);
+        User user = user(userId, "realUser");
+
+        when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(memberRepository.findByPlanIdAndUserId(plan.getId(), userId)).thenReturn(Optional.empty());
+        when(memberRepository.findById(nonExistentId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> memberService.joinPlan(userId, "invite-token", nonExistentId))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.MEMBER_NOT_FOUND);
+    }
+
+    @Test
+    void joinPlanWithRealMemberIdAsTempThrowsNotTempMember() {
+        Long userId = 2L;
+        Long realMemberId = 11L;
+        Plan plan = plan(1L, 1L);
+        Member realMember = member(realMemberId, plan.getId(), 3L); // REAL 타입
+        User user = user(userId, "realUser");
+
+        when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(memberRepository.findByPlanIdAndUserId(plan.getId(), userId)).thenReturn(Optional.empty());
+        when(memberRepository.findById(realMemberId)).thenReturn(Optional.of(realMember));
+
+        assertThatThrownBy(() -> memberService.joinPlan(userId, "invite-token", realMemberId))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.NOT_TEMP_MEMBER);
+    }
+
+    @Test
+    void joinPlanWithRemovedTempMemberIdThrowsAlreadyRemoved() {
+        Long userId = 2L;
+        Long removedMemberId = 100L;
+        Plan plan = plan(1L, 1L);
+        Member removedTemp = Member.createTemp(plan.getId(), "Removed Temp");
+        ReflectionTestUtils.setField(removedTemp, "id", removedMemberId);
+        removedTemp.remove(); // REMOVED 상태로 전환
+        User user = user(userId, "realUser");
+
+        when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(memberRepository.findByPlanIdAndUserId(plan.getId(), userId)).thenReturn(Optional.empty());
+        when(memberRepository.findById(removedMemberId)).thenReturn(Optional.of(removedTemp));
+
+        assertThatThrownBy(() -> memberService.joinPlan(userId, "invite-token", removedMemberId))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.ALREADY_REMOVED);
+    }
+
     private Plan plan(Long planId, Long ownerId) {
         Plan plan = Plan.builder()
                 .title("plan")

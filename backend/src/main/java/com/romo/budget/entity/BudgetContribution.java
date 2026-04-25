@@ -30,10 +30,6 @@ public class BudgetContribution extends BaseEntity {
     private PlanBudget planBudget;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "plan_id", nullable = false)
-    private Plan plan;
-
-    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "member_id", nullable = false)
     private Member member;
 
@@ -44,10 +40,9 @@ public class BudgetContribution extends BaseEntity {
     private String currency;
 
     @Builder
-    public BudgetContribution(PlanBudget planBudget, Plan plan, Member member, BigDecimal contributionAmount,
+    public BudgetContribution(PlanBudget planBudget, Member member, BigDecimal contributionAmount,
             String currency) {
         this.planBudget = planBudget;
-        this.plan = plan;
         this.member = member;
         this.contributionAmount = contributionAmount;
         this.currency = currency != null ? currency : "KRW";

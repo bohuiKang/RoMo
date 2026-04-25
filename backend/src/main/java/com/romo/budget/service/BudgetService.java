@@ -86,48 +86,72 @@ public class BudgetService {
     }
 
     /**
-     * 사용자 정의 기여 내역 저장
+     * 사용자 정의 기여 내역 저장 (In-place Update 지원 버전)
      */
-    private void saveCustomContributions(PlanBudget planBudget, Plan plan, List<Member> members,
+    private void saveCustomContributions(PlanBudget planBudget, List<Member> members,
             List<ContributionRequest> requests) {
+        // 기존 기여 내역 Map (MemberId -> Contribution)
+        Map<Long, BudgetContribution> currentMap = budgetContributionRepository.findAllByPlanIdWithMember(planBudget.getPlan().getId())
+                .stream()
+                .collect(Collectors.toMap(c -> c.getMember().getId(), c -> c));
+
         Map<Long, Member> memberMap = members.stream()
                 .collect(Collectors.toMap(Member::getId, m -> m));
 
         for (ContributionRequest req : requests) {
             Member member = memberMap.get(req.memberId());
-            if (member == null) {
-                throw new CustomException(ErrorCode.MEMBER_NOT_FOUND);
+            if (member == null) throw new CustomException(ErrorCode.MEMBER_NOT_FOUND);
+
+            if (currentMap.containsKey(req.memberId())) {
+                // [기존 항목] 금액만 업데이트 (Dirty Checking)
+                currentMap.get(req.memberId()).updateAmount(req.amount());
+                currentMap.remove(req.memberId()); // 처리된 항목은 Map에서 제거
+            } else {
+                // [신규 항목] 새로 생성
+                budgetContributionRepository.save(BudgetContribution.builder()
+                        .planBudget(planBudget)
+                        .member(member)
+                        .contributionAmount(req.amount())
+                        .build());
             }
-            budgetContributionRepository.save(BudgetContribution.builder()
-                    .planBudget(planBudget)
-                    .plan(plan)
-                    .member(member)
-                    .contributionAmount(req.amount())
-                    .build());
+        }
+        
+        // [삭제 항목] 요청 리스트에 없는데 기존에 존재하던 항목들 삭제
+        if (!currentMap.isEmpty()) {
+            budgetContributionRepository.deleteAll(currentMap.values());
         }
     }
 
     /**
-     * n/1 자동 기여 내역 저장
+     * n/1 자동 기여 내역 저장 (In-place Update 지원 버전)
      */
-    private void saveEvenContributions(PlanBudget planBudget, Plan plan, List<Member> members,
+    private void saveEvenContributions(PlanBudget planBudget, List<Member> members,
             BigDecimal totalAmount) {
         int count = members.size();
         BigDecimal evenAmount = totalAmount.divide(new BigDecimal(count), 0, RoundingMode.FLOOR);
         BigDecimal remainder = totalAmount.subtract(evenAmount.multiply(new BigDecimal(count)));
 
+        // 기존 내역 조회
+        Map<Long, BudgetContribution> currentMap = budgetContributionRepository.findAllByPlanIdWithMember(planBudget.getPlan().getId())
+                .stream()
+                .collect(Collectors.toMap(c -> c.getMember().getId(), c -> c));
+
         for (int i = 0; i < count; i++) {
-            BigDecimal amount = evenAmount;
-            if (i == count - 1) { // 마지막 멤버에게 자투리(나머지) 합산
-                amount = amount.add(remainder);
+            Member m = members.get(i);
+            BigDecimal amount = (i == count - 1) ? evenAmount.add(remainder) : evenAmount;
+
+            if (currentMap.containsKey(m.getId())) {
+                currentMap.get(m.getId()).updateAmount(amount);
+                currentMap.remove(m.getId());
+            } else {
+                budgetContributionRepository.save(BudgetContribution.builder()
+                        .planBudget(planBudget)
+                        .member(m)
+                        .contributionAmount(amount)
+                        .build());
             }
-            budgetContributionRepository.save(BudgetContribution.builder()
-                    .planBudget(planBudget)
-                    .plan(plan)
-                    .member(members.get(i))
-                    .contributionAmount(amount)
-                    .build());
         }
+        if (!currentMap.isEmpty()) budgetContributionRepository.deleteAll(currentMap.values());
     }
 
     /**
@@ -150,18 +174,15 @@ public class BudgetService {
         // 4. 예산 정보 업데이트 (Overwrite)
         planBudget.updateAmount(request.budgetAmount());
 
-        // 5. 기여 내역 업데이트
-        // 기존 기여 내역 삭제 후 재생성 (가장 확실한 방식)
-        budgetContributionRepository.deleteByPlanId(planId);
-
+        // 5. 기여 내역 업데이트 (In-place Update 방식으로 고도화)
         List<Member> activeMembers = memberRepository.findAllByPlanIdAndStatus(planId,
                 MemberStatus.ACTIVE);
 
         if (request.contributions() != null && !request.contributions().isEmpty()) {
             validateContributionSum(request.budgetAmount(), request.contributions());
-            saveCustomContributions(planBudget, plan, activeMembers, request.contributions());
+            saveCustomContributions(planBudget, activeMembers, request.contributions());
         } else {
-            saveEvenContributions(planBudget, plan, activeMembers, request.budgetAmount());
+            saveEvenContributions(planBudget, activeMembers, request.budgetAmount());
         }
     }
 
@@ -202,7 +223,8 @@ public class BudgetService {
 
         List<ContributionResponse> contributions = null;
         if (planBudget != null) {
-            contributions = budgetContributionRepository.findAllByPlanId(planId).stream()
+            // N+1 문제 해결을 위해 FETCH JOIN 메서드로 변경
+            contributions = budgetContributionRepository.findAllByPlanIdWithMember(planId).stream()
                     .map(c -> ContributionResponse.builder()
                             .memberId(c.getMember().getId())
                             .memberName(c.getMember().getDisplayName())

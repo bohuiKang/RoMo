@@ -60,6 +60,9 @@ public class PlanService {
                 .totalBudget(request.getTotalBudget())
                 .planStart(request.getPlanStart())
                 .planEnd(request.getPlanEnd())
+                .isSharedBudgetEnabled(request.getIsSharedBudgetEnabled())
+                .isPersonalBudgetEnabled(request.getIsPersonalBudgetEnabled())
+                .isPublicEditAllowed(request.getIsPublicEditAllowed())
                 .build();
 
         Plan savedPlan = planRepository.save(plan);
@@ -121,7 +124,10 @@ public class PlanService {
                 request.getThumbnail(),
                 request.getTotalBudget(),
                 request.getPlanStart(),
-                request.getPlanEnd()
+                request.getPlanEnd(),
+                request.getIsSharedBudgetEnabled(),
+                request.getIsPersonalBudgetEnabled(),
+                request.getIsPublicEditAllowed()
         );
         
         log.info("[플랜 수정] 완료 (UserId: {}, PlanId: {})", userId, planId);

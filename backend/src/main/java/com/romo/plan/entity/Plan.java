@@ -56,6 +56,15 @@ public class Plan extends BaseEntity {
     @Column(name = "plan_end")
     private LocalDate planEnd;
 
+    @Column(name = "is_shared_budget_enabled", nullable = false)
+    private boolean isSharedBudgetEnabled = true;
+
+    @Column(name = "is_personal_budget_enabled", nullable = false)
+    private boolean isPersonalBudgetEnabled = false;
+
+    @Column(name = "is_public_edit_allowed", nullable = false)
+    private boolean isPublicEditAllowed = true;
+
     @Builder
     public Plan(
             String title,
@@ -64,7 +73,10 @@ public class Plan extends BaseEntity {
             PlanType type,
             BigDecimal totalBudget,
             LocalDate planStart,
-            LocalDate planEnd
+            LocalDate planEnd,
+            Boolean isSharedBudgetEnabled,
+            Boolean isPersonalBudgetEnabled,
+            Boolean isPublicEditAllowed
     ) {
         this.title = title;
         this.thumbnail = thumbnail;
@@ -75,6 +87,9 @@ public class Plan extends BaseEntity {
         this.status = PlanStatus.ACTIVE;
         this.planStart = planStart;
         this.planEnd = planEnd;
+        this.isSharedBudgetEnabled = isSharedBudgetEnabled != null ? isSharedBudgetEnabled : true;
+        this.isPersonalBudgetEnabled = isPersonalBudgetEnabled != null ? isPersonalBudgetEnabled : false;
+        this.isPublicEditAllowed = isPublicEditAllowed != null ? isPublicEditAllowed : true;
     }
 
     public void update(
@@ -82,13 +97,19 @@ public class Plan extends BaseEntity {
             String thumbnail,
             BigDecimal totalBudget,
             LocalDate planStart,
-            LocalDate planEnd
+            LocalDate planEnd,
+            Boolean isSharedBudgetEnabled,
+            Boolean isPersonalBudgetEnabled,
+            Boolean isPublicEditAllowed
     ) {
         this.title = title;
         this.thumbnail = thumbnail;
         this.totalBudget = totalBudget;
         this.planStart = planStart;
         this.planEnd = planEnd;
+        if (isSharedBudgetEnabled != null) this.isSharedBudgetEnabled = isSharedBudgetEnabled;
+        if (isPersonalBudgetEnabled != null) this.isPersonalBudgetEnabled = isPersonalBudgetEnabled;
+        if (isPublicEditAllowed != null) this.isPublicEditAllowed = isPublicEditAllowed;
     }
 
     public void changeStatus(PlanStatus status) {

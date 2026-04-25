@@ -41,6 +41,8 @@ public enum ErrorCode {
     INVALID_PLAN_TYPE_FOR_BUDGET(400, "예산은 TRAVEL 타입 플랜에서만 사용할 수 있습니다."),
     PLAN_CLOSED_FOR_BUDGET(400, "종료된 플랜은 예산을 등록하거나 수정할 수 없습니다."),
     INVALID_CONTRIBUTION_SUM(400, "멤버별 기여 금액의 합계가 총 예산과 일치해야 합니다."),
+    INVALID_BUDGET_CONTRIBUTION_SUM(400, "멤버별 기여 금액의 합계가 총 예산과 일치해야 합니다."),
+    DUPLICATE_BUDGET_CONTRIBUTION(400, "한 멤버가 중복된 기여 내역을 가질 수 없습니다."),
 
     // Validation
     INVALID_INPUT_VALUE(400, "입력값이 올바르지 않습니다."),

@@ -59,8 +59,9 @@ public class Expense {
     @Column(name = "receipt_url", length = 255)
     private String receiptUrl;
 
-    @Column(name = "ocr_raw_data", columnDefinition = "TEXT")
-    private String ocrRawData;
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "ocr_id")
+    private ExpenseOcr ocr;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "source_type", nullable = false, length = 30)
@@ -138,7 +139,13 @@ public class Expense {
         this.totalDiscountAmount = totalDiscountAmount;
         this.expenseDate = expenseDate;
         this.receiptUrl = receiptUrl;
+        this.amountInKrw = calculateKrwAmount(); // 로직 캡슐화
         this.updatedAt = LocalDateTime.now();
+    }
+
+    public BigDecimal calculateKrwAmount() {
+        if (this.totalAmount == null || this.exchangeRate == null) return BigDecimal.ZERO;
+        return this.totalAmount.multiply(this.exchangeRate);
     }
 
     @Getter @RequiredArgsConstructor

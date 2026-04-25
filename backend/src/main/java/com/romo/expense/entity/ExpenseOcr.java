@@ -1,0 +1,55 @@
+package com.romo.expense.entity;
+
+import com.romo.common.entity.BaseEntity;
+import jakarta.persistence.*;
+import lombok.AccessLevel;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+/**
+ * 영수증 OCR 분석 결과 상세 엔티티
+ */
+@Entity
+@Getter
+@Table(name = "expense_ocr_results")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class ExpenseOcr extends BaseEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "job_id", unique = true, nullable = false, length = 50)
+    private String jobId;
+
+    @Column(name = "ocr_engine", length = 30)
+    private String ocrEngine;
+
+    @Column(name = "ocr_confidence")
+    private Double ocrConfidence;
+
+    @Column(name = "model_used", length = 50)
+    private String modelUsed;
+
+    @Column(name = "elapsed_sec")
+    private Double elapsedSec;
+
+    /**
+     * OCR에서 추출된 원본 JSON 데이터
+     */
+    @Lob
+    @Column(name = "raw_text", columnDefinition = "LONGTEXT")
+    private String rawText;
+
+    @Builder
+    public ExpenseOcr(String jobId, String ocrEngine, Double ocrConfidence, 
+                      String modelUsed, Double elapsedSec, String rawText) {
+        this.jobId = jobId;
+        this.ocrEngine = ocrEngine;
+        this.ocrConfidence = ocrConfidence;
+        this.modelUsed = modelUsed;
+        this.elapsedSec = elapsedSec;
+        this.rawText = rawText;
+    }
+}

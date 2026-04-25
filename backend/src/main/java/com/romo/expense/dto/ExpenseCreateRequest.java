@@ -74,4 +74,7 @@ public class ExpenseCreateRequest {
 
     @Schema(description = "세부 품목 정보 리스트 (선택)")
     private List<ExpenseItemDto> items;
+
+    @Schema(description = "OCR 분석 작업 ID (선택)", example = "ocr_2cdbe03e")
+    private String ocrJobId;
 }

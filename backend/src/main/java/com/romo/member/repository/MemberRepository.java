@@ -14,6 +14,8 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     List<Member> findAllByPlanIdAndStatus(Long planId, MemberStatus status);
 
+    List<Member> findAllByPlanId(Long planId);
+
     @Query("""
             select m, u
             from Member m

@@ -28,6 +28,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -78,10 +80,10 @@ public class BudgetService {
 
         if (request.contributions() != null && !request.contributions().isEmpty()) {
             // [방법 A] 사용자 정의 배분: 요청된 상세 내역 기반 저장
-            saveCustomContributions(planBudget, plan, activeMembers, request.contributions());
+            saveCustomContributions(planBudget, activeMembers, request.contributions());
         } else {
             // [방법 B] 자동 배분: 전체 예산을 멤버 수대로 n/1 (나머지 처리는 마지막 멤버에게 합산)
-            saveEvenContributions(planBudget, plan, activeMembers, request.budgetAmount());
+            saveEvenContributions(planBudget, activeMembers, request.budgetAmount());
         }
     }
 
@@ -90,8 +92,8 @@ public class BudgetService {
      */
     private void saveCustomContributions(PlanBudget planBudget, List<Member> members,
             List<ContributionRequest> requests) {
-        // 기존 기여 내역 Map (MemberId -> Contribution)
-        Map<Long, BudgetContribution> currentMap = budgetContributionRepository.findAllByPlanIdWithMember(planBudget.getPlan().getId())
+        // [수정] 플랜 전체가 아닌 해당 예산(Budget)의 기여 내역만 조회해야 함
+        Map<Long, BudgetContribution> currentMap = budgetContributionRepository.findByPlanBudgetIdWithMember(planBudget.getId())
                 .stream()
                 .collect(Collectors.toMap(c -> c.getMember().getId(), c -> c));
 
@@ -131,8 +133,8 @@ public class BudgetService {
         BigDecimal evenAmount = totalAmount.divide(new BigDecimal(count), 0, RoundingMode.FLOOR);
         BigDecimal remainder = totalAmount.subtract(evenAmount.multiply(new BigDecimal(count)));
 
-        // 기존 내역 조회
-        Map<Long, BudgetContribution> currentMap = budgetContributionRepository.findAllByPlanIdWithMember(planBudget.getPlan().getId())
+        // [수정] 해당 예산(Budget)의 기여 내역만 조회
+        Map<Long, BudgetContribution> currentMap = budgetContributionRepository.findByPlanBudgetIdWithMember(planBudget.getId())
                 .stream()
                 .collect(Collectors.toMap(c -> c.getMember().getId(), c -> c));
 
@@ -195,7 +197,17 @@ public class BudgetService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         if (totalAmount.compareTo(sum) != 0) {
-            throw new CustomException(ErrorCode.INVALID_CONTRIBUTION_SUM);
+            throw new CustomException(ErrorCode.INVALID_BUDGET_CONTRIBUTION_SUM);
+        }
+
+        // [추가] 기여자 중복 체크
+        long distinctCount = contributions.stream()
+                .map(ContributionRequest::memberId)
+                .distinct()
+                .count();
+
+        if (distinctCount != contributions.size()) {
+            throw new CustomException(ErrorCode.DUPLICATE_BUDGET_CONTRIBUTION);
         }
     }
 

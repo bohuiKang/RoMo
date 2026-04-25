@@ -16,5 +16,10 @@ public interface BudgetContributionRepository extends JpaRepository<BudgetContri
            "WHERE bc.planBudget.plan.id = :planId")
     List<BudgetContribution> findAllByPlanIdWithMember(@Param("planId") Long planId);
 
+    @Query("SELECT bc FROM BudgetContribution bc " +
+           "JOIN FETCH bc.member " +
+           "WHERE bc.planBudget.id = :budgetId")
+    List<BudgetContribution> findByPlanBudgetIdWithMember(@Param("budgetId") Long budgetId);
+
     void deleteByPlanBudgetPlanId(Long planId);
 }

@@ -53,14 +53,12 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
 
         // 1. providerId로 기존 소셜 연동 유저 확인
         User user = userRepository.findByProviderId(oAuth2UserInfo.getId()).orElse(null);
-        boolean needsOnboarding = false;
 
         if (user == null) {
             // 2. providerId가 없으면 email로 기존 유저(일반 가입 등) 확인
             user = userRepository.findByEmail(oAuth2UserInfo.getEmail())
                     .map(existingUser -> {
                         // 기존 유저가 있으면 소셜 정보 통합
-                        // provider가 null이면 LOCAL로 설정
                         existingUser.updateSocialInfo(User.SocialProvider.from(registrationId), oAuth2UserInfo.getId());
                         log.info("[소셜 통합] 기존 계정({})에 {} 연동 완료", oAuth2UserInfo.getEmail(), registrationId);
                         return userRepository.save(existingUser);
@@ -70,9 +68,11 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
             if (user == null) {
                 // 3. 둘 다 없으면 신규 가입
                 user = registerNewUser(registrationId, oAuth2UserInfo);
-                needsOnboarding = true;
             }
         }
+
+        // 온보딩 여부 판단 (닉네임이 없으면 온보딩이 필요한 것으로 간주)
+        boolean needsOnboarding = (user.getUsername() == null);
 
         return new CustomOAuth2User(user, oAuth2User.getAttributes(), needsOnboarding);
     }
@@ -82,9 +82,6 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
      */
     private User registerNewUser(String registrationId, OAuth2UserInfo oAuth2UserInfo) {
         String resolvedUsername = oAuth2UserInfo.getUsername();
-        if (!StringUtils.hasText(resolvedUsername)) {
-            resolvedUsername = oAuth2UserInfo.getEmail();
-        }
 
         User user = User.builder()
                 .email(oAuth2UserInfo.getEmail())

@@ -5,9 +5,12 @@ import com.romo.budget.dto.BudgetResponse;
 import com.romo.budget.dto.BudgetUpdateRequest;
 import com.romo.budget.dto.ContributionRequest;
 import com.romo.budget.dto.ContributionResponse;
+import com.romo.budget.dto.PersonalBudgetResponse;
 import com.romo.budget.entity.BudgetContribution;
+import com.romo.budget.entity.PersonalBudget;
 import com.romo.budget.entity.PlanBudget;
 import com.romo.budget.repository.BudgetContributionRepository;
+import com.romo.budget.repository.PersonalBudgetRepository;
 import com.romo.budget.repository.PlanBudgetRepository;
 import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
@@ -18,6 +21,7 @@ import com.romo.plan.entity.Plan;
 import com.romo.plan.entity.PlanStatus;
 import com.romo.plan.entity.PlanType;
 import com.romo.plan.repository.PlanRepository;
+import com.romo.expense.entity.Expense;
 import com.romo.expense.repository.ExpenseRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -45,6 +49,7 @@ public class BudgetService {
 
     private final PlanBudgetRepository planBudgetRepository;
     private final BudgetContributionRepository budgetContributionRepository;
+    private final PersonalBudgetService personalBudgetService;
     private final PlanRepository planRepository;
     private final MemberRepository memberRepository;
     private final ExpenseRepository expenseRepository;
@@ -228,7 +233,7 @@ public class BudgetService {
         validatePlanAccessForRead(plan, userId);
 
         // 3. 유효한 공동 지출액 계산 (expenseType == SHARED, deletedAt IS NULL 기준)
-        BigDecimal totalSpent = expenseRepository.sumSharedAmountInKrwByPlanId(planId);
+        BigDecimal totalSpent = expenseRepository.sumAmountInKrwByPlanIdAndType(planId, Expense.ExpenseType.SHARED);
 
         // 4. 예산 정보 및 기여 내역 조회
         PlanBudget planBudget = planBudgetRepository.findByPlanId(planId).orElse(null);
@@ -247,7 +252,8 @@ public class BudgetService {
         }
 
         // 5. 정책을 내장한 정적 팩터리 메서드로 생성
-        return BudgetResponse.of(totalBudget, totalSpent, contributions);
+        PersonalBudgetResponse personalBudgetResponse = personalBudgetService.getPersonalBudgetResponse(userId, planId);
+        return BudgetResponse.of(totalBudget, totalSpent, contributions, personalBudgetResponse);
     }
 
     // ────────────────────────────────────────────────────────────────────────

@@ -111,6 +111,9 @@ public class Expense {
     @Column(name = "version")
     private Long version;
 
+    @Column(name = "creator_id", nullable = false)
+    private Long creatorId;
+
     @Column(name = "last_modified_by")
     private Long lastModifiedBy;
 

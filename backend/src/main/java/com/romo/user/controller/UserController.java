@@ -91,6 +91,27 @@ public class UserController {
     }
 
     /**
+     * [계좌 정보 수정]
+     * 사용자 정산용 계좌 정보 변경
+     * @param authentication 인증 객체
+     * @param request 계좌 수정 요청 데이터 (username 필드는 무시됨)
+     */
+    @Operation(summary = "계좌 정보 수정", description = "유저 계좌 정보 변경")
+    @PatchMapping("/account")
+    public ResponseEntity<ApiResponse<UserResponse>> updateAccount(
+            Authentication authentication
+          , @RequestBody UserUpdateRequest request) {
+
+        // 현재 유저 ID 조회
+        Long userId = securityUtil.getCurrentUserId(authentication);
+
+        // 계좌 정보 변경
+        User user = userService.updateAccountInfo(userId, request.getBankName(), request.getAccountNumber());
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user)));
+    }
+
+    /**
      * [비밀번호 변경]
      * 현재 비밀번호 확인 후 새 비밀번호 설정
      * @param authentication 인증 객체

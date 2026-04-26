@@ -47,6 +47,12 @@ public class User {
     @Column(name = "profile_image_url")
     private String profileImageUrl;
 
+    @Column(name = "bank_name", length = 50)
+    private String bankName;
+
+    @Column(name = "account_number", length = 50)
+    private String accountNumber;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -75,7 +81,7 @@ public class User {
     }
 
     @Builder
-    public User(String email, String password, String username, Role role, SocialProvider provider, String providerId, String profileImageUrl) {
+    public User(String email, String password, String username, Role role, SocialProvider provider, String providerId, String profileImageUrl, String bankName, String accountNumber) {
         this.email = email;
         this.password = password;
         this.username = username;
@@ -83,6 +89,8 @@ public class User {
         this.provider = provider != null ? provider : SocialProvider.LOCAL;
         this.providerId = providerId;
         this.profileImageUrl = profileImageUrl;
+        this.bankName = bankName;
+        this.accountNumber = accountNumber;
     }
 
     public void updateUsername(String username) {
@@ -103,6 +111,12 @@ public class User {
     public void updateSocialInfo(SocialProvider provider, String providerId) {
         this.provider = provider;
         this.providerId = providerId;
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    public void updateAccountInfo(String bankName, String accountNumber) {
+        this.bankName = bankName;
+        this.accountNumber = accountNumber;
         this.updatedAt = LocalDateTime.now();
     }
 }

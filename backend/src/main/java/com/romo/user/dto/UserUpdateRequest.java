@@ -18,4 +18,10 @@ public class UserUpdateRequest {
     @Size(max = 20, message = "사용자명은 20자 이내여야 합니다.")
     @Schema(description = "변경할 사용자 닉네임", example = "새로운로모")
     private String username;
+
+    @Schema(description = "은행명", example = "우리은행")
+    private String bankName;
+
+    @Schema(description = "계좌번호", example = "1002-123-456789")
+    private String accountNumber;
 }

@@ -50,4 +50,8 @@ public class PersonalBudget extends BaseEntity {
     public void updateAmount(BigDecimal budgetAmount) {
         this.budgetAmount = budgetAmount;
     }
+
+    public void updateCurrency(String currency) {
+        this.currency = currency != null ? currency : "KRW";
+    }
 }

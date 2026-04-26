@@ -1,15 +1,16 @@
 type PlanCreateProgressProps = {
-  currentStep: 1 | 2 | 3;
+  step: number;
+  totalSteps: number;
 };
 
-export function PlanCreateProgress({ currentStep }: PlanCreateProgressProps) {
+export function PlanCreateProgress({ step, totalSteps }: PlanCreateProgressProps) {
   return (
-    <div className="flex h-1 w-full">
-      {([1, 2, 3] as const).map((s) => (
+    <div className="flex h-1 w-full gap-1">
+      {Array.from({ length: totalSteps }, (_, i) => (
         <div
-          key={s}
-          className={`flex-1 transition-colors duration-300 ${
-            s <= currentStep ? "bg-primary" : "bg-border"
+          key={i}
+          className={`flex-1 rounded-full transition-colors duration-300 ${
+            i + 1 <= step ? "bg-primary" : "bg-border"
           }`}
         />
       ))}

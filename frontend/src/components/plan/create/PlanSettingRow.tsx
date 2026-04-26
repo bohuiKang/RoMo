@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 type ToggleProps = {
   checked: boolean;
   onChange: (checked: boolean) => void;
@@ -30,7 +28,6 @@ type PlanSettingRowProps = {
   description: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
-  children?: ReactNode;
 };
 
 export function PlanSettingRow({
@@ -38,18 +35,14 @@ export function PlanSettingRow({
   description,
   checked,
   onCheckedChange,
-  children,
 }: PlanSettingRowProps) {
   return (
-    <div>
-      <div className="flex items-center justify-between gap-4 px-5 py-4">
-        <div className="min-w-0">
-          <p className="font-medium text-foreground">{title}</p>
-          <p className="text-sm text-muted-foreground">{description}</p>
-        </div>
-        <Toggle checked={checked} onChange={onCheckedChange} />
+    <div className="flex items-center justify-between gap-4 px-5 py-4">
+      <div className="min-w-0">
+        <p className="font-medium text-foreground">{title}</p>
+        <p className="text-sm text-muted-foreground">{description}</p>
       </div>
-      {children && <div className="px-5 pb-4">{children}</div>}
+      <Toggle checked={checked} onChange={onCheckedChange} />
     </div>
   );
 }

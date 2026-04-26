@@ -6,6 +6,8 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -35,6 +37,9 @@ public class PlanBudget extends BaseEntity {
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "plan_id", nullable = false, unique = true)
     private Plan plan;
+
+    @OneToMany(mappedBy = "planBudget", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<BudgetContribution> contributions = new ArrayList<>();
 
     // ── MVP 실사용 필드 ──────────────────────────────────────────────
 

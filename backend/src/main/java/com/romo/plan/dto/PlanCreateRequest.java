@@ -40,4 +40,13 @@ public class PlanCreateRequest {
 
     @Schema(description = "플랜 종료일", example = "2024-05-04")
     private LocalDate planEnd;
+
+    @Schema(description = "공동 예산 사용 여부", example = "true")
+    private Boolean isSharedBudgetEnabled;
+
+    @Schema(description = "개인 예산(용돈) 사용 여부", example = "false")
+    private Boolean isPersonalBudgetEnabled;
+
+    @Schema(description = "멤버 편집 권한 허용 여부", example = "true")
+    private Boolean isPublicEditAllowed;
 }

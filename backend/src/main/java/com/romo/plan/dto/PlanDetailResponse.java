@@ -38,6 +38,12 @@ public class PlanDetailResponse {
     private LocalDate planStart;
     @Schema(description = "플랜 종료일", example = "2024-05-04")
     private LocalDate planEnd;
+    @Schema(description = "공동 예산 사용 여부", example = "true")
+    private boolean isSharedBudgetEnabled;
+    @Schema(description = "개인 예산 사용 여부", example = "false")
+    private boolean isPersonalBudgetEnabled;
+    @Schema(description = "멤버 편집 권한", example = "true")
+    private boolean isPublicEditAllowed;
     @Schema(description = "생성 일시", type = "string", example = "2024-04-22T12:00:00")
     private LocalDateTime createdAt;
     @Schema(description = "수정 일시", type = "string", example = "2024-04-22T15:30:00")
@@ -54,6 +60,9 @@ public class PlanDetailResponse {
                 .status(plan.getStatus().name())
                 .planStart(plan.getPlanStart())
                 .planEnd(plan.getPlanEnd())
+                .isSharedBudgetEnabled(plan.isSharedBudgetEnabled())
+                .isPersonalBudgetEnabled(plan.isPersonalBudgetEnabled())
+                .isPublicEditAllowed(plan.isPublicEditAllowed())
                 .createdAt(plan.getCreatedAt())
                 .updatedAt(plan.getUpdatedAt())
                 .build();

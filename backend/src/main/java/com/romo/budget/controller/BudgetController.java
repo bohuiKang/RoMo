@@ -44,7 +44,7 @@ public class BudgetController {
             "**[권한: Owner] [플랜타입: TRAVEL]** " +
             "이미 예산이 등록된 경우 409 에러가 발생하며, 수정은 PATCH를 사용해야 합니다.")
     @PostMapping
-    public ResponseEntity<com.romo.common.dto.ApiResponse<Void>> createBudget(
+    public ResponseEntity<ApiResponse<Void>> createBudget(
             Authentication authentication,
             @PathVariable Long planId,
             @Valid @RequestBody BudgetCreateRequest request) {
@@ -53,7 +53,7 @@ public class BudgetController {
         budgetService.createBudget(userId, planId, request);
 
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(com.romo.common.dto.ApiResponse.success(HttpStatus.CREATED.value(), "예산 등록이 완료되었습니다."));
+                .body(ApiResponse.success(HttpStatus.CREATED.value(), "예산 등록이 완료되었습니다."));
     }
 
     @Operation(summary = "예산 조회", description = "특정 플랜의 예산 및 지출 현황을 조회합니다. " +
@@ -62,21 +62,21 @@ public class BudgetController {
             "`totalBudget`을 포함한 계산 필드(`remainingBudget`, `usageRate`, `isOverBudget`)는 **null**로 내려갑니다. " +
             "`totalSpent`는 지출이 없더라도 항상 **0** 이상의 값으로 반환됩니다.")
     @GetMapping
-    public ResponseEntity<com.romo.common.dto.ApiResponse<BudgetResponse>> getBudget(
+    public ResponseEntity<ApiResponse<BudgetResponse>> getBudget(
             Authentication authentication,
             @PathVariable Long planId) {
 
         Long userId = getUserId(authentication);
         BudgetResponse response = budgetService.getBudget(userId, planId);
 
-        return ResponseEntity.ok(com.romo.common.dto.ApiResponse.success(HttpStatus.OK.value(), "예산 조회가 완료되었습니다.", response));
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "예산 조회가 완료되었습니다.", response));
     }
 
     @Operation(summary = "예산 수정", description = "기존 예산 금액을 새로운 금액으로 덮어씁니다(Overwrite). " +
             "**[권한: Owner] [플랜타입: TRAVEL]** " +
             "등록된 예산이 없는 경우 404 에러가 발생합니다.")
     @PatchMapping
-    public ResponseEntity<com.romo.common.dto.ApiResponse<Void>> updateBudget(
+    public ResponseEntity<ApiResponse<Void>> updateBudget(
             Authentication authentication,
             @PathVariable Long planId,
             @Valid @RequestBody BudgetUpdateRequest request) {
@@ -84,6 +84,6 @@ public class BudgetController {
         Long userId = getUserId(authentication);
         budgetService.updateBudget(userId, planId, request);
 
-        return ResponseEntity.ok(com.romo.common.dto.ApiResponse.success(HttpStatus.OK.value(), "예산 수정이 완료되었습니다."));
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "예산 수정이 완료되었습니다."));
     }
 }

@@ -121,6 +121,7 @@ public class ExpenseService {
                 .sourceType(ocr != null ? Expense.SourceType.OCR : Expense.SourceType.MANUAL)
                 .ocr(ocr)
                 .isSettled(false)
+                .creatorId(userId)
                 .build();
         
         // KRW 환산 금액 자동 계산
@@ -279,11 +280,11 @@ public class ExpenseService {
                         // 해당 일자의 정산 완료 금액과 미완료 금액 계산
                     BigDecimal settledAmount = entry.getValue().stream()
                             .filter(Expense::isSettled)
-                            .map(Expense::getTotalAmount)
+                            .map(expense -> expense.getAmountInKrw() != null ? expense.getAmountInKrw() : BigDecimal.ZERO)
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
                     BigDecimal unsettledAmount = entry.getValue().stream()
                             .filter(expense -> !expense.isSettled())
-                            .map(Expense::getTotalAmount)
+                            .map(expense -> expense.getAmountInKrw() != null ? expense.getAmountInKrw() : BigDecimal.ZERO)
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
                     return ExpenseSettlementDateSummaryResponse.builder()

@@ -69,6 +69,18 @@ public class UserService {
     }
 
     /**
+     * [계좌 정보 수정]
+     */
+    @Transactional
+    public User updateAccountInfo(Long userId, String bankName, String accountNumber) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("사용자 정보를 찾을 수 없습니다."));
+        user.updateAccountInfo(bankName, accountNumber);
+        log.info("[유저 정보 수정] 계좌 정보 변경 완료: {} -> {}/{}", user.getId(), bankName, accountNumber);
+        return user;
+    }
+
+    /**
      * [비밀번호 변경]
      */
     @Transactional

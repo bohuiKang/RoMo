@@ -30,6 +30,12 @@ public class UserResponse {
     @Schema(description = "소셜 로그인 제공자", example = "kakao")
     private String provider;
 
+    @Schema(description = "은행명", example = "우리은행")
+    private String bankName;
+
+    @Schema(description = "계좌번호", example = "1002-123-456789")
+    private String accountNumber;
+
     @Schema(description = "가입 시각", example = "2026-04-21T10:00:00")
     private LocalDateTime createdAt;
 
@@ -40,6 +46,8 @@ public class UserResponse {
                 .profileImageUrl(user.getProfileImageUrl())
                 .role(user.getRole().name())
                 .provider(user.getProvider() != null ? user.getProvider().name() : null)
+                .bankName(user.getBankName())
+                .accountNumber(user.getAccountNumber())
                 .createdAt(user.getCreatedAt())
                 .build();
     }

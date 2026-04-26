@@ -21,4 +21,14 @@ public abstract class OAuth2UserInfo {
 
     // 사용자의 이메일
     public abstract String getEmail();
+
+    // 사용자의 이름
+    public String getUsername() {
+        return null;
+    }
+
+    // 사용자의 프로필 이미지 URL
+    public String getProfileImageUrl() {
+        return null;
+    }
 }

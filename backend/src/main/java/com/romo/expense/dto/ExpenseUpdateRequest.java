@@ -59,8 +59,9 @@ public class ExpenseUpdateRequest {
     @Schema(description = "결제인 정보 리스트")
     private List<ExpensePayerDto> payers;
 
-    @Valid
-    @NotEmpty(message = "참여자를 최소 한 명 지정해주세요.")
     @Schema(description = "참여자 정보 리스트 (정산 대상)")
     private List<ExpenseParticipantDto> participants;
+
+    @Schema(description = "OCR 분석 작업 ID (선택)", example = "ocr_2cdbe03e")
+    private String ocrJobId;
 }

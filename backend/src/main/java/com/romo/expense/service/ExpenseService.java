@@ -16,8 +16,10 @@ import com.romo.expense.dto.ExpenseSettlementTransferDto;
 import com.romo.expense.dto.ExpenseUpdateRequest;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseItem;
+import com.romo.expense.entity.ExpenseOcr;
 import com.romo.expense.entity.ExpenseParticipant;
 import com.romo.expense.entity.ExpensePayer;
+import com.romo.expense.repository.ExpenseOcrRepository;
 import com.romo.expense.repository.ExpenseRepository;
 import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
@@ -59,6 +61,7 @@ public class ExpenseService {
     private final UserRepository userRepository;
     private final NotificationService notificationService;
     private final ReceiptStorageService receiptStorageService;
+    private final ExpenseOcrRepository expenseOcrRepository;
 
     /**
      * [지출 생성]
@@ -81,8 +84,6 @@ public class ExpenseService {
                 .map(ExpenseParticipantDto::getMemberId)
                 .collect(Collectors.toSet()));
 
-        // KRW 환산 금액 계산
-        BigDecimal amountInKrw = request.getTotalAmount().multiply(request.getExchangeRate());
 
         // 개인 지출(PERSONAL)은 결제자와 참여자가 모두 본인 1명이어야 한다.
         if (Expense.ExpenseType.PERSONAL.equals(request.getExpenseType())) {
@@ -97,6 +98,11 @@ public class ExpenseService {
             }
         }
 
+        ExpenseOcr ocr = null;
+        if (request.getOcrJobId() != null) {
+            ocr = expenseOcrRepository.findByJobId(request.getOcrJobId()).orElse(null);
+        }
+
         Expense expense = Expense.builder()
                 .plan(plan)
                 .title(request.getTitle())
@@ -105,7 +111,6 @@ public class ExpenseService {
                 .totalDiscountAmount(request.getTotalDiscountAmount())
                 .currency(request.getCurrency())
                 .exchangeRate(request.getExchangeRate())
-                .amountInKrw(amountInKrw)
                 .expenseType(request.getExpenseType())
                 .expenseDate(request.getExpenseDate())
                 .receiptUrl(request.getReceiptUrl())
@@ -113,9 +118,13 @@ public class ExpenseService {
                 .latitude(request.getLatitude())
                 .longitude(request.getLongitude())
                 .locationSource(Expense.LocationSource.NONE)
-                .sourceType(Expense.SourceType.MANUAL)
+                .sourceType(ocr != null ? Expense.SourceType.OCR : Expense.SourceType.MANUAL)
+                .ocr(ocr)
                 .isSettled(false)
                 .build();
+        
+        // KRW 환산 금액 자동 계산
+        expense.setAmountInKrw(expense.calculateKrwAmount());
 
         replaceExpenseItems(expense, request.getItems());
         replaceExpensePayers(expense, request.getPayers());
@@ -167,7 +176,14 @@ public class ExpenseService {
                 request.getExpenseDate(),
                 receiptUrl
         );
-        expense.setAmountInKrw(request.getTotalAmount().multiply(expense.getExchangeRate()));
+
+        // OCR 정보 업데이트 (기존에 없었는데 새로 추가되는 경우 등)
+        if (request.getOcrJobId() != null) {
+            expenseOcrRepository.findByJobId(request.getOcrJobId()).ifPresent(ocr -> {
+                expense.setOcr(ocr);
+                expense.setSourceType(Expense.SourceType.OCR);
+            });
+        }
 
         // 개인 지출(PERSONAL)은 결제자와 참여자가 모두 본인일때만 가능
         if (Expense.ExpenseType.PERSONAL.equals(expense.getExpenseType())) {
@@ -206,15 +222,32 @@ public class ExpenseService {
     }
 
     /**
-     * [플랜별 지출 목록 조회]
+     * [플랜별 지출 목록 조회] - 성능 최적화 버전 (Constant Query Count)
      */
     public List<ExpenseResponse> getExpensesByPlan(Long planId, Long userId) {
         validatePlanAccess(planId, userId);
 
+        // 1. 해당 플랜의 모든 지출 조회
         List<Expense> expenses = expenseRepository.findByPlanIdOrderByDisplayOrderAscExpenseDateDesc(planId);
+        if (expenses.isEmpty()) return List.of();
+
+        // 2. 전체 데이터에 필요한 User 정보를 한꺼번에 조회 (N+1 방어)
+        Map<Long, User> allUsersInPlan = getAllUsersInPlan(planId);
+
+        // 3. 미리 가져온 Map을 전달하여 변환 (추가 쿼리 0건)
         return expenses.stream()
-                .map(this::convertToResponse)
+                .map(e -> convertToResponse(e, allUsersInPlan))
                 .collect(Collectors.toList());
+    }
+
+    private Map<Long, User> getAllUsersInPlan(Long planId) {
+        List<Member> members = memberRepository.findAllByPlanId(planId);
+        Set<Long> userIds = members.stream().map(Member::getUserId).collect(Collectors.toSet());
+        Map<Long, User> users = userRepository.findAllById(userIds).stream()
+                .collect(Collectors.toMap(User::getId, Function.identity()));
+        
+        return members.stream()
+                .collect(Collectors.toMap(Member::getId, m -> users.get(m.getUserId())));
     }
 
     /**
@@ -340,7 +373,12 @@ public class ExpenseService {
 
     // [엔티티 -> 응답 DTO 변환]
     private ExpenseResponse convertToResponse(Expense expense) {
-        Map<Long, User> userMap = getExpenseParticipantUserMap(expense);
+        return convertToResponse(expense, null);
+    }
+
+    private ExpenseResponse convertToResponse(Expense expense, Map<Long, User> preFetchedUsers) {
+        // 이미 조회된 Map이 있으면 사용, 없으면 개별 조회 (Fallback)
+        Map<Long, User> userMap = preFetchedUsers != null ? preFetchedUsers : getExpenseParticipantUserMap(expense);
 
         return ExpenseResponse.builder()
                 .id(expense.getId())

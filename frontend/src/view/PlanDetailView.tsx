@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useParams, useRouter } from "next/navigation";
 import { Menu, Plus, UserRoundPlus, DollarSign, TrendingUp } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
@@ -155,7 +156,10 @@ type TabType = "expense" | "stats";
 // ─── 메인 뷰 ─────────────────────────────────────────────────────────────────
 
 export function PlanDetailView() {
+  const router = useRouter();
+  const params = useParams<{ planId: string }>();
   const [activeTab, setActiveTab] = useState<TabType>("expense");
+  const rawPlanId = Array.isArray(params.planId) ? params.planId[0] : params.planId;
 
   return (
     <AppShell className="bg-[#f9fafb]">
@@ -233,6 +237,12 @@ export function PlanDetailView() {
           fullWidth
           className="h-14 rounded-[16px] bg-[#55d2c3] text-[16px] font-medium text-white shadow-[0px_1px_3px_0px_rgba(0,0,0,0.1),0px_1px_2px_0px_rgba(0,0,0,0.1)] hover:brightness-95"
           leftIcon={<Plus className="size-4" strokeWidth={2.5} />}
+          onClick={() => {
+            if (!rawPlanId) {
+              return;
+            }
+            router.push(`/plans/${rawPlanId}/expenses/new`);
+          }}
         >
           기록 추가
         </Button>

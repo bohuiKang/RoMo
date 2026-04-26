@@ -19,7 +19,9 @@ function validateExpenseForm(form: ExpenseFormState) {
     throw new Error("카테고리를 선택해주세요.");
   }
 
-  if (form.totalAmount === "" || Number(form.totalAmount) <= 0) {
+  const totalAmount =
+    form.totalAmount === "" ? Number.NaN : Number(form.totalAmount);
+  if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
     throw new Error("총 금액은 0보다 크게 입력해주세요.");
   }
 
@@ -28,11 +30,24 @@ function validateExpenseForm(form: ExpenseFormState) {
   }
 
   if (form.payers.length === 0) {
-    throw new Error("결제할 멤버를 선택해주세요.");
+    throw new Error("결제한 사람을 선택해주세요.");
   }
 
   if (form.participants.length === 0) {
-    throw new Error("참가할 멤버를 선택해주세요.");
+    throw new Error("함께한 사람을 선택해주세요.");
+  }
+
+  if (form.items.length > 0) {
+    for (const item of form.items) {
+      if (!item.itemName.trim()) {
+        throw new Error("세부내역 항목명을 입력해주세요.");
+      }
+
+      const itemTotalPrice = Number(item.totalPrice);
+      if (!Number.isFinite(itemTotalPrice) || itemTotalPrice <= 0) {
+        throw new Error("세부내역 금액은 0보다 크게 입력해주세요.");
+      }
+    }
   }
 }
 

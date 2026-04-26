@@ -1,13 +1,25 @@
 import Link from "next/link";
 import { CalendarDays, UserRound } from "lucide-react";
 
-import { AvatarStack } from "@/components/ui/AvatarStack";
+import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
+import { cn } from "@/lib/utils/cn";
 import type { PlanSummaryResponse } from "@/types/plan";
 
 // 플랜에 썸네일 이미지가 없을 때 사용할 기본 이미지 경로입니다.
-// 나중에 실제 기본 이미지 파일이 없으면 public/images/plans/sample-trip.jpg를 추가하거나,
-// 존재하는 이미지 경로로 바꿔야 합니다.
+// 현재 public/images/plans/sample-trip.jpg 파일이 없다면 이미지가 깨질 수 있습니다.
+// 나중에 실제 백엔드에서 thumbnail URL을 받으면 이 값은 fallback 용도로만 사용됩니다.
 const DEFAULT_PLAN_THUMBNAIL = "/images/plans/sample-trip.jpg";
+
+// 플랜 카드의 멤버 아바타에 순서대로 적용할 색상 목록입니다.
+// 백엔드에서 색상값을 내려주지 않아도 프론트에서 보기 좋게 색을 나눠 보여주기 위한 값입니다.
+const AVATAR_VARIANTS: AvatarVariant[] = [
+  "purple",
+  "red",
+  "yellow",
+  "blue",
+  "default",
+  "black",
+];
 
 /**
  * "2026-12-10" 형식의 날짜 문자열을
@@ -59,37 +71,49 @@ export function PlanCard({ plan }: { plan: PlanSummaryResponse }) {
   const dateLabel = getDateLabel(plan);
 
   /**
-   * plan.members는 플랜 API 응답 기준의 멤버 요약 정보입니다.
+   * plan.members는 백엔드/API 응답 기준의 멤버 요약 정보입니다.
    *
-   * 현재 AvatarStack 컴포넌트는 아래 형태의 데이터를 기대합니다.
-   * - id
-   * - name
-   * - imageUrl
-   *
-   * 그런데 PlanSummaryResponse의 멤버 정보는 아래 형태입니다.
+   * PlanSummaryResponse의 멤버 정보:
    * - memberId
    * - displayName
    * - profileImageUrl
    *
-   * 그래서 여기에서 AvatarStack이 사용할 수 있는 형태로 변환합니다.
+   * PlanCard에서 화면 표시용으로 쓰기 쉽게 아래 형태로 변환합니다.
+   * - id
+   * - name
+   * - imageUrl
+   *
+   * profileImageUrl이 null, 빈 문자열, 공백 문자열이면 이미지로 처리하지 않습니다.
+   * 그래야 잘못된 이미지 URL 때문에 빈 원처럼 보이는 문제를 줄일 수 있습니다.
    */
   const visibleMembers = plan.members.map((member) => ({
     id: String(member.memberId),
     name: member.displayName,
-    imageUrl: member.profileImageUrl ?? undefined,
+    imageUrl: member.profileImageUrl?.trim()
+      ? member.profileImageUrl
+      : undefined,
   }));
 
   /**
    * memberCount는 전체 플랜 멤버 수입니다.
-   * members는 카드에 실제로 표시할 일부 멤버 목록입니다.
+   * members는 카드에 표시할 일부 멤버 목록입니다.
    *
-   * 예를 들어 전체 멤버가 6명이고, members 배열에 3명만 들어있다면
-   * 카드에는 아바타 3개와 "+3"을 표시합니다.
+   * 예:
+   * - memberCount = 6
+   * - visibleMembers.length = 3
+   * - hiddenMemberCount = 3
+   *
+   * 화면:
+   * - 아바타 3개 + "+3"
    */
   const hiddenMemberCount = Math.max(
     plan.memberCount - visibleMembers.length,
     0,
   );
+
+  // 카드에는 최대 3명의 아바타만 보여줍니다.
+  // 전체 인원 중 나머지는 hiddenMemberCount로 +N 표시합니다.
+  const displayMembers = visibleMembers.slice(0, 3);
 
   return (
     <Link href={`/plans/${plan.planId}`} className="block">
@@ -140,14 +164,34 @@ export function PlanCard({ plan }: { plan: PlanSummaryResponse }) {
                   strokeWidth={1.8}
                 />
 
-                {visibleMembers.length > 0 ? (
+                {displayMembers.length > 0 ? (
                   <>
-                    {/* 실제 표시할 멤버 아바타 목록입니다. */}
-                    <AvatarStack
-                      members={visibleMembers}
-                      max={3}
-                      className="[&>span]:-ml-1.5 [&>span]:size-[22px] [&>span]:text-[11px] [&>span]:font-medium [&>span]:text-primary [&>span]:ring-white [&>span]:first:ml-0 [&>span:not(:last-child)]:bg-[rgba(85,210,195,0.2)]"
-                    />
+                    {/* 
+                      PlanDetail에서처럼 Avatar를 직접 사용합니다.
+                      AvatarStack을 사용하지 않는 이유:
+                      - 현재 Plan 목록에서는 AvatarStack에 넘기는 className이 내부 색상을 덮어써서 색상 표시가 깨졌습니다.
+                      - PlanDetail에서는 Avatar 직접 사용 방식으로 색상이 정상 표시되고 있습니다.
+                      - 따라서 PlanCard도 동일하게 Avatar를 직접 map 렌더링합니다.
+                    */}
+                    <div className="flex items-center">
+                      {displayMembers.map((member, index) => (
+                        <Avatar
+                          key={member.id}
+                          name={member.name}
+                          imageUrl={member.imageUrl}
+                          variant={
+                            AVATAR_VARIANTS[index % AVATAR_VARIANTS.length]
+                          }
+                          className={cn(
+                            // 카드 안에서는 작은 아바타로 보여야 하므로 크기를 직접 줄입니다.
+                            "size-[22px] text-[11px] font-medium ring-2 ring-white",
+
+                            // 두 번째 아바타부터 왼쪽으로 살짝 겹쳐서 표시합니다.
+                            index > 0 && "-ml-1.5",
+                          )}
+                        />
+                      ))}
+                    </div>
 
                     {/* 전체 멤버 수가 표시된 아바타 수보다 많으면 +N으로 표시합니다. */}
                     {hiddenMemberCount > 0 ? (

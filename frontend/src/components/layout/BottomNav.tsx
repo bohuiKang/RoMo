@@ -15,7 +15,7 @@ type BottomNavProps = {
 
 const items: BottomNavItem[] = [
   { label: "홈", href: "/plans", icon: "home" },
-  { label: "통계", href: "/plans", icon: "chart" },
+  { label: "통계", href: "/statistics", icon: "chart" },
   { label: "마이", href: "/me", icon: "user" },
 ];
 

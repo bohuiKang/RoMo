@@ -1,9 +1,16 @@
-export type UserProfile = {
+/**
+ * GET /api/users/me 응답의 data 구조입니다.
+ */
+export interface UserResponse {
   email: string;
   username: string;
-  profileImageUrl: string | null;
-  role: string;
-  provider: string | null;
-  createdAt: string;
-};
+  profileImageUrl?: string | null;
+  role?: string;
+  provider?: string | null;
+  bankName?: string;
+  accountNumber?: string;
+  createdAt?: string;
+}
 
+// 기존 사용처 호환을 위한 별칭입니다.
+export type UserProfile = UserResponse;

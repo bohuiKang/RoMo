@@ -1,25 +1,12 @@
 import Link from "next/link";
 import { CalendarDays, UserRound } from "lucide-react";
 
-import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
-import { cn } from "@/lib/utils/cn";
 import type { PlanSummaryResponse } from "@/types/plan";
 
 // 플랜에 썸네일 이미지가 없을 때 사용할 기본 이미지 경로입니다.
 // 현재 public/images/plans/sample-trip.jpg 파일이 없다면 이미지가 깨질 수 있습니다.
 // 나중에 실제 백엔드에서 thumbnail URL을 받으면 이 값은 fallback 용도로만 사용됩니다.
 const DEFAULT_PLAN_THUMBNAIL = "/images/plans/sample-trip.jpg";
-
-// 플랜 카드의 멤버 아바타에 순서대로 적용할 색상 목록입니다.
-// 백엔드에서 색상값을 내려주지 않아도 프론트에서 보기 좋게 색을 나눠 보여주기 위한 값입니다.
-const AVATAR_VARIANTS: AvatarVariant[] = [
-  "purple",
-  "red",
-  "yellow",
-  "blue",
-  "default",
-  "black",
-];
 
 /**
  * "2026-12-10" 형식의 날짜 문자열을
@@ -65,55 +52,10 @@ export function PlanCard({ plan }: { plan: PlanSummaryResponse }) {
   const imageUrl = plan.thumbnail ?? DEFAULT_PLAN_THUMBNAIL;
 
   // 숫자 금액을 "1,840,200원" 형태로 변환합니다.
-  const totalSpentLabel = `${plan.totalSpent.toLocaleString()}원`;
+  const totalSpentLabel = `${(plan.totalSpent ?? 0).toLocaleString()}원`;
 
   // 카드에 표시할 날짜 문구를 계산합니다.
   const dateLabel = getDateLabel(plan);
-
-  /**
-   * plan.members는 백엔드/API 응답 기준의 멤버 요약 정보입니다.
-   *
-   * PlanSummaryResponse의 멤버 정보:
-   * - memberId
-   * - displayName
-   * - profileImageUrl
-   *
-   * PlanCard에서 화면 표시용으로 쓰기 쉽게 아래 형태로 변환합니다.
-   * - id
-   * - name
-   * - imageUrl
-   *
-   * profileImageUrl이 null, 빈 문자열, 공백 문자열이면 이미지로 처리하지 않습니다.
-   * 그래야 잘못된 이미지 URL 때문에 빈 원처럼 보이는 문제를 줄일 수 있습니다.
-   */
-  const visibleMembers = plan.members.map((member) => ({
-    id: String(member.memberId),
-    name: member.displayName,
-    imageUrl: member.profileImageUrl?.trim()
-      ? member.profileImageUrl
-      : undefined,
-  }));
-
-  /**
-   * memberCount는 전체 플랜 멤버 수입니다.
-   * members는 카드에 표시할 일부 멤버 목록입니다.
-   *
-   * 예:
-   * - memberCount = 6
-   * - visibleMembers.length = 3
-   * - hiddenMemberCount = 3
-   *
-   * 화면:
-   * - 아바타 3개 + "+3"
-   */
-  const hiddenMemberCount = Math.max(
-    plan.memberCount - visibleMembers.length,
-    0,
-  );
-
-  // 카드에는 최대 3명의 아바타만 보여줍니다.
-  // 전체 인원 중 나머지는 hiddenMemberCount로 +N 표시합니다.
-  const displayMembers = visibleMembers.slice(0, 3);
 
   return (
     <Link href={`/plans/${plan.planId}`} className="block">
@@ -163,49 +105,9 @@ export function PlanCard({ plan }: { plan: PlanSummaryResponse }) {
                   className="size-3.5"
                   strokeWidth={1.8}
                 />
-
-                {displayMembers.length > 0 ? (
-                  <>
-                    {/* 
-                      PlanDetail에서처럼 Avatar를 직접 사용합니다.
-                      AvatarStack을 사용하지 않는 이유:
-                      - 현재 Plan 목록에서는 AvatarStack에 넘기는 className이 내부 색상을 덮어써서 색상 표시가 깨졌습니다.
-                      - PlanDetail에서는 Avatar 직접 사용 방식으로 색상이 정상 표시되고 있습니다.
-                      - 따라서 PlanCard도 동일하게 Avatar를 직접 map 렌더링합니다.
-                    */}
-                    <div className="flex items-center">
-                      {displayMembers.map((member, index) => (
-                        <Avatar
-                          key={member.id}
-                          name={member.name}
-                          imageUrl={member.imageUrl}
-                          variant={
-                            AVATAR_VARIANTS[index % AVATAR_VARIANTS.length]
-                          }
-                          className={cn(
-                            // 카드 안에서는 작은 아바타로 보여야 하므로 크기를 직접 줄입니다.
-                            "size-[22px] text-[11px] font-medium ring-2 ring-white",
-
-                            // 두 번째 아바타부터 왼쪽으로 살짝 겹쳐서 표시합니다.
-                            index > 0 && "-ml-1.5",
-                          )}
-                        />
-                      ))}
-                    </div>
-
-                    {/* 전체 멤버 수가 표시된 아바타 수보다 많으면 +N으로 표시합니다. */}
-                    {hiddenMemberCount > 0 ? (
-                      <span className="text-[11px] leading-4 text-[#6a7282]">
-                        +{hiddenMemberCount}
-                      </span>
-                    ) : null}
-                  </>
-                ) : (
-                  // members 배열이 비어 있을 때는 아바타 대신 전체 인원 수만 표시합니다.
-                  <span className="text-[11px] leading-4 text-[#6a7282]">
-                    {plan.memberCount}명
-                  </span>
-                )}
+                <span className="text-[11px] leading-4 text-[#6a7282]">
+                  멤버 정보 없음
+                </span>
               </div>
             </div>
           </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -13,8 +14,9 @@ import {
 import { AppShell } from "@/components/layout/AppShell";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { Avatar } from "@/components/ui/Avatar";
-import { mockMyProfile } from "@/mocks/user.mock";
+import { getMyProfile } from "@/api/userapi";
 import { cn } from "@/lib/utils/cn";
+import type { UserResponse } from "@/types/user";
 
 type MyMenuItem = {
   // 메뉴에 표시할 텍스트입니다.
@@ -106,10 +108,45 @@ function MyMenuRow({ item, isLast = false }: MyMenuRowProps) {
 
 export function MyPageView() {
   const router = useRouter();
+  const [profile, setProfile] = useState<UserResponse | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // 현재는 mock 사용자 정보를 사용합니다.
-  // API 연결 이후에는 GET /api/users/me 응답으로 교체하면 됩니다.
-  const profile = mockMyProfile;
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadProfile() {
+      try {
+        const data = await getMyProfile();
+        if (!isMounted) {
+          return;
+        }
+
+        if (data) {
+          setProfile(data);
+          setErrorMessage(null);
+        } else {
+          setErrorMessage("프로필 정보를 불러오지 못했습니다.");
+        }
+      } catch {
+        if (!isMounted) {
+          return;
+        }
+
+        setErrorMessage("프로필 정보를 불러오지 못했습니다.");
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void loadProfile();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // 로그아웃 1차 구현입니다.
   // 실제 API 연결 이후에는 POST /api/auth/logout 호출,
@@ -142,6 +179,28 @@ export function MyPageView() {
       onClick: handleLogout,
     },
   ];
+
+  if (isLoading) {
+    return (
+      <AppShell className="bg-[#f9fafb]">
+        <main className="flex flex-1 items-center justify-center px-5 py-8">
+          <p className="text-sm text-[#6a7282]">프로필 정보를 불러오는 중입니다.</p>
+        </main>
+        <BottomNav active="user" />
+      </AppShell>
+    );
+  }
+
+  if (errorMessage || !profile) {
+    return (
+      <AppShell className="bg-[#f9fafb]">
+        <main className="flex flex-1 items-center justify-center px-5 py-8">
+          <p className="text-sm text-[#fb2c36]">프로필 정보를 불러오지 못했습니다.</p>
+        </main>
+        <BottomNav active="user" />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell className="bg-[#f9fafb]">

@@ -1,88 +1,95 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
+
+import { AppLogo } from "@/components/layout/AppLogo";
 import { AppShell } from "@/components/layout/AppShell";
 import { BottomNav } from "@/components/layout/BottomNav";
-import { PlanCard, type PlanCardData } from "@/components/plan/PlanCard";
-
-const plans: PlanCardData[] = [
-  {
-    id: "trip-2026",
-    title: "우당탕탕 바보들의 바보여행",
-    totalAmount: "1,840,200원",
-    dateLabel: "12/10 - 12/13",
-    imageUrl: "https://www.figma.com/api/mcp/asset/2b719854-6904-449b-a4f8-471f835146bc",
-    members: [
-      { id: "kim", name: "김" },
-      { id: "lee", name: "이" },
-      { id: "park", name: "박" },
-    ],
-    hiddenMemberCount: 3,
-  },
-  {
-    id: "wedding-betrayal",
-    title: "결혼하면 배신, 벌금 1조",
-    totalAmount: "240,200원",
-    dateLabel: "D+234",
-    imageUrl: "https://www.figma.com/api/mcp/asset/1b1b8344-8a55-4f97-8cc0-91e5f51f7aac",
-    members: [
-      { id: "kim", name: "김" },
-      { id: "lee", name: "이" },
-      { id: "park", name: "박" },
-    ],
-    hiddenMemberCount: 3,
-  },
-  {
-    id: "princess-party",
-    title: "우아하고 품격있는 공주들의 파티",
-    totalAmount: "200원",
-    dateLabel: "26.04.15",
-    imageUrl: "https://www.figma.com/api/mcp/asset/6221f7c2-173d-45bf-84d0-c68dcc0dad9f",
-    members: [
-      { id: "kim", name: "김" },
-      { id: "lee", name: "이" },
-      { id: "park", name: "박" },
-    ],
-    hiddenMemberCount: 3,
-  },
-];
-
-function RomoLogo() {
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-end gap-1.5">
-        <div className="flex h-10 w-9 items-center justify-center rounded-[14px] bg-primary text-2xl font-black leading-none text-white">
-          R
-        </div>
-        <p className="text-[31px] font-black leading-8 tracking-normal text-primary">
-          RoMo
-        </p>
-      </div>
-      <p className="text-base leading-6 text-[#6a7282]">정산은 쉽게 기록은 오래</p>
-    </div>
-  );
-}
+import { PlanCard } from "@/components/plan/PlanCard";
+import { Button } from "@/components/ui/Button";
+import { mockPlans } from "@/mocks/plan.mock";
 
 export function PlansHomeView() {
+  // 현재는 mock 데이터를 사용합니다.
+  // API 연결 이후에는 이 값을 서버에서 받은 플랜 목록으로 교체하면 됩니다.
+  const plans = mockPlans;
+
+  // 플랜이 하나도 없는 사용자인지 확인합니다.
+  // 신규 가입자이거나 아직 플랜을 만들지 않은 경우 true가 됩니다.
+  const isEmpty = plans.length === 0;
+
   return (
     <AppShell className="bg-[#f9fafb]">
       <main className="flex min-h-0 flex-1 flex-col gap-8 px-[21px] pb-7 pt-8">
         <header className="flex items-center justify-between gap-4">
-          <RomoLogo />
+          <AppLogo />
 
-          <Link
-            href="/plans/new"
-            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-[var(--radius-pill)] bg-primary px-4 text-sm font-medium leading-5 text-white shadow-[0_1px_3px_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.1)] transition hover:brightness-95"
-          >
-            <Plus aria-hidden="true" className="size-4" strokeWidth={2} />
-            <span>추가하기</span>
+          {/* 플랜 생성 페이지로 이동하는 버튼입니다. */}
+          <Link href="/plans/new">
+            <Button
+              size="sm"
+              leftIcon={
+                <Plus
+                  aria-hidden="true"
+                  className="size-4"
+                  strokeWidth={2}
+                />
+              }
+            >
+              추가하기
+            </Button>
           </Link>
         </header>
 
-        <section aria-label="플랜 목록" className="flex flex-col gap-5">
-          {plans.map((plan) => (
-            <PlanCard key={plan.id} plan={plan} />
-          ))}
-        </section>
+        {isEmpty ? (
+          /**
+           * 플랜 목록이 비어 있을 때 보여줄 빈 상태 UI입니다.
+           *
+           * 실제 서비스에서는 신규 사용자가 처음 들어왔을 때
+           * 플랜 카드가 하나도 없을 수 있으므로,
+           * 아무것도 안 보이게 두는 것보다 안내 문구와 생성 버튼을 보여주는 것이 좋습니다.
+           */
+          <section
+            aria-label="빈 플랜 목록"
+            className="flex flex-1 flex-col items-center justify-center rounded-[24px] bg-white px-6 py-12 text-center shadow-sm"
+          >
+            <p className="text-[18px] font-semibold leading-7 text-[#101828]">
+              아직 등록된 플랜이 없습니다.
+            </p>
+
+            <p className="mt-2 text-[14px] leading-5 text-[#6a7282]">
+              첫 여행이나 모임을 만들고
+              <br />
+              지출 기록을 시작해보세요.
+            </p>
+
+            <Link href="/plans/new" className="mt-6">
+              <Button
+                size="sm"
+                leftIcon={
+                  <Plus
+                    aria-hidden="true"
+                    className="size-4"
+                    strokeWidth={2}
+                  />
+                }
+              >
+                플랜 만들기
+              </Button>
+            </Link>
+          </section>
+        ) : (
+          /**
+           * 플랜 목록이 있을 때 카드 목록을 렌더링합니다.
+           *
+           * 현재는 mockPlans를 사용하지만,
+           * API 연결 이후에는 서버에서 받은 plans 배열을 map으로 렌더링하면 됩니다.
+           */
+          <section aria-label="플랜 목록" className="flex flex-col gap-5">
+            {plans.map((plan) => (
+              <PlanCard key={plan.planId} plan={plan} />
+            ))}
+          </section>
+        )}
       </main>
 
       <BottomNav active="home" />

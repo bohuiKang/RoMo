@@ -6,3 +6,4 @@ export type UserProfile = {
   provider: string | null;
   createdAt: string;
 };
+

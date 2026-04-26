@@ -1,6 +1,12 @@
 export type PlanType = "TRAVEL" | "DAY_PROMISE" | "MEETING";
 export type PlanStatus = "ACTIVE" | "CLOSED";
 
+export type PlanMemberSummary = {
+  memberId: number;
+  displayName: string;
+  profileImageUrl: string | null;
+};
+
 export type PlanSummaryResponse = {
   planId: number;
   title: string;
@@ -11,6 +17,8 @@ export type PlanSummaryResponse = {
   status: PlanStatus;
   planStart: string | null;
   planEnd: string | null;
+  members: PlanMemberSummary[];
+  memberCount: number;
 };
 
 export type ApiResponse<T> = {

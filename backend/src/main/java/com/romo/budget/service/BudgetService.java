@@ -79,6 +79,7 @@ public class BudgetService {
         }
 
         if (request.contributions() != null && !request.contributions().isEmpty()) {
+            validateContributionSum(request.budgetAmount(), request.contributions());
             // [방법 A] 사용자 정의 배분: 요청된 상세 내역 기반 저장
             saveCustomContributions(planBudget, activeMembers, request.contributions());
         } else {

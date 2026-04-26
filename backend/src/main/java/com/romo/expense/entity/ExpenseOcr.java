@@ -39,7 +39,7 @@ public class ExpenseOcr extends BaseEntity {
      * OCR에서 추출된 원본 JSON 데이터
      */
     @Lob
-    @Column(name = "raw_text", columnDefinition = "LONGTEXT")
+    @Column(name = "raw_text", columnDefinition = "TEXT")
     private String rawText;
 
     @Builder

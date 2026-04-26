@@ -1,10 +1,10 @@
 import { AuthGuard } from "@/components/auth/AuthGuard";
-import { PlaceholderPage } from "@/components/common/PlaceholderPage";
+import { PlanCreateView } from "@/view/PlanCreateView";
 
 export default function NewPlanPage() {
   return (
     <AuthGuard>
-      <PlaceholderPage title="New Plan" />
+      return <PlanCreateView />
     </AuthGuard>
   );
 }

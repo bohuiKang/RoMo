@@ -1,7 +1,36 @@
+"use client";
+
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+
 import { AppShell } from "@/components/layout/AppShell";
 
 export default function Home() {
+  const router = useRouter();
+
+  /**
+   * 개발용 임시 로그인 처리 함수입니다.
+   *
+   * 현재 AuthGuard는 localStorage에 accessToken이 있는지만 확인합니다.
+   * 따라서 개발 중에는 "dev-token" 같은 임시 값을 넣어두면
+   * /plans, /me 같은 보호 페이지에 접근할 수 있습니다.
+   *
+   * 주의:
+   * - 실제 로그인 API를 호출하는 것이 아닙니다.
+   * - 백엔드 API 호출 시에는 dev-token이 유효한 JWT가 아니므로 인증 API는 실패할 수 있습니다.
+   * - 화면 개발 편의용으로만 사용합니다.
+   */
+  const handleDevLogin = () => {
+    // 보호 페이지 접근을 통과하기 위한 개발용 accessToken입니다.
+    window.localStorage.setItem("accessToken", "dev-token");
+
+    // refreshToken이 필요한 로직이 나중에 생길 수 있어 개발용 값도 같이 넣어둡니다.
+    window.localStorage.setItem("refreshToken", "dev-refresh-token");
+
+    // 임시 로그인 후 플랜 목록 화면으로 이동합니다.
+    router.push("/plans");
+  };
+
   return (
     <AppShell>
       <main className="flex flex-1 flex-col justify-between px-5 py-12">
@@ -32,6 +61,17 @@ export default function Home() {
           >
             /plans 화면 보기
           </Link>
+
+          {process.env.NODE_ENV !== "production" ? (
+            <button
+              type="button"
+              onClick={handleDevLogin}
+              className="inline-flex h-12 w-full items-center justify-center rounded-[var(--radius-pill)] border border-primary bg-white px-5 text-base font-medium leading-6 text-primary transition hover:bg-[rgba(85,210,195,0.08)]"
+            >
+              개발용 임시 로그인
+            </button>
+          ) : null}
+
           <div className="grid grid-cols-2 gap-3">
             <Link
               href="/login"

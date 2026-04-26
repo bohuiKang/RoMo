@@ -1,5 +1,10 @@
+import { AuthGuard } from "@/components/auth/AuthGuard";
 import { PlaceholderPage } from "@/components/common/PlaceholderPage";
 
 export default function ExpenseDetailPage() {
-  return <PlaceholderPage title="Expense Detail" />;
+  return (
+    <AuthGuard>
+      <PlaceholderPage title="Expense Detail" />
+    </AuthGuard>
+  );
 }

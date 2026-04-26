@@ -115,17 +115,15 @@ export function MyPageView() {
   // 실제 API 연결 이후에는 POST /api/auth/logout 호출,
   // 토큰/전역 인증 상태 초기화 후 로그인 페이지로 이동하면 됩니다.
   const handleLogout = () => {
-    // TODO: 실제 로그아웃 API 연결 시 POST /api/auth/logout 호출
-    // TODO: accessToken/refreshToken 저장소를 사용하는 경우 여기서 제거
-    // TODO: Zustand 등 auth store가 있으면 로그인 상태 초기화
-
+    window.localStorage.removeItem("accessToken");
+    window.localStorage.removeItem("refreshToken");
     router.replace("/login");
   };
 
   const menuItems: MyMenuItem[] = [
     {
       label: "계정 설정",
-      href: "/me/account",
+      href: "/me/settings",
       icon: "account",
     },
     {

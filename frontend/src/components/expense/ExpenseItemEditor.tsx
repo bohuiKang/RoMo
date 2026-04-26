@@ -1,15 +1,18 @@
 import { Button } from "@/components/ui/Button";
 import { Pencil, X } from "lucide-react";
-import type { ExpenseItemDto } from "@/types/expense";
+import { formatAmountInput, onlyDigits } from "@/lib/numberFormat";
+import type { ExpenseItemFormDto } from "@/types/expense";
 
 type ExpenseItemEditorProps = {
-  items: ExpenseItemDto[];
+  items: ExpenseItemFormDto[];
   onAddItem: () => void;
   onRemoveItem: (index: number) => void;
+  onDecreaseQuantity: (index: number) => void;
+  onIncreaseQuantity: (index: number) => void;
   onChangeItem: (
     index: number,
     field: "itemName" | "totalPrice" | "quantity",
-    value: string | number,
+    value: string | number | "",
   ) => void;
 };
 
@@ -17,6 +20,8 @@ export function ExpenseItemEditor({
   items,
   onAddItem,
   onRemoveItem,
+  onDecreaseQuantity,
+  onIncreaseQuantity,
   onChangeItem,
 }: ExpenseItemEditorProps) {
   return (
@@ -35,7 +40,9 @@ export function ExpenseItemEditor({
                       className="w-full bg-transparent outline-none placeholder:text-[#9ca3af]"
                     />
                     <Pencil className="size-3.5 text-[#9ca3af]" />
-                    <span className="text-[#364153]">x {item.quantity ?? 1}</span>
+                    <span className="text-[#364153]">
+                      x {item.quantity === "" ? 1 : item.quantity ?? 1}
+                    </span>
                   </div>
                   <button
                     type="button"
@@ -48,14 +55,14 @@ export function ExpenseItemEditor({
                 </div>
 
                 <input
-                  type="number"
-                  min={0}
-                  value={item.totalPrice}
+                  type="text"
+                  inputMode="numeric"
+                  value={formatAmountInput(item.totalPrice)}
                   onChange={(event) =>
                     onChangeItem(
                       index,
                       "totalPrice",
-                      event.target.value === "" ? 0 : Number(event.target.value),
+                      onlyDigits(event.target.value),
                     )
                   }
                   placeholder="금액"
@@ -64,19 +71,37 @@ export function ExpenseItemEditor({
 
                 <div className="flex items-center justify-between text-xs text-[#6a7282]">
                   <span>수량</span>
-                  <input
-                    type="number"
-                    min={1}
-                    value={item.quantity ?? 1}
-                    onChange={(event) =>
-                      onChangeItem(
-                        index,
-                        "quantity",
-                        event.target.value === "" ? 1 : Number(event.target.value),
-                      )
-                    }
-                    className="h-8 w-[96px] rounded-[10px] bg-[#f3f3f5] px-3 text-right text-sm text-[#364153] outline-none"
-                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onDecreaseQuantity(index)}
+                      className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#f3f3f5] text-base text-[#364153]"
+                      aria-label="수량 감소"
+                    >
+                      -
+                    </button>
+                    <input
+                      type="number"
+                      min={1}
+                      value={item.quantity ?? ""}
+                      onChange={(event) =>
+                        onChangeItem(
+                          index,
+                          "quantity",
+                          event.target.value === "" ? "" : Number(event.target.value),
+                        )
+                      }
+                      className="h-8 w-[88px] rounded-[10px] bg-[#f3f3f5] px-3 text-right text-sm text-[#364153] outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => onIncreaseQuantity(index)}
+                      className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#f3f3f5] text-base text-[#364153]"
+                      aria-label="수량 증가"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

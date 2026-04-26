@@ -7,14 +7,14 @@ export type ExpenseMemberOption = {
 
 type PayerSelectorProps = {
   members: ExpenseMemberOption[];
-  selectedMemberId: number | null;
-  onSelect: (memberId: number) => void;
+  selectedMemberIds: number[];
+  onToggle: (memberId: number) => void;
 };
 
 export function PayerSelector({
   members,
-  selectedMemberId,
-  onSelect,
+  selectedMemberIds,
+  onToggle,
 }: PayerSelectorProps) {
   return (
     <div className="flex flex-wrap gap-2">
@@ -23,11 +23,11 @@ export function PayerSelector({
           key={member.memberId}
           type="button"
           className={`rounded-full px-4 py-1.5 text-sm font-medium ${
-            selectedMemberId === member.memberId
+            selectedMemberIds.includes(member.memberId)
               ? "bg-[#55d2c3] text-white"
               : "bg-[#f3f4f6] text-[#6a7282]"
           }`}
-          onClick={() => onSelect(member.memberId)}
+          onClick={() => onToggle(member.memberId)}
         >
           {member.username}
         </button>

@@ -51,6 +51,19 @@ export interface ExpenseItemDto {
 }
 
 /**
+ * 지출 등록 화면에서 사용하는 세부내역 입력 상태 타입입니다.
+ *
+ * 입력 중에는 빈 문자열이 존재할 수 있어 number | ""를 허용합니다.
+ */
+export interface ExpenseItemFormDto {
+  itemName: string;
+  totalPrice: string;
+  quantity?: number | "";
+  discountAmount?: number;
+  unitPrice?: number;
+}
+
+/**
  * 지출 결제자 정보입니다.
  * 백엔드 ExpensePayerDto와 동일한 구조입니다.
  *
@@ -172,7 +185,7 @@ export interface ExpenseFormState {
   planId: number;
   title: string;
   category: ExpenseCategory | "";
-  totalAmount: number | "";
+  totalAmount: string;
   totalDiscountAmount: number;
   currency: ExpenseCurrency;
   exchangeRate: number;
@@ -189,5 +202,5 @@ export interface ExpenseFormState {
 
   payers: ExpensePayerDto[];
   participants: ExpenseParticipantDto[];
-  items: ExpenseItemDto[];
+  items: ExpenseItemFormDto[];
 }

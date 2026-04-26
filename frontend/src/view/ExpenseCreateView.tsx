@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { createExpense } from "@/api/expenseapi";
 import { toExpenseCreateRequest } from "@/api/expense.mapper";
 import { CategorySelector } from "@/components/expense/CategorySelector";
 import { ExpenseItemEditor } from "@/components/expense/ExpenseItemEditor";
@@ -57,6 +58,7 @@ export function ExpenseCreateView() {
   const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>([]);
   const [receiptFileName, setReceiptFileName] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const updateDistribution = (
     nextTotalAmount: ExpenseFormState["totalAmount"],
@@ -144,17 +146,23 @@ export function ExpenseCreateView() {
     handleChangeItem(index, "quantity", currentQuantity + 1);
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     try {
+      setIsSubmitting(true);
       const requestBody = toExpenseCreateRequest(form);
-      setFormError(null);
       console.log("ExpenseCreateRequest", requestBody);
+      const response = await createExpense(requestBody);
+      console.log("ExpenseCreateResponse", response);
+      setFormError(null);
+      router.push(`/plans/${form.planId}`);
     } catch (error) {
       setFormError(
         error instanceof Error
           ? error.message
-          : "지출 정보를 확인해주세요.",
+          : "지출 저장에 실패했습니다.",
       );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -313,10 +321,13 @@ export function ExpenseCreateView() {
           <Button
             type="button"
             fullWidth
+            disabled={isSubmitting}
             className="h-12 rounded-2xl bg-[#55d2c3] text-sm font-medium text-white hover:brightness-95"
-            onClick={handleSubmit}
+            onClick={() => {
+              void handleSubmit();
+            }}
           >
-            저장
+            {isSubmitting ? "저장 중..." : "저장"}
           </Button>
         </div>
       </div>

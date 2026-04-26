@@ -58,6 +58,7 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         // 프론트 리다이렉트
         String targetUrl = UriComponentsBuilder.fromUriString(oauth2RedirectUri)
                 .queryParam("accessToken", accessToken)
+                .queryParam("role", user.getRole().name())
                 .queryParam("needsOnboarding", oAuth2User.isNeedsOnboarding())
                 .build().toUriString();
 

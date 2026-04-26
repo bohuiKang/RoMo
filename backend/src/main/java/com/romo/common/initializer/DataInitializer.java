@@ -57,7 +57,7 @@ public class DataInitializer implements ApplicationRunner {
 
         // 3. 테스트 멤버 계정 생성
         User chulsoo = initializeUser("chulsoo@romo.local", "member1234!", "철수", User.Role.ROLE_USER, "테스트 멤버");
-        User jjanggu = initializeUser("jjanggu@romo.local", "member1234!", "jjanggu", User.Role.ROLE_USER, "테스트 멤버");
+        User jjanggu = initializeUser("jjanggu@romo.local", "member1234!", "짱구", User.Role.ROLE_USER, "테스트 멤버");
         User maenggu = initializeUser("maenggu@romo.local", "member1234!", "맹구", User.Role.ROLE_USER, "테스트 멤버");
         User yuri = initializeUser("yuri@romo.local", "member1234!", "유리", User.Role.ROLE_USER, "테스트 멤버");
         User hooni = initializeUser("hooni@romo.local", "member1234!", "훈이", User.Role.ROLE_USER, "테스트 멤버");

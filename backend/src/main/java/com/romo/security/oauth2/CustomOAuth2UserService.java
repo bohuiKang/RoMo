@@ -12,10 +12,9 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.stream.Collectors;
 import com.romo.term.entity.Term;
 
 /**
@@ -82,11 +81,17 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
      * 신규 소셜 유저 등록
      */
     private User registerNewUser(String registrationId, OAuth2UserInfo oAuth2UserInfo) {
+        String resolvedUsername = oAuth2UserInfo.getUsername();
+        if (!StringUtils.hasText(resolvedUsername)) {
+            resolvedUsername = oAuth2UserInfo.getEmail();
+        }
+
         User user = User.builder()
                 .email(oAuth2UserInfo.getEmail())
-                .username(oAuth2UserInfo.getEmail())
+                .username(resolvedUsername)
                 .provider(User.SocialProvider.from(registrationId))
                 .providerId(oAuth2UserInfo.getId())
+                .profileImageUrl(oAuth2UserInfo.getProfileImageUrl())
                 .role(User.Role.ROLE_USER)
                 .build();
         

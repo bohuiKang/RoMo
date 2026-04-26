@@ -44,8 +44,10 @@ public class PlanController {
         return userId;
     }
 
-    @Operation(summary = "플랜 생성", description = "새로운 플랜을 생성합니다.")
-    @PostMapping
+    // [참고] 기존 단순 플랜 생성은 통합 생성으로 대체되거나 별도 경로(예: /simple)로 이동 가능
+    @Deprecated
+    @Operation(summary = "단순 플랜 생성 (사용 권장 안 함)", description = "통합 생성을 이용하세요.", deprecated = true)
+    @PostMapping("/simple")
     public ResponseEntity<ApiResponse<PlanDetailResponse>> createPlan(
             Authentication authentication,
             @Valid @RequestBody PlanCreateRequest request) {
@@ -54,11 +56,11 @@ public class PlanController {
         PlanDetailResponse response = planService.createPlan(userId, request);
 
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(HttpStatus.CREATED.value(), "플랜 생성 완료", response));
+                .body(ApiResponse.success(HttpStatus.CREATED.value(), "플랜 단순 생성 완료", response));
     }
 
-    @Operation(summary = "플랜 통합 생성", description = "플랜, 임시 멤버, 예산을 한 번에 생성합니다.")
-    @PostMapping("/unified")
+    @Operation(summary = "플랜 생성 (통합)", description = "플랜, 임시 멤버, 예산을 한 번에 생성합니다.")
+    @PostMapping
     public ResponseEntity<ApiResponse<PlanDetailResponse>> createUnifiedPlan(
             Authentication authentication,
             @Valid @RequestBody UnifiedPlanCreateRequest request) {
@@ -67,7 +69,7 @@ public class PlanController {
         PlanDetailResponse response = planService.createUnifiedPlan(userId, request);
 
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(HttpStatus.CREATED.value(), "플랜 통합 생성 완료", response));
+                .body(ApiResponse.success(HttpStatus.CREATED.value(), "플랜 생성 완료", response));
     }
 
     @Operation(summary = "내 플랜 목록 조회", description = "오너 자격인 플랜 목록 전체를 조회합니다.")

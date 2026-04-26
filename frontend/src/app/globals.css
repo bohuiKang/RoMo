@@ -85,3 +85,13 @@ input:disabled {
 a {
   text-decoration: none;
 }
+
+/* 숫자 입력 필드 스피너(up/down 화살표) 제거 */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}

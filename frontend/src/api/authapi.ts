@@ -7,6 +7,7 @@ import {
   SendEmailRequest,
   SignupRequest,
   SignupResponse,
+  UserProfile,
   VerifyEmailRequest,
 } from "@/types/auth";
 
@@ -71,4 +72,8 @@ export function resetPassword(request: ResetPasswordRequest) {
     method: "POST",
     body: request,
   });
+}
+
+export function getMe() {
+  return apiRequest<UserProfile>("/api/users/me");
 }

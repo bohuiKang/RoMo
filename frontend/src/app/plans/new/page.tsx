@@ -1,5 +1,5 @@
-import { PlaceholderPage } from "@/components/common/PlaceholderPage";
+import { PlanCreateView } from "@/view/PlanCreateView";
 
 export default function NewPlanPage() {
-  return <PlaceholderPage title="New Plan" />;
+  return <PlanCreateView />;
 }

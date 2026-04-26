@@ -42,4 +42,12 @@ export type FindPasswordRequest = {
 export type ResetPasswordRequest = {
   email: string;
   newPassword: string;
-}
+};
+
+export type UserProfile = {
+  email: string;
+  username: string;
+  role: string;
+  provider: string;
+  createdAt: string;
+};

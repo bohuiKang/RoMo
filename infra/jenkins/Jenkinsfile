@@ -6,6 +6,8 @@ pipeline {
         DEPLOY_PATH = '/home/ubuntu/S14P31F204'
         GIT_CREDENTIALS_ID = 'gitlab-http-creds'
         GIT_REPO_URL = 'https://lab.ssafy.com/s14-final/S14P31F204.git'
+        DOCKER_BUILDKIT = '1'
+        COMPOSE_DOCKER_CLI_BUILD = '1'
     }
 
     stages {
@@ -115,6 +117,8 @@ pipeline {
                         echo "[Deploy] move to ${DEPLOY_PATH}"
                         cd "${DEPLOY_PATH}"
 
+                        ACTIVE_BACKEND_FILE="infra/nginx/deploy.conf.d/active-backend.inc"
+
                         echo "[Deploy] register git safe.directory"
                         git config --global --add safe.directory "${DEPLOY_PATH}"
 
@@ -134,13 +138,82 @@ EOF
                         echo "[Deploy] reset to fetched develop"
                         git reset --hard FETCH_HEAD
 
-                        echo "[Deploy] recreate deploy services"
-                        docker compose -f docker-compose.deploy.yml up -d --build frontend backend-blue backend-green ai nginx
+                        echo "[Deploy] detect current active backend"
+                        CURRENT_ACTIVE="$(grep -o 'backend-blue\\|backend-green' "${ACTIVE_BACKEND_FILE}" | head -n 1)"
+
+                        case "${CURRENT_ACTIVE}" in
+                          backend-blue)
+                            INACTIVE_BACKEND="backend-green"
+                            ;;
+                          backend-green)
+                            INACTIVE_BACKEND="backend-blue"
+                            ;;
+                          *)
+                            echo "[Deploy] unknown active backend: ${CURRENT_ACTIVE}"
+                            exit 1
+                            ;;
+                        esac
+
+                        echo "[Deploy] current active=${CURRENT_ACTIVE}, target=${INACTIVE_BACKEND}"
+
+                        echo "[Deploy] recreate target backend and shared services"
+                        docker compose -f docker-compose.deploy.yml up -d --build frontend ai "${INACTIVE_BACKEND}"
+
+                        echo "[Deploy] wait for ${INACTIVE_BACKEND} health"
+                        BACKEND_URL="http://${INACTIVE_BACKEND}:8080/actuator/health"
+                        for attempt in $(seq 1 24); do
+                          if curl -fsS "${BACKEND_URL}" >/dev/null; then
+                            echo "[Deploy] health check passed on attempt ${attempt}: ${BACKEND_URL}"
+                            break
+                          fi
+
+                          if [ "${attempt}" -eq 24 ]; then
+                            echo "[Deploy] health check failed: ${BACKEND_URL}"
+                            exit 1
+                          fi
+
+                          echo "[Deploy] health check retry ${attempt}/24 failed: ${BACKEND_URL}"
+                          sleep 5
+                        done
+
+                        PREVIOUS_ACTIVE_BACKEND_FILE="$(mktemp)"
+                        cp "${ACTIVE_BACKEND_FILE}" "${PREVIOUS_ACTIVE_BACKEND_FILE}"
+
+                        restore_active_backend() {
+                          cp "${PREVIOUS_ACTIVE_BACKEND_FILE}" "${ACTIVE_BACKEND_FILE}"
+                          docker exec nginx nginx -s reload >/dev/null 2>&1 || true
+                        }
+
+                        echo "[Deploy] switch nginx upstream to ${INACTIVE_BACKEND}"
+                        cat > "${ACTIVE_BACKEND_FILE}" <<EOF
+set \$backend_upstream http://${INACTIVE_BACKEND}:8080;
+proxy_pass \$backend_upstream;
+EOF
+
+                        echo "[Deploy] validate nginx config"
+                        if ! docker exec nginx nginx -t; then
+                          echo "[Deploy] nginx config validation failed, restoring previous active backend"
+                          restore_active_backend
+                          rm -f "${PREVIOUS_ACTIVE_BACKEND_FILE}"
+                          exit 1
+                        fi
+
+                        echo "[Deploy] reload nginx"
+                        if ! docker exec nginx nginx -s reload; then
+                          echo "[Deploy] nginx reload failed, restoring previous active backend"
+                          restore_active_backend
+                          rm -f "${PREVIOUS_ACTIVE_BACKEND_FILE}"
+                          exit 1
+                        fi
+
+                        rm -f "${PREVIOUS_ACTIVE_BACKEND_FILE}"
+
+                        echo "[Deploy] blue-green switch complete: ${CURRENT_ACTIVE} -> ${INACTIVE_BACKEND}"
                     '''
                 }
 
                 script {
-                    env.DEPLOY_STATUS = 'Deploy: applied develop'
+                    env.DEPLOY_STATUS = 'Deploy: applied develop with blue-green switch'
                 }
             }
         }

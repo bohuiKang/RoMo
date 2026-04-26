@@ -16,9 +16,19 @@ SELECT '마케팅 정보 수신 동의', '이벤트 및 혜택 알림 수신에 
 WHERE NOT EXISTS (SELECT 1 FROM terms WHERE title = '마케팅 정보 수신 동의');
 
 -- FAQ 초기 데이터
-INSERT INTO faqs (category, question, answer, display_order, is_visible, created_at, updated_at) VALUES 
-('ACCOUNT', '아이디를 잊어버렸어요.', '로그인 페이지의 [계정 찾기]를 이용하거나 고객센터로 문의주세요.', 1, true, NOW(), NOW()),
-('PAYMENT', '결제 수단은 어떤 게 있나요?', '현재 카드 결제와 계좌 이체를 지원하고 있습니다.', 2, true, NOW(), NOW()),
-('SETTLEMENT', '정산은 언제 이루어지나요?', '여행이 종료된 후 24시간 이내에 최종 정산 리포트가 생성됩니다.', 3, true, NOW(), NOW()),
-('OTHER', '로모 서비스는 무료인가요?', '네, 기본적인 여행 정산 서비스는 모두 무료로 이용 가능합니다.', 4, true, NOW(), NOW());
+INSERT INTO faqs (category, question, answer, display_order, is_visible, created_at, updated_at)
+SELECT 'ACCOUNT', '아이디를 잊어버렸어요.', '로그인 페이지의 [계정 찾기]를 이용하거나 고객센터로 문의주세요.', 1, true, NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '아이디를 잊어버렸어요.');
+
+INSERT INTO faqs (category, question, answer, display_order, is_visible, created_at, updated_at)
+SELECT 'PAYMENT', '결제 수단은 어떤 게 있나요?', '현재 카드 결제와 계좌 이체를 지원하고 있습니다.', 2, true, NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '결제 수단은 어떤 게 있나요?');
+
+INSERT INTO faqs (category, question, answer, display_order, is_visible, created_at, updated_at)
+SELECT 'SETTLEMENT', '정산은 언제 이루어지나요?', '여행이 종료된 후 24시간 이내에 최종 정산 리포트가 생성됩니다.', 3, true, NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '정산은 언제 이루어지나요?');
+
+INSERT INTO faqs (category, question, answer, display_order, is_visible, created_at, updated_at)
+SELECT 'OTHER', '로모 서비스는 무료인가요?', '네, 기본적인 여행 정산 서비스는 모두 무료로 이용 가능합니다.', 4, true, NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '로모 서비스는 무료인가요?');
 

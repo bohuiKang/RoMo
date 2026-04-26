@@ -2,12 +2,16 @@ package com.romo.plan.service;
 
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
+import com.romo.budget.dto.BudgetCreateRequest;
+import com.romo.budget.dto.ContributionRequest;
+import com.romo.budget.service.BudgetService;
 import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
 import com.romo.plan.dto.PlanCreateRequest;
 import com.romo.plan.dto.PlanDetailResponse;
 import com.romo.plan.dto.PlanSummaryResponse;
+import com.romo.plan.dto.UnifiedPlanCreateRequest;
 import com.romo.plan.dto.PlanUpdateRequest;
 import com.romo.plan.entity.Plan;
 import com.romo.plan.entity.PlanStatus;
@@ -18,6 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -40,6 +45,7 @@ public class PlanService {
 
     private final PlanRepository planRepository;
     private final MemberRepository memberRepository;
+    private final BudgetService budgetService;
 
     /**
      * [플랜 생성]
@@ -73,6 +79,53 @@ public class PlanService {
         log.info("[플랜 생성] 완료 (UserId: {}, PlanId: {})", userId, savedPlan.getId());
 
         return PlanDetailResponse.from(savedPlan);
+    }
+
+    /**
+     * [플랜 통합 생성]
+     * 플랜 + 임시멤버 + 예산을 한 번에 생성
+     */
+    @Transactional
+    public PlanDetailResponse createUnifiedPlan(Long userId, UnifiedPlanCreateRequest request) {
+        validateUnifiedPlanRequest(request);
+        // 1. 플랜 생성
+        PlanDetailResponse planResponse = createPlan(userId, request.getPlan());
+        Long planId = planResponse.getPlanId();
+
+        // 2. 멤버 및 기여도 리스트 준비
+        List<ContributionRequest> contributionRequests = new java.util.ArrayList<>();
+        
+        // 2-1. 생성자(나)의 기여도 추가
+        Long ownerMemberId = memberRepository.findByPlanIdAndUserId(planId, userId)
+                .map(Member::getId)
+                .orElseThrow(() -> new CustomException(ErrorCode.MEMBER_NOT_FOUND));
+        
+        if (request.getOwnerAmount() != null) {
+            contributionRequests.add(new ContributionRequest(ownerMemberId, request.getOwnerAmount()));
+        }
+
+        // 2-2. 임시 멤버 추가 및 기여도 매칭
+        if (request.getMembers() != null) {
+            for (UnifiedPlanCreateRequest.MemberContributionRequest mReq : request.getMembers()) {
+                Member savedMember = memberRepository.save(Member.createTemp(planId, mReq.getName()));
+                
+                if (mReq.getAmount() != null) {
+                    contributionRequests.add(new ContributionRequest(savedMember.getId(), mReq.getAmount()));
+                }
+            }
+        }
+
+        // 3. 예산 설정 (TRAVEL 타입이고 예산 금액이 있는 경우)
+        if (request.getPlan().getType() == PlanType.TRAVEL && request.getBudgetAmount() != null) {
+            BudgetCreateRequest budgetRequest = new BudgetCreateRequest(
+                    request.getBudgetAmount(),
+                    contributionRequests.isEmpty() ? null : contributionRequests
+            );
+            budgetService.createBudget(userId, planId, budgetRequest);
+        }
+
+        // 4. 최종 상세 정보 반환
+        return getPlanDetail(userId, planId);
     }
 
     /**
@@ -244,6 +297,36 @@ public class PlanService {
     private void validatePlanStatusForUpdate(PlanStatus status) {
         if (status == PlanStatus.CLOSED) {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+    }
+
+    private void validateUnifiedPlanRequest(UnifiedPlanCreateRequest request) {
+        if (request == null || request.getPlan() == null) {
+            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+
+        if (request.getPlan().getType() != PlanType.TRAVEL) {
+            return;
+        }
+
+        if (request.getBudgetAmount() == null) {
+            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+
+        if (!Boolean.TRUE.equals(request.getPlan().getIsSharedBudgetEnabled())) {
+            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+
+        BigDecimal ownerAmount = request.getOwnerAmount() != null ? request.getOwnerAmount() : BigDecimal.ZERO;
+        BigDecimal membersAmount = request.getMembers() == null
+                ? BigDecimal.ZERO
+                : request.getMembers().stream()
+                .map(UnifiedPlanCreateRequest.MemberContributionRequest::getAmount)
+                .filter(amount -> amount != null)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        if (request.getBudgetAmount().compareTo(ownerAmount.add(membersAmount)) != 0) {
+            throw new CustomException(ErrorCode.INVALID_BUDGET_CONTRIBUTION_SUM);
         }
     }
 }

@@ -7,6 +7,7 @@ import com.romo.common.util.SecurityUtil;
 import com.romo.plan.dto.PlanCreateRequest;
 import com.romo.plan.dto.PlanDetailResponse;
 import com.romo.plan.dto.PlanSummaryResponse;
+import com.romo.plan.dto.UnifiedPlanCreateRequest;
 import com.romo.plan.dto.PlanUpdateRequest;
 import com.romo.plan.service.PlanService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -54,6 +55,19 @@ public class PlanController {
 
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(HttpStatus.CREATED.value(), "플랜 생성 완료", response));
+    }
+
+    @Operation(summary = "플랜 통합 생성", description = "플랜, 임시 멤버, 예산을 한 번에 생성합니다.")
+    @PostMapping("/unified")
+    public ResponseEntity<ApiResponse<PlanDetailResponse>> createUnifiedPlan(
+            Authentication authentication,
+            @Valid @RequestBody UnifiedPlanCreateRequest request) {
+
+        Long userId = getUserId(authentication);
+        PlanDetailResponse response = planService.createUnifiedPlan(userId, request);
+
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(HttpStatus.CREATED.value(), "플랜 통합 생성 완료", response));
     }
 
     @Operation(summary = "내 플랜 목록 조회", description = "오너 자격인 플랜 목록 전체를 조회합니다.")

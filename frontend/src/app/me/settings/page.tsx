@@ -1,5 +1,10 @@
+import { AuthGuard } from "@/components/auth/AuthGuard";
 import { PlaceholderPage } from "@/components/common/PlaceholderPage";
 
 export default function MySettingsPage() {
-  return <PlaceholderPage title="My Settings" />;
+  return (
+    <AuthGuard>
+      <PlaceholderPage title="My Settings" />
+    </AuthGuard>
+  );
 }

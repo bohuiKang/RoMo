@@ -1,5 +1,10 @@
+import { AuthGuard } from "@/components/auth/AuthGuard";
 import { PlansHomeView } from "@/view/PlansHomeView";
 
 export default function PlansPage() {
-  return <PlansHomeView />;
+  return (
+    <AuthGuard>
+      <PlansHomeView />
+    </AuthGuard>
+  );
 }

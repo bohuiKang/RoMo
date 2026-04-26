@@ -157,7 +157,7 @@ export function PlanCreateView() {
     const totalBudgetNum = parseFloat(budget) || 0;
     const hasDetailBudget = useSharedFund && showDetailBudget;
 
-    await apiRequest("/api/plans/unified", {
+    await apiRequest("/api/plans", {
       method: "POST",
       body: {
         plan: {

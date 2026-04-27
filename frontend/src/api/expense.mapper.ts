@@ -139,6 +139,28 @@ function toNumber(value: unknown, fallback = 0): number {
   return fallback;
 }
 
+function toOptionalNumber(value: unknown): number | undefined {
+  const parsed = toNumber(value, Number.NaN);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function pickFirstNonEmptyString(
+  ...values: Array<unknown>
+): string | undefined {
+  for (const value of values) {
+    if (typeof value !== "string") {
+      continue;
+    }
+
+    const trimmed = value.trim();
+    if (trimmed.length > 0) {
+      return trimmed;
+    }
+  }
+
+  return undefined;
+}
+
 function toDateTimeLocalString(date: Date): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -149,8 +171,13 @@ function toDateTimeLocalString(date: Date): string {
   return `${year}-${month}-${day}T${hours}:${minutes}`;
 }
 
+function getTodayAtMidnightForDatetimeLocal(): string {
+  const now = new Date();
+  return `${toDateTimeLocalString(now).slice(0, 10)}T00:00`;
+}
+
 function normalizeDateTime(raw: RawOcrPayload): string {
-  // paidAt/expenseDate가 있으면 우선 사용하되, datetime-local 형식으로 정규화합니다.
+  // paidAt/expenseDate가 있으면 우선 사용하되 datetime-local 형식으로 정규화합니다.
   const preferred = [raw.paidAt, raw.expenseDate]
     .find((value): value is string => typeof value === "string" && value.trim().length > 0);
 
@@ -176,13 +203,14 @@ function normalizeDateTime(raw: RawOcrPayload): string {
     if (hour && minute) {
       return `${date}T${hour}:${minute}`;
     }
+    return `${date}T00:00`;
   }
 
   if (date) {
     return `${date}T00:00`;
   }
 
-  return toDateTimeLocalString(new Date());
+  return getTodayAtMidnightForDatetimeLocal();
 }
 
 function mapRawItemToDraftItem(
@@ -196,11 +224,9 @@ function mapRawItemToDraftItem(
   const quantityRaw = toNumber(item.quantity, 0);
   const quantity = quantityRaw > 0 ? quantityRaw : undefined;
 
-  const unitPriceRaw = toNumber(item.unitPrice, 0);
-  const unitPrice = unitPriceRaw > 0 ? unitPriceRaw : undefined;
+  const unitPrice = toOptionalNumber(item.unitPrice);
 
-  const discountRaw = toNumber(item.discountAmount ?? item.discount, 0);
-  const discountAmount = discountRaw > 0 ? discountRaw : undefined;
+  const discountAmount = toOptionalNumber(item.discountAmount ?? item.discount);
 
   const fallbackTotal = unitPrice && quantity ? unitPrice * quantity : 0;
   const totalPrice = toNumber(item.totalPrice ?? item.price ?? item.amount, fallbackTotal);
@@ -229,21 +255,26 @@ export function mapOcrEventToReceiptDraft(
 
   // snake_case / camelCase가 혼재될 수 있어 둘 다 안전하게 읽습니다.
   const raw = parsed as RawOcrPayload;
-  const merchantName = (
-    raw.merchant_name ??
-    raw.merchantName ??
-    raw.store_name ??
-    raw.storeName ??
-    raw.shop_name ??
-    raw.vendorName ??
-    "영수증 가맹점"
-  ).toString().trim();
+  const merchantName = pickFirstNonEmptyString(
+    raw.merchant_name,
+    raw.merchantName,
+    raw.store_name,
+    raw.storeName,
+    raw.shop_name,
+    raw.vendorName,
+  ) ?? "미확인 장소";
 
   const items = (Array.isArray(raw.items) ? raw.items : [])
     .map((item, index) => mapRawItemToDraftItem(item, index));
 
   const itemsTotalAmount = items.reduce((sum, item) => sum + item.totalPrice, 0);
-  const totalAmount = toNumber(raw.total_amount ?? raw.totalAmount, itemsTotalAmount);
+  const totalAmountFromRaw = toNumber(
+    raw.total_amount ?? raw.totalAmount,
+    Number.NaN,
+  );
+  const totalAmount = Number.isFinite(totalAmountFromRaw)
+    ? totalAmountFromRaw
+    : itemsTotalAmount;
 
   const itemsDiscountAmount = items.reduce(
     (sum, item) => sum + (item.discountAmount ?? 0),
@@ -256,7 +287,7 @@ export function mapOcrEventToReceiptDraft(
 
   return {
     ocrJobId: event.jobId,
-    merchantName: merchantName || "영수증 가맹점",
+    merchantName,
     expenseDate: normalizeDateTime(raw),
     totalAmount,
     totalDiscountAmount,
@@ -265,3 +296,19 @@ export function mapOcrEventToReceiptDraft(
     raw,
   };
 }
+
+/**
+ * 수동 확인용 mock 예시
+ *
+ * 1) 가맹점명 없음 + 날짜만 있음 + 품목 없음
+ * merchantName -> "미확인 장소"
+ * expenseDate -> "YYYY-MM-DDT00:00"
+ * items -> []
+ *
+ * 2) 총 금액 없음 + 품목 없음
+ * totalAmount -> 0
+ * (확인 모달에서 [확인] 비활성화)
+ *
+ * 3) 총 금액 없음 + 품목 합계 있음
+ * totalAmount -> 품목 totalPrice 합계
+ */

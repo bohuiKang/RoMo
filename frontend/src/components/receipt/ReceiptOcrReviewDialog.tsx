@@ -51,9 +51,10 @@ export function ReceiptOcrReviewDialog({
     draft ? toEditableDraft(draft) : null,
   );
 
-  const canConfirm = Boolean(draft && editable);
-
   const normalizedItems = useMemo(() => editable?.items ?? [], [editable?.items]);
+  const parsedTotalAmount = parseAmountInput(editable?.totalAmount ?? "");
+  const isInvalidTotalAmount = parsedTotalAmount <= 0;
+  const canConfirm = Boolean(draft && editable) && !isInvalidTotalAmount;
 
   const handleConfirm = () => {
     if (!draft || !editable) {
@@ -199,6 +200,11 @@ export function ReceiptOcrReviewDialog({
 
           <div className="rounded-2xl border border-border bg-surface-subtle p-3">
             <p className="mb-2 text-xs font-medium text-muted-foreground">품목 목록</p>
+            {normalizedItems.length === 0 ? (
+              <p className="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-muted-foreground">
+                인식된 품목이 없어요. 필요하면 직접 추가해 주세요.
+              </p>
+            ) : null}
             <div className="max-h-[220px] space-y-2 overflow-y-auto pr-1">
               {normalizedItems.map((item, index) => (
                 <div
@@ -269,6 +275,12 @@ export function ReceiptOcrReviewDialog({
             </div>
           </div>
         </div>
+
+        {isInvalidTotalAmount ? (
+          <p className="mt-1 text-xs text-[#fb2c36]">
+            총 금액을 입력해야 지출 내역에 반영할 수 있어요.
+          </p>
+        ) : null}
 
         <button
           type="button"

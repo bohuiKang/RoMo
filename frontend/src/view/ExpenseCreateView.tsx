@@ -205,6 +205,10 @@ export function ExpenseCreateView() {
         receiptUrl: uploadResult.receiptUrl,
       }));
 
+      if (!uploadResult.receiptKey) {
+        throw new Error("영수증 업로드 결과를 확인하지 못했습니다. 다시 시도해주세요.");
+      }
+
       // 2) 업로드된 영수증 키로 OCR 스캔 작업을 시작합니다.
       setReceiptAnalyzeStep("requesting-ocr");
       const scanResult = await requestReceiptOcrScan(uploadResult.receiptKey);

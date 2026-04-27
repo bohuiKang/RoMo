@@ -170,7 +170,7 @@ export interface ExpenseResponse {
  * POST /api/expense/receipt/temp 응답의 data 구조와 맞춥니다.
  */
 export interface ReceiptUploadResponse {
-  receiptKey: string;
+  receiptKey?: string;
   receiptUrl?: string;
   ocrImageUrl?: string;
 }
@@ -191,7 +191,10 @@ export type OcrScanResponse = {
  * 백엔드 키 이름이 확정되지 않아 복수 키를 순서대로 확인합니다.
  */
 export function resolveOcrJobId(data: OcrScanResponse): string {
-  const jobId = data.jobId ?? data.ocrJobId ?? data.job_id;
+  const jobIdCandidates = [data.jobId, data.ocrJobId, data.job_id];
+  const jobId = jobIdCandidates.find(
+    (value): value is string => typeof value === "string" && value.trim().length > 0,
+  );
 
   if (!jobId) {
     throw new Error("OCR 작업 ID를 확인하지 못했습니다.");

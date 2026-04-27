@@ -5,10 +5,18 @@ import sys
 
 
 RULES = {
-    "INFRA": [r"docker", r"compose", r"yaml", r"context canceled", r"nginx", r"certificate"],
-    "AI": [r"uvicorn", r"fastapi", r"pydantic", r"ocr_engine", r"gemini", r"arq"],
     "BACKEND": [r"spring", r"gradle", r"junit", r"nullpointerexception", r"sqlexception"],
     "FRONTEND": [r"next\.js", r"next build", r"npm", r"eslint", r"react"],
+    "AI": [r"uvicorn", r"fastapi", r"pydantic", r"ocr_engine", r"gemini", r"arq"],
+    "INFRA": [r"docker", r"compose", r"yaml", r"context canceled", r"nginx", r"certificate"],
+}
+
+STAGE_TEAMS = {
+    "Backend Test": "BACKEND",
+    "Frontend Build": "FRONTEND",
+    "AI Build Check": "AI",
+    "Infrastructure Check": "INFRA",
+    "Deploy": "INFRA",
 }
 
 ERROR_PATTERNS = [
@@ -36,10 +44,50 @@ def sanitize_line(line: str) -> str:
     line = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", line)
     return re.sub(r"\x1b\]8mha:[^\x1b]*\x1b\[0m", "", line)
 
+def is_error_line(line: str) -> bool:
+    patterns = HIGH_SIGNAL_ERROR_PATTERNS + ERROR_PATTERNS
+    return any(re.search(pattern, line, re.IGNORECASE) for pattern in patterns)
+
+
+def get_error_context(log_content: str, radius: int = 20) -> str:
+    lines = [sanitize_line(line) for line in log_content.splitlines()]
+    lines = [line for line in lines if line.strip()]
+
+    for patterns in (HIGH_SIGNAL_ERROR_PATTERNS, ERROR_PATTERNS):
+        for index, line in enumerate(lines):
+            if any(re.search(pattern, line, re.IGNORECASE) for pattern in patterns):
+                start = max(0, index - radius)
+                end = min(len(lines), index + radius + 1)
+                return "\n".join(lines[start:end])
+
+    return log_content
+
+
+def detect_failed_stage(log_content: str) -> str | None:
+    current_stage = None
+
+    for raw_line in log_content.splitlines():
+        line = sanitize_line(raw_line)
+        stage_match = re.search(r"\[Pipeline\] \{ \(([^)]+)\)", line)
+        if stage_match:
+            current_stage = stage_match.group(1)
+            continue
+
+        if current_stage in STAGE_TEAMS and is_error_line(line):
+            return STAGE_TEAMS[current_stage]
+
+    return None
+
+
 # 로그 내용을 분석하여 관련 팀을 감지하는 함수
 def detect_team(log_content: str) -> str:
+    stage_team = detect_failed_stage(log_content)
+    if stage_team:
+        return stage_team
+
+    error_context = get_error_context(log_content)
     for team, patterns in RULES.items():
-        if any(re.search(pattern, log_content, re.IGNORECASE) for pattern in patterns):
+        if any(re.search(pattern, error_context, re.IGNORECASE) for pattern in patterns):
             return team
     return "COMMON_OPS"
 

@@ -12,20 +12,28 @@ export interface ExpenseSettlementDateSummary {
 
 export interface ExpenseSettlementMemberSummary {
   memberId: number;
-  memberName: string;
+  nickname: string;
   profileImageUrl: string | null;
   paidAmount: number;
-  shareAmount: number;
+  usedAmount: number;
   balanceAmount: number;
 }
 
 export interface ExpenseSettlementTransfer {
-  senderId: number;
-  receiverId: number;
+  fromMemberId: number;
+  fromNickname: string;
+  fromProfileImageUrl: string | null;
+  toMemberId: number;
+  toNickname: string;
+  toProfileImageUrl: string | null;
   amount: number;
 }
 
 export interface ExpenseSettlementPreviewResponse {
+  planId: number;
+  expenseDates: string[];
+  expenseCount: number;
+  totalAmount: number;
   memberSummaries: ExpenseSettlementMemberSummary[];
   transfers: ExpenseSettlementTransfer[];
 }

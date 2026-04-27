@@ -5,21 +5,29 @@ import { useParams, useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Button } from "@/components/ui/Button";
-import { Check, CheckCircle2, Circle, ArrowRight } from "lucide-react";
+import { 
+  Wallet, 
+  ArrowDownLeft, 
+  ArrowUpRight, 
+  MinusCircle, 
+  Check, 
+  Circle, 
+  ArrowRight 
+} from "lucide-react";
+
 import { 
   expenseApi, 
   ExpenseSettlementDateSummary, 
   ExpenseSettlementPreviewResponse,
-  ExpenseSettlementTransfer
 } from "@/api/expenseapi";
 import { useAuthStore } from "@/stores/auth.store";
 import { cn } from "@/lib/utils/cn";
-import { Wallet, ArrowDownLeft, ArrowUpRight, MinusCircle, User } from "lucide-react";
 
 export function SettlementView() {
   const router = useRouter();
   const params = useParams();
   const planId = Number(params.planId);
+  const { user } = useAuthStore();
 
   const [summaries, setSummaries] = useState<ExpenseSettlementDateSummary[]>([]);
   const [selectedDates, setSelectedDates] = useState<Set<string>>(new Set());
@@ -67,7 +75,7 @@ export function SettlementView() {
       .reduce((acc, curr) => acc + curr.unsettledAmount, 0);
   }, [summaries, selectedDates]);
 
-  // 목록 분리 (상단: 정산 필요(Case A, C) / 하단: 완전 정산 완료(Case B))
+  // 목록 분리
   const priorityList = summaries.filter(s => !s.completed);
   const completedList = summaries.filter(s => s.completed);
 
@@ -132,82 +140,96 @@ export function SettlementView() {
     <AppShell className="bg-[#f9fafb]">
       <DetailHeader title="정산하기" onBack={() => router.back()} />
       
-      <main className="flex-1 overflow-y-auto pb-24">
-        {/* 총 미정산 금액 헤더 - 프리미엄 스타일 */}
-        <div className="relative overflow-hidden bg-white px-6 py-8 shadow-sm mb-6 border-b border-[#f3f4f6]">
-          <div className="relative z-10">
-            <p className="text-[13px] text-[#6a7282] font-semibold uppercase tracking-wider mb-2">총 미정산 누적 금액</p>
+      <main className="flex-1 overflow-y-auto pb-32">
+        {/* 1. 총 미정산 금액 헤더 - 프리미엄 스타일 */}
+        <div className="relative overflow-hidden bg-white px-6 py-10 shadow-sm mb-6 border-b border-[#f3f4f6]">
+          <div className="relative z-10 flex flex-col items-center text-center">
+            <p className="text-[14px] text-[#6a7282] font-semibold uppercase tracking-widest mb-3">총 미정산 누적 금액</p>
             <div className="flex items-baseline gap-2">
-              <span className="text-[42px] font-black text-[#101828] leading-none tracking-tight">
+              <span className="text-[44px] font-semibold text-[#101828] leading-none tracking-tight">
                 {totalUnsettledAmount.toLocaleString()}
               </span>
-              <span className="text-[20px] font-bold text-[#101828]">원</span>
+              <span className="text-[18px] font-medium text-[#101828]">원</span>
             </div>
-            <div className="mt-4 flex items-center gap-2">
-              <div className="flex -space-x-2 overflow-hidden">
-                {/* 시각적 요소를 위해 아바타 플레이스홀더 느낌 */}
-                <div className="inline-block size-6 rounded-full border-2 border-white bg-slate-100 ring-2 ring-slate-50" />
-                <div className="inline-block size-6 rounded-full border-2 border-white bg-slate-200 ring-2 ring-slate-50" />
-                <div className="inline-block size-6 rounded-full border-2 border-white bg-slate-300 ring-2 ring-slate-50" />
-              </div>
-              <span className="text-[12px] font-medium text-[#99a1af]">멤버들과 정산할 금액이 쌓였어요</span>
+            
+            <div className="mt-6 flex items-center justify-center gap-3 rounded-full bg-[#55d2c3]/5 px-4 py-2 border border-[#55d2c3]/10">
+              <div className="size-2 rounded-full bg-[#55d2c3] animate-pulse" />
+              <span className="text-[13px] font-semibold text-[#55d2c3]">정산 대기 중인 일정이 {priorityList.length}건 있어요</span>
             </div>
           </div>
           {/* 배경 장식 */}
-          <div className="absolute -right-10 -top-10 size-40 rounded-full bg-primary/5 blur-3xl" />
+          <div className="absolute -left-20 -top-20 size-60 rounded-full bg-[#55d2c3]/5 blur-[80px]" />
+          <div className="absolute -right-20 -bottom-20 size-60 rounded-full bg-[#55d2c3]/5 blur-[80px]" />
         </div>
 
-        <div className="px-4 pb-4 space-y-6">
-          
-          {/* 미정산 (Case A) 및 추가 지출 발생 (Case C) 리스트 */}
+        <div className="px-4 pb-4 space-y-8">
+          {/* 2. 미정산 리스트 */}
           {priorityList.length > 0 && (
             <section>
-              <h2 className="text-sm font-semibold text-gray-700 mb-3 ml-1">정산이 필요해요</h2>
-              <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between mb-4 px-1">
+                <h2 className="text-[16px] font-semibold text-[#101828]">정산이 필요해요</h2>
+                <span className="text-[12px] font-medium text-[#6a7282]">{priorityList.length}개의 일정</span>
+              </div>
+              <div className="flex flex-col gap-4">
                 {priorityList.map(summary => {
                   const isSelected = selectedDates.has(summary.expenseDate);
-                  // Case C: 이전에 정산했는데 새로 추가된 항목이 있는 경우
                   const isModified = summary.settledAmount > 0 && summary.unsettledAmount > 0;
 
                   return (
                     <div 
                       key={summary.expenseDate}
                       onClick={() => toggleSelectDate(summary.expenseDate)}
-                      className={`relative overflow-hidden rounded-2xl border p-4 transition-all cursor-pointer ${
-                        isSelected ? "border-primary bg-primary/5" : "border-gray-200 bg-white"
-                      }`}
+                      className={cn(
+                        "group relative overflow-hidden rounded-[24px] border-2 p-5 transition-all cursor-pointer",
+                        isSelected 
+                          ? "border-[#55d2c3] bg-white shadow-[0_8px_30px_rgb(85,210,195,0.12)]" 
+                          : "border-[#f3f4f6] bg-white hover:border-[#55d2c3]/30"
+                      )}
                     >
-                      <div className="flex items-start justify-between">
-                        <div className="flex flex-col gap-1">
-                          <span className="font-semibold text-gray-900">
-                            {summary.expenseDate}
-                          </span>
-                          
-                          {/* 금액 표시부 */}
-                          {isModified ? (
-                            // Case C: 기존 정산 완료 금액 + 추가 금액 표시
-                            <div className="flex flex-col mt-1">
-                              <span className="text-sm text-gray-400 line-through">
-                                정산 완료: {summary.settledAmount.toLocaleString()}원
-                              </span>
-                              <span className="text-lg font-bold text-primary mt-0.5">
-                                + 추가분: {summary.unsettledAmount.toLocaleString()}원
-                              </span>
-                            </div>
-                          ) : (
-                            // Case A: 완전 미정산
-                            <span className="text-lg font-bold text-gray-900 mt-1">
-                              {summary.unsettledAmount.toLocaleString()}원
+                      <div className="flex items-center justify-between">
+                        <div className="flex flex-col gap-1.5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[15px] font-semibold text-[#101828]">
+                              {summary.expenseDate}
                             </span>
-                          )}
+                            {isModified && (
+                              <span className="rounded-full bg-[#55d2c3]/10 px-2 py-0.5 text-[10px] font-semibold text-[#55d2c3]">
+                                추가 지출 발생
+                              </span>
+                            )}
+                          </div>
+                          
+                          <div className="flex flex-col">
+                            {isModified ? (
+                              <>
+                                <span className="text-[11px] font-medium text-[#99a1af] uppercase mb-0.5">정산할 금액</span>
+                                <div className="flex flex-col">
+                                  <span className="text-[12px] font-medium text-[#99a1af]">
+                                    기존 정산: {Math.floor(summary.settledAmount).toLocaleString()}원
+                                  </span>
+                                  <span className="text-[18px] font-semibold text-[#101828] mt-0.5">
+                                    + {Math.floor(summary.unsettledAmount).toLocaleString()}원
+                                  </span>
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <span className="text-[11px] font-medium text-[#99a1af] uppercase mb-0.5">정산할 금액</span>
+                                <span className="text-[20px] font-semibold text-[#101828]">
+                                  {Math.floor(summary.unsettledAmount).toLocaleString()}원
+                                </span>
+                              </>
+                            )}
+                          </div>
                         </div>
 
-                        {/* 체크박스 */}
-                        <div className="shrink-0 pt-1">
+                        <div className="shrink-0">
                           {isSelected ? (
-                            <CheckCircle2 className="size-6 text-primary" fill="currentColor" />
+                            <div className="flex size-7 items-center justify-center rounded-full bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/30">
+                              <Check size={16} strokeWidth={3} />
+                            </div>
                           ) : (
-                            <Circle className="size-6 text-gray-300" />
+                            <div className="size-7 rounded-full border-2 border-[#f3f4f6] bg-white group-hover:border-[#55d2c3]/30" />
                           )}
                         </div>
                       </div>
@@ -218,25 +240,27 @@ export function SettlementView() {
             </section>
           )}
 
-          {/* 완료된 정산 리스트 (Case B) */}
+          {/* 3. 완료된 정산 리스트 */}
           {completedList.length > 0 && (
-            <section className="opacity-60">
-              <h2 className="text-sm font-semibold text-gray-500 mb-3 ml-1">정산 완료</h2>
+            <section>
+              <h2 className="text-[14px] font-semibold text-[#99a1af] mb-4 ml-1 uppercase tracking-wider">이미 정산된 일정</h2>
               <div className="flex flex-col gap-3">
                 {completedList.map(summary => (
                   <div 
                     key={summary.expenseDate}
-                    className="flex items-center justify-between rounded-2xl border border-gray-100 bg-gray-50 p-4"
+                    className="flex items-center justify-between rounded-[20px] border border-[#f3f4f6] bg-[#f9fafb]/50 p-4 grayscale opacity-70"
                   >
                     <div className="flex flex-col gap-1">
-                      <span className="font-medium text-gray-500">
+                      <span className="text-[13px] font-medium text-[#99a1af]">
                         {summary.expenseDate}
                       </span>
-                      <span className="text-lg font-bold text-gray-400">
-                        {summary.settledAmount.toLocaleString()}원
+                      <span className="text-[15px] font-semibold text-[#99a1af]">
+                        {Math.floor(summary.settledAmount).toLocaleString()}원
                       </span>
                     </div>
-                    <Check className="size-5 text-gray-400" />
+                    <div className="flex size-7 items-center justify-center rounded-full bg-[#f3f4f6] text-[#99a1af]">
+                      <Check size={14} strokeWidth={3} />
+                    </div>
                   </div>
                 ))}
               </div>
@@ -244,91 +268,82 @@ export function SettlementView() {
           )}
 
           {summaries.length === 0 && (
-            <div className="py-12 text-center text-gray-500">
-              아직 지출 내역이 없습니다.
+            <div className="py-20 text-center">
+              <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-gray-50 text-gray-300">
+                <Wallet size={24} />
+              </div>
+              <p className="text-[14px] text-[#99a1af]">아직 기록된 지출 내역이 없습니다.</p>
             </div>
           )}
-
         </div>
       </main>
 
       {/* 하단 정산 플로팅 버튼 영역 */}
       {selectedDates.size > 0 && (
-        <div className="fixed bottom-0 left-1/2 w-full max-w-[var(--app-max-width)] -translate-x-1/2 bg-white border-t border-gray-100 p-4 shadow-[0_-4px_12px_rgba(0,0,0,0.05)] z-10 pb-8">
-          <div className="flex items-center justify-between mb-3 px-1">
-            <span className="text-sm font-medium text-gray-600">선택된 금액</span>
-            <span className="text-lg font-bold text-primary">
+        <div className="fixed bottom-0 left-1/2 w-full max-w-[var(--app-max-width)] -translate-x-1/2 bg-white/80 backdrop-blur-md border-t border-[#f3f4f6] p-4 shadow-[0_-4px_12px_rgba(0,0,0,0.03)] z-10 pb-10">
+          <div className="flex items-center justify-between mb-4 px-2">
+            <span className="text-[14px] font-medium text-[#6a7282]">선택된 정산 예정 금액</span>
+            <span className="text-[18px] font-semibold text-[#55d2c3]">
               {selectedUnsettledAmount.toLocaleString()}원
             </span>
           </div>
           <Button 
-            className="w-full text-base h-14 rounded-xl font-bold"
+            className="w-full text-[16px] h-14 rounded-[16px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
             onClick={handleCalculate}
             disabled={isCalculating}
           >
-            {isCalculating ? "계산 중..." : "정산하기"}
+            {isCalculating ? "계산 중..." : "정산 결과 확인하기"}
           </Button>
         </div>
       )}
 
-      {/* 정산 모달 (Preview) - 프리미엄 리뉴얼 */}
+      {/* 정산 모달 (Preview) */}
       {isPreviewModalOpen && previewData && (() => {
-        const { user } = useAuthStore();
-        const mySummary = previewData.memberSummaries.find(m => m.memberName === user?.username);
-        
-        // 내 관련 송금 내역 필터링
-        const myTransfers = previewData.transfers.filter(
-          t => (mySummary && (t.senderId === mySummary.memberId || t.receiverId === mySummary.memberId))
-        );
-        
-        // 타인 간 송금 내역
+        const mySummary = user 
+          ? previewData.memberSummaries.find(m => m.nickname.trim() === user.username.trim()) 
+          : null;
+
+        const myTransfers = mySummary 
+          ? previewData.transfers.filter(
+              t => String(t.fromMemberId) === String(mySummary.memberId) || 
+                   String(t.toMemberId) === String(mySummary.memberId)
+            )
+          : [];
+
         const otherTransfers = previewData.transfers.filter(
-          t => !(mySummary && (t.senderId === mySummary.memberId || t.receiverId === mySummary.memberId))
+          t => !myTransfers.includes(t)
         );
 
         return (
           <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center bg-black/60 backdrop-blur-md p-0 sm:p-4 transition-all duration-300">
-            <div className="w-full max-w-md overflow-hidden rounded-t-[32px] sm:rounded-[32px] bg-white shadow-2xl animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-4 duration-500">
-              {/* 모달 핸들 (모바일용) */}
+            <div className="w-full max-w-md overflow-hidden rounded-t-[32px] sm:rounded-[32px] bg-white shadow-2xl animate-in slide-in-from-bottom-full duration-500">
               <div className="flex justify-center pt-3 pb-1 sm:hidden">
                 <div className="h-1.5 w-12 rounded-full bg-slate-200" />
               </div>
 
               <div className="px-6 py-6 sm:px-8">
-                <header className="mb-8 text-center">
-                  <h3 className="text-[22px] font-black text-[#101828] mb-1">정산 미리보기</h3>
-                  <p className="text-[14px] font-medium text-[#6a7282]">송금 내역을 확인하고 정산을 완료하세요</p>
+                <header className="mb-10 text-center">
+                  <h3 className="text-[20px] font-semibold text-[#101828] mb-1.5">정산 미리보기</h3>
+                  <p className="text-[13px] font-medium text-[#6a7282]">송금 내역을 확인하고 정산을 완료하세요</p>
                 </header>
 
-                {/* 1. 나의 정산 요약 섹션 */}
                 {mySummary ? (
-                  <div className="mb-8 space-y-4">
-                    <div className="flex items-center gap-2 mb-3">
-                      <div className="size-2 rounded-full bg-primary" />
-                      <h4 className="text-[15px] font-bold text-[#101828]">나의 정산 현황</h4>
+                  <div className="mb-10 overflow-hidden rounded-[24px] border border-[#f3f4f6] bg-white">
+                    <div className="flex items-center justify-between border-b border-[#f3f4f6] px-5 py-4">
+                      <span className="text-[13px] font-medium text-[#6a7282]">내가 지불한 돈</span>
+                      <span className="text-[15px] font-semibold text-[#101828]">{Math.floor(mySummary.paidAmount).toLocaleString()}원</span>
                     </div>
-                    <div className="grid grid-cols-3 gap-3">
-                      <div className="rounded-2xl bg-slate-50 p-3 text-center border border-slate-100">
-                        <p className="text-[11px] font-bold text-slate-400 uppercase mb-1">내가 쓴 돈</p>
-                        <p className="text-[14px] font-black text-[#101828]">{mySummary.paidAmount.toLocaleString()}</p>
-                      </div>
-                      <div className="rounded-2xl bg-slate-50 p-3 text-center border border-slate-100">
-                        <p className="text-[11px] font-bold text-slate-400 uppercase mb-1">내 몫</p>
-                        <p className="text-[14px] font-black text-[#101828]">{mySummary.shareAmount.toLocaleString()}</p>
-                      </div>
-                      <div className={cn(
-                        "rounded-2xl p-3 text-center border ring-2 ring-inset transition-all",
-                        mySummary.balanceAmount > 0 
-                          ? "bg-green-50 border-green-100 ring-green-500/10 text-green-700" 
-                          : mySummary.balanceAmount < 0 
-                            ? "bg-orange-50 border-orange-100 ring-orange-500/10 text-orange-700"
-                            : "bg-slate-50 border-slate-100 ring-slate-100 text-slate-500"
-                      )}>
-                        <p className="text-[11px] font-bold uppercase mb-1">
-                          {mySummary.balanceAmount > 0 ? "받을 돈" : "보낼 돈"}
-                        </p>
-                        <p className="text-[14px] font-black">{Math.abs(mySummary.balanceAmount).toLocaleString()}</p>
-                      </div>
+                    <div className="flex items-center justify-between border-b border-[#f3f4f6] px-5 py-4">
+                      <span className="text-[13px] font-medium text-[#6a7282]">내가 사용한 돈</span>
+                      <span className="text-[15px] font-semibold text-[#101828]">{Math.floor(mySummary.usedAmount).toLocaleString()}원</span>
+                    </div>
+                    <div className="flex items-center justify-between px-5 py-5 bg-[#55d2c3]/5">
+                      <span className="text-[14px] font-semibold text-[#101828]">
+                        {mySummary.balanceAmount > 0 ? "받을 금액" : "보낼 금액"}
+                      </span>
+                      <span className="text-[20px] font-semibold text-[#55d2c3]">
+                        {Math.floor(Math.abs(mySummary.balanceAmount)).toLocaleString()}원
+                      </span>
                     </div>
                   </div>
                 ) : (
@@ -337,43 +352,30 @@ export function SettlementView() {
                   </div>
                 )}
 
-                {/* 2. 상세 송금 내역 */}
-                <div className="max-h-[320px] overflow-y-auto pr-1 space-y-4 custom-scrollbar">
-                  {/* 내 관련 내역 강조 */}
+                <div className="max-h-[320px] overflow-y-auto pr-1 space-y-4 custom-scrollbar pb-4">
                   {myTransfers.length > 0 && (
                     <div className="space-y-3">
                       {myTransfers.map((transfer, idx) => {
-                        const isISend = transfer.senderId === mySummary?.memberId;
-                        const partner = previewData.memberSummaries.find(
-                          m => m.memberId === (isISend ? transfer.receiverId : transfer.senderId)
-                        );
+                        const isISend = String(transfer.fromMemberId) === String(mySummary?.memberId);
+                        const partnerName = isISend ? transfer.toNickname : transfer.fromNickname;
                         return (
-                          <div key={`my-${idx}`} className={cn(
-                            "group relative flex items-center justify-between rounded-2xl p-4 border transition-all hover:shadow-md",
-                            isISend ? "bg-orange-50/50 border-orange-100" : "bg-green-50/50 border-green-100"
-                          )}>
+                          <div key={`my-${idx}`} className="group flex items-center justify-between rounded-[20px] bg-white border border-[#f3f4f6] p-4">
                             <div className="flex items-center gap-3">
-                              <div className={cn(
-                                "flex size-10 items-center justify-center rounded-full shadow-sm",
-                                isISend ? "bg-orange-500 text-white" : "bg-green-500 text-white"
-                              )}>
+                              <div className="flex size-10 items-center justify-center rounded-full bg-[#55d2c3]/10 text-[#55d2c3]">
                                 {isISend ? <ArrowUpRight size={18} /> : <ArrowDownLeft size={18} />}
                               </div>
                               <div>
-                                <p className="text-[12px] font-bold text-slate-400 uppercase tracking-tight">
+                                <p className="text-[12px] font-medium text-[#6a7282]">
                                   {isISend ? "내가 보내기" : "나에게 보내기"}
                                 </p>
-                                <p className="text-[15px] font-black text-[#101828]">
-                                  {isISend ? partner?.memberName : partner?.memberName}
+                                <p className="text-[15px] font-semibold text-[#101828]">
+                                  {partnerName}
                                 </p>
                               </div>
                             </div>
                             <div className="text-right">
-                              <p className={cn(
-                                "text-[18px] font-black",
-                                isISend ? "text-orange-600" : "text-green-600"
-                              )}>
-                                {isISend ? "-" : "+"}{transfer.amount.toLocaleString()}원
+                              <p className="text-[15px] font-semibold text-[#55d2c3]">
+                                {Math.floor(transfer.amount).toLocaleString()}원
                               </p>
                             </div>
                           </div>
@@ -382,27 +384,20 @@ export function SettlementView() {
                     </div>
                   )}
 
-                  {/* 타인 간 내역 요약 */}
                   {otherTransfers.length > 0 && (
-                    <div className="pt-2 border-t border-slate-100">
-                      <button className="flex w-full items-center justify-between py-2 px-1">
-                        <span className="text-[13px] font-bold text-slate-400 uppercase tracking-wider">멤버 간 송금 ({otherTransfers.length})</span>
-                      </button>
-                      <div className="space-y-2 mt-2">
-                        {otherTransfers.map((transfer, idx) => {
-                          const sender = previewData.memberSummaries.find(m => m.memberId === transfer.senderId);
-                          const receiver = previewData.memberSummaries.find(m => m.memberId === transfer.receiverId);
-                          return (
-                            <div key={`other-${idx}`} className="flex items-center justify-between rounded-xl bg-slate-50/50 px-4 py-3 border border-slate-100/50">
-                              <div className="flex items-center gap-3">
-                                <span className="text-[14px] font-bold text-[#344054]">{sender?.memberName}</span>
-                                <ArrowRight size={12} className="text-slate-300" />
-                                <span className="text-[14px] font-bold text-[#344054]">{receiver?.memberName}</span>
-                              </div>
-                              <span className="text-[14px] font-black text-slate-600">{transfer.amount.toLocaleString()}원</span>
+                    <div className="pt-2 border-t border-[#f3f4f6]">
+                      <p className="text-[12px] font-semibold text-[#99a1af] uppercase tracking-wider mb-3 px-1">멤버 간 송금 ({otherTransfers.length})</p>
+                      <div className="space-y-2">
+                        {otherTransfers.map((transfer, idx) => (
+                          <div key={`other-${idx}`} className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-4 py-3 border border-[#f3f4f6]">
+                            <div className="flex items-center gap-3">
+                              <span className="text-[13px] font-semibold text-[#344054]">{transfer.fromNickname}</span>
+                              <ArrowRight size={12} className="text-[#99a1af]" />
+                              <span className="text-[13px] font-semibold text-[#344054]">{transfer.toNickname}</span>
                             </div>
-                          );
-                        })}
+                            <span className="text-[13px] font-semibold text-[#55d2c3]">{Math.floor(transfer.amount).toLocaleString()}원</span>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   )}
@@ -412,30 +407,29 @@ export function SettlementView() {
                       <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-slate-50">
                         <MinusCircle className="text-slate-200" size={32} />
                       </div>
-                      <p className="text-[15px] font-bold text-[#101828]">송금할 내역이 없어요</p>
+                      <p className="text-[15px] font-semibold text-[#101828]">송금할 내역이 없어요</p>
                       <p className="text-[13px] text-slate-400 mt-1">모든 지출 비율이 완벽하게 일치합니다!</p>
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* 하단 액션 버튼 */}
-              <div className="flex flex-col gap-3 bg-[#fafbfc] border-t border-[#f3f4f6] px-6 py-6 sm:px-8 pb-10 sm:pb-8">
+              <div className="flex flex-col gap-3 bg-[#fafbfc] border-t border-[#f3f4f6] px-6 py-6 sm:px-8 pb-12 sm:pb-8">
                 <div className="flex gap-3">
                   <Button 
                     variant="outline" 
-                    className="flex-1 h-13 rounded-2xl text-[15px] font-bold border-[#e5e7eb] bg-white hover:bg-slate-50 transition-all"
+                    className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold border-[#e5e7eb] bg-white text-[#4a5565]"
                     onClick={() => setIsPreviewModalOpen(false)}
                     disabled={isCompleting}
                   >
-                    나중에 하기
+                    나중에
                   </Button>
                   <Button 
-                    className="flex-[2] h-13 rounded-2xl text-[15px] font-bold bg-primary shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all"
+                    className="flex-[2] h-14 rounded-[16px] text-[15px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
                     onClick={handleComplete}
                     disabled={isCompleting}
                   >
-                    {isCompleting ? "정산 완료 중..." : "확인 및 정산 완료"}
+                    {isCompleting ? "완료 중..." : "정산 완료"}
                   </Button>
                 </div>
               </div>
@@ -443,7 +437,6 @@ export function SettlementView() {
           </div>
         );
       })()}
-
     </AppShell>
   );
 }

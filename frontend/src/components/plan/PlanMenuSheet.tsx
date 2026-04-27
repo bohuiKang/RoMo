@@ -11,14 +11,31 @@ export type PlanMenuSheetProps = {
   open: boolean;
   onClose: () => void;
   isOwner?: boolean;
+  sharedBudgetEnabled?: boolean;
 };
 
-export function PlanMenuSheet({ planId, open, onClose, isOwner }: PlanMenuSheetProps) {
+export function PlanMenuSheet({
+  planId,
+  open,
+  onClose,
+  isOwner = false,
+  sharedBudgetEnabled = false,
+}: PlanMenuSheetProps) {
   const router = useRouter();
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [budgetSetupConfirmOpen, setBudgetSetupConfirmOpen] = useState(false);
 
   function handleOverlayClick(e: React.MouseEvent<HTMLDivElement>) {
-    if (e.target === e.currentTarget && !exitConfirmOpen) onClose();
+    if (e.target === e.currentTarget && !exitConfirmOpen && !budgetSetupConfirmOpen) onClose();
+  }
+
+  function handleBudgetClick() {
+    if (!sharedBudgetEnabled) {
+      setBudgetSetupConfirmOpen(true);
+    } else {
+      onClose();
+      router.push(`/plans/${planId}/budget`);
+    }
   }
 
   return (
@@ -62,11 +79,7 @@ export function PlanMenuSheet({ planId, open, onClose, isOwner }: PlanMenuSheetP
             </button> */}
             {isOwner && (
               <button
-                onClick={() => {
-                  if (!planId) return;
-                  router.push(`/plans/${planId}/members`);
-                  onClose();
-                }}
+                onClick={() => { router.push(`/plans/${planId}/members`); onClose(); }}
                 className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
               >
                 <Users className="size-[18px] text-[#101828]" strokeWidth={2} />
@@ -74,26 +87,23 @@ export function PlanMenuSheet({ planId, open, onClose, isOwner }: PlanMenuSheetP
               </button>
             )}
             <button
-              onClick={() => {
-                if (!planId) return;
-                router.push(`/plans/${planId}/settlement`);
-                onClose();
-              }}
+              onClick={() => { router.push(`/plans/${planId}/settlement`); onClose(); }}
               className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
             >
               <Calculator className="size-[18px] text-[#101828]" strokeWidth={2} />
               <span className="text-[16px] font-medium leading-[24px] text-[#101828]">정산 관리</span>
             </button>
-            <button className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]">
-              <Wallet className="size-[18px] text-[#101828]" strokeWidth={2} />
-              <span className="text-[16px] font-medium leading-[24px] text-[#101828]">공금 관리</span>
-            </button>
+            {isOwner && (
+              <button
+                onClick={handleBudgetClick}
+                className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
+              >
+                <Wallet className="size-[18px] text-[#101828]" strokeWidth={2} />
+                <span className="text-[16px] font-medium leading-[24px] text-[#101828]">공금 관리</span>
+              </button>
+            )}
             <button
-              onClick={() => {
-                if (!planId) return;
-                router.push(`/plans/${planId}/settings`);
-                onClose();
-              }}
+              onClick={() => { router.push(`/plans/${planId}/settings`); onClose(); }}
               className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
             >
               <Settings className="size-[18px] text-[#101828]" strokeWidth={2} />
@@ -126,6 +136,21 @@ export function PlanMenuSheet({ planId, open, onClose, isOwner }: PlanMenuSheetP
           onClose();
         }}
         onCancel={() => setExitConfirmOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={budgetSetupConfirmOpen}
+        title="공금 사용을 설정하시겠습니까?"
+        description={`한번 설정하면 끌 수 없습니다.\n공금 관리를 시작하시겠습니까?`}
+        confirmLabel="시작하기"
+        confirmVariant="primary"
+        cancelLabel="취소"
+        onConfirm={() => {
+          setBudgetSetupConfirmOpen(false);
+          onClose();
+          router.push(`/plans/${planId}/budget`);
+        }}
+        onCancel={() => setBudgetSetupConfirmOpen(false)}
       />
     </>
   );

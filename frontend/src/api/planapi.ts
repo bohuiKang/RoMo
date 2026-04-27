@@ -7,6 +7,8 @@ import type {
   PersonalBudgetResponse,
   PlanMemberResponse,
   ExpenseResponse,
+  BudgetCreateRequest,
+  BudgetUpdateRequest,
 } from "@/types/plan";
 
 /**
@@ -40,9 +42,20 @@ export function getPlanExpenses(planId: number) {
   return apiRequest<ExpenseResponse[]>(`/api/expense/plan/${planId}`);
 }
 
-/**
- * 플랜의 소유자(owner)를 신규 사용자에게 이전합니다.
- */
+export function createPlanBudget(planId: number, body: BudgetCreateRequest) {
+  return apiRequest<string>(`/api/plans/${planId}/budget`, {
+    method: "POST",
+    body,
+  });
+}
+
+export function updatePlanBudget(planId: number, body: BudgetUpdateRequest) {
+  return apiRequest<string>(`/api/plans/${planId}/budget`, {
+    method: "PATCH",
+    body,
+  });
+}
+
 export function transferPlanOwner(planId: number, newOwnerUserId: number) {
   return apiRequest<void>(`/api/plans/${planId}/owner`, {
     method: "PATCH",

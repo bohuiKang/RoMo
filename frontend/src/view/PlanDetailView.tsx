@@ -462,7 +462,18 @@ export function PlanDetailView() {
     return () => {
       cancelled = true;
     };
-  }, [isInvalidId, planId, retryCount]);
+  }, [isInvalidId, planId, retryCount, user]);
+
+  useEffect(() => {
+    function handleBudgetSaved(e: Event) {
+      const { planId: savedPlanId } = (e as CustomEvent<{ planId: number }>).detail;
+      if (savedPlanId === planId) {
+        setRetryCount((c) => c + 1);
+      }
+    }
+    window.addEventListener("plan-budget-saved", handleBudgetSaved);
+    return () => window.removeEventListener("plan-budget-saved", handleBudgetSaved);
+  }, [planId]);
 
   return (
     <>
@@ -698,6 +709,7 @@ export function PlanDetailView() {
         open={menuSheetOpen}
         onClose={() => setMenuSheetOpen(false)}
         isOwner={isCurrentUserOwner}
+        sharedBudgetEnabled={data?.publicBudget?.totalBudget != null}
       />
     </>
   );

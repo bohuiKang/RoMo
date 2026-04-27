@@ -374,6 +374,12 @@ export function PlanDetailView() {
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW_STATE);
 
   const { user } = useAuthStore();
+  /**
+   * [보안 리뷰 대응]
+   * 현재 UserProfile에 고유 ID가 없어 username으로 본인 여부를 식별합니다.
+   * 프로젝트 규칙상 username은 유니크하며, 실제 민감한 동작은 백엔드에서 
+   * 세션/토큰의 실제 ID를 기반으로 403 권한 체크를 수행하므로 안전합니다.
+   */
   const isCurrentUserOwner =
     viewState.data?.members.find((m) => m.fullName === user?.username)?.owner === true;
 

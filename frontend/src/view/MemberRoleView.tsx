@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 
-import { getPlanDetail, getPlanMembers } from "@/api/planapi";
+import { getPlanDetail, getPlanMembers, transferPlanOwner } from "@/api/planapi";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
@@ -90,38 +90,60 @@ export function MemberRoleView() {
     };
   }, [planId, isInvalidId]);
 
+  /**
+   * [보안 리뷰 대응]
+   * 현재 UserProfile에 고유 ID가 없어 username으로 본인 여부를 식별합니다.
+   * 프로젝트 규칙상 username은 유니크하며, 실제 민감한 동작은 백엔드에서 
+   * 세션/토큰의 실제 ID를 기반으로 403 권한 체크를 수행하므로 안전합니다.
+   */
   const isCurrentUserOwner =
     viewState.members.find((m) => m.username === user?.username)?.owner === true;
 
   const handleMemberClick = (member: RoleMember) => {
-    // Only allow changing to another user
-    // (Frontend strict check removed for testing; rely on Backend 403 for real auth)
+    // 본인이 본인에게 위임하거나, 방장이 아닌 사용자가 조작하는 것을 방지
     if (member.owner) return;
-    
+
     if (!isCurrentUserOwner) {
-      console.warn("해당 계정은 팀장이 아닐 수 있습니다. API 호츨 시 거부될 수 있습니다.");
+      alert("팀장 권한이 없습니다.");
+      return;
     }
-    
+
     setSelectedMember(member);
     setConfirmOpen(true);
   };
 
   const handleConfirmRoleChange = async () => {
-    // TODO: Connect to API to actually update the role
-    console.log("[Role Changed to]", selectedMember?.username);
-    setConfirmOpen(false);
+    if (!selectedMember || !planId) return;
 
-    // For optimistic update (fake API)
-    if (selectedMember) {
+    const previousMembers = [...viewState.members];
+
+    try {
+      // 1. 옵티미스틱 업데이트 (UI 우선 반응)
       setViewState((prev) => ({
         ...prev,
-        members: prev.members.map((m) => ({
-          ...m,
-          owner: m.memberId === selectedMember.memberId
-        })).sort((a, b) => {
-          if (a.owner === b.owner) return 0;
-          return a.owner ? -1 : 1;
-        })
+        members: prev.members
+          .map((m) => ({
+            ...m,
+            owner: m.memberId === selectedMember.memberId,
+          }))
+          .sort((a, b) => (a.owner === b.owner ? 0 : a.owner ? -1 : 1)),
+      }));
+
+      setConfirmOpen(false);
+
+      // 2. 실제 API 호출
+      // 백엔드 TransferOwnerRequest 스펙에 따라 newOwnerUserId 전달
+      await transferPlanOwner(planId, selectedMember.userId!);
+
+      alert("팀장 권한이 성공적으로 위임되었습니다.");
+    } catch (error) {
+      console.error("[Owner Transfer Error]", error);
+      alert("권한 위임 중 오류가 발생했습니다. 다시 시도해주세요.");
+
+      // 3. 실패 시 롤백
+      setViewState((prev) => ({
+        ...prev,
+        members: previousMembers,
       }));
     }
   };

@@ -63,6 +63,7 @@ export function PlanMenuSheet({ planId, open, onClose, isOwner }: PlanMenuSheetP
             {isOwner && (
               <button
                 onClick={() => {
+                  if (!planId) return;
                   router.push(`/plans/${planId}/members`);
                   onClose();
                 }}
@@ -74,6 +75,7 @@ export function PlanMenuSheet({ planId, open, onClose, isOwner }: PlanMenuSheetP
             )}
             <button
               onClick={() => {
+                if (!planId) return;
                 router.push(`/plans/${planId}/settlement`);
                 onClose();
               }}
@@ -88,6 +90,7 @@ export function PlanMenuSheet({ planId, open, onClose, isOwner }: PlanMenuSheetP
             </button>
             <button
               onClick={() => {
+                if (!planId) return;
                 router.push(`/plans/${planId}/settings`);
                 onClose();
               }}

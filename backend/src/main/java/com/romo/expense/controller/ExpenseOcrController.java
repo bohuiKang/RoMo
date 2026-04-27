@@ -1,6 +1,7 @@
 package com.romo.expense.controller;
 
 import com.romo.common.dto.ApiResponse;
+import com.romo.expense.config.OcrWebhookProperties;
 import com.romo.expense.dto.OcrWebhookEvent;
 import com.romo.expense.dto.OcrWebhookRequest;
 import com.romo.expense.entity.ExpenseOcr;
@@ -10,7 +11,6 @@ import com.romo.expense.service.OcrWebhookService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,7 +20,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.util.StringUtils;
 
 import java.util.Map;
 import java.util.UUID;
@@ -34,9 +33,7 @@ public class ExpenseOcrController {
     private final ExpenseOcrRepository expenseOcrRepository;
     private final OcrMessageProducer ocrMessageProducer;
     private final OcrWebhookService ocrWebhookService;
-
-    @Value("${romo.ocr.webhook-secret:}")
-    private String webhookSecret;
+    private final OcrWebhookProperties ocrWebhookProperties;
 
     @Operation(
             summary = "Request receipt OCR scan",
@@ -77,7 +74,7 @@ public class ExpenseOcrController {
             @RequestHeader(value = "X-OCR-WEBHOOK-SECRET", required = false) String receivedSecret,
             @RequestBody OcrWebhookRequest request
     ) {
-        if (StringUtils.hasText(webhookSecret) && !webhookSecret.equals(receivedSecret)) {
+        if (ocrWebhookProperties.isSecretConfigured() && !ocrWebhookProperties.getSecret().equals(receivedSecret)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ApiResponse.error(HttpStatus.UNAUTHORIZED.value(), "Invalid OCR webhook secret"));
         }

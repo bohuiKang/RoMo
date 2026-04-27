@@ -46,6 +46,23 @@ type ExpenseGroup = {
   items: ExpenseItem[];
 };
 
+type FetchedData = {
+  plan: PlanDetailResponse;
+  publicBudget: PlanBudgetResponse | null;
+  personalBudget: PersonalBudgetResponse | null;
+  members: Member[];
+  expenseGroups: ExpenseGroup[];
+  categoryStats: CategoryStat[];
+  memberStats: MemberStatItem[];
+};
+
+type ViewState = {
+  status: "loading" | "error" | "success";
+  forPlanId: number | null;
+  forRetryCount: number;
+  data: FetchedData | null;
+};
+
 type TabType = "expense" | "stats";
 
 // ─── 상수 ─────────────────────────────────────────────────────────────────────
@@ -236,62 +253,85 @@ function ExpenseCard({ item }: { item: ExpenseItem }) {
 
 // ─── 메인 뷰 ─────────────────────────────────────────────────────────────────
 
+const INITIAL_VIEW_STATE: ViewState = {
+  status: "loading",
+  forPlanId: null,
+  forRetryCount: -1,
+  data: null,
+};
+
 export function PlanDetailView() {
   const params = useParams();
   const planId = Number(params.planId);
 
   const [activeTab, setActiveTab] = useState<TabType>("expense");
+  const [retryCount, setRetryCount] = useState(0);
+  const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW_STATE);
 
-  const [plan, setPlan] = useState<PlanDetailResponse | null>(null);
-  const [publicBudget, setPublicBudget] = useState<PlanBudgetResponse | null>(null);
-  const [personalBudget, setPersonalBudget] = useState<PersonalBudgetResponse | null>(null);
-  const [members, setMembers] = useState<Member[]>([]);
-  const [expenseGroups, setExpenseGroups] = useState<ExpenseGroup[]>([]);
-  const [categoryStats, setCategoryStats] = useState<CategoryStat[]>([]);
-  const [memberStats, setMemberStats] = useState<MemberStatItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  // loading/error/data는 viewState에서 파생 — effect 내 동기 setState 없음
+  const isInvalidId = !planId || isNaN(planId);
+  const loading =
+    !isInvalidId &&
+    (viewState.forPlanId !== planId || viewState.forRetryCount !== retryCount);
+  const criticalError =
+    isInvalidId ||
+    (viewState.status === "error" &&
+      viewState.forPlanId === planId &&
+      viewState.forRetryCount === retryCount);
+  const data = !loading && !criticalError ? viewState.data : null;
 
   useEffect(() => {
-    if (!planId || isNaN(planId)) {
-      setLoading(false);
-      return;
-    }
+    if (!planId || isNaN(planId)) return;
 
-    async function load() {
-      setLoading(true);
+    let cancelled = false;
 
-      const [planRes, budgetRes, personalRes, membersRes, expensesRes] = await Promise.allSettled([
-        getPlanDetail(planId),
-        getPlanBudget(planId),
-        getPersonalBudget(planId),
-        getPlanMembers(planId),
-        getPlanExpenses(planId),
-      ]);
+    (async () => {
+      const [planRes, budgetRes, personalRes, membersRes, expensesRes] =
+        await Promise.allSettled([
+          getPlanDetail(planId),
+          getPlanBudget(planId),
+          getPersonalBudget(planId),
+          getPlanMembers(planId),
+          getPlanExpenses(planId),
+        ]);
 
-      if (planRes.status === "fulfilled") setPlan(planRes.value);
-      if (budgetRes.status === "fulfilled") setPublicBudget(budgetRes.value);
-      if (personalRes.status === "fulfilled") setPersonalBudget(personalRes.value);
+      if (cancelled) return;
+
+      if (planRes.status === "rejected") {
+        setViewState({ status: "error", forPlanId: planId, forRetryCount: retryCount, data: null });
+        return;
+      }
 
       const membersData = membersRes.status === "fulfilled" ? (membersRes.value ?? []) : [];
       const expensesData = expensesRes.status === "fulfilled" ? (expensesRes.value ?? []) : [];
-
       const memberMap = buildMemberMap(membersData);
-      setMembers(Array.from(memberMap.values()));
-      setExpenseGroups(groupExpensesByDate(expensesData, memberMap));
-      setCategoryStats(buildCategoryStats(expensesData));
-      setMemberStats(buildMemberStats(expensesData, memberMap));
 
-      setLoading(false);
-    }
+      setViewState({
+        status: "success",
+        forPlanId: planId,
+        forRetryCount: retryCount,
+        data: {
+          plan: planRes.value,
+          publicBudget: budgetRes.status === "fulfilled" ? budgetRes.value : null,
+          personalBudget: personalRes.status === "fulfilled" ? personalRes.value : null,
+          members: Array.from(memberMap.values()),
+          expenseGroups: groupExpensesByDate(expensesData, memberMap),
+          categoryStats: buildCategoryStats(expensesData),
+          memberStats: buildMemberStats(expensesData, memberMap),
+        },
+      });
+    })();
 
-    load();
-  }, [planId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [planId, retryCount]);
 
   return (
     <AppShell className="bg-[#f9fafb]">
       {/* 상단 서브 헤더 */}
       <DetailHeader
-        title={plan?.title ?? ""}
+        title={data?.plan?.title ?? ""}
         right={
           <button type="button" aria-label="메뉴" className="flex items-center">
             <Menu className="size-[25px]" strokeWidth={2} />
@@ -302,137 +342,158 @@ export function PlanDetailView() {
       {/* 스크롤 가능한 본문 */}
       <main className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 pb-6 pt-2">
 
-        {/* 여행 대표 이미지 */}
-        {plan?.thumbnail && (
-          <div className="overflow-hidden rounded-[24px] shadow-[0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={plan.thumbnail}
-              alt={plan.title}
-              className="h-[160px] w-full object-cover"
-            />
+        {/* 플랜 정보 로드 실패 */}
+        {criticalError && (
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
+            <p className="text-[16px] font-medium text-[#101828]">플랜 정보를 불러오지 못했습니다.</p>
+            <button
+              type="button"
+              onClick={() => setRetryCount((c) => c + 1)}
+              className="rounded-[12px] bg-[#55d2c3] px-6 py-2.5 text-[14px] font-medium text-white"
+            >
+              다시 시도
+            </button>
           </div>
         )}
 
-        {/* 공금 */}
-        {!loading && (
-          <div className="flex flex-col gap-1.5">
-            <p className="text-[14px] leading-5 text-[#6a7282]">공금</p>
-            <p className="text-[0px] font-bold leading-none text-[#101828]">
-              <span className="text-[36px] leading-10">
-                {(publicBudget?.totalSpent ?? 0).toLocaleString()}
-              </span>
-              {publicBudget?.totalBudget != null && (
-                <span className="text-[16px] font-semibold leading-10 text-[#6a7282]">
-                  /{publicBudget.totalBudget.toLocaleString()}
-                </span>
-              )}
-            </p>
-          </div>
-        )}
-
-        {/* 개인 지출 */}
-        {!loading && (
-          <div className="flex flex-col gap-1.5">
-            <p className="text-[14px] leading-5 text-[#6a7282]">개인 지출</p>
-            <p className="text-[0px] font-bold leading-none text-[#101828]">
-              <span className="text-[36px] leading-10">
-                {(personalBudget?.totalSpent ?? 0).toLocaleString()}
-              </span>
-              {personalBudget?.budgetAmount != null && (
-                <span className="text-[16px] font-semibold leading-10 text-[#6a7282]">
-                  /{personalBudget.budgetAmount.toLocaleString()}
-                </span>
-              )}
-            </p>
-          </div>
-        )}
-
-        {/* 멤버 */}
-        <div className="flex items-center justify-between">
-          <span className="text-[14px] font-semibold leading-5 text-[#364153]">멤버</span>
-          <div className="flex items-center gap-1">
-            <div className="flex items-center pr-2">
-              {members.map((m, i) => (
-                <Avatar
-                  key={m.id}
-                  name={m.name}
-                  imageUrl={m.profileImageUrl ?? undefined}
-                  variant={m.variant}
-                  className={cn("size-10 border-2 border-background text-[16px]", i > 0 && "-ml-2")}
+        {!criticalError && (
+          <>
+            {/* 여행 대표 이미지 */}
+            {data?.plan?.thumbnail && (
+              <div className="overflow-hidden rounded-[24px] shadow-[0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={data.plan.thumbnail}
+                  alt={data.plan.title}
+                  className="h-[160px] w-full object-cover"
                 />
-              ))}
+              </div>
+            )}
+
+            {/* 공금 */}
+            {!loading && (
+              <div className="flex flex-col gap-1.5">
+                <p className="text-[14px] leading-5 text-[#6a7282]">공금</p>
+                <p className="text-[0px] font-bold leading-none text-[#101828]">
+                  <span className="text-[36px] leading-10">
+                    {(data?.publicBudget?.totalSpent ?? 0).toLocaleString()}
+                  </span>
+                  {data?.publicBudget?.totalBudget != null && (
+                    <span className="text-[16px] font-semibold leading-10 text-[#6a7282]">
+                      /{data.publicBudget.totalBudget.toLocaleString()}
+                    </span>
+                  )}
+                </p>
+              </div>
+            )}
+
+            {/* 개인 지출 */}
+            {!loading && (
+              <div className="flex flex-col gap-1.5">
+                <p className="text-[14px] leading-5 text-[#6a7282]">개인 지출</p>
+                <p className="text-[0px] font-bold leading-none text-[#101828]">
+                  <span className="text-[36px] leading-10">
+                    {(data?.personalBudget?.totalSpent ?? 0).toLocaleString()}
+                  </span>
+                  {data?.personalBudget?.budgetAmount != null && (
+                    <span className="text-[16px] font-semibold leading-10 text-[#6a7282]">
+                      /{data.personalBudget.budgetAmount.toLocaleString()}
+                    </span>
+                  )}
+                </p>
+              </div>
+            )}
+
+            {/* 멤버 */}
+            <div className="flex items-center justify-between">
+              <span className="text-[14px] font-semibold leading-5 text-[#364153]">멤버</span>
+              <div className="flex items-center gap-1">
+                <div className="flex items-center pr-2">
+                  {(data?.members ?? []).map((m, i) => (
+                    <Avatar
+                      key={m.id}
+                      name={m.name}
+                      imageUrl={m.profileImageUrl ?? undefined}
+                      variant={m.variant}
+                      className={cn("size-10 border-2 border-background text-[16px]", i > 0 && "-ml-2")}
+                    />
+                  ))}
+                </div>
+                <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-background bg-[#e5e7eb]">
+                  <UserRoundPlus className="size-5 text-[#6a7282]" strokeWidth={1.8} />
+                </span>
+              </div>
             </div>
-            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-background bg-[#e5e7eb]">
-              <UserRoundPlus className="size-5 text-[#6a7282]" strokeWidth={1.8} />
-            </span>
-          </div>
-        </div>
 
-        {/* 기록 추가 버튼 */}
-        <Button
-          fullWidth
-          className="h-14 rounded-[16px] bg-[#55d2c3] text-[16px] font-medium text-white shadow-[0px_1px_3px_0px_rgba(0,0,0,0.1),0px_1px_2px_0px_rgba(0,0,0,0.1)] hover:brightness-95"
-          leftIcon={<Plus className="size-4" strokeWidth={2.5} />}
-        >
-          기록 추가
-        </Button>
-
-        {/* 탭 */}
-        <div className="flex flex-col gap-6">
-          <div className="flex items-center rounded-[16px] bg-[#f3f4f6] p-1">
-            <button
-              type="button"
-              onClick={() => setActiveTab("expense")}
-              className={cn(
-                "flex flex-1 items-center justify-center gap-2 rounded-[14px] border border-transparent py-1.5 text-[14px] font-medium leading-5 transition",
-                activeTab === "expense"
-                  ? "border-black/5 bg-white text-[#0a0a0a] shadow-sm"
-                  : "text-[#6a7282]",
-              )}
+            {/* 기록 추가 버튼 */}
+            <Button
+              fullWidth
+              className="h-14 rounded-[16px] bg-[#55d2c3] text-[16px] font-medium text-white shadow-[0px_1px_3px_0px_rgba(0,0,0,0.1),0px_1px_2px_0px_rgba(0,0,0,0.1)] hover:brightness-95"
+              leftIcon={<Plus className="size-4" strokeWidth={2.5} />}
             >
-              <DollarSign className="size-3.5" strokeWidth={2} />
-              지출 이력
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("stats")}
-              className={cn(
-                "flex flex-1 items-center justify-center gap-2 rounded-[14px] border border-transparent py-1.5 text-[14px] font-medium leading-5 transition",
-                activeTab === "stats"
-                  ? "border-black/5 bg-white text-[#0a0a0a] shadow-sm"
-                  : "text-[#6a7282]",
-              )}
-            >
-              <TrendingUp className="size-3.5" strokeWidth={2} />
-              통계/요약
-            </button>
-          </div>
+              기록 추가
+            </Button>
 
-          {/* 탭 콘텐츠 */}
-          {activeTab === "expense" ? (
-            <div className="flex flex-col gap-3">
-              {loading ? (
-                <p className="py-8 text-center text-[14px] text-[#6a7282]">불러오는 중...</p>
-              ) : expenseGroups.length === 0 ? (
-                <p className="py-8 text-center text-[14px] text-[#6a7282]">지출 내역이 없습니다.</p>
+            {/* 탭 */}
+            <div className="flex flex-col gap-6">
+              <div className="flex items-center rounded-[16px] bg-[#f3f4f6] p-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("expense")}
+                  className={cn(
+                    "flex flex-1 items-center justify-center gap-2 rounded-[14px] border border-transparent py-1.5 text-[14px] font-medium leading-5 transition",
+                    activeTab === "expense"
+                      ? "border-black/5 bg-white text-[#0a0a0a] shadow-sm"
+                      : "text-[#6a7282]",
+                  )}
+                >
+                  <DollarSign className="size-3.5" strokeWidth={2} />
+                  지출 이력
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("stats")}
+                  className={cn(
+                    "flex flex-1 items-center justify-center gap-2 rounded-[14px] border border-transparent py-1.5 text-[14px] font-medium leading-5 transition",
+                    activeTab === "stats"
+                      ? "border-black/5 bg-white text-[#0a0a0a] shadow-sm"
+                      : "text-[#6a7282]",
+                  )}
+                >
+                  <TrendingUp className="size-3.5" strokeWidth={2} />
+                  통계/요약
+                </button>
+              </div>
+
+              {/* 탭 콘텐츠 */}
+              {activeTab === "expense" ? (
+                <div className="flex flex-col gap-3">
+                  {loading ? (
+                    <p className="py-8 text-center text-[14px] text-[#6a7282]">불러오는 중...</p>
+                  ) : (data?.expenseGroups ?? []).length === 0 ? (
+                    <p className="py-8 text-center text-[14px] text-[#6a7282]">지출 내역이 없습니다.</p>
+                  ) : (
+                    (data?.expenseGroups ?? []).map((group) => (
+                      <div key={group.date} className="flex flex-col gap-3">
+                        <p className="text-[14px] leading-5 text-[#6a7282]">{group.date}</p>
+                        <div className="flex flex-col gap-3">
+                          {group.items.map((item) => (
+                            <ExpenseCard key={item.id} item={item} />
+                          ))}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
               ) : (
-                expenseGroups.map((group) => (
-                  <div key={group.date} className="flex flex-col gap-3">
-                    <p className="text-[14px] leading-5 text-[#6a7282]">{group.date}</p>
-                    <div className="flex flex-col gap-3">
-                      {group.items.map((item) => (
-                        <ExpenseCard key={item.id} item={item} />
-                      ))}
-                    </div>
-                  </div>
-                ))
+                <PlanStatsTab
+                  categoryStats={data?.categoryStats ?? []}
+                  memberStats={data?.memberStats ?? []}
+                />
               )}
             </div>
-          ) : (
-            <PlanStatsTab categoryStats={categoryStats} memberStats={memberStats} />
-          )}
-        </div>
+          </>
+        )}
       </main>
     </AppShell>
   );

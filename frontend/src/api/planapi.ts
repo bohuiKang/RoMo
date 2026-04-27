@@ -35,9 +35,9 @@ export type PlanBudgetResponse = {
 export type PersonalBudgetResponse = {
   budgetAmount: number | null;
   totalSpent: number;
-  remainingBudget: number;
-  usageRate: number;
-  isOverBudget: boolean;
+  remainingBudget: number | null;
+  usageRate: number | null;
+  isOverBudget: boolean | null;
   currency: string;
 };
 

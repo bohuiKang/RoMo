@@ -12,6 +12,7 @@ services:
 
     depends_on:
       - frontend
+      - n8n
     restart: unless-stopped
 
   jenkins:
@@ -128,6 +129,24 @@ services:
       timeout: 5s
       retries: 5
 
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: n8n
+    expose:
+      - "5678"
+    environment:
+      TZ: Asia/Seoul
+      GENERIC_TIMEZONE: Asia/Seoul
+      N8N_HOST: n8n.zeromemo.site
+      N8N_PORT: 5678
+      N8N_PROTOCOL: https
+      N8N_EDITOR_BASE_URL: https://n8n.zeromemo.site/
+      WEBHOOK_URL: https://n8n.zeromemo.site/
+      N8N_SECURE_COOKIE: "true"
+    volumes:
+      - n8n-data:/home/node/.n8n
+    restart: unless-stopped
+
   redis:
     image: redis:7-alpine
     container_name: deploy-redis
@@ -144,3 +163,4 @@ services:
 volumes:
   jenkins-home:
   deploy-redis-data:
+  n8n-data:

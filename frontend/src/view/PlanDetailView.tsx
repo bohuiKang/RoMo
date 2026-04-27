@@ -15,6 +15,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { MemberAddSheet } from "@/components/plan/MemberAddSheet";
 import { PlanMenuSheet } from "@/components/plan/PlanMenuSheet";
+import { useAuthStore } from "@/stores/auth.store";
 import { cn } from "@/lib/utils/cn";
 import {
   PlanStatsTab,
@@ -40,6 +41,7 @@ type Member = {
   fullName?: string;
   variant?: AvatarVariant;
   profileImageUrl?: string | null;
+  owner?: boolean;
 };
 
 type ExpenseCardItem = {
@@ -162,6 +164,7 @@ function buildMemberMap(members: PlanMemberResponse[]): Map<number, Member> {
       fullName: member.username,
       variant: AVATAR_VARIANTS[index % AVATAR_VARIANTS.length],
       profileImageUrl: member.profileImageUrl,
+      owner: member.owner,
     });
   });
 
@@ -369,6 +372,10 @@ export function PlanDetailView() {
   const [menuSheetOpen, setMenuSheetOpen] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW_STATE);
+
+  const { user } = useAuthStore();
+  const isCurrentUserOwner =
+    viewState.data?.members.find((m) => m.fullName === user?.username)?.owner === true;
 
   const isInvalidId = !Number.isFinite(planId) || planId <= 0;
 
@@ -668,6 +675,7 @@ export function PlanDetailView() {
       <PlanMenuSheet
         open={menuSheetOpen}
         onClose={() => setMenuSheetOpen(false)}
+        isOwner={isCurrentUserOwner}
       />
     </>
   );

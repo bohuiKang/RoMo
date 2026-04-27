@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useParams, useRouter } from "next/navigation";
 import { X, Calendar, Users, Calculator, Wallet, Settings, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -8,9 +9,14 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 export type PlanMenuSheetProps = {
   open: boolean;
   onClose: () => void;
+  isOwner?: boolean;
 };
 
-export function PlanMenuSheet({ open, onClose }: PlanMenuSheetProps) {
+export function PlanMenuSheet({ open, onClose, isOwner }: PlanMenuSheetProps) {
+  const router = useRouter();
+  const params = useParams();
+  const planId = params?.planId;
+
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
 
   function handleOverlayClick(e: React.MouseEvent<HTMLDivElement>) {
@@ -52,14 +58,19 @@ export function PlanMenuSheet({ open, onClose }: PlanMenuSheetProps) {
 
         <div className="flex flex-1 flex-col justify-between overflow-y-auto">
           <div className="flex flex-col gap-1 p-4 pt-0">
-            <button className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]">
+            {/* <button className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]">
               <Calendar className="size-[18px] text-[#101828]" strokeWidth={2} />
               <span className="text-[16px] font-medium leading-[24px] text-[#101828]">캘린더</span>
-            </button>
-            <button className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]">
-              <Users className="size-[18px] text-[#101828]" strokeWidth={2} />
-              <span className="text-[16px] font-medium leading-[24px] text-[#101828]">멤버 권한 설정</span>
-            </button>
+            </button> */}
+            {isOwner && (
+              <button
+                onClick={() => { onClose(); router.push(`/plans/${planId}/members`); }}
+                className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
+              >
+                <Users className="size-[18px] text-[#101828]" strokeWidth={2} />
+                <span className="text-[16px] font-medium leading-[24px] text-[#101828]">멤버 권한 설정</span>
+              </button>
+            )}
             <button className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]">
               <Calculator className="size-[18px] text-[#101828]" strokeWidth={2} />
               <span className="text-[16px] font-medium leading-[24px] text-[#101828]">정산 관리</span>

@@ -2,20 +2,45 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getMyProfile, updateMyProfileImage, updateMyUsername } from "@/api/userapi";
+import { Camera } from "lucide-react";
+import { getMyProfile, onboardUser, uploadProfileImage } from "@/api/userapi";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
+import { AuthSelect } from "@/components/auth/AuthSelect";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils/cn";
 import type { UserProfile } from "@/types/user";
 
-type ImageMode = "social" | "default";
-
 const USERNAME_MAX_LENGTH = 20;
 
+const BANKS = [
+  "NH농협",
+  "KB국민",
+  "신한",
+  "우리",
+  "하나",
+  "IBK기업",
+  "SC제일",
+  "씨티",
+  "대구",
+  "부산",
+  "광주",
+  "제주",
+  "전북",
+  "경남",
+  "새마을",
+  "신협",
+  "상호저축은행",
+  "산림조합",
+  "우체국",
+  "카카오뱅크",
+  "케이뱅크",
+  "토스뱅크",
+];
+
 function resolveInitialUsername(profile: UserProfile) {
-  const trimmed = profile.username.trim();
+  const trimmed = profile.username?.trim();
   if (!trimmed || trimmed === profile.email.trim()) {
     return profile.email.split("@")[0] ?? "";
   }
@@ -26,7 +51,9 @@ export function ProfileSetupForm() {
   const router = useRouter();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [username, setUsername] = useState("");
-  const [imageMode, setImageMode] = useState<ImageMode>("default");
+  const [bankName, setBankName] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [currentImageUrl, setCurrentImageUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -43,7 +70,9 @@ export function ProfileSetupForm() {
 
         setProfile(nextProfile);
         setUsername(resolveInitialUsername(nextProfile));
-        setImageMode(nextProfile.profileImageUrl ? "social" : "default");
+        setBankName(nextProfile.bankName ?? "");
+        setAccountNumber(nextProfile.accountNumber ?? "");
+        setCurrentImageUrl(nextProfile.profileImageUrl ?? null);
       } catch (error) {
         if (isMounted) {
           setErrorMessage(error instanceof Error ? error.message : "프로필을 불러오지 못했습니다.");
@@ -64,17 +93,9 @@ export function ProfileSetupForm() {
 
   const socialImageUrl = profile?.profileImageUrl ?? null;
   const canUseSocialImage = Boolean(socialImageUrl);
-  const previewImageUrl = imageMode === "social" ? socialImageUrl ?? undefined : undefined;
   const trimmedUsername = username.trim();
   const isUsernameValid =
     trimmedUsername.length > 0 && trimmedUsername.length <= USERNAME_MAX_LENGTH;
-
-  const imageHint = useMemo(() => {
-    if (canUseSocialImage) {
-      return "가져온 소셜 프로필을 그대로 쓰거나 기본 이미지로 시작할 수 있어요.";
-    }
-    return "가져온 프로필 사진이 없어서 기본 이미지로 시작할게요.";
-  }, [canUseSocialImage]);
 
   const handleSubmit = async () => {
     if (!profile) {
@@ -89,14 +110,47 @@ export function ProfileSetupForm() {
     setIsSubmitting(true);
     setErrorMessage(null);
 
+    const trimmedBankName = bankName.trim();
+    const trimmedAccountNumber = accountNumber.trim();
+
+    // 은행명이나 계좌번호 중 하나만 입력된 경우 체크
+    if ((trimmedBankName && !trimmedAccountNumber) || (!trimmedBankName && trimmedAccountNumber)) {
+      setErrorMessage("은행명과 계좌번호는 둘 다 입력하거나 둘 다 비워두어야 합니다.");
+      setIsSubmitting(false);
+      return;
+    }
+
     try {
-      await updateMyUsername(trimmedUsername);
-      await updateMyProfileImage(imageMode === "social" ? socialImageUrl : null);
+      await onboardUser({
+        username: trimmedUsername,
+        profileImageUrl: currentImageUrl,
+        bankName: trimmedBankName || undefined,
+        accountNumber: trimmedAccountNumber || undefined,
+      });
       router.replace("/plans");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "프로필 저장에 실패했습니다.");
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      setErrorMessage(null);
+      setIsSubmitting(true);
+      try {
+        const result = await uploadProfileImage(file);
+        // ApiResponse의 data 필드에 URL이 담겨 옵니다.
+        const imageUrl = typeof result === "string" ? result : (result as any).data;
+        setCurrentImageUrl(imageUrl);
+      } catch (error) {
+        setErrorMessage("이미지 업로드에 실패했습니다.");
+        console.error(error);
+      } finally {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -110,18 +164,49 @@ export function ProfileSetupForm() {
 
   return (
     <div className="flex flex-col gap-7">
-      <div className="flex flex-col items-center gap-4 text-center">
-        <Avatar
-          name={trimmedUsername || profile.email}
-          imageUrl={previewImageUrl}
-          size="lg"
-          className="size-24 text-3xl"
-        />
-        <div className="space-y-1">
-          <h1 className="text-[30px] font-bold leading-9 text-[#101828]">프로필 설정</h1>
-          <p className="text-sm leading-6 text-[#6a7282]">
-            로그인은 끝났어요. 이제 보여질 이름과 프로필 사진만 정하면 됩니다.
-          </p>
+      <h1 className="text-[30px] font-bold leading-9 text-[#101828]">프로필 설정</h1>
+
+      {/* 프로필 이미지 섹션 (상단) */}
+      <div className="flex flex-col items-center">
+        <div className="relative">
+          <Avatar
+            name={trimmedUsername || profile.email}
+            imageUrl={currentImageUrl ?? undefined}
+            size="lg"
+            className="size-32 text-4xl shadow-sm"
+          />
+          <label
+            htmlFor="profile-image-upload"
+            className="absolute bottom-1 right-1 flex size-9 cursor-pointer items-center justify-center rounded-full border border-border bg-white text-[#364153] shadow-md transition hover:bg-gray-50 active:scale-95"
+          >
+            <Camera className="size-5" />
+            <input
+              id="profile-image-upload"
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleFileChange}
+            />
+          </label>
+        </div>
+        
+        <div className="mt-4 flex gap-3">
+          <button
+            type="button"
+            onClick={() => setCurrentImageUrl(null)}
+            className="text-xs text-[#6a7282] underline underline-offset-4 hover:text-[#364153]"
+          >
+            기본 이미지로 변경
+          </button>
+          {profile.profileImageUrl && currentImageUrl !== profile.profileImageUrl && (
+            <button
+              type="button"
+              onClick={() => setCurrentImageUrl(profile.profileImageUrl)}
+              className="text-xs text-primary underline underline-offset-4"
+            >
+              소셜 사진으로 복구
+            </button>
+          )}
         </div>
       </div>
 
@@ -141,39 +226,31 @@ export function ProfileSetupForm() {
         />
       </AuthField>
 
-      <AuthField label="프로필 사진" hint={imageHint}>
-        <div className="grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            disabled={!canUseSocialImage}
-            onClick={() => setImageMode("social")}
-            className={cn(
-              "flex min-h-28 flex-col items-center justify-center gap-3 rounded-[24px] border bg-surface p-4 text-sm text-[#364153] transition",
-              imageMode === "social" ? "border-primary shadow-[0_6px_18px_rgba(15,23,42,0.08)]" : "border-border",
-              !canUseSocialImage && "opacity-50",
-            )}
-          >
-            <Avatar
-              name={trimmedUsername || profile.email}
-              imageUrl={socialImageUrl ?? undefined}
-              size="md"
-              className="size-14 text-xl"
-            />
-            <span>소셜 사진 사용</span>
-          </button>
+      <AuthField
+        label="은행명(선택)"
+        htmlFor="profile-setup-bankName"
+        hint="정산을 위한 은행 이름을 선택해 주세요."
+      >
+        <AuthSelect
+          id="profile-setup-bankName"
+          value={bankName}
+          onChange={(value) => setBankName(value)}
+          options={BANKS}
+          placeholder="은행 선택"
+        />
+      </AuthField>
 
-          <button
-            type="button"
-            onClick={() => setImageMode("default")}
-            className={cn(
-              "flex min-h-28 flex-col items-center justify-center gap-3 rounded-[24px] border bg-surface p-4 text-sm text-[#364153] transition",
-              imageMode === "default" ? "border-primary shadow-[0_6px_18px_rgba(15,23,42,0.08)]" : "border-border",
-            )}
-          >
-            <Avatar name={trimmedUsername || profile.email} size="md" className="size-14 text-xl" />
-            <span>기본 이미지 사용</span>
-          </button>
-        </div>
+      <AuthField
+        label="계좌번호(선택)"
+        htmlFor="profile-setup-accountNumber"
+        hint="정산을 위한 계좌번호를 입력해 주세요."
+      >
+        <AuthInput
+          id="profile-setup-accountNumber"
+          value={accountNumber}
+          onChange={(event) => setAccountNumber(event.target.value)}
+          placeholder="계좌번호를 입력해 주세요."
+        />
       </AuthField>
 
       {errorMessage ? <p className="text-center text-sm text-danger">{errorMessage}</p> : null}

@@ -24,4 +24,7 @@ public class UserUpdateRequest {
 
     @Schema(description = "계좌번호", example = "1002-123-456789")
     private String accountNumber;
+
+    @Schema(description = "프로필 이미지 URL", example = "https://example.com/image.png")
+    private String profileImageUrl;
 }

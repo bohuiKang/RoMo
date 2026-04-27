@@ -21,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 public class UserService {
     
     private final UserRepository userRepository;
+    private final ProfileImageService profileImageService;
     private final PasswordEncoder passwordEncoder;
 
     /**
@@ -63,6 +64,12 @@ public class UserService {
     public User updateProfileImage(Long userId, String profileImageUrl) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("사용자 정보를 찾을 수 없습니다."));
+        
+        String oldImageUrl = user.getProfileImageUrl();
+        if (oldImageUrl != null && !oldImageUrl.equals(profileImageUrl)) {
+            profileImageService.deleteImageFromS3(oldImageUrl);
+        }
+
         user.updateProfileImage(profileImageUrl);
         log.info("[유저 정보 수정] 프로필 이미지 변경 완료: {} -> {}", user.getId(), profileImageUrl);
         return user;
@@ -114,6 +121,44 @@ public class UserService {
             return userRepository.findAll(pageable);
         }
         return userRepository.findByUsernameContainingIgnoreCaseOrEmailContainingIgnoreCase(keyword, keyword, pageable);
+    }
+
+    /**
+     * [온보딩 완료 처리]
+     */
+    @Transactional
+    public User onboardUser(Long userId, com.romo.user.dto.UserUpdateRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("사용자 정보를 찾을 수 없습니다."));
+
+        if (request.getUsername() != null && !request.getUsername().isBlank()) {
+            user.updateUsername(request.getUsername());
+        }
+        
+        // 온보딩 과정에서 이미지가 변경되었다면 기존 S3 이미지 삭제
+        String oldImageUrl = user.getProfileImageUrl();
+        String newImageUrl = request.getProfileImageUrl();
+        if (oldImageUrl != null && !oldImageUrl.equals(newImageUrl)) {
+            profileImageService.deleteImageFromS3(oldImageUrl);
+        }
+        
+        user.updateProfileImage(newImageUrl);
+
+        // 은행 정보 유효성 검증: 둘 다 있거나, 둘 다 없어야 함
+        String bankName = request.getBankName();
+        String accountNumber = request.getAccountNumber();
+        boolean hasBank = bankName != null && !bankName.isBlank();
+        boolean hasAccount = accountNumber != null && !accountNumber.isBlank();
+
+        if (hasBank != hasAccount) {
+            throw new IllegalArgumentException("은행명과 계좌번호는 둘 다 입력하거나 둘 다 비워두어야 합니다.");
+        }
+
+        user.updateAccountInfo(bankName, accountNumber);
+        user.completeOnboarding();
+
+        log.info("[온보딩 완료] 유저 ID: {}", userId);
+        return user;
     }
 
 }

@@ -33,6 +33,7 @@ export type LoginResponse = {
   email: string;
   role: string;
   expiresIn: number;
+  needsOnboarding: boolean;
 };
 
 export type FindPasswordRequest = {

@@ -124,6 +124,7 @@ public class AuthService {
                 .email(user.getEmail())
                 .role(user.getRole().name())
                 .expiresIn(refreshExpiration)
+                .needsOnboarding(!user.isOnboarded())
                 .build();
     }
 

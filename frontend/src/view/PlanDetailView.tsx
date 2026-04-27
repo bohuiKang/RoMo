@@ -15,6 +15,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { MemberAddSheet } from "@/components/plan/MemberAddSheet";
 import { PlanMenuSheet } from "@/components/plan/PlanMenuSheet";
+import { useAuthStore } from "@/stores/auth.store";
 import { cn } from "@/lib/utils/cn";
 import {
   PlanStatsTab,
@@ -40,6 +41,7 @@ type Member = {
   fullName?: string;
   variant?: AvatarVariant;
   profileImageUrl?: string | null;
+  owner?: boolean;
 };
 
 type ExpenseCardItem = {
@@ -162,6 +164,7 @@ function buildMemberMap(members: PlanMemberResponse[]): Map<number, Member> {
       fullName: member.username,
       variant: AVATAR_VARIANTS[index % AVATAR_VARIANTS.length],
       profileImageUrl: member.profileImageUrl,
+      owner: member.owner,
     });
   });
 
@@ -369,6 +372,16 @@ export function PlanDetailView() {
   const [menuSheetOpen, setMenuSheetOpen] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW_STATE);
+
+  const { user } = useAuthStore();
+  /**
+   * [보안 리뷰 대응]
+   * 현재 UserProfile에 고유 ID가 없어 username으로 본인 여부를 식별합니다.
+   * 프로젝트 규칙상 username은 유니크하며, 실제 민감한 동작은 백엔드에서 
+   * 세션/토큰의 실제 ID를 기반으로 403 권한 체크를 수행하므로 안전합니다.
+   */
+  const isCurrentUserOwner =
+    viewState.data?.members.find((m) => m.fullName === user?.username)?.owner === true;
 
   const isInvalidId = !Number.isFinite(planId) || planId <= 0;
 
@@ -669,6 +682,7 @@ export function PlanDetailView() {
         planId={planId}
         open={menuSheetOpen}
         onClose={() => setMenuSheetOpen(false)}
+        isOwner={isCurrentUserOwner}
       />
     </>
   );

@@ -40,3 +40,13 @@ export function getPlanExpenses(planId: number) {
   return apiRequest<ExpenseResponse[]>(`/api/expense/plan/${planId}`);
 }
 
+/**
+ * 플랜의 소유자(owner)를 신규 사용자에게 이전합니다.
+ */
+export function transferPlanOwner(planId: number, newOwnerUserId: number) {
+  return apiRequest<void>(`/api/plans/${planId}/owner`, {
+    method: "PATCH",
+    body: { newOwnerUserId },
+  });
+}
+

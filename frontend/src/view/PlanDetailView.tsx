@@ -10,6 +10,7 @@ import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
 import { Card } from "@/components/ui/Card";
 import { PlanStatsTab, type CategoryStat, type MemberStatItem } from "@/components/plan/PlanStatsTab";
 import { MemberAddSheet } from "@/components/plan/MemberAddSheet";
+import { PlanMenuSheet } from "@/components/plan/PlanMenuSheet";
 import { cn } from "@/lib/utils/cn";
 import {
   getPlanDetail,
@@ -267,6 +268,7 @@ export function PlanDetailView() {
 
   const [activeTab, setActiveTab] = useState<TabType>("expense");
   const [memberSheetOpen, setMemberSheetOpen] = useState(false);
+  const [menuSheetOpen, setMenuSheetOpen] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW_STATE);
 
@@ -336,7 +338,7 @@ export function PlanDetailView() {
         <DetailHeader
           title={data?.plan?.title ?? ""}
           right={
-            <button type="button" aria-label="메뉴" className="flex items-center">
+            <button type="button" aria-label="메뉴" onClick={() => setMenuSheetOpen(true)} className="flex items-center">
               <Menu className="size-[25px]" strokeWidth={2} />
             </button>
           }
@@ -530,6 +532,11 @@ export function PlanDetailView() {
           // TODO: await api.patch(`/plans/${planId}/members/${memberId}`, { name: newName });
           console.log("[멤버 수정]", memberId, "→", newName);
         }}
+      />
+
+      <PlanMenuSheet
+        open={menuSheetOpen}
+        onClose={() => setMenuSheetOpen(false)}
       />
     </>
   );

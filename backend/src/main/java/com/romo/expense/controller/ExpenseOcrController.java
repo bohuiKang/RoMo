@@ -2,17 +2,21 @@ package com.romo.expense.controller;
 
 import com.romo.common.dto.ApiResponse;
 import com.romo.expense.config.OcrWebhookProperties;
+import com.romo.expense.dto.OcrResultResponse;
 import com.romo.expense.dto.OcrWebhookEvent;
 import com.romo.expense.dto.OcrWebhookRequest;
 import com.romo.expense.entity.ExpenseOcr;
 import com.romo.expense.repository.ExpenseOcrRepository;
 import com.romo.expense.service.OcrMessageProducer;
+import com.romo.expense.service.OcrResultQueryService;
 import com.romo.expense.service.OcrWebhookService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -34,6 +38,7 @@ public class ExpenseOcrController {
     private final OcrMessageProducer ocrMessageProducer;
     private final OcrWebhookService ocrWebhookService;
     private final OcrWebhookProperties ocrWebhookProperties;
+    private final OcrResultQueryService ocrResultQueryService;
 
     @Operation(
             summary = "Request receipt OCR scan",
@@ -63,6 +68,24 @@ public class ExpenseOcrController {
                         "status", "PENDING",
                         "message", "Receipt analysis has started."
                 )
+        ));
+    }
+
+    @Operation(
+            summary = "Get OCR result by job id",
+            description = "Returns the latest OCR result for the requester. Use this as a fallback if an SSE event was missed."
+    )
+    @GetMapping("/{jobId}")
+    public ResponseEntity<ApiResponse<OcrResultResponse>> getResult(
+            @PathVariable String jobId,
+            @RequestAttribute("userId") Long userId
+    ) {
+        OcrResultResponse response = ocrResultQueryService.getResult(jobId, userId);
+
+        return ResponseEntity.ok(ApiResponse.success(
+                HttpStatus.OK.value(),
+                "OCR result fetched",
+                response
         ));
     }
 

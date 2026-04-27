@@ -28,15 +28,16 @@ public class OcrWebhookService {
         ExpenseOcr ocr = expenseOcrRepository.findByJobId(request.getJobId())
                 .orElseThrow(() -> new IllegalArgumentException("OCR job not found: " + request.getJobId()));
 
+        boolean success = Boolean.TRUE.equals(request.getSuccess());
         ocr.updateResult(
                 request.getOcrEngine(),
                 request.getOcrConfidence(),
                 request.getModelUsed(),
                 request.getElapsedSec(),
-                request.getRawText()
+                request.getRawText(),
+                success
         );
 
-        boolean success = Boolean.TRUE.equals(request.getSuccess());
         OcrWebhookEvent event = OcrWebhookEvent.builder()
                 .jobId(request.getJobId())
                 .success(success)

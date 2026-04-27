@@ -38,6 +38,9 @@ public class ExpenseOcr extends BaseEntity {
     @Column(name = "elapsed_sec")
     private Double elapsedSec;
 
+    @Column(name = "success")
+    private Boolean success;
+
     /**
      * OCR에서 추출된 원본 JSON 데이터
      */
@@ -57,11 +60,12 @@ public class ExpenseOcr extends BaseEntity {
         this.rawText = rawText;
     }
 
-    public void updateResult(String ocrEngine, Double ocrConfidence, String modelUsed, Double elapsedSec, String rawText) {
+    public void updateResult(String ocrEngine, Double ocrConfidence, String modelUsed, Double elapsedSec, String rawText, Boolean success) {
         this.ocrEngine = ocrEngine;
         this.ocrConfidence = ocrConfidence;
         this.modelUsed = modelUsed;
         this.elapsedSec = elapsedSec;
         this.rawText = rawText;
+        this.success = success;
     }
 }

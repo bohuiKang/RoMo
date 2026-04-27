@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useParams } from "next/navigation";
 import { Menu, Plus, UserRoundPlus, DollarSign, TrendingUp } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
@@ -10,136 +11,237 @@ import { Card } from "@/components/ui/Card";
 import { PlanStatsTab, type CategoryStat, type MemberStatItem } from "@/components/plan/PlanStatsTab";
 import { MemberAddSheet } from "@/components/plan/MemberAddSheet";
 import { cn } from "@/lib/utils/cn";
+import {
+  getPlanDetail,
+  getPlanBudget,
+  getPersonalBudget,
+  getPlanMembers,
+  getPlanExpenses,
+  type PlanDetailResponse,
+  type PlanBudgetResponse,
+  type PersonalBudgetResponse,
+  type PlanMemberResponse,
+  type ExpenseResponse,
+} from "@/api/planapi";
 
-// ─── 타입 ────────────────────────────────────────────────────────────────────
-// API 연동 시 서버 응답 스키마에 맞춰 타입을 교체하거나 확장
+// ─── 내부 타입 ────────────────────────────────────────────────────────────────
 
 type Member = {
   id: string;
-  name: string;       // 이니셜 (아바타 표시용)
-  fullName?: string;  // 전체 이름 (멤버 리스트 표시용)
-  /** 아바타 배경/글씨 색상 테마. Avatar 컴포넌트의 variantClassName 팔레트와 연동됩니다. */
+  name: string;
+  fullName?: string;
   variant?: AvatarVariant;
+  profileImageUrl?: string | null;
 };
 
 type ExpenseItem = {
   id: string;
   title: string;
   amount: string;
-  payer: Member;        // 실제 결제를 한 멤버
-  participants: Member[]; // 비용을 나눌 참여 멤버 목록
+  payer: Member;
+  participants: Member[];
 };
 
 type ExpenseGroup = {
-  date: string;         // 날짜별로 묶인 그룹 레이블
+  date: string;
   items: ExpenseItem[];
 };
 
-// ─── 목 데이터 ────────────────────────────────────────────────────────────────
-// API 연동 시에는 아래 목데이터 지우고 서버 데이터 채워넣어야 함
-
-const MEMBERS: Member[] = [
-  { id: "kim", name: "김", fullName: "김민수", variant: "purple" },
-  { id: "park", name: "박", fullName: "박서준", variant: "red" },
-  { id: "lee", name: "이", fullName: "이지은", variant: "yellow" },
-  { id: "choi", name: "최", fullName: "최유진", variant: "blue" },
-];
-
-/** 공금(그룹 공용 예산)으로 결제한 경우의 가상 결제자 멤버 */
-const PUBLIC_MEMBER: Member = { id: "public", name: "공", variant: "black" };
-
-// 플랜 기본 정보 — API 연동 시 plan API 응답으로 교체
-const PLAN = {
-  title: "제주도 여행",
-  // API 연동 시 plan.thumbnail (S3 URL)로 교체
-  imageUrl: "",
-  publicBudgetUsed: 2_370_000,  // 공금 사용액 (원)
-  publicBudget: 3_000_000,  // 공금 총 예산 (원)
-  personalBudgetUsed: 237_000, // 개인 지출액 (원)
-  personalBudget: 2_000_000, // 개인 예산 (원)
+type FetchedData = {
+  plan: PlanDetailResponse;
+  publicBudget: PlanBudgetResponse | null;
+  personalBudget: PersonalBudgetResponse | null;
+  members: Member[];
+  expenseGroups: ExpenseGroup[];
+  categoryStats: CategoryStat[];
+  memberStats: MemberStatItem[];
 };
 
-const CATEGORY_STATS: CategoryStat[] = [
-  { label: "식비", percent: 52.1, color: "#000000" },
-  { label: "숙박", percent: 22.8, color: "#92bfff" },
-  { label: "교통", percent: 13.9, color: "#94e9b8" },
-  { label: "관광", percent: 11.2, color: "#aec7ed" },
-];
+type ViewState = {
+  status: "loading" | "error" | "success";
+  forPlanId: number | null;
+  forRetryCount: number;
+  data: FetchedData | null;
+};
 
-// API 연동 시 서버에서 받아온 멤버별 지출 데이터로 교체
-const MEMBER_STATS: MemberStatItem[] = [
-  { id: "kim", name: "김", fullName: "김민수", variant: "purple", amount: 152000, percent: 34.6 },
-  { id: "park", name: "박", fullName: "박서준", variant: "red", amount: 145000, percent: 33.0 },
-  { id: "lee", name: "이", fullName: "이지은", variant: "yellow", amount: 98000, percent: 22.3 },
-  { id: "choi", name: "최", fullName: "최유진", variant: "blue", amount: 44000, percent: 10.0 },
-];
+type TabType = "expense" | "stats";
 
-const EXPENSE_GROUPS: ExpenseGroup[] = [
-  {
-    date: "4월 11일 (토)",
-    items: [
-      {
-        id: "gs25",
-        title: "GS25",
-        amount: "32,000원",
-        payer: MEMBERS[1], // 박
-        participants: [MEMBERS[1], MEMBERS[3]], // 박, 최
+// ─── 상수 ─────────────────────────────────────────────────────────────────────
+
+const AVATAR_VARIANTS: AvatarVariant[] = ["purple", "red", "yellow", "blue", "black"];
+
+const PUBLIC_MEMBER: Member = { id: "public", name: "공", variant: "black" };
+
+const CATEGORY_COLORS: Record<string, string> = {
+  FOOD: "#000000",
+  ACCOMMODATION: "#92bfff",
+  TRANSPORTATION: "#94e9b8",
+  TOURISM: "#aec7ed",
+  SHOPPING: "#f9c5d1",
+  ETC: "#e5e7eb",
+};
+
+const FALLBACK_COLORS = ["#000000", "#92bfff", "#94e9b8", "#aec7ed", "#f9c5d1", "#e5e7eb"];
+
+const DAY_KO = ["일", "월", "화", "수", "목", "금", "토"];
+
+// ─── 헬퍼 함수 ────────────────────────────────────────────────────────────────
+
+function formatDateLabel(isoDate: string): string {
+  const d = new Date(isoDate);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 (${DAY_KO[d.getDay()]})`;
+}
+
+function toDateKey(isoDate: string): string {
+  return isoDate.slice(0, 10);
+}
+
+function formatAmount(amount: number, currency: string): string {
+  if (currency === "KRW") return `${amount.toLocaleString()}원`;
+  return `${amount.toLocaleString()}`;
+}
+
+function buildMemberMap(members: PlanMemberResponse[]): Map<number, Member> {
+  const map = new Map<number, Member>();
+  members.forEach((m, i) => {
+    map.set(m.memberId, {
+      id: String(m.memberId),
+      name: m.username.charAt(0),
+      fullName: m.username,
+      variant: AVATAR_VARIANTS[i % AVATAR_VARIANTS.length],
+      profileImageUrl: m.profileImageUrl,
+    });
+  });
+  return map;
+}
+
+function groupExpensesByDate(
+  expenses: ExpenseResponse[],
+  memberMap: Map<number, Member>,
+): ExpenseGroup[] {
+  const grouped = new Map<string, { label: string; items: ExpenseItem[] }>();
+
+  const sorted = [...expenses].sort((a, b) => b.expenseDate.localeCompare(a.expenseDate));
+
+  for (const expense of sorted) {
+    const key = toDateKey(expense.expenseDate);
+    if (!grouped.has(key)) {
+      grouped.set(key, { label: formatDateLabel(expense.expenseDate), items: [] });
+    }
+
+    const firstPayer = expense.payers[0];
+    const payer: Member = firstPayer
+      ? (memberMap.get(firstPayer.memberId) ?? {
+          id: String(firstPayer.memberId),
+          name: firstPayer.nickname.charAt(0),
+          fullName: firstPayer.nickname,
+        })
+      : PUBLIC_MEMBER;
+
+    const participants: Member[] = expense.participants.map((p) =>
+      memberMap.get(p.memberId) ?? {
+        id: String(p.memberId),
+        name: p.nickname.charAt(0),
+        fullName: p.nickname,
       },
-    ],
-  },
-  {
-    date: "4월 10일 (금)",
-    items: [
-      {
-        id: "rentcar",
-        title: "제주공항 렌트카",
-        amount: "120,000원",
-        payer: MEMBERS[1], // 박
-        participants: [MEMBERS[1], MEMBERS[3]], // 박, 최
-      },
-      {
-        id: "pork",
-        title: "흑돼지 맛집",
-        amount: "85,000원",
-        payer: PUBLIC_MEMBER,
-        participants: [MEMBERS[1], MEMBERS[3]], // 박, 최
-      },
-    ],
-  },
-];
+    );
+
+    grouped.get(key)!.items.push({
+      id: String(expense.id),
+      title: expense.title,
+      amount: formatAmount(expense.convertedAmount, expense.currency),
+      payer,
+      participants,
+    });
+  }
+
+  return Array.from(grouped.values()).map(({ label, items }) => ({ date: label, items }));
+}
+
+function buildCategoryStats(expenses: ExpenseResponse[]): CategoryStat[] {
+  const totals = new Map<string, { label: string; amount: number }>();
+  let grandTotal = 0;
+
+  for (const expense of expenses) {
+    const existing = totals.get(expense.category);
+    if (existing) {
+      existing.amount += expense.convertedAmount;
+    } else {
+      totals.set(expense.category, {
+        label: expense.categoryDisplayName,
+        amount: expense.convertedAmount,
+      });
+    }
+    grandTotal += expense.convertedAmount;
+  }
+
+  if (grandTotal === 0) return [];
+
+  let fallbackIdx = 0;
+  return Array.from(totals.entries()).map(([category, { label, amount }]) => ({
+    label,
+    percent: Math.round((amount / grandTotal) * 1000) / 10,
+    color: CATEGORY_COLORS[category] ?? FALLBACK_COLORS[fallbackIdx++ % FALLBACK_COLORS.length],
+  }));
+}
+
+function buildMemberStats(
+  expenses: ExpenseResponse[],
+  memberMap: Map<number, Member>,
+): MemberStatItem[] {
+  const amountByMember = new Map<number, number>();
+
+  for (const expense of expenses) {
+    for (const payer of expense.payers) {
+      amountByMember.set(payer.memberId, (amountByMember.get(payer.memberId) ?? 0) + payer.amount);
+    }
+  }
+
+  const total = Array.from(amountByMember.values()).reduce((sum, a) => sum + a, 0);
+  if (total === 0) return [];
+
+  return Array.from(amountByMember.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([memberId, amount]) => {
+      const member = memberMap.get(memberId);
+      return {
+        id: member?.id ?? String(memberId),
+        name: member?.name ?? String(memberId),
+        fullName: member?.fullName,
+        variant: member?.variant,
+        amount,
+        percent: Math.round((amount / total) * 1000) / 10,
+      };
+    });
+}
 
 // ─── 서브 컴포넌트 ────────────────────────────────────────────────────────────
 
 function ExpenseCard({ item }: { item: ExpenseItem }) {
   return (
     <Card className="flex flex-col gap-3 rounded-[16px] border-none shadow-none px-5 py-5 max-w-full">
-      {/* 지출명 + 금액 */}
       <div className="flex items-start justify-between">
-        <span className="text-[18px] font-semibold leading-7 text-[#101828]">
-          {item.title}
-        </span>
-        <span className="text-[20px] font-bold leading-7 text-[#101828]">
-          {item.amount}
-        </span>
+        <span className="text-[18px] font-semibold leading-7 text-[#101828]">{item.title}</span>
+        <span className="text-[20px] font-bold leading-7 text-[#101828]">{item.amount}</span>
       </div>
 
-      {/* 결제자 + 참여자 */}
       <div className="flex items-center justify-between border-t border-[#f3f4f6] pt-3">
         <div className="flex items-center gap-2">
           <span className="text-[14px] leading-5 text-[#6a7282]">결제자</span>
           <Avatar
             name={item.payer.name}
+            imageUrl={item.payer.profileImageUrl ?? undefined}
             variant={item.payer.variant}
             className="size-[30px] border border-white text-xs"
           />
         </div>
 
-        {/* 참가자 아바타 스택: 각 멤버의 고유 색상을 살리기 위해 렌더를 별도 구성하거나 overriding 사용 */}
         <div className="flex items-center">
           {item.participants.map((m, i) => (
             <Avatar
               key={m.id}
               name={m.name}
+              imageUrl={m.profileImageUrl ?? undefined}
               variant={m.variant}
               className={cn("size-[30px] border border-white text-[11px]", i > 0 && "-ml-[6px]")}
             />
@@ -150,21 +252,89 @@ function ExpenseCard({ item }: { item: ExpenseItem }) {
   );
 }
 
-/** 하단 탭 종류: 지출 이력 | 통계/요약 */
-type TabType = "expense" | "stats";
-
 // ─── 메인 뷰 ─────────────────────────────────────────────────────────────────
 
+const INITIAL_VIEW_STATE: ViewState = {
+  status: "loading",
+  forPlanId: null,
+  forRetryCount: -1,
+  data: null,
+};
+
 export function PlanDetailView() {
+  const params = useParams();
+  const planId = Number(params.planId);
+
   const [activeTab, setActiveTab] = useState<TabType>("expense");
   const [memberSheetOpen, setMemberSheetOpen] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW_STATE);
+
+  // loading/error/data는 viewState에서 파생 — effect 내 동기 setState 없음
+  const isInvalidId = !planId || isNaN(planId);
+  const loading =
+    !isInvalidId &&
+    (viewState.forPlanId !== planId || viewState.forRetryCount !== retryCount);
+  const criticalError =
+    isInvalidId ||
+    (viewState.status === "error" &&
+      viewState.forPlanId === planId &&
+      viewState.forRetryCount === retryCount);
+  const data = !loading && !criticalError ? viewState.data : null;
+
+  useEffect(() => {
+    if (!planId || isNaN(planId)) return;
+
+    let cancelled = false;
+
+    (async () => {
+      const [planRes, budgetRes, personalRes, membersRes, expensesRes] =
+        await Promise.allSettled([
+          getPlanDetail(planId),
+          getPlanBudget(planId),
+          getPersonalBudget(planId),
+          getPlanMembers(planId),
+          getPlanExpenses(planId),
+        ]);
+
+      if (cancelled) return;
+
+      if (planRes.status === "rejected") {
+        setViewState({ status: "error", forPlanId: planId, forRetryCount: retryCount, data: null });
+        return;
+      }
+
+      const membersData = membersRes.status === "fulfilled" ? (membersRes.value ?? []) : [];
+      const expensesData = expensesRes.status === "fulfilled" ? (expensesRes.value ?? []) : [];
+      const memberMap = buildMemberMap(membersData);
+
+      setViewState({
+        status: "success",
+        forPlanId: planId,
+        forRetryCount: retryCount,
+        data: {
+          plan: planRes.value,
+          publicBudget: budgetRes.status === "fulfilled" ? budgetRes.value : null,
+          personalBudget: personalRes.status === "fulfilled" ? personalRes.value : null,
+          members: Array.from(memberMap.values()),
+          expenseGroups: groupExpensesByDate(expensesData, memberMap),
+          categoryStats: buildCategoryStats(expensesData),
+          memberStats: buildMemberStats(expensesData, memberMap),
+        },
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [planId, retryCount]);
 
   return (
     <>
       <AppShell className="bg-[#f9fafb]">
         {/* 상단 서브 헤더 */}
         <DetailHeader
-          title={PLAN.title}
+          title={data?.plan?.title ?? ""}
           right={
             <button type="button" aria-label="메뉴" className="flex items-center">
               <Menu className="size-[25px]" strokeWidth={2} />
@@ -175,153 +345,183 @@ export function PlanDetailView() {
         {/* 스크롤 가능한 본문 */}
         <main className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 pb-6 pt-2">
 
-          {/* 여행 대표 이미지 — API 연동 시 src를 plan.thumbnail로 교체 */}
-          {PLAN.imageUrl && (
-            <div className="overflow-hidden rounded-[24px] shadow-[0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={PLAN.imageUrl}
-                alt={PLAN.title}
-                className="h-[160px] w-full object-cover"
-              />
+          {/* 플랜 정보 로드 실패 */}
+          {criticalError && (
+            <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
+              <p className="text-[16px] font-medium text-[#101828]">플랜 정보를 불러오지 못했습니다.</p>
+              <button
+                type="button"
+                onClick={() => setRetryCount((c) => c + 1)}
+                className="rounded-[12px] bg-[#55d2c3] px-6 py-2.5 text-[14px] font-medium text-white"
+              >
+                다시 시도
+              </button>
             </div>
           )}
 
-          {/* 공금 */}
-          <div className="flex flex-col gap-1.5">
-            <p className="text-[14px] leading-5 text-[#6a7282]">공금</p>
-            <p className="text-[0px] font-bold leading-none text-[#101828]">
-              <span className="text-[36px] leading-10">{PLAN.publicBudgetUsed.toLocaleString()}</span>
-              <span className="text-[16px] font-semibold leading-10 text-[#6a7282]">
-                /{PLAN.publicBudget.toLocaleString()}
-              </span>
-            </p>
-          </div>
-
-          {/* 개인 지출 */}
-          <div className="flex flex-col gap-1.5">
-            <p className="text-[14px] leading-5 text-[#6a7282]">개인 지출</p>
-            <p className="text-[0px] font-bold leading-none text-[#101828]">
-              <span className="text-[36px] leading-10">{PLAN.personalBudgetUsed.toLocaleString()}</span>
-              <span className="text-[16px] font-semibold leading-10 text-[#6a7282]">
-                /{PLAN.personalBudget.toLocaleString()}
-              </span>
-            </p>
-          </div>
-
-          {/* 멤버 */}
-          <div className="flex items-center justify-between">
-            <span className="text-[14px] font-semibold leading-5 text-[#364153]">멤버</span>
-            <div className="flex items-center gap-1">
-              {/* 멤버 아바타 스택 */}
-              <div className="flex items-center pr-2">
-                {MEMBERS.map((m, i) => (
-                  <Avatar
-                    key={m.id}
-                    name={m.name}
-                    variant={m.variant}
-                    className={cn("size-10 border-2 border-background text-[16px]", i > 0 && "-ml-2")}
+          {!criticalError && (
+            <>
+              {/* 여행 대표 이미지 */}
+              {data?.plan?.thumbnail && (
+                <div className="overflow-hidden rounded-[24px] shadow-[0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={data.plan.thumbnail}
+                    alt={data.plan.title}
+                    className="h-[160px] w-full object-cover"
                   />
-                ))}
-              </div>
-              {/* 멤버 추가 버튼 */}
-              <button
-                type="button"
-                aria-label="멤버 관리"
-                onClick={() => setMemberSheetOpen(true)}
-                className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-background bg-[#e5e7eb] transition hover:bg-[#d1d5db] cursor-pointer"
-              >
-                <UserRoundPlus className="size-5 text-[#6a7282]" strokeWidth={1.8} />
-              </button>
-            </div>
-          </div>
+                </div>
+              )}
 
-          {/* 기록 추가 버튼 */}
-          <Button
-            fullWidth
-            className="h-14 rounded-[16px] bg-[#55d2c3] text-[16px] font-medium text-white shadow-[0px_1px_3px_0px_rgba(0,0,0,0.1),0px_1px_2px_0px_rgba(0,0,0,0.1)] hover:brightness-95"
-            leftIcon={<Plus className="size-4" strokeWidth={2.5} />}
-          >
-            기록 추가
-          </Button>
+              {/* 공금 */}
+              {!loading && (
+                <div className="flex flex-col gap-1.5">
+                  <p className="text-[14px] leading-5 text-[#6a7282]">공금</p>
+                  <p className="text-[0px] font-bold leading-none text-[#101828]">
+                    <span className="text-[36px] leading-10">
+                      {(data?.publicBudget?.totalSpent ?? 0).toLocaleString()}
+                    </span>
+                    {data?.publicBudget?.totalBudget != null && (
+                      <span className="text-[16px] font-semibold leading-10 text-[#6a7282]">
+                        /{data.publicBudget.totalBudget.toLocaleString()}
+                      </span>
+                    )}
+                  </p>
+                </div>
+              )}
 
-          {/* 탭 */}
-          <div className="flex flex-col gap-6">
-            <div className="flex items-center rounded-[16px] bg-[#f3f4f6] p-1">
-              <button
-                type="button"
-                onClick={() => setActiveTab("expense")}
-                className={cn(
-                  "flex flex-1 items-center justify-center gap-2 rounded-[14px] border border-transparent py-1.5 text-[14px] font-medium leading-5 transition",
-                  activeTab === "expense"
-                    ? "border-black/5 bg-white text-[#0a0a0a] shadow-sm"
-                    : "text-[#6a7282]",
-                )}
-              >
-                <DollarSign className="size-3.5" strokeWidth={2} />
-                지출 이력
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("stats")}
-                className={cn(
-                  "flex flex-1 items-center justify-center gap-2 rounded-[14px] border border-transparent py-1.5 text-[14px] font-medium leading-5 transition",
-                  activeTab === "stats"
-                    ? "border-black/5 bg-white text-[#0a0a0a] shadow-sm"
-                    : "text-[#6a7282]",
-                )}
-              >
-                <TrendingUp className="size-3.5" strokeWidth={2} />
-                통계/요약
-              </button>
-            </div>
+              {/* 개인 지출 */}
+              {!loading && (
+                <div className="flex flex-col gap-1.5">
+                  <p className="text-[14px] leading-5 text-[#6a7282]">개인 지출</p>
+                  <p className="text-[0px] font-bold leading-none text-[#101828]">
+                    <span className="text-[36px] leading-10">
+                      {(data?.personalBudget?.totalSpent ?? 0).toLocaleString()}
+                    </span>
+                    {data?.personalBudget?.budgetAmount != null && (
+                      <span className="text-[16px] font-semibold leading-10 text-[#6a7282]">
+                        /{data.personalBudget.budgetAmount.toLocaleString()}
+                      </span>
+                    )}
+                  </p>
+                </div>
+              )}
 
-            {/* 탭 콘텐츠 */}
-            {activeTab === "expense" ? (
-              <div className="flex flex-col gap-3">
-                {EXPENSE_GROUPS.map((group) => (
-                  <div key={group.date} className="flex flex-col gap-3">
-                    <p className="text-[14px] leading-5 text-[#6a7282]">{group.date}</p>
-                    <div className="flex flex-col gap-3">
-                      {group.items.map((item) => (
-                        <ExpenseCard key={item.id} item={item} />
-                      ))}
-                    </div>
+              {/* 멤버 */}
+              <div className="flex items-center justify-between">
+                <span className="text-[14px] font-semibold leading-5 text-[#364153]">멤버</span>
+                <div className="flex items-center gap-1">
+                  <div className="flex items-center pr-2">
+                    {(data?.members ?? []).map((m, i) => (
+                      <Avatar
+                        key={m.id}
+                        name={m.name}
+                        imageUrl={m.profileImageUrl ?? undefined}
+                        variant={m.variant}
+                        className={cn("size-10 border-2 border-background text-[16px]", i > 0 && "-ml-2")}
+                      />
+                    ))}
                   </div>
-                ))}
+                  <button
+                    type="button"
+                    aria-label="멤버 관리"
+                    onClick={() => setMemberSheetOpen(true)}
+                    className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-background bg-[#e5e7eb] transition hover:bg-[#d1d5db] cursor-pointer"
+                  >
+                    <UserRoundPlus className="size-5 text-[#6a7282]" strokeWidth={1.8} />
+                  </button>
+                </div>
               </div>
-            ) : (
-              <PlanStatsTab categoryStats={CATEGORY_STATS} memberStats={MEMBER_STATS} />
-            )}
-          </div>
-        </main>
 
+              {/* 기록 추가 버튼 */}
+              <Button
+                fullWidth
+                className="h-14 rounded-[16px] bg-[#55d2c3] text-[16px] font-medium text-white shadow-[0px_1px_3px_0px_rgba(0,0,0,0.1),0px_1px_2px_0px_rgba(0,0,0,0.1)] hover:brightness-95"
+                leftIcon={<Plus className="size-4" strokeWidth={2.5} />}
+              >
+                기록 추가
+              </Button>
+
+              {/* 탭 */}
+              <div className="flex flex-col gap-6">
+                <div className="flex items-center rounded-[16px] bg-[#f3f4f6] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("expense")}
+                    className={cn(
+                      "flex flex-1 items-center justify-center gap-2 rounded-[14px] border border-transparent py-1.5 text-[14px] font-medium leading-5 transition",
+                      activeTab === "expense"
+                        ? "border-black/5 bg-white text-[#0a0a0a] shadow-sm"
+                        : "text-[#6a7282]",
+                    )}
+                  >
+                    <DollarSign className="size-3.5" strokeWidth={2} />
+                    지출 이력
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("stats")}
+                    className={cn(
+                      "flex flex-1 items-center justify-center gap-2 rounded-[14px] border border-transparent py-1.5 text-[14px] font-medium leading-5 transition",
+                      activeTab === "stats"
+                        ? "border-black/5 bg-white text-[#0a0a0a] shadow-sm"
+                        : "text-[#6a7282]",
+                    )}
+                  >
+                    <TrendingUp className="size-3.5" strokeWidth={2} />
+                    통계/요약
+                  </button>
+                </div>
+
+                {/* 탭 콘텐츠 */}
+                {activeTab === "expense" ? (
+                  <div className="flex flex-col gap-3">
+                    {loading ? (
+                      <p className="py-8 text-center text-[14px] text-[#6a7282]">불러오는 중...</p>
+                    ) : (data?.expenseGroups ?? []).length === 0 ? (
+                      <p className="py-8 text-center text-[14px] text-[#6a7282]">지출 내역이 없습니다.</p>
+                    ) : (
+                      (data?.expenseGroups ?? []).map((group) => (
+                        <div key={group.date} className="flex flex-col gap-3">
+                          <p className="text-[14px] leading-5 text-[#6a7282]">{group.date}</p>
+                          <div className="flex flex-col gap-3">
+                            {group.items.map((item) => (
+                              <ExpenseCard key={item.id} item={item} />
+                            ))}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                ) : (
+                  <PlanStatsTab
+                    categoryStats={data?.categoryStats ?? []}
+                    memberStats={data?.memberStats ?? []}
+                  />
+                )}
+              </div>
+            </>
+          )}
+        </main>
       </AppShell>
 
       {/* 멤버 추가 바텀 시트 */}
       <MemberAddSheet
         open={memberSheetOpen}
         onClose={() => setMemberSheetOpen(false)}
-        initialMembers={MEMBERS.map((m) => ({
+        initialMembers={(data?.members ?? []).map((m) => ({
           id: m.id,
           fullName: m.fullName ?? m.name,
           variant: m.variant ?? "default",
         }))}
-        // ── API 연동 시 아래 콜백 교체 ─────────────────────────────────────────
-        // onAdd: 멤버를 서버에 등록하고 응답의 실제 id로 로컬 state를 갱신합니다.
-        //   예) async (name) => { await api.post(`/plans/${planId}/members`, { name }); }
         onAdd={async (memberName) => {
           // TODO: await api.post(`/plans/${planId}/members`, { name: memberName });
           console.log("[멤버 추가]", memberName);
         }}
-        // onRemove: 서버에서 해당 멤버를 삭제합니다.
-        //   예) async (id) => { await api.delete(`/plans/${planId}/members/${id}`); }
         onRemove={async (memberId) => {
           // TODO: await api.delete(`/plans/${planId}/members/${memberId}`);
           console.log("[멤버 삭제]", memberId);
         }}
-        // onEdit: 서버의 멤버 이름을 수정합니다.
-        //   예) async (id, name) => { await api.patch(`/plans/${planId}/members/${id}`, { name }); }
         onEdit={async (memberId, newName) => {
           // TODO: await api.patch(`/plans/${planId}/members/${memberId}`, { name: newName });
           console.log("[멤버 수정]", memberId, "→", newName);

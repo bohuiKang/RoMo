@@ -1,7 +1,9 @@
 "use client";
 
 import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils/cn";
+import { setPostLoginRedirectPath } from "@/lib/auth/postLoginRedirect";
 
 type SocialProvider = "naver" | "kakao" | "google";
 
@@ -82,6 +84,7 @@ export function SocialLoginButton({
 }: SocialLoginButtonProps) {
   const config = providerConfig[provider];
   const isDisabled = disabled || !config.oauthPath;
+  const searchParams = useSearchParams();
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     onClick?.(event);
@@ -90,6 +93,7 @@ export function SocialLoginButton({
       return;
     }
 
+    setPostLoginRedirectPath(searchParams.get("next"));
     window.location.assign(config.oauthPath);
   };
 

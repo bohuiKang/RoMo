@@ -48,6 +48,7 @@ public class ExpenseOcrController {
 
         ExpenseOcr ocrResult = ExpenseOcr.builder()
                 .jobId(jobId)
+                .requesterId(userId)
                 .ocrEngine("GEMINI_VISION")
                 .build();
         expenseOcrRepository.save(ocrResult);

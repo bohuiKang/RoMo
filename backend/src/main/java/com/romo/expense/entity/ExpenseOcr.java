@@ -23,6 +23,9 @@ public class ExpenseOcr extends BaseEntity {
     @Column(name = "job_id", unique = true, nullable = false, length = 50)
     private String jobId;
 
+    @Column(name = "requester_id", nullable = false)
+    private Long requesterId;
+
     @Column(name = "ocr_engine", length = 30)
     private String ocrEngine;
 
@@ -43,9 +46,10 @@ public class ExpenseOcr extends BaseEntity {
     private String rawText;
 
     @Builder
-    public ExpenseOcr(String jobId, String ocrEngine, Double ocrConfidence, 
+    public ExpenseOcr(String jobId, Long requesterId, String ocrEngine, Double ocrConfidence,
                       String modelUsed, Double elapsedSec, String rawText) {
         this.jobId = jobId;
+        this.requesterId = requesterId;
         this.ocrEngine = ocrEngine;
         this.ocrConfidence = ocrConfidence;
         this.modelUsed = modelUsed;

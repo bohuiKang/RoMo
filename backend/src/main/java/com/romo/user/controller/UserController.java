@@ -1,6 +1,8 @@
 package com.romo.user.controller;
 
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import com.romo.user.service.ProfileImageService;
 import com.romo.user.dto.UserResponse;
 import com.romo.user.service.UserService;
 import com.romo.user.entity.User;
@@ -27,6 +29,7 @@ import com.romo.user.dto.PasswordChangeRequest;
 public class UserController {
 
     private final UserService userService;
+    private final ProfileImageService profileImageService;
     private final SecurityUtil securityUtil;
 
     /**
@@ -149,5 +152,36 @@ public class UserController {
         userService.withdraw(userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "탈퇴 완료"));
+    }
+    /**
+     * [온보딩 완료 처리]
+     * 초기 프로필 설정 완료
+     */
+    @Operation(summary = "온보딩 완료", description = "초기 프로필 및 계좌 설정 완료")
+    @PostMapping("/onboarding")
+    public ResponseEntity<ApiResponse<UserResponse>> onboardUser(
+            Authentication authentication
+          , @RequestBody UserUpdateRequest request) {
+
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        User user = userService.onboardUser(userId, request);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "온보딩이 완료되었습니다.", UserResponse.from(user)));
+    }
+
+    /**
+     * [프로필 이미지 파일 업로드]
+     * 파일을 S3에 업로드하고 URL을 반환
+     */
+    @Operation(summary = "프로필 이미지 업로드", description = "S3에 프로필 이미지를 업로드하고 URL을 반환")
+    @PostMapping("/profile-image/upload")
+    public ResponseEntity<ApiResponse<String>> uploadProfileImage(
+            Authentication authentication,
+            @RequestPart("file") MultipartFile file) {
+
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        String imageUrl = profileImageService.uploadProfileImage(userId, file);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "업로드 완료", imageUrl));
     }
 }

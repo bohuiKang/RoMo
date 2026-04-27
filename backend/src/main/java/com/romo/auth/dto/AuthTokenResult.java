@@ -19,4 +19,5 @@ public class AuthTokenResult {
     private String email;
     private String role;
     private long expiresIn;
+    private boolean needsOnboarding;
 }

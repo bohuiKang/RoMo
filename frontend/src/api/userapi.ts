@@ -18,3 +18,25 @@ export function updateMyProfileImage(profileImageUrl: string | null) {
     body: { profileImageUrl },
   });
 }
+
+export function onboardUser(data: {
+  username: string;
+  profileImageUrl: string | null;
+  bankName?: string;
+  accountNumber?: string;
+}) {
+  return apiRequest<UserProfile>("/api/users/onboarding", {
+    method: "POST",
+    body: data,
+  });
+}
+
+export function uploadProfileImage(file: File) {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  return apiRequest<string>("/api/users/profile-image/upload", {
+    method: "POST",
+    body: formData,
+  });
+}

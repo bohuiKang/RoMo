@@ -71,8 +71,8 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
             }
         }
 
-        // 온보딩 여부 판단 (닉네임이 없으면 온보딩이 필요한 것으로 간주)
-        boolean needsOnboarding = (user.getUsername() == null);
+        // 온보딩 여부 판단 (isOnboarded 플래그 기반)
+        boolean needsOnboarding = !user.isOnboarded();
 
         return new CustomOAuth2User(user, oAuth2User.getAttributes(), needsOnboarding);
     }

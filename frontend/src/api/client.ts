@@ -22,7 +22,7 @@ type ApiRequestOptions = Omit<RequestInit, "body"> & {
 let isRefreshing = false;
 let failedQueue: Array<{
   resolve: (value?: unknown) => void;
-  reject: (reason?: any) => void;
+  reject: (reason?: unknown) => void;
 }> = [];
 
 const processQueue = (error: Error | null, token: string | null = null) => {
@@ -44,7 +44,12 @@ export async function apiRequest<T>(
   const { body, headers, ...rest } = options;
   const requestHeaders = new Headers(headers);
 
-  if (body !== undefined && !requestHeaders.has("Content-Type")) {
+  // FormData 업로드 요청은 브라우저가 multipart boundary를 자동으로 세팅해야 하므로
+  // Content-Type을 수동으로 지정하지 않습니다.
+  const isFormData =
+    typeof FormData !== "undefined" && body instanceof FormData;
+
+  if (body !== undefined && !isFormData && !requestHeaders.has("Content-Type")) {
     requestHeaders.set("Content-Type", "application/json");
   }
 
@@ -59,7 +64,12 @@ export async function apiRequest<T>(
     ...rest,
     credentials: "include",
     headers: requestHeaders,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body:
+      body === undefined
+        ? undefined
+        : isFormData
+          ? body
+          : JSON.stringify(body),
   });
 
   if (response.status === 204) {

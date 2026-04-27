@@ -1,6 +1,7 @@
 package com.romo.expense.controller;
 
 import com.romo.common.dto.ApiResponse;
+import com.romo.common.util.SecurityUtil;
 import com.romo.expense.config.OcrWebhookProperties;
 import com.romo.expense.dto.OcrResultResponse;
 import com.romo.expense.dto.OcrWebhookEvent;
@@ -15,10 +16,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -39,6 +41,7 @@ public class ExpenseOcrController {
     private final OcrWebhookService ocrWebhookService;
     private final OcrWebhookProperties ocrWebhookProperties;
     private final OcrResultQueryService ocrResultQueryService;
+    private final SecurityUtil securityUtil;
 
     @Operation(
             summary = "Request receipt OCR scan",
@@ -47,8 +50,9 @@ public class ExpenseOcrController {
     @PostMapping("/scan")
     public ResponseEntity<ApiResponse<Map<String, String>>> scanReceipt(
             @RequestParam("s3Key") String s3Key,
-            @RequestAttribute("userId") Long userId
+            Authentication authentication
     ) {
+        Long userId = getRequiredUserId(authentication);
         String jobId = "ocr_" + UUID.randomUUID().toString().substring(0, 8);
 
         ExpenseOcr ocrResult = ExpenseOcr.builder()
@@ -78,8 +82,9 @@ public class ExpenseOcrController {
     @GetMapping("/{jobId}")
     public ResponseEntity<ApiResponse<OcrResultResponse>> getResult(
             @PathVariable String jobId,
-            @RequestAttribute("userId") Long userId
+            Authentication authentication
     ) {
+        Long userId = getRequiredUserId(authentication);
         OcrResultResponse response = ocrResultQueryService.getResult(jobId, userId);
 
         return ResponseEntity.ok(ApiResponse.success(
@@ -110,5 +115,13 @@ public class ExpenseOcrController {
                 "OCR webhook processed",
                 event
         ));
+    }
+
+    private Long getRequiredUserId(Authentication authentication) {
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        if (userId == null) {
+            throw new AccessDeniedException("Authentication is required.");
+        }
+        return userId;
     }
 }

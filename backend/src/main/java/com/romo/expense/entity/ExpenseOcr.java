@@ -23,7 +23,7 @@ public class ExpenseOcr extends BaseEntity {
     @Column(name = "job_id", unique = true, nullable = false, length = 50)
     private String jobId;
 
-    @Column(name = "requester_id", nullable = false)
+    @Column(name = "requester_id")
     private Long requesterId;
 
     @Column(name = "ocr_engine", length = 30)

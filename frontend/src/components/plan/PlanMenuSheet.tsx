@@ -73,17 +73,19 @@ export function PlanMenuSheet({
 
         <div className="flex flex-1 flex-col justify-between overflow-y-auto">
           <div className="flex flex-col gap-1 p-4 pt-0">
-            <button className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]">
+            {/* <button className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]">
               <Calendar className="size-[18px] text-[#101828]" strokeWidth={2} />
               <span className="text-[16px] font-medium leading-[24px] text-[#101828]">캘린더</span>
-            </button>
-            <button
-              onClick={() => { router.push(`/plans/${planId}/members`); onClose(); }}
-              className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
-            >
-              <Users className="size-[18px] text-[#101828]" strokeWidth={2} />
-              <span className="text-[16px] font-medium leading-[24px] text-[#101828]">멤버 권한 설정</span>
-            </button>
+            </button> */}
+            {isOwner && (
+              <button
+                onClick={() => { router.push(`/plans/${planId}/members`); onClose(); }}
+                className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
+              >
+                <Users className="size-[18px] text-[#101828]" strokeWidth={2} />
+                <span className="text-[16px] font-medium leading-[24px] text-[#101828]">멤버 권한 설정</span>
+              </button>
+            )}
             <button
               onClick={() => { router.push(`/plans/${planId}/settlement`); onClose(); }}
               className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"

@@ -56,3 +56,10 @@ export function updatePlanBudget(planId: number, body: BudgetUpdateRequest) {
   });
 }
 
+export function transferPlanOwner(planId: number, newOwnerUserId: number) {
+  return apiRequest<void>(`/api/plans/${planId}/owner`, {
+    method: "PATCH",
+    body: { newOwnerUserId },
+  });
+}
+

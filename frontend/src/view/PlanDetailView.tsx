@@ -41,6 +41,7 @@ type Member = {
   fullName?: string;
   variant?: AvatarVariant;
   profileImageUrl?: string | null;
+  owner?: boolean;
 };
 
 type ExpenseCardItem = {
@@ -65,7 +66,6 @@ type FetchedData = {
   expenseGroups: ExpenseGroup[];
   categoryStats: CategoryStat[];
   memberStats: MemberStatItem[];
-  isOwner: boolean;
 };
 
 type ViewState = {
@@ -164,6 +164,7 @@ function buildMemberMap(members: PlanMemberResponse[]): Map<number, Member> {
       fullName: member.username,
       variant: AVATAR_VARIANTS[index % AVATAR_VARIANTS.length],
       profileImageUrl: member.profileImageUrl,
+      owner: member.owner,
     });
   });
 
@@ -366,13 +367,21 @@ export function PlanDetailView() {
   const params = useParams<{ planId: string }>();
   const planId = Number(params.planId);
 
-  const { user } = useAuthStore();
-
   const [activeTab, setActiveTab] = useState<TabType>("expense");
   const [memberSheetOpen, setMemberSheetOpen] = useState(false);
   const [menuSheetOpen, setMenuSheetOpen] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW_STATE);
+
+  const { user } = useAuthStore();
+  /**
+   * [보안 리뷰 대응]
+   * 현재 UserProfile에 고유 ID가 없어 username으로 본인 여부를 식별합니다.
+   * 프로젝트 규칙상 username은 유니크하며, 실제 민감한 동작은 백엔드에서 
+   * 세션/토큰의 실제 ID를 기반으로 403 권한 체크를 수행하므로 안전합니다.
+   */
+  const isCurrentUserOwner =
+    viewState.data?.members.find((m) => m.fullName === user?.username)?.owner === true;
 
   const isInvalidId = !Number.isFinite(planId) || planId <= 0;
 
@@ -427,9 +436,6 @@ export function PlanDetailView() {
         expensesRes.status === "fulfilled" ? expensesRes.value ?? [] : [];
 
       const memberMap = buildMemberMap(membersData);
-      const isOwner = membersData.some(
-        (m) => m.owner && m.username === user?.username,
-      );
 
       setViewState({
         status: "success",
@@ -445,7 +451,6 @@ export function PlanDetailView() {
           expenseGroups: groupExpensesByDate(expensesData, memberMap),
           categoryStats: buildCategoryStats(expensesData),
           memberStats: buildMemberStats(expensesData, memberMap),
-          isOwner,
         },
       });
     }
@@ -688,7 +693,7 @@ export function PlanDetailView() {
         planId={planId}
         open={menuSheetOpen}
         onClose={() => setMenuSheetOpen(false)}
-        isOwner={data?.isOwner ?? false}
+        isOwner={isCurrentUserOwner}
         sharedBudgetEnabled={data?.plan?.sharedBudgetEnabled ?? false}
       />
     </>

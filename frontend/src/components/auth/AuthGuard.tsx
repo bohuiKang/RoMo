@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 type AuthGuardProps = {
   children: React.ReactNode;
@@ -9,16 +9,15 @@ type AuthGuardProps = {
 
 export function AuthGuard({ children }: AuthGuardProps) {
   const router = useRouter();
-  const isAuthenticated =
-    typeof window !== "undefined"
-      ? Boolean(window.localStorage.getItem("accessToken"))
-      : null;
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
 
   useEffect(() => {
-    if (isAuthenticated === false) {
+    const isAuth = Boolean(window.localStorage.getItem("accessToken"));
+    setIsAuthenticated(isAuth);
+    if (!isAuth) {
       router.replace("/login");
     }
-  }, [isAuthenticated, router]);
+  }, [router]);
 
   if (isAuthenticated === null) {
     return (

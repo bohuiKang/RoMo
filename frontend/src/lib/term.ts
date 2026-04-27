@@ -37,5 +37,5 @@ export function findTermDocument(terms: TermResponse[], kind: TermDocumentKind) 
     return matchedTerm;
   }
 
-  return terms[config.fallbackIndex] ?? null;
+  return terms.filter((term) => term.isRequired)[config.fallbackIndex] ?? null;
 }

@@ -1,7 +1,7 @@
-export type LegalDocumentKind = "service" | "privacy";
+export type LegalDocumentKind = "terms" | "privacy";
 
 export const legalDocuments = {
-  service: {
+  terms: {
     title: "서비스 이용약관",
     version: "v1.0",
     updatedAt: "2026-04-27",

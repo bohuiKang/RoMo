@@ -50,15 +50,12 @@ export default function DevAuthPage() {
    * npm run build 후 실제 배포 환경에서 NODE_ENV가 "production"이면
    * 안내 문구만 보여줍니다.
    */
-  if (process.env.NODE_ENV === "production") {
-    return (
-      <main className="flex min-h-dvh items-center justify-center bg-[#f9fafb] px-6 text-center">
-        <p className="text-sm text-[#6a7282]">
-          개발용 인증 페이지는 운영 환경에서 사용할 수 없습니다.
-        </p>
-      </main>
-    );
-  }
+  /**
+   * TODO: 실제 로그인/API 연결 화면이 안정화되면 이 페이지는 제거합니다.
+   *
+   * 현재는 Docker 환경에서 backend/nginx 연동을 확인해야 하므로,
+   * Next.js production 모드에서도 개발용 인증 페이지를 노출합니다.
+   */
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-[#f9fafb] px-6">

@@ -176,6 +176,31 @@ export interface ReceiptUploadResponse {
 }
 
 /**
+ * OCR 스캔 요청 응답 타입입니다.
+ * Swagger상 Map<string, string> 형태라서 키 이름 변동을 방어적으로 허용합니다.
+ */
+export type OcrScanResponse = {
+  jobId?: string;
+  ocrJobId?: string;
+  job_id?: string;
+  [key: string]: string | undefined;
+};
+
+/**
+ * OCR 응답에서 실제 작업 ID를 꺼내는 헬퍼입니다.
+ * 백엔드 키 이름이 확정되지 않아 복수 키를 순서대로 확인합니다.
+ */
+export function resolveOcrJobId(data: OcrScanResponse): string {
+  const jobId = data.jobId ?? data.ocrJobId ?? data.job_id;
+
+  if (!jobId) {
+    throw new Error("OCR 작업 ID를 확인하지 못했습니다.");
+  }
+
+  return jobId;
+}
+
+/**
  * 지출 등록 화면에서 사용하는 폼 상태 타입입니다.
  *
  * API 요청 타입과 거의 비슷하지만,

@@ -2,7 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { createExpense } from "@/api/expenseapi";
+import {
+  createExpense,
+  requestReceiptOcrScan,
+  uploadTempReceipt,
+} from "@/api/expenseapi";
 import { toExpenseCreateRequest } from "@/api/expense.mapper";
 import { CategorySelector } from "@/components/expense/CategorySelector";
 import { ExpenseItemEditor } from "@/components/expense/ExpenseItemEditor";
@@ -11,6 +15,10 @@ import { PayerSelector, type ExpenseMemberOption } from "@/components/expense/Pa
 import { ReceiptScanButton } from "@/components/expense/ReceiptScanButton";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
+import {
+  ReceiptPhotoPreviewDialog,
+  type ReceiptAnalyzeStep,
+} from "@/components/receipt/ReceiptPhotoPreviewDialog";
 import { Button } from "@/components/ui/Button";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
 import { createInitialExpenseForm, mockExpenseMembers } from "@/mocks/expense.mock";
@@ -19,7 +27,9 @@ import type {
   ExpenseItemFormDto,
   ExpenseParticipantDto,
   ExpensePayerDto,
+  ReceiptUploadResponse,
 } from "@/types/expense";
+import { resolveOcrJobId } from "@/types/expense";
 
 function splitAmount(totalAmount: number, memberIds: number[]) {
   if (memberIds.length === 0 || totalAmount <= 0) {
@@ -57,6 +67,14 @@ export function ExpenseCreateView() {
   const [selectedPayerIds, setSelectedPayerIds] = useState<number[]>([]);
   const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>([]);
   const [receiptFileName, setReceiptFileName] = useState<string | null>(null);
+  const [selectedReceiptFile, setSelectedReceiptFile] = useState<File | null>(null);
+  const [isReceiptPreviewOpen, setIsReceiptPreviewOpen] = useState(false);
+  const [receiptScanOpenRequestKey, setReceiptScanOpenRequestKey] = useState(0);
+  const [receiptAnalyzeStep, setReceiptAnalyzeStep] =
+    useState<ReceiptAnalyzeStep>("preview");
+  const [receiptUploadResult, setReceiptUploadResult] =
+    useState<ReceiptUploadResponse | null>(null);
+  const [receiptUploadError, setReceiptUploadError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -146,6 +164,108 @@ export function ExpenseCreateView() {
     handleChangeItem(index, "quantity", currentQuantity + 1);
   };
 
+  const handleReceiptFileSelected = (file: File | null) => {
+    // 파일 선택 즉시 화면 표시 상태를 초기화하고, 새 분석 흐름을 시작합니다.
+    setReceiptFileName(file?.name ?? null);
+    setSelectedReceiptFile(file);
+    setReceiptUploadError(null);
+    setReceiptUploadResult(null);
+
+    // 새 파일을 고르면 기존 OCR 관련 값은 초기화해 오래된 상태가 섞이지 않게 합니다.
+    setForm((prev) => ({
+      ...prev,
+      receiptKey: undefined,
+      receiptUrl: undefined,
+      ocrJobId: undefined,
+    }));
+
+    if (file) {
+      setReceiptAnalyzeStep("preview");
+      setIsReceiptPreviewOpen(true);
+    }
+  };
+
+  const handleAnalyzeReceipt = async () => {
+    if (!selectedReceiptFile) {
+      return;
+    }
+
+    try {
+      setReceiptUploadError(null);
+
+      // 1) 영수증 이미지를 임시 저장합니다.
+      setReceiptAnalyzeStep("uploading");
+      const uploadResult = await uploadTempReceipt(selectedReceiptFile);
+      setReceiptUploadResult(uploadResult);
+
+      // 추후 최종 저장 API에서 사용할 수 있도록 업로드 결과를 form에 반영합니다.
+      setForm((prev) => ({
+        ...prev,
+        receiptKey: uploadResult.receiptKey,
+        receiptUrl: uploadResult.receiptUrl,
+      }));
+
+      // 2) 업로드된 영수증 키로 OCR 스캔 작업을 시작합니다.
+      setReceiptAnalyzeStep("requesting-ocr");
+      const scanResult = await requestReceiptOcrScan(uploadResult.receiptKey);
+      const ocrJobId = resolveOcrJobId(scanResult);
+
+      // 추후 결과 조회/SSE 연결에 사용할 수 있도록 작업 ID를 보관합니다.
+      setForm((prev) => ({
+        ...prev,
+        ocrJobId,
+      }));
+
+      setReceiptAnalyzeStep("waiting-result");
+
+      // TODO: 다음 작업에서 SSE 또는 결과 조회 방식으로 OCR 완료 결과를 받아옵니다.
+      // TODO: OCR 완료 결과를 받은 뒤 OCR 결과 확인 화면을 띄우고,
+      // TODO: 사용자가 확인하면 지출 추가 form에 자동 입력합니다.
+    } catch (error) {
+      // 실제 에러는 개발자가 확인할 수 있도록 콘솔에만 기록합니다.
+      console.error("영수증 사진 업로드 또는 OCR 요청 실패", error);
+
+      // 사용자에게는 서버 내부 설정이나 민감한 오류 메시지를 그대로 노출하지 않습니다.
+      setReceiptAnalyzeStep("error");
+      setReceiptUploadError(
+        "죄송합니다. 사진 등록 오류가 있습니다. 조금 있다 다시 시도해주세요.",
+      );
+    }
+  };
+
+  const handleReselectReceipt = () => {
+    // 기존 선택 파일과 파일명을 초기화합니다.
+    setSelectedReceiptFile(null);
+    setReceiptFileName(null);
+
+    // 업로드/분석 관련 상태를 초기화합니다.
+    setReceiptUploadError(null);
+    setReceiptUploadResult(null);
+    setReceiptAnalyzeStep("preview");
+
+    // 이전 업로드/OCR 결과가 남지 않도록 관련 필드를 초기화합니다.
+    setForm((prev) => ({
+      ...prev,
+      receiptKey: undefined,
+      receiptUrl: undefined,
+      ocrJobId: undefined,
+    }));
+
+    // 먼저 미리보기 모달을 닫습니다.
+    setIsReceiptPreviewOpen(false);
+
+    // 모달이 닫힌 뒤 촬영/갤러리 선택 BottomSheet를 다시 엽니다.
+    setReceiptScanOpenRequestKey((prev) => prev + 1);
+  };
+
+  const handleCloseReceiptPreview = () => {
+    // 업로드/OCR 요청 중에는 닫기를 제한해 중간 상태가 끊기지 않게 유지합니다.
+    if (receiptAnalyzeStep === "uploading" || receiptAnalyzeStep === "requesting-ocr") {
+      return;
+    }
+    setIsReceiptPreviewOpen(false);
+  };
+
   const handleSubmit = async () => {
     try {
       setIsSubmitting(true);
@@ -173,6 +293,7 @@ export function ExpenseCreateView() {
     const price = parseAmountInput(item.totalPrice);
     return Number.isFinite(price) ? sum + price : sum;
   }, 0);
+  const hasUploadedReceipt = Boolean(receiptUploadResult?.receiptKey);
   const shouldShowItemMismatchWarning =
     form.items.length > 0 && itemTotal !== totalAmountValue;
 
@@ -189,10 +310,14 @@ export function ExpenseCreateView() {
           {/* 영수증 스캔 */}
           <ReceiptScanButton
             fileName={receiptFileName}
-            onFileSelected={(file) => {
-              setReceiptFileName(file?.name ?? null);
-            }}
+            onFileSelected={handleReceiptFileSelected}
+            openRequestKey={receiptScanOpenRequestKey}
           />
+          {hasUploadedReceipt ? (
+            <p className="px-1 text-xs text-muted-foreground">
+              영수증 분석 요청 준비가 완료되었습니다.
+            </p>
+          ) : null}
 
           {/* 카테고리 */}
           <section className="flex flex-col gap-3">
@@ -236,7 +361,7 @@ export function ExpenseCreateView() {
                 onChange={(event) =>
                   setForm((prev) => ({ ...prev, expenseDate: event.target.value }))
                 }
-                className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none"
+                className="h-12 w-full min-w-0 rounded-2xl bg-[#f3f3f5] px-2 text-[12px] text-[#364153] outline-none"
               />
             </div>
 
@@ -331,6 +456,18 @@ export function ExpenseCreateView() {
           </Button>
         </div>
       </div>
+
+      <ReceiptPhotoPreviewDialog
+        open={isReceiptPreviewOpen}
+        file={selectedReceiptFile}
+        step={receiptAnalyzeStep}
+        errorMessage={receiptUploadError}
+        onClose={handleCloseReceiptPreview}
+        onReselect={handleReselectReceipt}
+        onConfirmAnalyze={() => {
+          void handleAnalyzeReceipt();
+        }}
+      />
     </AppShell>
   );
 }

@@ -62,25 +62,26 @@ export default function Home() {
             /plans 화면 보기
           </Link>
 
-          {process.env.NODE_ENV !== "production" ? (
-            <>
-              <button
-                type="button"
-                onClick={handleDevLogin}
-                className="inline-flex h-12 w-full items-center justify-center rounded-[var(--radius-pill)] border border-primary bg-white px-5 text-base font-medium leading-6 text-primary transition hover:bg-[rgba(85,210,195,0.08)]"
-              >
-                개발용 임시 로그인
-              </button>
+          {/*
+            TODO: 실제 로그인/API 연결 화면이 안정화되면 제거할 임시 진입 영역입니다.
+            Docker 환경에서는 Next.js가 production 모드로 실행될 수 있으므로,
+            현재 API 연동 확인 단계에서는 NODE_ENV 조건 없이 항상 노출합니다.
+          */}
+          <button
+            type="button"
+            onClick={handleDevLogin}
+            className="inline-flex h-12 w-full items-center justify-center rounded-[var(--radius-pill)] border border-primary bg-white px-5 text-base font-medium leading-6 text-primary transition hover:bg-[rgba(85,210,195,0.08)]"
+          >
+            개발용 임시 로그인
+          </button>
 
-              {/* TODO: 플랜 상세 화면 연결 완료 후 제거할 개발용 임시 진입 버튼 */}
-              <Link
-                href="/plans/1/expenses/new"
-                className="inline-flex h-12 w-full items-center justify-center rounded-[var(--radius-pill)] border border-border bg-surface px-5 text-base font-medium leading-6 text-foreground transition hover:bg-surface-subtle"
-              >
-                지출 추가 화면 테스트
-              </Link>
-            </>
-          ) : null}
+          {/* TODO: 플랜 상세 화면 연결 완료 후 제거할 개발용 임시 진입 버튼 */}
+          <Link
+            href="/plans/1/expenses/new"
+            className="inline-flex h-12 w-full items-center justify-center rounded-[var(--radius-pill)] border border-border bg-surface px-5 text-base font-medium leading-6 text-foreground transition hover:bg-surface-subtle"
+          >
+            지출 추가 화면 테스트
+          </Link>
 
           <div className="grid grid-cols-2 gap-3">
             <Link

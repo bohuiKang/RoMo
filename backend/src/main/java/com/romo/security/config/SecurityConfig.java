@@ -77,6 +77,7 @@ public class SecurityConfig {
                 
                 // 2. 인증 없이 접근 가능한 API (Auth, Swagger, Actuator)
                 .requestMatchers("/api/auth/**", "/oauth2/**", "/login/**", "/api/login/oauth2/code/**", "/error").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/ocr/webhook").permitAll()
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-resources/**", "/webjars/**").permitAll()
                 .requestMatchers("/actuator/**").permitAll()
                 

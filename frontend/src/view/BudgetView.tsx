@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import {
@@ -12,13 +12,64 @@ import {
 } from "@/api/planapi";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
-import { PlanBudgetAllocation } from "@/components/plan/create/PlanBudgetAllocation";
 import { Input } from "@/components/ui/Input";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
 import type { PlanMember } from "@/components/plan/create/PlanMemberForm";
 import type { PlanMemberResponse } from "@/types/plan";
 
 type ViewStatus = "loading" | "error" | "ready";
+
+const PASTEL_COLORS = [
+  "#FFD1DC",
+  "#89CFF0",
+  "#BDFCC9",
+  "#E6E6FA",
+  "#FFFACD",
+  "#FFDAB9",
+  "#B0E0E6",
+  "#C8A2C8",
+  "#FFFDD0",
+  "#B2AC88",
+];
+
+function shuffled(arr: string[]): string[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function ContributionBar({
+  members,
+  memberBudgets,
+  totalNum,
+  colors,
+}: {
+  members: PlanMember[];
+  memberBudgets: Record<string, string>;
+  totalNum: number;
+  colors: string[];
+}) {
+  const base = totalNum > 0 ? totalNum : 1;
+
+  return (
+    <div className="mt-3 flex h-[10px] w-full overflow-hidden rounded-full bg-[#e5e7eb]">
+      {members.map((member, index) => {
+        const amount = parseAmountInput(memberBudgets[member.id] ?? "");
+        const pct = Math.min((amount / base) * 100, 100);
+        if (pct <= 0) return null;
+        return (
+          <div
+            key={member.id}
+            style={{ width: `${pct}%`, backgroundColor: colors[index] }}
+          />
+        );
+      })}
+    </div>
+  );
+}
 
 export function BudgetView() {
   const router = useRouter();
@@ -31,11 +82,12 @@ export function BudgetView() {
   const [planTitle, setPlanTitle] = useState("");
   const [isCreateMode, setIsCreateMode] = useState(false);
   const [totalBudget, setTotalBudget] = useState("");
-  const [hasDetailBudget, setHasDetailBudget] = useState(false);
   const [members, setMembers] = useState<PlanMember[]>([]);
   const [memberBudgets, setMemberBudgets] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+
+  const memberColors = useMemo(() => shuffled(PASTEL_COLORS), []);
 
   useEffect(() => {
     if (!isValidId) {
@@ -83,12 +135,8 @@ export function BudgetView() {
 
         if (budget?.totalBudget != null) {
           setTotalBudget(String(budget.totalBudget));
-          const hasContributions = budget.contributions.length > 0;
-          setHasDetailBudget(hasContributions);
-          if (hasContributions) {
-            for (const c of budget.contributions) {
-              initialBudgets[String(c.memberId)] = String(c.contributionAmount);
-            }
+          for (const c of budget.contributions) {
+            initialBudgets[String(c.memberId)] = String(c.contributionAmount);
           }
         }
 
@@ -110,14 +158,28 @@ export function BudgetView() {
     (sum, v) => sum + parseAmountInput(v),
     0,
   );
-  const isAllocationValid = !hasDetailBudget || allocatedSum === totalNum;
+  const hasAnyContribution = allocatedSum > 0;
+  const isAllocationValid = !hasAnyContribution || allocatedSum === totalNum;
+
+  function handleEqualDistribution() {
+    if (totalNum <= 0 || members.length === 0) return;
+    const base = Math.floor(totalNum / members.length);
+    const remainder = totalNum % members.length;
+    const ownerIndex = members.findIndex((m) => m.isOwner);
+    const remainderTarget = ownerIndex >= 0 ? ownerIndex : 0;
+    const newBudgets: Record<string, string> = {};
+    members.forEach((m, i) => {
+      newBudgets[m.id] = String(base + (i === remainderTarget ? remainder : 0));
+    });
+    setMemberBudgets(newBudgets);
+  }
 
   async function handleSave() {
     if (totalNum <= 0) {
       setSaveError("예산 금액을 입력해주세요.");
       return;
     }
-    if (hasDetailBudget && !isAllocationValid) {
+    if (hasAnyContribution && !isAllocationValid) {
       setSaveError("멤버별 금액 합계가 총 예산과 일치해야 합니다.");
       return;
     }
@@ -126,7 +188,7 @@ export function BudgetView() {
     setSaving(true);
 
     try {
-      const contributions = hasDetailBudget
+      const contributions = hasAnyContribution
         ? Object.entries(memberBudgets)
             .filter(([, v]) => parseAmountInput(v) > 0)
             .map(([id, amount]) => ({ memberId: Number(id), amount: parseAmountInput(amount) }))
@@ -187,12 +249,11 @@ export function BudgetView() {
                     <p className="text-[13px] font-medium text-[#6a7282]">예산 설정</p>
                     <button
                       type="button"
-                      onClick={() => setHasDetailBudget((v) => !v)}
-                      className={`text-[12px] font-medium transition ${
-                        hasDetailBudget ? "text-[#55d2c3]" : "text-[#6a7282]"
-                      }`}
+                      onClick={handleEqualDistribution}
+                      disabled={totalNum <= 0}
+                      className="text-[12px] font-medium text-[#55d2c3] transition disabled:opacity-40"
                     >
-                      세부 금액 설정
+                      균등분배
                     </button>
                   </div>
                   <Input
@@ -202,23 +263,67 @@ export function BudgetView() {
                     onChange={(e) => setTotalBudget(onlyDigits(e.target.value))}
                     placeholder="예산을 입력해주세요"
                   />
+                  <ContributionBar
+                    members={members}
+                    memberBudgets={memberBudgets}
+                    totalNum={totalNum}
+                    colors={memberColors}
+                  />
                 </section>
 
-                {/* 멤버목록 (세부 금액 설정 활성화 시) */}
-                {hasDetailBudget && (
-                  <section>
-                    <p className="mb-2 text-[13px] font-medium text-[#6a7282]">멤버목록</p>
-                    <PlanBudgetAllocation
-                      totalBudget={totalBudget}
-                      members={members}
-                      memberBudgets={memberBudgets}
-                      onAmountChange={(id, amount) =>
-                        setMemberBudgets((prev) => ({ ...prev, [id]: amount }))
-                      }
-                      isValid={isAllocationValid}
-                    />
-                  </section>
-                )}
+                {/* 멤버 목록 */}
+                <section>
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="text-[13px] font-medium text-[#6a7282]">멤버목록</p>
+                    <span
+                      className={`text-[12px] font-medium tabular-nums ${
+                        isAllocationValid ? "text-[#6a7282]" : "text-[#da4346]"
+                      }`}
+                    >
+                      {allocatedSum.toLocaleString("ko-KR")}원 / {totalNum.toLocaleString("ko-KR")}원
+                    </span>
+                  </div>
+                  <div className="overflow-hidden rounded-[var(--radius-md)] border border-border bg-surface">
+                    {members.map((member, index) => (
+                      <div
+                        key={member.id}
+                        className={`flex items-center gap-3 px-4 py-3 ${
+                          index > 0 ? "border-t border-border" : ""
+                        }`}
+                      >
+                        <span
+                          className="flex size-[28px] shrink-0 items-center justify-center rounded-full text-[12px] font-bold text-[#101828]"
+                          style={{ backgroundColor: memberColors[index] }}
+                        >
+                          {member.name.charAt(0)}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+                          {member.name}
+                        </span>
+                        <Input
+                          type="text"
+                          inputMode="numeric"
+                          value={
+                            memberBudgets[member.id]
+                              ? Number(memberBudgets[member.id]).toLocaleString("ko-KR")
+                              : ""
+                          }
+                          onChange={(e) => {
+                            const raw = onlyDigits(e.target.value);
+                            setMemberBudgets((prev) => ({ ...prev, [member.id]: raw }));
+                          }}
+                          invalid={
+                            hasAnyContribution &&
+                            !isAllocationValid &&
+                            !!memberBudgets[member.id]
+                          }
+                          className="h-10 w-32 px-3 text-right text-sm"
+                          placeholder="0"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </section>
 
                 {saveError && (
                   <p className="text-[13px] text-[#da4346]">{saveError}</p>

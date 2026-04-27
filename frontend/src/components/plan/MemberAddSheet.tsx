@@ -13,6 +13,8 @@ export type SheetMember = {
   /** 전체 이름. Avatar 이니셜은 내부에서 fullName.slice(0, 1)로 파생합니다. */
   fullName: string;
   variant: AvatarVariant;
+  /** true이면 임시(TEMP) 멤버 — 수정/삭제 가능. false이면 실제 유저(REAL)로 해당 조작 UI 숨김. */
+  isTemp?: boolean;
 };
 
 export type MemberAddSheetProps = {
@@ -329,6 +331,7 @@ export function MemberAddSheet({
             <ul className="flex flex-col gap-0.5">
               {members.map((member) => {
                 const isRowLoading = loadingIds.has(member.id);
+                const canEdit = member.isTemp !== false; // isTemp가 undefined이거나 true인 경우 편집 가능
                 return (
                   <li
                     key={member.id}
@@ -360,33 +363,42 @@ export function MemberAddSheet({
                       </span>
                     )}
 
-                    {/* 행 로딩 스피너 */}
-                    {isRowLoading ? (
-                      <Loader2 className="size-4 animate-spin text-[#6a7282]" />
-                    ) : editingId === member.id ? (
-                      /* 편집 확인 버튼 */
-                      <button
-                        type="button"
-                        onClick={() => handleEditConfirm(member.id)}
-                        aria-label="수정 완료"
-                        className="flex size-8 items-center justify-center rounded-full text-[#55d2c3] transition hover:bg-[#f3f4f6]"
-                      >
-                        <Check className="size-4" strokeWidth={2.5} />
-                      </button>
-                    ) : (
-                      /* 편집 시작 버튼 */
-                      <button
-                        type="button"
-                        onClick={() => handleEditStart(member)}
-                        aria-label={`${member.fullName} 수정`}
-                        className="flex size-8 items-center justify-center rounded-full text-[#6a7282] transition hover:bg-[#f3f4f6]"
-                      >
-                        <Pencil className="size-4" strokeWidth={2} />
-                      </button>
+                    {/* REAL 멤버: 편집 불가 뱃지 */}
+                    {!canEdit && (
+                      <span className="shrink-0 rounded-full bg-[#f3f4f6] px-2.5 py-1 text-[11px] font-medium text-[#6a7282]">
+                        참여중
+                      </span>
                     )}
 
-                    {/* 삭제 버튼 — 로딩 중엔 숨김 */}
-                    {!isRowLoading && (
+                    {/* 행 로딩 스피너 */}
+                    {canEdit && (
+                      isRowLoading ? (
+                        <Loader2 className="size-4 animate-spin text-[#6a7282]" />
+                      ) : editingId === member.id ? (
+                        /* 편집 확인 버튼 */
+                        <button
+                          type="button"
+                          onClick={() => handleEditConfirm(member.id)}
+                          aria-label="수정 완료"
+                          className="flex size-8 items-center justify-center rounded-full text-[#55d2c3] transition hover:bg-[#f3f4f6]"
+                        >
+                          <Check className="size-4" strokeWidth={2.5} />
+                        </button>
+                      ) : (
+                        /* 편집 시작 버튼 */
+                        <button
+                          type="button"
+                          onClick={() => handleEditStart(member)}
+                          aria-label={`${member.fullName} 수정`}
+                          className="flex size-8 items-center justify-center rounded-full text-[#6a7282] transition hover:bg-[#f3f4f6]"
+                        >
+                          <Pencil className="size-4" strokeWidth={2} />
+                        </button>
+                      ))
+                    )}
+
+                    {/* 삭제 버튼 — REAL 멤버 및 로딩 중엔 숨김 */}
+                    {canEdit && !isRowLoading && (
                       <button
                         type="button"
                         onClick={() => requestRemove(member.id)}

@@ -10,6 +10,9 @@ import {
   getPlanDetail,
   getPlanExpenses,
   getPlanMembers,
+  createTempMember,
+  updateTempMember,
+  deleteTempMember,
 } from "@/api/planapi";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
@@ -43,6 +46,8 @@ type Member = {
   variant?: AvatarVariant;
   profileImageUrl?: string | null;
   owner?: boolean;
+  /** TEMP 멤버인 경우 true — 추가/수정/삭제 가능 여부 판단에 사용 */
+  isTemp?: boolean;
 };
 
 type ExpenseCardItem = {
@@ -166,6 +171,7 @@ function buildMemberMap(members: PlanMemberResponse[]): Map<number, Member> {
       variant: AVATAR_VARIANTS[index % AVATAR_VARIANTS.length],
       profileImageUrl: member.profileImageUrl,
       owner: member.owner,
+      isTemp: member.memberType === "TEMP",
     });
   });
 
@@ -687,15 +693,20 @@ export function PlanDetailView() {
           id: member.id,
           fullName: member.fullName ?? member.name,
           variant: member.variant ?? "default",
+          isTemp: member.isTemp,
         }))}
         onAdd={async (memberName) => {
-          console.log("[멤버 추가]", memberName);
+          const result = await createTempMember(planId, { displayName: memberName });
+          setRetryCount((c) => c + 1);
+          return { id: String(result.memberId) };
         }}
         onRemove={async (memberId) => {
-          console.log("[멤버 삭제]", memberId);
+          await deleteTempMember(planId, Number(memberId));
+          setRetryCount((c) => c + 1);
         }}
         onEdit={async (memberId, newName) => {
-          console.log("[멤버 수정]", memberId, "→", newName);
+          await updateTempMember(planId, Number(memberId), { displayName: newName });
+          setRetryCount((c) => c + 1);
         }}
       />
 

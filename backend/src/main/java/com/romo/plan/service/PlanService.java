@@ -305,15 +305,14 @@ public class PlanService {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
 
-        if (request.getPlan().getType() != PlanType.TRAVEL) {
+        // TRAVEL 타입이 아니거나 공동 예산 기능을 껐다면 예산 총합 검증 패스
+        if (request.getPlan().getType() != PlanType.TRAVEL || 
+            !Boolean.TRUE.equals(request.getPlan().getIsSharedBudgetEnabled())) {
             return;
         }
 
+        // 여기까지 왔다면 공동 예산을 사용하는 TRAVEL 플랜임
         if (request.getBudgetAmount() == null) {
-            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
-        }
-
-        if (!Boolean.TRUE.equals(request.getPlan().getIsSharedBudgetEnabled())) {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
 

@@ -1,10 +1,10 @@
 import { AuthGuard } from "@/components/auth/AuthGuard";
-import { PlaceholderPage } from "@/components/common/PlaceholderPage";
+import { SettlementView } from "@/view/SettlementView";
 
 export default function SettlementPage() {
   return (
     <AuthGuard>
-      <PlaceholderPage title="Settlement" />
+      <SettlementView />
     </AuthGuard>
   );
 }

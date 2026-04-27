@@ -1,16 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { X, Calendar, Users, Calculator, Wallet, Settings, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 export type PlanMenuSheetProps = {
+  planId: number;
   open: boolean;
   onClose: () => void;
 };
 
-export function PlanMenuSheet({ open, onClose }: PlanMenuSheetProps) {
+export function PlanMenuSheet({ planId, open, onClose }: PlanMenuSheetProps) {
+  const router = useRouter();
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
 
   function handleOverlayClick(e: React.MouseEvent<HTMLDivElement>) {
@@ -56,11 +59,23 @@ export function PlanMenuSheet({ open, onClose }: PlanMenuSheetProps) {
               <Calendar className="size-[18px] text-[#101828]" strokeWidth={2} />
               <span className="text-[16px] font-medium leading-[24px] text-[#101828]">캘린더</span>
             </button>
-            <button className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]">
+            <button 
+              onClick={() => {
+                router.push(`/plans/${planId}/members`);
+                onClose();
+              }}
+              className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
+            >
               <Users className="size-[18px] text-[#101828]" strokeWidth={2} />
               <span className="text-[16px] font-medium leading-[24px] text-[#101828]">멤버 권한 설정</span>
             </button>
-            <button className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]">
+            <button 
+              onClick={() => {
+                router.push(`/plans/${planId}/settlement`);
+                onClose();
+              }}
+              className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
+            >
               <Calculator className="size-[18px] text-[#101828]" strokeWidth={2} />
               <span className="text-[16px] font-medium leading-[24px] text-[#101828]">정산 관리</span>
             </button>
@@ -68,7 +83,13 @@ export function PlanMenuSheet({ open, onClose }: PlanMenuSheetProps) {
               <Wallet className="size-[18px] text-[#101828]" strokeWidth={2} />
               <span className="text-[16px] font-medium leading-[24px] text-[#101828]">공금 관리</span>
             </button>
-            <button className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]">
+            <button 
+              onClick={() => {
+                router.push(`/plans/${planId}/settings`);
+                onClose();
+              }}
+              className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
+            >
               <Settings className="size-[18px] text-[#101828]" strokeWidth={2} />
               <span className="text-[16px] font-medium leading-[24px] text-[#101828]">설정</span>
             </button>

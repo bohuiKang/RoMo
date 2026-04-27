@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { LogOut } from "lucide-react";
 import { AuthGuard } from "@/components/auth/AuthGuard";
-import { AppHeader } from "@/components/layout/AppHeader";
 import { AppShell } from "@/components/layout/AppShell";
-import { PageContainer } from "@/components/layout/PageContainer";
 import { UsersTab } from "@/components/admin/UsersTab";
 import { PlansTab } from "@/components/admin/PlansTab";
 import { InquiriesTab } from "@/components/admin/InquiriesTab";
@@ -23,6 +23,7 @@ const tabs: { id: AdminTab; label: string }[] = [
 ];
 
 export default function AdminPage() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<AdminTab>("users");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,15 +34,39 @@ export default function AdminPage() {
     setNotice(null);
   };
 
+  const handleLogout = () => {
+    if (window.confirm("로그아웃 하시겠습니까?")) {
+      window.localStorage.removeItem("accessToken");
+      window.localStorage.removeItem("refreshToken");
+      router.replace("/login");
+    }
+  };
+
   return (
     <AuthGuard>
-      <AppShell>
-        <AppHeader
-          title="관리자 대시보드"
-          description="서비스 운영 및 관리"
-        />
-        <PageContainer className="space-y-6 pb-20">
-          <section className="border-b border-border">
+      <AppShell className="bg-[#f9fafb]">
+        <main className="flex min-h-0 flex-1 flex-col px-5 pb-7 pt-8 overflow-y-auto">
+          {/* 페이지 제목 영역 - 마이페이지 스타일 적용 */}
+          <header className="mb-9 flex items-start justify-between">
+            <div>
+              <h1 className="text-[30px] font-bold leading-9 text-[#101828]">
+                관리자 모드
+              </h1>
+              <p className="mt-2 text-[16px] leading-6 text-[#6a7282]">
+                서비스 운영 및 데이터 관리
+              </p>
+            </div>
+            <button
+              onClick={handleLogout}
+              className="flex items-center gap-2 rounded-xl border border-[#f3f4f6] bg-white px-4 py-2 text-[14px] font-bold text-[#6a7282] shadow-sm transition hover:bg-[#fef2f2] hover:text-[#ef4444]"
+            >
+              <LogOut className="size-4" />
+              <span>로그아웃</span>
+            </button>
+          </header>
+
+          {/* 탭 네비게이션 - 프리미엄 스타일 적용 */}
+          <section className="mb-6 overflow-hidden rounded-[20px] border border-[#f3f4f6] bg-white p-1 shadow-sm">
             <div className="flex w-full">
             {tabs.map((tab) => (
               <button
@@ -49,10 +74,10 @@ export default function AdminPage() {
                 type="button"
                 onClick={() => handleTabChange(tab.id)}
                 className={cn(
-                  "flex-1 border-b-2 px-4 py-3 text-center text-sm font-semibold transition",
+                  "flex-1 rounded-[16px] px-2 py-2.5 text-center text-[14px] font-bold transition-all",
                   activeTab === tab.id
-                    ? "border-primary text-primary"
-                    : "border-transparent text-[#667085] hover:border-[#d0d5dd] hover:text-[#344054]",
+                    ? "bg-[#101828] text-white shadow-md"
+                    : "text-[#6a7282] hover:bg-[#f9fafb] hover:text-[#101828]",
                 )}
               >
                 {tab.label}
@@ -60,6 +85,8 @@ export default function AdminPage() {
             ))}
             </div>
           </section>
+
+          <div className="space-y-6">
 
           {notice ? (
             <div className="rounded-[var(--radius-lg)] bg-white border border-blue-100 px-4 py-3 text-sm text-blue-600 shadow-[var(--shadow-card)]">
@@ -80,8 +107,9 @@ export default function AdminPage() {
             {activeTab === "faq" ? <FaqTab setError={setError} setNotice={setNotice} /> : null}
             {activeTab === "terms" ? <TermsTab setError={setError} setNotice={setNotice} /> : null}
           </div>
-        </PageContainer>
-      </AppShell>
+        </div>
+      </main>
+    </AppShell>
     </AuthGuard>
   );
 }

@@ -10,6 +10,7 @@ export type ReceiptAnalyzeStep =
   | "uploading"
   | "requesting-ocr"
   | "waiting-result"
+  | "review"
   | "error";
 
 type ReceiptPhotoPreviewDialogProps = {
@@ -42,6 +43,10 @@ const STEP_COPY: Record<
   "waiting-result": {
     title: "영수증을 읽고 있어요",
     description: "읽어낸 내용을 확인할 수 있도록 준비 중이에요.",
+  },
+  review: {
+    title: "OCR 결과를 확인해 주세요",
+    description: "읽어낸 값을 확인하고 수정한 뒤 저장해 주세요.",
   },
   error: {
     title: "영수증 분석을 시작하지 못했어요",

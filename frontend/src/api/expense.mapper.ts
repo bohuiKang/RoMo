@@ -1,4 +1,12 @@
-import type { ExpenseCreateRequest, ExpenseFormState } from "@/types/expense";
+import type {
+  ExpenseCreateRequest,
+  ExpenseFormState,
+  OcrSseEvent,
+  RawOcrItemPayload,
+  RawOcrPayload,
+  ReceiptOcrDraft,
+  ReceiptOcrItemDraft,
+} from "@/types/expense";
 import { parseAmountInput } from "@/lib/numberFormat";
 
 /**
@@ -115,5 +123,145 @@ export function toExpenseCreateRequest(
       quantity: item.quantity === undefined ? undefined : Number(item.quantity),
     })),
     ocrJobId: form.ocrJobId,
+  };
+}
+
+function toNumber(value: unknown, fallback = 0): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const parsed = Number(value.replaceAll(",", "").trim());
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+
+  return fallback;
+}
+
+function toDateTimeLocalString(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+}
+
+function normalizeDateTime(raw: RawOcrPayload): string {
+  // paidAt/expenseDate가 있으면 우선 사용하되, datetime-local 형식으로 정규화합니다.
+  const preferred = [raw.paidAt, raw.expenseDate]
+    .find((value): value is string => typeof value === "string" && value.trim().length > 0);
+
+  if (preferred) {
+    const trimmed = preferred.trim().replace(" ", "T");
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(trimmed)) {
+      return trimmed.slice(0, 16);
+    }
+
+    const parsed = new Date(trimmed);
+    if (!Number.isNaN(parsed.getTime())) {
+      return toDateTimeLocalString(parsed);
+    }
+  }
+
+  const date = typeof raw.date === "string" ? raw.date.trim() : "";
+  const time = typeof raw.time === "string" ? raw.time.trim() : "";
+
+  if (date && time) {
+    const [hourRaw = "", minuteRaw = ""] = time.replace(".", ":").split(":");
+    const hour = hourRaw.padStart(2, "0").slice(0, 2);
+    const minute = minuteRaw.padEnd(2, "0").slice(0, 2);
+    if (hour && minute) {
+      return `${date}T${hour}:${minute}`;
+    }
+  }
+
+  if (date) {
+    return `${date}T00:00`;
+  }
+
+  return toDateTimeLocalString(new Date());
+}
+
+function mapRawItemToDraftItem(
+  item: RawOcrItemPayload,
+  index: number,
+): ReceiptOcrItemDraft {
+  const itemNameCandidate = [item.name, item.itemName, item.title]
+    .find((value): value is string => typeof value === "string" && value.trim().length > 0);
+  const itemName = itemNameCandidate?.trim() || `품목 ${index + 1}`;
+
+  const quantityRaw = toNumber(item.quantity, 0);
+  const quantity = quantityRaw > 0 ? quantityRaw : undefined;
+
+  const unitPriceRaw = toNumber(item.unitPrice, 0);
+  const unitPrice = unitPriceRaw > 0 ? unitPriceRaw : undefined;
+
+  const discountRaw = toNumber(item.discountAmount ?? item.discount, 0);
+  const discountAmount = discountRaw > 0 ? discountRaw : undefined;
+
+  const fallbackTotal = unitPrice && quantity ? unitPrice * quantity : 0;
+  const totalPrice = toNumber(item.totalPrice ?? item.price ?? item.amount, fallbackTotal);
+
+  return {
+    itemName,
+    quantity,
+    unitPrice,
+    totalPrice,
+    discountAmount,
+  };
+}
+
+export function mapOcrEventToReceiptDraft(
+  event: OcrSseEvent,
+  receiptUrl?: string,
+): ReceiptOcrDraft {
+  if (!event.rawText) {
+    throw new Error("OCR rawText가 없습니다.");
+  }
+
+  const parsed = JSON.parse(event.rawText) as unknown;
+  if (!parsed || typeof parsed !== "object") {
+    throw new Error("OCR rawText가 올바른 JSON 객체가 아닙니다.");
+  }
+
+  // snake_case / camelCase가 혼재될 수 있어 둘 다 안전하게 읽습니다.
+  const raw = parsed as RawOcrPayload;
+  const merchantName = (
+    raw.merchant_name ??
+    raw.merchantName ??
+    raw.store_name ??
+    raw.storeName ??
+    raw.shop_name ??
+    raw.vendorName ??
+    "영수증 가맹점"
+  ).toString().trim();
+
+  const items = (Array.isArray(raw.items) ? raw.items : [])
+    .map((item, index) => mapRawItemToDraftItem(item, index));
+
+  const itemsTotalAmount = items.reduce((sum, item) => sum + item.totalPrice, 0);
+  const totalAmount = toNumber(raw.total_amount ?? raw.totalAmount, itemsTotalAmount);
+
+  const itemsDiscountAmount = items.reduce(
+    (sum, item) => sum + (item.discountAmount ?? 0),
+    0,
+  );
+  const totalDiscountAmount = toNumber(
+    raw.total_discount ?? raw.totalDiscountAmount ?? raw.discountAmount,
+    itemsDiscountAmount,
+  );
+
+  return {
+    ocrJobId: event.jobId,
+    merchantName: merchantName || "영수증 가맹점",
+    expenseDate: normalizeDateTime(raw),
+    totalAmount,
+    totalDiscountAmount,
+    receiptUrl,
+    items,
+    raw,
   };
 }

@@ -186,6 +186,76 @@ export type OcrScanResponse = {
   [key: string]: string | undefined;
 };
 
+export type OcrSseEvent = {
+  jobId: string;
+  success: boolean;
+  status: "DONE" | "FAILED" | string;
+  rawText?: string;
+  ocrEngine?: string | null;
+  ocrConfidence?: number | null;
+  modelUsed?: string | null;
+  elapsedSec?: number | null;
+  message?: string;
+};
+
+export type OcrResultResponse = OcrSseEvent;
+
+export type RawOcrItemPayload = {
+  name?: string;
+  itemName?: string;
+  title?: string;
+  price?: number | string;
+  totalPrice?: number | string;
+  amount?: number | string;
+  quantity?: number | string;
+  discount?: number | string;
+  discountAmount?: number | string;
+  unitPrice?: number | string;
+  [key: string]: unknown;
+};
+
+export type RawOcrPayload = {
+  merchant_name?: string;
+  merchantName?: string;
+  store_name?: string;
+  storeName?: string;
+  shop_name?: string;
+  vendorName?: string;
+  total_amount?: number | string;
+  totalAmount?: number | string;
+  total_discount?: number | string;
+  totalDiscountAmount?: number | string;
+  discountAmount?: number | string;
+  currency?: ExpenseCurrency | string;
+  date?: string;
+  time?: string;
+  paidAt?: string;
+  expenseDate?: string;
+  category?: string;
+  business_number?: string;
+  items?: RawOcrItemPayload[];
+  [key: string]: unknown;
+};
+
+export type ReceiptOcrItemDraft = {
+  itemName: string;
+  quantity?: number;
+  unitPrice?: number;
+  totalPrice: number;
+  discountAmount?: number;
+};
+
+export type ReceiptOcrDraft = {
+  ocrJobId: string;
+  merchantName: string;
+  expenseDate: string;
+  totalAmount: number;
+  totalDiscountAmount: number;
+  receiptUrl?: string;
+  items: ReceiptOcrItemDraft[];
+  raw: RawOcrPayload;
+};
+
 /**
  * OCR 응답에서 실제 작업 ID를 꺼내는 헬퍼입니다.
  * 백엔드 키 이름이 확정되지 않아 복수 키를 순서대로 확인합니다.
@@ -223,6 +293,7 @@ export interface ExpenseFormState {
   receiptUrl?: string;
   receiptKey?: string;
   ocrJobId?: string;
+  ocrImageUrl?: string;
 
   locationName: string;
   latitude?: number;

@@ -1,5 +1,10 @@
 import { apiRequest } from "./client";
-import type { ExpenseCreateRequest, ExpenseResponse } from "@/types/expense";
+import type {
+  ExpenseCreateRequest,
+  ExpenseResponse,
+  OcrScanResponse,
+  ReceiptUploadResponse,
+} from "@/types/expense";
 
 export interface ExpenseSettlementDateSummary {
   expenseDate: string;
@@ -74,4 +79,34 @@ export function createExpense(request: ExpenseCreateRequest): Promise<ExpenseRes
     method: "POST",
     body: request,
   });
+}
+
+/**
+ * 영수증 이미지를 임시 업로드합니다.
+ * multipart/form-data는 apiRequest 내부에서 FormData 전송으로 처리됩니다.
+ */
+export function uploadTempReceipt(
+  file: File,
+): Promise<ReceiptUploadResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  return apiRequest<ReceiptUploadResponse>("/api/expense/receipt/temp", {
+    method: "POST",
+    body: formData,
+  });
+}
+
+/**
+ * 업로드된 영수증 키를 기준으로 OCR 스캔을 요청합니다.
+ */
+export function requestReceiptOcrScan(
+  receiptKey: string,
+): Promise<OcrScanResponse> {
+  return apiRequest<OcrScanResponse>(
+    `/api/v1/ocr/scan?s3Key=${encodeURIComponent(receiptKey)}`,
+    {
+      method: "POST",
+    },
+  );
 }

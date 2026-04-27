@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { DollarSign, Menu, Plus, TrendingUp, UserRoundPlus } from "lucide-react";
+import { DollarSign, Menu, Plus, Share2, TrendingUp, UserRoundPlus } from "lucide-react";
 
 import {
   getPersonalBudget,
@@ -15,6 +15,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { MemberAddSheet } from "@/components/plan/MemberAddSheet";
 import { PlanMenuSheet } from "@/components/plan/PlanMenuSheet";
+import { PlanShareSheet } from "@/components/plan/PlanShareSheet";
 import { useAuthStore } from "@/stores/auth.store";
 import { cn } from "@/lib/utils/cn";
 import {
@@ -369,6 +370,7 @@ export function PlanDetailView() {
 
   const [activeTab, setActiveTab] = useState<TabType>("expense");
   const [memberSheetOpen, setMemberSheetOpen] = useState(false);
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const [menuSheetOpen, setMenuSheetOpen] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW_STATE);
@@ -467,11 +469,19 @@ export function PlanDetailView() {
       <AppShell className="bg-[#f9fafb]">
         <DetailHeader
           title={data?.plan?.title ?? ""}
-          right={
+          right={<>
+            <button
+              type="button"
+              aria-label="공유하기"
+              onClick={() => setShareSheetOpen(true)}
+              className="flex items-center"
+            >
+              <Share2 className="size-[22px]" strokeWidth={2} />
+            </button>
             <button type="button" aria-label="메뉴" onClick={() => setMenuSheetOpen(true)} className="flex items-center">
               <Menu className="size-[25px]" strokeWidth={2} />
             </button>
-          }
+          </>}
         />
 
         <main className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 pb-6 pt-2">
@@ -676,6 +686,11 @@ export function PlanDetailView() {
         onEdit={async (memberId, newName) => {
           console.log("[멤버 수정]", memberId, "→", newName);
         }}
+      />
+
+      <PlanShareSheet
+        open={shareSheetOpen}
+        onClose={() => setShareSheetOpen(false)}
       />
 
       <PlanMenuSheet

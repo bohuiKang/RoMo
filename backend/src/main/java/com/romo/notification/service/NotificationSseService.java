@@ -1,5 +1,6 @@
 package com.romo.notification.service;
 
+import com.romo.expense.dto.OcrWebhookEvent;
 import com.romo.notification.dto.NotificationResponse;
 import com.romo.notification.sse.NotificationEmitterRepository;
 import lombok.RequiredArgsConstructor;
@@ -52,6 +53,25 @@ public class NotificationSseService {
             } catch (IOException e) {
                 emitterRepository.delete(userId, emitter);
                 log.warn("SSE send failed. userId={}", userId, e);
+            }
+        }
+    }
+
+    public void sendOcrWebhookEvent(Long userId, OcrWebhookEvent event) {
+        List<SseEmitter> emitters = emitterRepository.get(userId);
+        if (emitters.isEmpty()) {
+            return;
+        }
+
+        String eventName = event.isSuccess() ? "ocr_completed" : "ocr_failed";
+        for (SseEmitter emitter : emitters) {
+            try {
+                emitter.send(SseEmitter.event()
+                        .name(eventName)
+                        .data(event));
+            } catch (IOException e) {
+                emitterRepository.delete(userId, emitter);
+                log.warn("OCR SSE send failed. userId={}, jobId={}", userId, event.getJobId(), e);
             }
         }
     }

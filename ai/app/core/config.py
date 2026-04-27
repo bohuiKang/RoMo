@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     REDIS_HOST: str = "localhost"
     REDIS_PORT: int = 6379
 
+    SPRING_OCR_WEBHOOK_URL: str = ""
+    SPRING_OCR_WEBHOOK_SECRET: str = ""
+
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 8000
     LOG_LEVEL: str = "info"

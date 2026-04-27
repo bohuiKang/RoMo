@@ -52,4 +52,12 @@ public class ExpenseOcr extends BaseEntity {
         this.elapsedSec = elapsedSec;
         this.rawText = rawText;
     }
+
+    public void updateResult(String ocrEngine, Double ocrConfidence, String modelUsed, Double elapsedSec, String rawText) {
+        this.ocrEngine = ocrEngine;
+        this.ocrConfidence = ocrConfidence;
+        this.modelUsed = modelUsed;
+        this.elapsedSec = elapsedSec;
+        this.rawText = rawText;
+    }
 }

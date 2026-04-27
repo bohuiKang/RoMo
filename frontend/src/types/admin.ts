@@ -44,6 +44,7 @@ export type InquiryDetail = {
   id: number;
   userId: number;
   email: string | null;
+  category: string;
   title: string;
   content: string;
   answer: string | null;

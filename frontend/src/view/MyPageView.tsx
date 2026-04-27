@@ -14,6 +14,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { Avatar } from "@/components/ui/Avatar";
 import { mockMyProfile } from "@/mocks/user.mock";
+import { useAuthStore } from "@/stores/auth.store";
 import { cn } from "@/lib/utils/cn";
 
 type MyMenuItem = {
@@ -69,7 +70,7 @@ function MyMenuRow({ item, isLast = false }: MyMenuRowProps) {
     <>
       <div className="flex items-center gap-3">
         <MyMenuIcon icon={item.icon} />
-        <span className="text-[16px] font-medium leading-6 text-[#101828]">
+        <span className="text-[15px] font-medium leading-6 text-[#101828]">
           {item.label}
         </span>
       </div>
@@ -106,19 +107,29 @@ function MyMenuRow({ item, isLast = false }: MyMenuRowProps) {
 
 export function MyPageView() {
   const router = useRouter();
+  const { user, isLoading } = useAuthStore();
 
-  // 현재는 mock 사용자 정보를 사용합니다.
-  // API 연결 이후에는 GET /api/users/me 응답으로 교체하면 됩니다.
-  const profile = mockMyProfile;
-
-  // 로그아웃 1차 구현입니다.
-  // 실제 API 연결 이후에는 POST /api/auth/logout 호출,
-  // 토큰/전역 인증 상태 초기화 후 로그인 페이지로 이동하면 됩니다.
+  // 로그아웃 처리
   const handleLogout = () => {
     window.localStorage.removeItem("accessToken");
     window.localStorage.removeItem("refreshToken");
     router.replace("/login");
   };
+
+  if (isLoading) {
+    return (
+      <AppShell className="bg-[#f9fafb]">
+        <div className="flex flex-1 items-center justify-center">
+          <p className="text-[#6a7282]">불러오는 중...</p>
+        </div>
+        <BottomNav active="user" />
+      </AppShell>
+    );
+  }
+
+  if (!user) return null;
+
+  const profile = user;
 
   const menuItems: MyMenuItem[] = [
     {
@@ -132,16 +143,31 @@ export function MyPageView() {
       icon: "notification",
     },
     {
+      label: "자주 묻는 질문",
+      href: "/faq",
+      icon: "inquiry",
+    },
+    {
       label: "문의하기",
       href: "/me/inquiries",
       icon: "inquiry",
     },
-    {
-      label: "로그아웃",
-      icon: "logout",
-      onClick: handleLogout,
-    },
   ];
+
+  // 어드민 권한인 경우 관리자 도구 메뉴 추가
+  if (user.role === "ADMIN" || user.role === "ROLE_ADMIN") {
+    menuItems.push({
+      label: "관리자 도구",
+      href: "/admin",
+      icon: "account", // 적절한 아이콘으로 변경 가능
+    });
+  }
+
+  menuItems.push({
+    label: "로그아웃",
+    icon: "logout",
+    onClick: handleLogout,
+  });
 
   return (
     <AppShell className="bg-[#f9fafb]">
@@ -194,7 +220,7 @@ export function MyPageView() {
 
         {/* 앱 버전 표시 영역입니다. */}
         <p className="mt-8 text-center text-[14px] leading-5 text-[#99a1af]">
-          N빵플래너 v1.0.0
+          RoMo v1.0.0
         </p>
       </main>
 

@@ -1,10 +1,10 @@
 import { AuthGuard } from "@/components/auth/AuthGuard";
-import { PlaceholderPage } from "@/components/common/PlaceholderPage";
+import { AccountSettingsView } from "@/view/AccountSettingsView";
 
 export default function MySettingsPage() {
   return (
     <AuthGuard>
-      <PlaceholderPage title="My Settings" />
+      <AccountSettingsView />
     </AuthGuard>
   );
 }

@@ -3,9 +3,9 @@ export function getPostLoginPath(role?: string | null, needsOnboarding = false) 
     return "/profile-setup";
   }
 
-  if (role === "ROLE_ADMIN") {
+  if (role === "ROLE_ADMIN" || role === "ADMIN") {
     return "/admin";
   }
 
-  return "/plans";
+  return "/";
 }

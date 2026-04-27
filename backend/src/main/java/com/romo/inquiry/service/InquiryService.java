@@ -10,6 +10,7 @@ import com.romo.inquiry.dto.InquiryResponse;
 import com.romo.inquiry.entity.Inquiry;
 import com.romo.notification.service.NotificationService;
 import com.romo.inquiry.repository.InquiryRepository;
+import com.romo.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class InquiryService {
 
     private final InquiryRepository inquiryRepository;
+    private final UserRepository userRepository;
     private final MailService mailService;
     private final SecurityUtil securityUtil;
     private final NotificationService notificationService;
@@ -42,11 +44,18 @@ public class InquiryService {
 
         Inquiry.Category category = Inquiry.Category.valueOf(request.getCategory().toUpperCase());
 
+        String email = request.getEmail();
+        if (email == null || email.isBlank()) {
+            email = userRepository.findById(userId)
+                    .map(com.romo.user.entity.User::getEmail)
+                    .orElse(null);
+        }
+
         Inquiry inquiry = Inquiry.builder()
             .userId(userId)
             .title(request.getTitle())
             .content(request.getContent())
-            .email(request.getEmail())
+            .email(email)
             .isPublic(request.isPublic())
             .category(category)
             .status(Inquiry.Status.WAITING)

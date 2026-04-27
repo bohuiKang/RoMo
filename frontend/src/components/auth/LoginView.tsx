@@ -1,12 +1,62 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthPasswordInput } from "@/components/auth/AuthPasswordInput";
 import { SocialLoginButton } from "@/components/auth/SocialLoginButton";
 import { Button } from "@/components/ui/Button";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, AlertCircle } from "lucide-react";
+import { login } from "@/api/authapi";
+import { getPostLoginPath } from "@/lib/auth/getPostLoginPath";
 
 export function LoginView() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const errorMsg = searchParams.get("error");
+  
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  // 에러 메시지 한글화 매핑
+  const displayError = localError || (errorMsg?.includes("invalid_token_response") 
+    ? "소셜 로그인 인증에 실패했습니다. 관리자 설정(시크릿 키)을 확인하거나 다시 시도해주세요."
+    : errorMsg);
+
+  const handleLogin = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    
+    if (!email || !password) {
+      setLocalError("이메일과 비밀번호를 모두 입력해주세요.");
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      setLocalError(null);
+      const response = await login({ email, password });
+      
+      // 토큰 저장 (이게 빠져있어서 로그인이 유지되지 않았습니다!)
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("accessToken", response.accessToken);
+      }
+      
+      // 로그인 성공 후 리다이렉트 처리 (공통 함수 사용)
+      router.push(getPostLoginPath(response.role, response.needsOnboarding));
+      
+      router.refresh();
+    } catch (error: any) {
+      console.error("Login failed:", error);
+      setLocalError(error.message || "로그인에 실패했습니다. 이메일과 비밀번호를 확인해주세요.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-dvh bg-background text-[#101828]">
       <div className="mx-auto flex min-h-dvh w-full max-w-[var(--app-max-width)] flex-col bg-background">
@@ -25,29 +75,44 @@ export function LoginView() {
             로그인
           </h1>
 
-          <form className="flex flex-col gap-4">
+          {displayError && (
+            <div className="flex items-center gap-2 rounded-md bg-red-50 p-3 text-sm text-red-600 border border-red-100">
+              <AlertCircle className="size-4 shrink-0" />
+              <p>{displayError}</p>
+            </div>
+          )}
+
+          <form onSubmit={handleLogin} className="flex flex-col gap-4">
             <AuthField label="이메일" htmlFor="login-email">
               <AuthInput
                 id="login-email"
                 type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 placeholder="이메일을 입력해주세요."
+                disabled={isLoading}
               />
             </AuthField>
 
             <AuthField label="비밀번호" htmlFor="login-password">
               <AuthPasswordInput
                 id="login-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
                 placeholder="비밀번호를 입력해주세요."
+                disabled={isLoading}
               />
             </AuthField>
+            
+            <Button
+              type="submit"
+              fullWidth
+              disabled={isLoading}
+              className="mt-2 h-12 text-sm leading-5 shadow-[0_1px_3px_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.1)]"
+            >
+              {isLoading ? "로그인 중..." : "로그인"}
+            </Button>
           </form>
-
-          <Button
-            fullWidth
-            className="h-12 text-sm leading-5 shadow-[0_1px_3px_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.1)]"
-          >
-            로그인
-          </Button>
 
           <div className="relative flex h-5 items-center justify-center">
             <div className="absolute inset-x-0 top-1/2 border-t border-border" />

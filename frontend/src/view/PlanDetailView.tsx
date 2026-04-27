@@ -685,9 +685,9 @@ export function PlanDetailView() {
       />
 
       <PlanMenuSheet
+        planId={planId}
         open={menuSheetOpen}
         onClose={() => setMenuSheetOpen(false)}
-        planId={planId}
         isOwner={data?.isOwner ?? false}
         sharedBudgetEnabled={data?.plan?.sharedBudgetEnabled ?? false}
       />

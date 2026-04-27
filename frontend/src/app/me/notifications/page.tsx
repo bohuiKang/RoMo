@@ -1,10 +1,10 @@
 import { AuthGuard } from "@/components/auth/AuthGuard";
-import { PlaceholderPage } from "@/components/common/PlaceholderPage";
+import { NotificationSettingsView } from "@/view/NotificationSettingsView";
 
 export default function NotificationsPage() {
   return (
     <AuthGuard>
-      <PlaceholderPage title="Notifications" />
+      <NotificationSettingsView />
     </AuthGuard>
   );
 }

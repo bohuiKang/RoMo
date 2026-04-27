@@ -185,10 +185,8 @@ EOF
                         }
 
                         echo "[Deploy] switch nginx upstream to ${INACTIVE_BACKEND}"
-                        cat > "${ACTIVE_BACKEND_FILE}" <<EOF
-set \$backend_upstream http://${INACTIVE_BACKEND}:8080;
-proxy_pass \$backend_upstream;
-EOF
+                        printf 'set $backend_upstream http://%s:8080;\nproxy_pass $backend_upstream;\n' \
+                          "${INACTIVE_BACKEND}" > "${ACTIVE_BACKEND_FILE}"
 
                         echo "[Deploy] validate nginx config"
                         if ! docker exec nginx nginx -t; then

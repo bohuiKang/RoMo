@@ -42,10 +42,12 @@ const emptyFaqForm: FaqPayload = {
 };
 
 const FAQ_CATEGORIES = [
-  { value: "PAYMENT", label: "결제" },
-  { value: "SETTLEMENT", label: "정산" },
-  { value: "ACCOUNT", label: "계정" },
-  { value: "OTHER", label: "기타" },
+  { value: "ACCOUNT", label: "계정/로그인" },
+  { value: "BUG", label: "오류 제보" },
+  { value: "USAGE", label: "사용법 문의" },
+  { value: "REPORT", label: "신고" },
+  { value: "FEATURE", label: "기능 요청" },
+  { value: "ETC", label: "기타" },
 ];
 
 const getCategoryLabel = (value: string) => {

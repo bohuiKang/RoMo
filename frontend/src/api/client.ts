@@ -18,9 +18,28 @@ type ApiRequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
 };
 
+// 토큰 갱신 중 동시 요청을 대기시키기 위한 큐
+let isRefreshing = false;
+let failedQueue: Array<{
+  resolve: (value?: unknown) => void;
+  reject: (reason?: any) => void;
+}> = [];
+
+const processQueue = (error: Error | null, token: string | null = null) => {
+  failedQueue.forEach(prom => {
+    if (error) {
+      prom.reject(error);
+    } else {
+      prom.resolve(token);
+    }
+  });
+  failedQueue = [];
+};
+
 export async function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
+  isRetry = false
 ): Promise<T> {
   const { body, headers, ...rest } = options;
   const requestHeaders = new Headers(headers);
@@ -45,6 +64,52 @@ export async function apiRequest<T>(
 
   if (response.status === 204) {
     return undefined as T;
+  }
+
+  // 401 Unauthorized 에러 처리 및 토큰 자동 갱신 로직
+  if (response.status === 401 && !isRetry && typeof window !== "undefined") {
+    if (!isRefreshing) {
+      isRefreshing = true;
+      try {
+        // 백엔드로 토큰 재발급 요청 (쿠키에 있는 Refresh Token 자동 포함)
+        const refreshRes = await fetch("/api/auth/refresh", {
+          method: "POST",
+          credentials: "include",
+        });
+
+        if (!refreshRes.ok) throw new Error("Refresh failed");
+
+        const refreshData = await refreshRes.json();
+        const newAccessToken = refreshData.data?.accessToken;
+        
+        if (newAccessToken) {
+          // 새 토큰 저장
+          window.localStorage.setItem("accessToken", newAccessToken);
+          processQueue(null, newAccessToken);
+          
+          // 방금 실패했던 원래 API 요청을 새 토큰으로 재시도
+          return await apiRequest<T>(path, options, true);
+        } else {
+          throw new Error("No access token in refresh response");
+        }
+      } catch (err) {
+        // 리프레시 토큰마저 만료되었거나 에러가 난 경우 완전 로그아웃 처리
+        processQueue(err as Error, null);
+        window.localStorage.removeItem("accessToken");
+        window.location.href = "/login";
+        throw new ApiError("인증이 만료되었습니다. 다시 로그인해주세요.", 401);
+      } finally {
+        isRefreshing = false;
+      }
+    } else {
+      // 다른 요청이 이미 토큰을 갱신 중이라면 큐에서 대기하다가 갱신 완료 후 재시도
+      return new Promise<T>((resolve, reject) => {
+        failedQueue.push({
+          resolve: () => resolve(apiRequest<T>(path, options, true)),
+          reject: (err) => reject(err),
+        });
+      });
+    }
   }
 
   const contentType = response.headers.get("Content-Type");

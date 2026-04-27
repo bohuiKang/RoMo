@@ -36,6 +36,9 @@ public class InquiryResponse {
     @Schema(description = "답변 일시", example = "2026-04-21T15:00:00")
     private LocalDateTime answeredAt;
 
+    @Schema(description = "문의 카테고리", example = "ACCOUNT")
+    private String category;
+
     @Schema(description = "상태 (WAITING, ANSWERED)", example = "ANSWERED")
     private String status;
 
@@ -51,6 +54,7 @@ public class InquiryResponse {
                 .id(inquiry.getId())
                 .userId(inquiry.getUserId())
                 .email(inquiry.getEmail())
+                .category(inquiry.getCategory().name())
                 .title(inquiry.getTitle())
                 .content(inquiry.getContent())
                 .answer(inquiry.getAnswer())

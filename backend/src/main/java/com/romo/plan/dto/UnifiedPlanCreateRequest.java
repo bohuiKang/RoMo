@@ -44,7 +44,6 @@ public class UnifiedPlanCreateRequest {
         private String name;
 
         @Schema(description = "해당 멤버의 예산 기여 금액", example = "300000")
-        @NotNull(message = "member amount는 필수입니다.")
         @PositiveOrZero(message = "member amount는 0 이상이어야 합니다.")
         @Digits(integer = 15, fraction = 0, message = "member amount는 정수만 허용됩니다.")
         private BigDecimal amount;

@@ -673,6 +673,7 @@ export function PlanDetailView() {
       />
 
       <PlanMenuSheet
+        planId={planId}
         open={menuSheetOpen}
         onClose={() => setMenuSheetOpen(false)}
         isOwner={isCurrentUserOwner}

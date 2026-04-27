@@ -30,7 +30,7 @@ public class User {
     @Column(name = "password", length = 255)
     private String password;
 
-    @Column(name = "username", length = 20)
+    @Column(name = "username", length = 20) // 소셜 로그인 최초 가입 시 온보딩 전까지 null 허용
     private String username;
 
     @Enumerated(EnumType.STRING)

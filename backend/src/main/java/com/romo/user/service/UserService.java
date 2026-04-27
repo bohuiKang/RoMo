@@ -143,7 +143,18 @@ public class UserService {
         }
         
         user.updateProfileImage(newImageUrl);
-        user.updateAccountInfo(request.getBankName(), request.getAccountNumber());
+
+        // 은행 정보 유효성 검증: 둘 다 있거나, 둘 다 없어야 함
+        String bankName = request.getBankName();
+        String accountNumber = request.getAccountNumber();
+        boolean hasBank = bankName != null && !bankName.isBlank();
+        boolean hasAccount = accountNumber != null && !accountNumber.isBlank();
+
+        if (hasBank != hasAccount) {
+            throw new IllegalArgumentException("은행명과 계좌번호는 둘 다 입력하거나 둘 다 비워두어야 합니다.");
+        }
+
+        user.updateAccountInfo(bankName, accountNumber);
         user.completeOnboarding();
 
         log.info("[온보딩 완료] 유저 ID: {}", userId);

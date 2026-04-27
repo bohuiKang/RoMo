@@ -23,7 +23,7 @@ async def _notify_spring_webhook(
     model_used: Optional[str] = None,
     elapsed_sec: Optional[float] = None,
 ) -> None:
-    if not settings.SPRING_OCR_WEBHOOK_URL or user_id is None:
+    if not settings.SPRING_OCR_WEBHOOK_URL:
         return
 
     headers = {}
@@ -32,7 +32,6 @@ async def _notify_spring_webhook(
 
     payload = {
         "jobId": job_id,
-        "userId": user_id,
         "success": success,
         "rawText": raw_text,
         "ocrEngine": ocr_engine,

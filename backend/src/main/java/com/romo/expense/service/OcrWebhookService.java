@@ -24,22 +24,20 @@ public class OcrWebhookService {
         if (!StringUtils.hasText(request.getJobId())) {
             throw new IllegalArgumentException("jobId is required.");
         }
-        if (request.getUserId() == null) {
-            throw new IllegalArgumentException("userId is required.");
-        }
 
         ExpenseOcr ocr = expenseOcrRepository.findByJobId(request.getJobId())
                 .orElseThrow(() -> new IllegalArgumentException("OCR job not found: " + request.getJobId()));
 
+        boolean success = Boolean.TRUE.equals(request.getSuccess());
         ocr.updateResult(
                 request.getOcrEngine(),
                 request.getOcrConfidence(),
                 request.getModelUsed(),
                 request.getElapsedSec(),
-                request.getRawText()
+                request.getRawText(),
+                success
         );
 
-        boolean success = Boolean.TRUE.equals(request.getSuccess());
         OcrWebhookEvent event = OcrWebhookEvent.builder()
                 .jobId(request.getJobId())
                 .success(success)
@@ -52,9 +50,9 @@ public class OcrWebhookService {
                 .message(success ? "OCR analysis completed." : "OCR analysis failed.")
                 .build();
 
-        notificationSseService.sendOcrWebhookEvent(request.getUserId(), event);
+        notificationSseService.sendOcrWebhookEvent(ocr.getRequesterId(), event);
         log.info("[OCR-WEBHOOK] OCR result received. jobId={}, userId={}, success={}",
-                request.getJobId(), request.getUserId(), success);
+                request.getJobId(), ocr.getRequesterId(), success);
 
         return event;
     }

@@ -12,6 +12,7 @@
 GitLab MR Webhook
  -> n8n Webhook
  -> Secret Token 검증
+ -> MR 생성 이벤트 여부 확인
  -> MR diff 조회
  -> AI 리뷰 생성
  -> GitLab MR 코멘트 작성
@@ -30,11 +31,15 @@ n8n workflow는 아래 노드 흐름으로 구성했다.
 Webhook
  -> IF Secret Token
     -> true
-        -> Get MR Diffs
-        -> Build Review Prompt
-        -> Generate AI Review
-        -> Post GitLab Comment
-        -> Respond OK
+        -> IF MR Created
+            -> true
+                -> Get MR Diffs
+                -> Build Review Prompt
+                -> Generate AI Review
+                -> Post GitLab Comment
+                -> Respond OK
+            -> false
+                -> Respond Skip
     -> false
         -> Reject Invalid Token
 ```
@@ -43,11 +48,13 @@ Webhook
 
 - `Webhook`: GitLab MR Webhook 이벤트 수신
 - `IF Secret Token`: GitLab Webhook Secret Token 검증
+- `IF MR Created`: MR 생성 이벤트인지 확인
 - `Get MR Diffs`: GitLab API로 MR diff 조회
 - `Build Review Prompt`: 파일별 diff를 AI 리뷰 입력 형태로 정리
 - `Generate AI Review`: GMS OpenAI 호환 API로 리뷰 생성
 - `Post GitLab Comment`: GitLab MR에 리뷰 코멘트 작성
 - `Respond OK`: 정상 처리 응답 반환
+- `Respond Skip`: 리뷰 대상이 아닌 이벤트에 대한 정상 skip 응답 반환
 - `Reject Invalid Token`: 잘못된 Secret Token 요청 거절
 
 ### 2.2 Webhook 설정
@@ -85,7 +92,32 @@ x-gitlab-token
 
 이 검증은 외부에서 임의로 n8n Webhook을 호출하는 것을 막기 위한 최소 보안 장치다.
 
-### 2.4 GitLab MR diff 조회
+### 2.4 MR 생성 이벤트 필터링
+
+GitLab은 MR 설명 수정, 제목 수정, 새 커밋 push 같은 변경도 `Merge Request Hook`으로 보낼 수 있다.
+
+현재 리뷰봇은 MR 생성 시점에만 리뷰 코멘트를 남기도록 설정한다.
+
+검증 대상 값:
+
+```text
+body.object_attributes.action
+```
+
+통과 조건:
+
+```text
+open
+```
+
+동작:
+
+- `open`: MR 생성 이벤트로 보고 리뷰 workflow를 계속 진행한다.
+- 그 외 값: 리뷰를 생성하지 않고 skip 응답을 반환한다.
+
+이 설정으로 MR 설명 업데이트만 했을 때 리뷰 코멘트가 중복 생성되는 것을 방지한다.
+
+### 2.5 GitLab MR diff 조회
 
 Secret Token 검증이 통과하면 GitLab API로 MR diff를 조회한다.
 
@@ -103,7 +135,7 @@ GET /api/v4/projects/:project_id/merge_requests/:merge_request_iid/diffs
 
 Webhook Secret Token과 GitLab PAT는 서로 다른 값이다. GitLab PAT는 MR diff 조회와 MR 코멘트 작성을 위해 사용한다.
 
-### 2.5 리뷰 입력 생성
+### 2.6 리뷰 입력 생성
 
 GitLab API에서 받은 파일별 diff 목록을 AI가 읽을 수 있는 하나의 입력으로 정리한다.
 
@@ -115,7 +147,7 @@ GitLab API에서 받은 파일별 diff 목록을 AI가 읽을 수 있는 하나�
 
 현재는 n8n Code 노드를 사용한다.
 
-### 2.6 AI 리뷰 생성
+### 2.7 AI 리뷰 생성
 
 AI 리뷰 생성은 GMS의 OpenAI 호환 Chat Completions API를 HTTP Request 노드로 호출한다.
 
@@ -142,7 +174,7 @@ gpt-5-mini
 - 개인적인 후속 지원 문구 금지
 - AI 리뷰는 참고용이며 직접 검증이 필요하다는 안내 포함
 
-### 2.7 GitLab MR 코멘트 작성
+### 2.8 GitLab MR 코멘트 작성
 
 AI 응답이 생성되면 GitLab API로 MR에 코멘트를 작성한다.
 
@@ -160,7 +192,7 @@ POST /api/v4/projects/:project_id/merge_requests/:merge_request_iid/notes
 
 GitLab note 작성 시 JSON body에서 `406` 오류가 발생할 수 있어 `Form Urlencoded` 방식으로 구성했다.
 
-### 2.8 GitLab Webhook 설정
+### 2.9 GitLab Webhook 설정
 
 GitLab 프로젝트 Webhook에는 n8n Production URL을 등록한다.
 
@@ -332,4 +364,3 @@ DNS:n8n.zeromemo.site, DNS:zeromemo.site
 - [ ] diff 크기 제한 및 대형 MR 스킵 정책 추가
 - [ ] workflow export JSON을 저장소에 백업할지 검토
 - [ ] n8n 접근 IP 제한 또는 Basic Auth 추가 검토
-

@@ -55,7 +55,7 @@ function ContributionBar({
   const base = totalNum > 0 ? totalNum : 1;
 
   return (
-    <div className="mt-3 flex h-[10px] w-full overflow-hidden rounded-full bg-[#e5e7eb]">
+    <div className="mt-5 flex h-[10px] w-full overflow-hidden rounded-full bg-[#e5e7eb]">
       {members.map((member, index) => {
         const amount = parseAmountInput(memberBudgets[member.id] ?? "");
         const pct = Math.min((amount / base) * 100, 100);

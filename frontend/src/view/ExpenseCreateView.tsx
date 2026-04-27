@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getOcrResult, subscribeOcrResult } from "@/api/ocrapi";
 import {
@@ -30,6 +30,7 @@ import type {
   ExpenseParticipantDto,
   ExpensePayerDto,
   OcrSseEvent,
+  PendingOcrJob,
   ReceiptOcrDraft,
   ReceiptUploadResponse,
 } from "@/types/expense";
@@ -51,6 +52,57 @@ function splitAmount(totalAmount: number, memberIds: number[]) {
 
 function toNumberAmount(totalAmount: ExpenseFormState["totalAmount"]) {
   return parseAmountInput(totalAmount);
+}
+
+function getPendingOcrJobStorageKey(planId: number) {
+  return `romo:pending-ocr:${planId}`;
+}
+
+function savePendingOcrJob(job: PendingOcrJob) {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  localStorage.setItem(getPendingOcrJobStorageKey(job.planId), JSON.stringify(job));
+}
+
+function readPendingOcrJob(planId: number): PendingOcrJob | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  const storageKey = getPendingOcrJobStorageKey(planId);
+  const raw = localStorage.getItem(storageKey);
+  if (!raw) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(raw) as PendingOcrJob;
+    if (
+      parsed.planId !== planId ||
+      !parsed.receiptKey ||
+      !parsed.ocrJobId ||
+      !parsed.startedAt
+    ) {
+      localStorage.removeItem(storageKey);
+      return null;
+    }
+
+    return parsed;
+  } catch (error) {
+    console.error("pending OCR job 파싱 실패", error);
+    localStorage.removeItem(storageKey);
+    return null;
+  }
+}
+
+function removePendingOcrJob(planId: number) {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  localStorage.removeItem(getPendingOcrJobStorageKey(planId));
 }
 
 export function ExpenseCreateView() {
@@ -106,7 +158,7 @@ export function ExpenseCreateView() {
     }));
   };
 
-  const handleOcrCompleted = (event: OcrSseEvent, receiptUrl?: string) => {
+  const handleOcrCompleted = useCallback((event: OcrSseEvent, receiptUrl?: string) => {
     try {
       const draft = mapOcrEventToReceiptDraft(event, receiptUrl);
 
@@ -128,10 +180,11 @@ export function ExpenseCreateView() {
       ocrSubscriptionRef.current?.close();
       ocrSubscriptionRef.current = null;
     }
-  };
+  }, []);
 
-  const handleOcrFailed = (event: OcrSseEvent) => {
+  const handleOcrFailed = useCallback((event: OcrSseEvent) => {
     console.error("OCR 분석 실패", event);
+    removePendingOcrJob(safePlanId);
     setReceiptAnalyzeStep("error");
     setReceiptUploadError(
       "영수증을 읽지 못했어요. 사진을 다시 선택하거나 직접 입력해 주세요.",
@@ -139,9 +192,9 @@ export function ExpenseCreateView() {
     setCurrentOcrJobId(null);
     ocrSubscriptionRef.current?.close();
     ocrSubscriptionRef.current = null;
-  };
+  }, [safePlanId]);
 
-  const startOcrSseSubscription = (ocrJobId: string, receiptUrl?: string) => {
+  const startOcrSseSubscription = useCallback((ocrJobId: string, receiptUrl?: string) => {
     // 기존 SSE 연결이 있으면 먼저 닫아 중복 수신을 방지합니다.
     ocrSubscriptionRef.current?.close();
 
@@ -174,7 +227,70 @@ export function ExpenseCreateView() {
         })();
       },
     });
-  };
+  }, [handleOcrCompleted, handleOcrFailed]);
+
+  useEffect(() => {
+    const pendingJob = readPendingOcrJob(safePlanId);
+    if (!pendingJob) {
+      return;
+    }
+
+    let isCancelled = false;
+
+    const restorePendingOcrJob = async () => {
+      try {
+        // pending job이 있으면 우선 폼 상태를 복구해 사용자가 맥락을 잃지 않게 합니다.
+        setReceiptAnalyzeStep("waiting-result");
+        setCurrentOcrJobId(pendingJob.ocrJobId);
+        setForm((prev) => ({
+          ...prev,
+          receiptKey: pendingJob.receiptKey,
+          receiptUrl: pendingJob.receiptUrl ?? prev.receiptUrl,
+          ocrImageUrl: pendingJob.ocrImageUrl,
+          ocrJobId: pendingJob.ocrJobId,
+        }));
+
+        const result = await getOcrResult(pendingJob.ocrJobId);
+        if (isCancelled) {
+          return;
+        }
+
+        if (result.status === "DONE" && result.success) {
+          handleOcrCompleted(result, pendingJob.receiptUrl);
+          return;
+        }
+
+        if (result.status === "FAILED" || result.success === false) {
+          handleOcrFailed(result);
+          return;
+        }
+
+        // 아직 처리 중이면 SSE를 재구독해서 완료/실패 이벤트를 이어서 받습니다.
+        startOcrSseSubscription(pendingJob.ocrJobId, pendingJob.receiptUrl);
+      } catch (error) {
+        console.error("pending OCR job 복구 실패", error);
+        removePendingOcrJob(safePlanId);
+
+        if (!isCancelled) {
+          setReceiptAnalyzeStep("error");
+          setReceiptUploadError(
+            "이전 영수증 분석 결과를 불러오지 못했어요. 다시 시도해 주세요.",
+          );
+        }
+      }
+    };
+
+    void restorePendingOcrJob();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [
+    handleOcrCompleted,
+    handleOcrFailed,
+    safePlanId,
+    startOcrSseSubscription,
+  ]);
 
   const handleConfirmOcrDraft = (draft: ReceiptOcrDraft) => {
     const nextPayers: ExpensePayerDto[] =
@@ -206,6 +322,8 @@ export function ExpenseCreateView() {
       category: prev.category || "OTHER",
     }));
 
+    // 최종 반영이 끝나면 pending job을 제거합니다.
+    removePendingOcrJob(safePlanId);
     setOcrDraft(null);
     setIsOcrReviewOpen(false);
     setCurrentOcrJobId(null);
@@ -283,6 +401,8 @@ export function ExpenseCreateView() {
   };
 
   const handleReceiptFileSelected = (file: File | null) => {
+    // 새 파일 선택 시 이전 pending OCR job을 정리합니다.
+    removePendingOcrJob(safePlanId);
     setReceiptFileName(file?.name ?? null);
     setSelectedReceiptFile(file);
     setReceiptUploadError(null);
@@ -336,6 +456,17 @@ export function ExpenseCreateView() {
       const ocrJobId = resolveOcrJobId(scanResult);
       setCurrentOcrJobId(ocrJobId);
 
+      // 화면 이탈/새로고침 이후에도 결과를 복구할 수 있도록 pending job을 저장합니다.
+      const pendingJob: PendingOcrJob = {
+        planId: safePlanId,
+        receiptKey: uploadResult.receiptKey,
+        receiptUrl: uploadResult.receiptUrl,
+        ocrImageUrl: uploadResult.ocrImageUrl,
+        ocrJobId,
+        startedAt: new Date().toISOString(),
+      };
+      savePendingOcrJob(pendingJob);
+
       setForm((prev) => ({
         ...prev,
         ocrJobId,
@@ -354,6 +485,7 @@ export function ExpenseCreateView() {
   };
 
   const handleReselectReceipt = () => {
+    removePendingOcrJob(safePlanId);
     setSelectedReceiptFile(null);
     setReceiptFileName(null);
     setReceiptUploadError(null);

@@ -256,6 +256,15 @@ export type ReceiptOcrDraft = {
   raw: RawOcrPayload;
 };
 
+export type PendingOcrJob = {
+  planId: number;
+  receiptKey: string;
+  receiptUrl?: string;
+  ocrImageUrl?: string;
+  ocrJobId: string;
+  startedAt: string;
+};
+
 /**
  * OCR 응답에서 실제 작업 ID를 꺼내는 헬퍼입니다.
  * 백엔드 키 이름이 확정되지 않아 복수 키를 순서대로 확인합니다.

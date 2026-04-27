@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
 import { cn } from "@/lib/utils/cn";
@@ -51,13 +51,26 @@ export function ReceiptOcrReviewDialog({
     draft ? toEditableDraft(draft) : null,
   );
 
+  useEffect(() => {
+    // draft가 바뀌면 편집 상태를 다시 동기화해 stale 데이터로 확인되는 것을 방지합니다.
+    const nextEditable = draft ? toEditableDraft(draft) : null;
+    const timerId = window.setTimeout(() => {
+      setEditable(nextEditable);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [draft]);
+
   const normalizedItems = useMemo(() => editable?.items ?? [], [editable?.items]);
   const parsedTotalAmount = parseAmountInput(editable?.totalAmount ?? "");
   const isInvalidTotalAmount = parsedTotalAmount <= 0;
   const canConfirm = Boolean(draft && editable) && !isInvalidTotalAmount;
 
   const handleConfirm = () => {
-    if (!draft || !editable) {
+    // 버튼 비활성화와 별개로 함수 레벨에서도 한 번 더 방어합니다.
+    if (!canConfirm || !draft || !editable) {
       return;
     }
 

@@ -105,6 +105,8 @@ server:
 
 # 초기 데이터 및 보안 설정
 romo:
+  ocr:
+    webhook-secret: ${OCR_WEBHOOK_SECRET:}
   auth:
     email-verification:
       enabled: ${EMAIL_VERIFICATION_ENABLED:false}

@@ -7,6 +7,8 @@ import type {
   PersonalBudgetResponse,
   PlanMemberResponse,
   ExpenseResponse,
+  BudgetCreateRequest,
+  BudgetUpdateRequest,
 } from "@/types/plan";
 
 /**
@@ -38,5 +40,26 @@ export function getPlanMembers(planId: number) {
 
 export function getPlanExpenses(planId: number) {
   return apiRequest<ExpenseResponse[]>(`/api/expense/plan/${planId}`);
+}
+
+export function createPlanBudget(planId: number, body: BudgetCreateRequest) {
+  return apiRequest<string>(`/api/plans/${planId}/budget`, {
+    method: "POST",
+    body,
+  });
+}
+
+export function updatePlanBudget(planId: number, body: BudgetUpdateRequest) {
+  return apiRequest<string>(`/api/plans/${planId}/budget`, {
+    method: "PATCH",
+    body,
+  });
+}
+
+export function transferPlanOwner(planId: number, newOwnerUserId: number) {
+  return apiRequest<void>(`/api/plans/${planId}/owner`, {
+    method: "PATCH",
+    body: { newOwnerUserId },
+  });
 }
 

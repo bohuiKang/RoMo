@@ -87,6 +87,21 @@ export type PlanMemberResponse = {
   leftAt: string | null;
 };
 
+export type BudgetContributionRequest = {
+  memberId: number;
+  amount: number;
+};
+
+export type BudgetCreateRequest = {
+  budgetAmount: number;
+  contributions: BudgetContributionRequest[] | null;
+};
+
+export type BudgetUpdateRequest = {
+  budgetAmount: number;
+  contributions: BudgetContributionRequest[] | null;
+};
+
 export type ExpensePayer = {
   memberId: number;
   nickname: string;

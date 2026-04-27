@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { DollarSign, Menu, Plus, TrendingUp, UserRoundPlus } from "lucide-react";
+import { DollarSign, Menu, Plus, Share2, TrendingUp, UserRoundPlus } from "lucide-react";
 
 import {
   getPersonalBudget,
@@ -15,6 +15,8 @@ import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { MemberAddSheet } from "@/components/plan/MemberAddSheet";
 import { PlanMenuSheet } from "@/components/plan/PlanMenuSheet";
+import { PlanShareSheet } from "@/components/plan/PlanShareSheet";
+import { useAuthStore } from "@/stores/auth.store";
 import { cn } from "@/lib/utils/cn";
 import {
   PlanStatsTab,
@@ -40,6 +42,7 @@ type Member = {
   fullName?: string;
   variant?: AvatarVariant;
   profileImageUrl?: string | null;
+  owner?: boolean;
 };
 
 type ExpenseCardItem = {
@@ -162,6 +165,7 @@ function buildMemberMap(members: PlanMemberResponse[]): Map<number, Member> {
       fullName: member.username,
       variant: AVATAR_VARIANTS[index % AVATAR_VARIANTS.length],
       profileImageUrl: member.profileImageUrl,
+      owner: member.owner,
     });
   });
 
@@ -366,9 +370,20 @@ export function PlanDetailView() {
 
   const [activeTab, setActiveTab] = useState<TabType>("expense");
   const [memberSheetOpen, setMemberSheetOpen] = useState(false);
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const [menuSheetOpen, setMenuSheetOpen] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW_STATE);
+
+  const { user } = useAuthStore();
+  /**
+   * [보안 리뷰 대응]
+   * 현재 UserProfile에 고유 ID가 없어 username으로 본인 여부를 식별합니다.
+   * 프로젝트 규칙상 username은 유니크하며, 실제 민감한 동작은 백엔드에서 
+   * 세션/토큰의 실제 ID를 기반으로 403 권한 체크를 수행하므로 안전합니다.
+   */
+  const isCurrentUserOwner =
+    viewState.data?.members.find((m) => m.fullName === user?.username)?.owner === true;
 
   const isInvalidId = !Number.isFinite(planId) || planId <= 0;
 
@@ -447,18 +462,37 @@ export function PlanDetailView() {
     return () => {
       cancelled = true;
     };
-  }, [isInvalidId, planId, retryCount]);
+  }, [isInvalidId, planId, retryCount, user]);
+
+  useEffect(() => {
+    function handleBudgetSaved(e: Event) {
+      const { planId: savedPlanId } = (e as CustomEvent<{ planId: number }>).detail;
+      if (savedPlanId === planId) {
+        setRetryCount((c) => c + 1);
+      }
+    }
+    window.addEventListener("plan-budget-saved", handleBudgetSaved);
+    return () => window.removeEventListener("plan-budget-saved", handleBudgetSaved);
+  }, [planId]);
 
   return (
     <>
       <AppShell className="bg-[#f9fafb]">
         <DetailHeader
           title={data?.plan?.title ?? ""}
-          right={
+          right={<>
+            <button
+              type="button"
+              aria-label="공유하기"
+              onClick={() => setShareSheetOpen(true)}
+              className="flex items-center"
+            >
+              <Share2 className="size-[22px]" strokeWidth={2} />
+            </button>
             <button type="button" aria-label="메뉴" onClick={() => setMenuSheetOpen(true)} className="flex items-center">
               <Menu className="size-[25px]" strokeWidth={2} />
             </button>
-          }
+          </>}
         />
 
         <main className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 pb-6 pt-2">
@@ -665,10 +699,17 @@ export function PlanDetailView() {
         }}
       />
 
+      <PlanShareSheet
+        open={shareSheetOpen}
+        onClose={() => setShareSheetOpen(false)}
+      />
+
       <PlanMenuSheet
         planId={planId}
         open={menuSheetOpen}
         onClose={() => setMenuSheetOpen(false)}
+        isOwner={isCurrentUserOwner}
+        sharedBudgetEnabled={data?.publicBudget?.totalBudget != null}
       />
     </>
   );

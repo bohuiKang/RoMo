@@ -7,14 +7,28 @@ import { cn } from "@/lib/utils/cn";
 type ReceiptScanButtonProps = {
   fileName: string | null;
   onFileSelected: (file: File | null) => void;
+
+  /**
+   * 부모 컴포넌트에서 BottomSheet 열기를 요청할 때 사용하는 값입니다.
+   * 값이 증가하면 ReceiptScanButton 내부에서 BottomSheet를 다시 엽니다.
+   */
+  openRequestKey?: number;
 };
 
 export function ReceiptScanButton({
   fileName,
   onFileSelected,
+  openRequestKey = 0,
 }: ReceiptScanButtonProps) {
-  // 영수증 등록 방식 선택 BottomSheet 열림 여부입니다.
-  const [isSheetOpen, setIsSheetOpen] = useState(false);
+  // 사용자가 버튼을 직접 눌러 연 BottomSheet 상태입니다.
+  const [isSheetOpenByUser, setIsSheetOpenByUser] = useState(false);
+  // 외부 요청으로 연 시트를 닫을 때, 이미 처리한 요청 키를 기록합니다.
+  const [handledOpenRequestKey, setHandledOpenRequestKey] = useState(0);
+
+  // 부모에서 openRequestKey가 증가하면 별도 effect 없이도 시트가 열리도록 파생 상태를 계산합니다.
+  const isOpenByExternalRequest =
+    openRequestKey > 0 && openRequestKey > handledOpenRequestKey;
+  const isSheetOpen = isSheetOpenByUser || isOpenByExternalRequest;
 
   // 카메라 촬영용 input입니다.
   // 모바일에서는 capture="environment"를 통해 후면 카메라 실행을 유도합니다.
@@ -34,7 +48,9 @@ export function ReceiptScanButton({
     event.target.value = "";
 
     // 파일 선택 후 BottomSheet를 닫습니다.
-    setIsSheetOpen(false);
+    // 파일 선택 후에는 현재 open 요청 키를 처리 완료로 기록해 시트를 닫습니다.
+    setIsSheetOpenByUser(false);
+    setHandledOpenRequestKey(openRequestKey);
   };
 
   const handleOpenCamera = () => {
@@ -70,6 +86,13 @@ export function ReceiptScanButton({
     galleryInputRef.current?.click();
   };
 
+  const handleCloseSheet = () => {
+    // 내부/외부 열림 상태를 모두 닫기 위해 사용자 열림 상태를 내리고,
+    // 현재 요청 키를 처리 완료로 기록합니다.
+    setIsSheetOpenByUser(false);
+    setHandledOpenRequestKey(openRequestKey);
+  };
+
   return (
     <div className="flex flex-col gap-2">
       {/* 카메라 촬영용 숨김 input입니다. */}
@@ -95,7 +118,7 @@ export function ReceiptScanButton({
       <button
         type="button"
         className="flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface text-muted-foreground"
-        onClick={() => setIsSheetOpen(true)}
+        onClick={() => setIsSheetOpenByUser(true)}
       >
         <Camera className="size-8" />
         <span className="text-sm font-medium">영수증 스캔</span>
@@ -118,7 +141,7 @@ export function ReceiptScanButton({
             ? "pointer-events-auto opacity-100"
             : "pointer-events-none opacity-0",
         )}
-        onClick={() => setIsSheetOpen(false)}
+        onClick={handleCloseSheet}
       />
 
       {/* 영수증 등록 방식 선택 BottomSheet입니다.
@@ -153,7 +176,7 @@ export function ReceiptScanButton({
             type="button"
             aria-label="닫기"
             className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-muted-foreground"
-            onClick={() => setIsSheetOpen(false)}
+            onClick={handleCloseSheet}
           >
             <X className="size-5" />
           </button>
@@ -181,7 +204,7 @@ export function ReceiptScanButton({
           <button
             type="button"
             className="h-12 w-full rounded-2xl text-[14px] font-medium text-muted-foreground transition hover:bg-surface-subtle"
-            onClick={() => setIsSheetOpen(false)}
+            onClick={handleCloseSheet}
           >
             취소
           </button>

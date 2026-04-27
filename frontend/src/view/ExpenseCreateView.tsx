@@ -69,6 +69,7 @@ export function ExpenseCreateView() {
   const [receiptFileName, setReceiptFileName] = useState<string | null>(null);
   const [selectedReceiptFile, setSelectedReceiptFile] = useState<File | null>(null);
   const [isReceiptPreviewOpen, setIsReceiptPreviewOpen] = useState(false);
+  const [receiptScanOpenRequestKey, setReceiptScanOpenRequestKey] = useState(0);
   const [receiptAnalyzeStep, setReceiptAnalyzeStep] =
     useState<ReceiptAnalyzeStep>("preview");
   const [receiptUploadResult, setReceiptUploadResult] =
@@ -221,22 +222,26 @@ export function ExpenseCreateView() {
       // TODO: OCR 완료 결과를 받은 뒤 OCR 결과 확인 화면을 띄우고,
       // TODO: 사용자가 확인하면 지출 추가 form에 자동 입력합니다.
     } catch (error) {
+      // 실제 에러는 개발자가 확인할 수 있도록 콘솔에만 기록합니다.
+      console.error("영수증 사진 업로드 또는 OCR 요청 실패", error);
+
+      // 사용자에게는 서버 내부 설정이나 민감한 오류 메시지를 그대로 노출하지 않습니다.
       setReceiptAnalyzeStep("error");
       setReceiptUploadError(
-        error instanceof Error
-          ? error.message
-          : "영수증 분석을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.",
+        "죄송합니다. 사진 등록 오류가 있습니다. 조금 있다 다시 시도해주세요.",
       );
     }
   };
 
   const handleReselectReceipt = () => {
+    // 기존 선택 파일과 파일명을 초기화합니다.
     setSelectedReceiptFile(null);
     setReceiptFileName(null);
+
+    // 업로드/분석 관련 상태를 초기화합니다.
     setReceiptUploadError(null);
     setReceiptUploadResult(null);
     setReceiptAnalyzeStep("preview");
-    setIsReceiptPreviewOpen(false);
 
     // 이전 업로드/OCR 결과가 남지 않도록 관련 필드를 초기화합니다.
     setForm((prev) => ({
@@ -245,6 +250,12 @@ export function ExpenseCreateView() {
       receiptUrl: undefined,
       ocrJobId: undefined,
     }));
+
+    // 먼저 미리보기 모달을 닫습니다.
+    setIsReceiptPreviewOpen(false);
+
+    // 모달이 닫힌 뒤 촬영/갤러리 선택 BottomSheet를 다시 엽니다.
+    setReceiptScanOpenRequestKey((prev) => prev + 1);
   };
 
   const handleCloseReceiptPreview = () => {
@@ -300,6 +311,7 @@ export function ExpenseCreateView() {
           <ReceiptScanButton
             fileName={receiptFileName}
             onFileSelected={handleReceiptFileSelected}
+            openRequestKey={receiptScanOpenRequestKey}
           />
           {hasUploadedReceipt ? (
             <p className="px-1 text-xs text-muted-foreground">
@@ -349,7 +361,7 @@ export function ExpenseCreateView() {
                 onChange={(event) =>
                   setForm((prev) => ({ ...prev, expenseDate: event.target.value }))
                 }
-                className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none"
+                className="h-12 w-full min-w-0 rounded-2xl bg-[#f3f3f5] px-2 text-[12px] text-[#364153] outline-none"
               />
             </div>
 

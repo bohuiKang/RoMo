@@ -10,8 +10,8 @@ import { cn } from "@/lib/utils/cn";
 
 export type SheetMember = {
   id: string;
-  name: string;       // 성(이니셜 표시용)
-  fullName: string;   // 전체 이름
+  /** 전체 이름. Avatar 이니셜은 내부에서 fullName.slice(0, 1)로 파생합니다. */
+  fullName: string;
   variant: AvatarVariant;
 };
 
@@ -24,12 +24,13 @@ export type MemberAddSheetProps = {
   initialMembers?: SheetMember[];
 
   /**
-   *관리 콜백.
+   * 멤버 추가 콜백.
    * API 연동 시: POST /plans/{planId}/members 등을 여기서 호출합니다.
    * @param memberName 입력된 전체 이름
-   * @returns Promise를 반환하면 완료될 때까지 버튼이 로딩 상태가 됩니다.
+   * @returns 서버가 발급한 실제 멤버 ID를 반환하면 낙관적 tempId를 교체합니다.
+   *          ID를 반환하지 않으면 tempId가 그대로 유지됩니다(API 미연동 상태).
    */
-  onAdd?: (memberName: string) => Promise<void> | void;
+  onAdd?: (memberName: string) => Promise<{ id: string } | void> | { id: string } | void;
 
   /**
    * 멤버 삭제 콜백.
@@ -115,11 +116,10 @@ export function MemberAddSheet({
     const fullName = inputValue.trim();
     if (!fullName || addLoading) return;
 
-    // 낙관적 업데이트: UI를 먼저 반영
+    // 낙관적 업데이트: UI를 먼저 반영 (name은 fullName에서 파생)
     const tempId = `temp-${Date.now()}`;
     const optimistic: SheetMember = {
       id: tempId,
-      name: fullName.slice(0, 1),
       fullName,
       variant: nextVariant(members),
     };
@@ -129,8 +129,13 @@ export function MemberAddSheet({
     if (onAdd) {
       setAddLoading(true);
       try {
-        await onAdd(fullName);
-        // API가 성공하면 낙관적 항목을 유지 (서버 응답으로 id를 받으려면 onAdd 반환값을 활용하세요)
+        const result = await onAdd(fullName);
+        // 서버가 실제 ID를 반환하면 tempId를 실제 ID로 교체
+        if (result?.id) {
+          setMembers((prev) =>
+            prev.map((m) => (m.id === tempId ? { ...m, id: result.id } : m)),
+          );
+        }
       } catch {
         // 실패 시 낙관적 항목 롤백
         setMembers((prev) => prev.filter((m) => m.id !== tempId));
@@ -208,10 +213,10 @@ export function MemberAddSheet({
 
     const original = members.find((m) => m.id === id);
 
-    // 낙관적 업데이트
+    // 낙관적 업데이트 (name 필드 없음 — fullName에서 파생)
     setMembers((prev) =>
       prev.map((m) =>
-        m.id === id ? { ...m, fullName: newName, name: newName.slice(0, 1) } : m,
+        m.id === id ? { ...m, fullName: newName } : m,
       ),
     );
     setEditingId(null);
@@ -260,7 +265,7 @@ export function MemberAddSheet({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="멤버 관리"
+        aria-labelledby="member-sheet-title"
         className={cn(
           "fixed bottom-0 left-1/2 z-50 w-full max-w-[var(--app-max-width)] -translate-x-1/2",
           "rounded-t-[20px] bg-white px-5 pb-8 pt-5 shadow-[0_-4px_24px_rgba(0,0,0,0.12)]",
@@ -270,7 +275,7 @@ export function MemberAddSheet({
       >
         {/* ── 헤더 ── */}
         <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-[18px] font-bold leading-6 text-[#101828]">멤버 관리</h2>
+          <h2 id="member-sheet-title" className="text-[18px] font-bold leading-6 text-[#101828]">멤버 관리</h2>
           <button
             type="button"
             onClick={onClose}
@@ -329,9 +334,9 @@ export function MemberAddSheet({
                       isRowLoading && "opacity-50",
                     )}
                   >
-                    {/* 아바타 */}
+                    {/* 아바타: fullName에서 첫 글자를 이니셜으로 표시 */}
                     <Avatar
-                      name={member.name}
+                      name={member.fullName}
                       variant={member.variant}
                       className="size-9 shrink-0 text-[14px]"
                     />

@@ -304,7 +304,6 @@ export function PlanDetailView() {
         onClose={() => setMemberSheetOpen(false)}
         initialMembers={MEMBERS.map((m) => ({
           id: m.id,
-          name: m.name,
           fullName: m.fullName ?? m.name,
           variant: m.variant ?? "default",
         }))}

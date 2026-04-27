@@ -30,7 +30,7 @@ public class User {
     @Column(name = "password", length = 255)
     private String password;
 
-    @Column(name = "username", nullable = false, length = 20)
+    @Column(name = "username", length = 20) // 소셜 로그인 최초 가입 시 온보딩 전까지 null 허용
     private String username;
 
     @Enumerated(EnumType.STRING)
@@ -44,7 +44,7 @@ public class User {
     @Column(name = "provider_id")
     private String providerId;
 
-    @Column(name = "profile_image_url")
+    @Column(name = "profile_image_url", columnDefinition = "TEXT")
     private String profileImageUrl;
 
     @Column(name = "bank_name", length = 50)
@@ -52,6 +52,9 @@ public class User {
 
     @Column(name = "account_number", length = 50)
     private String accountNumber;
+
+    @Column(name = "is_onboarded", nullable = false)
+    private boolean isOnboarded = false;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
@@ -117,6 +120,11 @@ public class User {
     public void updateAccountInfo(String bankName, String accountNumber) {
         this.bankName = bankName;
         this.accountNumber = accountNumber;
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    public void completeOnboarding() {
+        this.isOnboarded = true;
         this.updatedAt = LocalDateTime.now();
     }
 }

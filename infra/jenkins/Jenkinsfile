@@ -122,20 +122,20 @@ pipeline {
                         echo "[Deploy] register git safe.directory"
                         git config --global --add safe.directory "${DEPLOY_PATH}"
 
-                        echo "[Deploy] fetch latest develop"
+                        echo "[Deploy] fetch latest dev"
                         ASKPASS_SCRIPT="$(mktemp)"
-                        cat > "${ASKPASS_SCRIPT}" <<EOF
+                        trap 'rm -f "${ASKPASS_SCRIPT}"' EXIT
+                        cat > "${ASKPASS_SCRIPT}" <<'EOF'
 #!/bin/sh
 case "$1" in
-  *Username*) echo "${GIT_USERNAME}" ;;
-  *Password*) echo "${GIT_PASSWORD}" ;;
+  *Username*) printf '%s\n' "${GIT_USERNAME}" ;;
+  *Password*) printf '%s\n' "${GIT_PASSWORD}" ;;
 esac
 EOF
                         chmod 700 "${ASKPASS_SCRIPT}"
-                        GIT_ASKPASS="${ASKPASS_SCRIPT}" GIT_TERMINAL_PROMPT=0 git fetch "${GIT_REPO_URL}" develop
-                        rm -f "${ASKPASS_SCRIPT}"
+                        GIT_ASKPASS="${ASKPASS_SCRIPT}" GIT_TERMINAL_PROMPT=0 git fetch "${GIT_REPO_URL}" dev
 
-                        echo "[Deploy] reset to fetched develop"
+                        echo "[Deploy] reset to fetched dev"
                         git reset --hard FETCH_HEAD
 
                         echo "[Deploy] detect current active backend"

@@ -38,7 +38,12 @@ export function LoginView() {
       });
 
       window.localStorage.setItem("accessToken", response.accessToken);
-      router.replace(getPostLoginPath(response.role));
+      
+      if (response.needsOnboarding) {
+        router.replace("/profile-setup");
+      } else {
+        router.replace(getPostLoginPath(response.role));
+      }
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "로그인에 실패했습니다.");
     } finally {

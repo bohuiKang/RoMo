@@ -123,6 +123,7 @@ public class AuthController {
             .email(signinResult.getEmail())
             .role(signinResult.getRole())
             .expiresIn(signinResult.getExpiresIn())
+            .needsOnboarding(signinResult.isNeedsOnboarding())
             .build();
         
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "로그인이 완료되었습니다.", loginResponse));
@@ -188,6 +189,7 @@ public class AuthController {
                 .email(result.getEmail())
                 .role(result.getRole())
                 .expiresIn(result.getExpiresIn())
+                .needsOnboarding(result.isNeedsOnboarding())
                 .build();
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "토큰이 갱신되었습니다.", bodyResponse));
     }

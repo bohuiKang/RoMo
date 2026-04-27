@@ -4,12 +4,12 @@
 export interface UserResponse {
   email: string;
   username: string;
-  profileImageUrl?: string | null;
-  role?: string;
-  provider?: string | null;
-  bankName?: string;
-  accountNumber?: string;
-  createdAt?: string;
+  profileImageUrl: string | null;
+  role: string;
+  provider: string | null;
+  bankName: string | null;
+  accountNumber: string | null;
+  createdAt: string;
 }
 
 // 기존 사용처 호환을 위한 별칭입니다.

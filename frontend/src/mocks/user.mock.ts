@@ -9,5 +9,7 @@ export const mockMyProfile: UserProfile = {
   profileImageUrl: null,
   role: "USER",
   provider: "kakao",
+  bankName: "우리은행",
+  accountNumber: "1002-123-456789",
   createdAt: "2026-04-26T00:00:00",
 };

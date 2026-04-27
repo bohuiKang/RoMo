@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useAuthStore } from "@/stores/auth.store";
 import { DollarSign, Menu, Plus, TrendingUp, UserRoundPlus } from "lucide-react";
 
 import {
@@ -64,6 +65,7 @@ type FetchedData = {
   expenseGroups: ExpenseGroup[];
   categoryStats: CategoryStat[];
   memberStats: MemberStatItem[];
+  isOwner: boolean;
 };
 
 type ViewState = {
@@ -364,6 +366,8 @@ export function PlanDetailView() {
   const params = useParams<{ planId: string }>();
   const planId = Number(params.planId);
 
+  const { user } = useAuthStore();
+
   const [activeTab, setActiveTab] = useState<TabType>("expense");
   const [memberSheetOpen, setMemberSheetOpen] = useState(false);
   const [menuSheetOpen, setMenuSheetOpen] = useState(false);
@@ -423,6 +427,9 @@ export function PlanDetailView() {
         expensesRes.status === "fulfilled" ? expensesRes.value ?? [] : [];
 
       const memberMap = buildMemberMap(membersData);
+      const isOwner = membersData.some(
+        (m) => m.owner && m.username === user?.username,
+      );
 
       setViewState({
         status: "success",
@@ -438,6 +445,7 @@ export function PlanDetailView() {
           expenseGroups: groupExpensesByDate(expensesData, memberMap),
           categoryStats: buildCategoryStats(expensesData),
           memberStats: buildMemberStats(expensesData, memberMap),
+          isOwner,
         },
       });
     }
@@ -447,7 +455,18 @@ export function PlanDetailView() {
     return () => {
       cancelled = true;
     };
-  }, [isInvalidId, planId, retryCount]);
+  }, [isInvalidId, planId, retryCount, user]);
+
+  useEffect(() => {
+    function handleBudgetSaved(e: Event) {
+      const { planId: savedPlanId } = (e as CustomEvent<{ planId: number }>).detail;
+      if (savedPlanId === planId) {
+        setRetryCount((c) => c + 1);
+      }
+    }
+    window.addEventListener("plan-budget-saved", handleBudgetSaved);
+    return () => window.removeEventListener("plan-budget-saved", handleBudgetSaved);
+  }, [planId]);
 
   return (
     <>
@@ -668,6 +687,9 @@ export function PlanDetailView() {
       <PlanMenuSheet
         open={menuSheetOpen}
         onClose={() => setMenuSheetOpen(false)}
+        planId={planId}
+        isOwner={data?.isOwner ?? false}
+        sharedBudgetEnabled={data?.plan?.sharedBudgetEnabled ?? false}
       />
     </>
   );

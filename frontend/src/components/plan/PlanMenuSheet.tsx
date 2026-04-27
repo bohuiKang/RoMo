@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { X, Calendar, Users, Calculator, Wallet, Settings, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -8,13 +9,34 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 export type PlanMenuSheetProps = {
   open: boolean;
   onClose: () => void;
+  planId?: number;
+  isOwner?: boolean;
+  sharedBudgetEnabled?: boolean;
 };
 
-export function PlanMenuSheet({ open, onClose }: PlanMenuSheetProps) {
+export function PlanMenuSheet({
+  open,
+  onClose,
+  planId,
+  isOwner = false,
+  sharedBudgetEnabled = false,
+}: PlanMenuSheetProps) {
+  const router = useRouter();
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [budgetSetupConfirmOpen, setBudgetSetupConfirmOpen] = useState(false);
 
   function handleOverlayClick(e: React.MouseEvent<HTMLDivElement>) {
-    if (e.target === e.currentTarget && !exitConfirmOpen) onClose();
+    if (e.target === e.currentTarget && !exitConfirmOpen && !budgetSetupConfirmOpen) onClose();
+  }
+
+  function handleBudgetClick() {
+    if (!planId) return;
+    if (!sharedBudgetEnabled) {
+      setBudgetSetupConfirmOpen(true);
+    } else {
+      onClose();
+      router.push(`/plans/${planId}/budget`);
+    }
   }
 
   return (
@@ -64,10 +86,15 @@ export function PlanMenuSheet({ open, onClose }: PlanMenuSheetProps) {
               <Calculator className="size-[18px] text-[#101828]" strokeWidth={2} />
               <span className="text-[16px] font-medium leading-[24px] text-[#101828]">정산 관리</span>
             </button>
-            <button className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]">
-              <Wallet className="size-[18px] text-[#101828]" strokeWidth={2} />
-              <span className="text-[16px] font-medium leading-[24px] text-[#101828]">공금 관리</span>
-            </button>
+            {isOwner && (
+              <button
+                onClick={handleBudgetClick}
+                className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
+              >
+                <Wallet className="size-[18px] text-[#101828]" strokeWidth={2} />
+                <span className="text-[16px] font-medium leading-[24px] text-[#101828]">공금 관리</span>
+              </button>
+            )}
             <button className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]">
               <Settings className="size-[18px] text-[#101828]" strokeWidth={2} />
               <span className="text-[16px] font-medium leading-[24px] text-[#101828]">설정</span>
@@ -99,6 +126,21 @@ export function PlanMenuSheet({ open, onClose }: PlanMenuSheetProps) {
           onClose();
         }}
         onCancel={() => setExitConfirmOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={budgetSetupConfirmOpen}
+        title="공금 사용을 설정하시겠습니까?"
+        description={`한번 설정하면 끌 수 없습니다.\n공금 관리를 시작하시겠습니까?`}
+        confirmLabel="시작하기"
+        confirmVariant="primary"
+        cancelLabel="취소"
+        onConfirm={() => {
+          setBudgetSetupConfirmOpen(false);
+          onClose();
+          if (planId) router.push(`/plans/${planId}/budget`);
+        }}
+        onCancel={() => setBudgetSetupConfirmOpen(false)}
       />
     </>
   );

@@ -87,15 +87,18 @@ export function MemberAddSheet({
   // ── 시트 열릴 때 포커스 & initialMembers 동기화 ─────────────────────────────
   useEffect(() => {
     if (open) {
-      // initialMembers가 바뀌면 (예: API 응답 도착) 목록 갱신
-      setMembers(initialMembers);
-      setTimeout(() => inputRef.current?.focus(), 80);
+      const timer = setTimeout(() => {
+        setMembers(initialMembers);
+        inputRef.current?.focus();
+      }, 80);
+      return () => clearTimeout(timer);
     }
     // open이 닫힐 때 입력값·편집 상태 초기화
-    if (!open) {
+    const timer = setTimeout(() => {
       setInputValue("");
       setEditingId(null);
-    }
+    }, 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 

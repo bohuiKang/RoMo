@@ -10,9 +10,10 @@ export type PlanMenuSheetProps = {
   planId: number;
   open: boolean;
   onClose: () => void;
+  isOwner?: boolean;
 };
 
-export function PlanMenuSheet({ planId, open, onClose }: PlanMenuSheetProps) {
+export function PlanMenuSheet({ planId, open, onClose, isOwner }: PlanMenuSheetProps) {
   const router = useRouter();
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
 
@@ -55,22 +56,26 @@ export function PlanMenuSheet({ planId, open, onClose }: PlanMenuSheetProps) {
 
         <div className="flex flex-1 flex-col justify-between overflow-y-auto">
           <div className="flex flex-col gap-1 p-4 pt-0">
-            <button className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]">
+            {/* <button className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]">
               <Calendar className="size-[18px] text-[#101828]" strokeWidth={2} />
               <span className="text-[16px] font-medium leading-[24px] text-[#101828]">캘린더</span>
-            </button>
-            <button 
+            </button> */}
+            {isOwner && (
+              <button
+                onClick={() => {
+                  if (!planId) return;
+                  router.push(`/plans/${planId}/members`);
+                  onClose();
+                }}
+                className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
+              >
+                <Users className="size-[18px] text-[#101828]" strokeWidth={2} />
+                <span className="text-[16px] font-medium leading-[24px] text-[#101828]">멤버 권한 설정</span>
+              </button>
+            )}
+            <button
               onClick={() => {
-                router.push(`/plans/${planId}/members`);
-                onClose();
-              }}
-              className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
-            >
-              <Users className="size-[18px] text-[#101828]" strokeWidth={2} />
-              <span className="text-[16px] font-medium leading-[24px] text-[#101828]">멤버 권한 설정</span>
-            </button>
-            <button 
-              onClick={() => {
+                if (!planId) return;
                 router.push(`/plans/${planId}/settlement`);
                 onClose();
               }}
@@ -83,8 +88,9 @@ export function PlanMenuSheet({ planId, open, onClose }: PlanMenuSheetProps) {
               <Wallet className="size-[18px] text-[#101828]" strokeWidth={2} />
               <span className="text-[16px] font-medium leading-[24px] text-[#101828]">공금 관리</span>
             </button>
-            <button 
+            <button
               onClick={() => {
+                if (!planId) return;
                 router.push(`/plans/${planId}/settings`);
                 onClose();
               }}

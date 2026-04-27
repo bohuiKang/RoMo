@@ -13,9 +13,12 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -24,6 +27,18 @@ import java.util.stream.Collectors;
 public class PlanThumbnailService {
 
     private static final String THUMBNAIL_PREFIX = "plans/thumbnails/";
+    private static final long MAX_FILE_SIZE = 5L * 1024L * 1024L;
+    private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+    );
+    private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".webp"
+    );
     private static final Logger log = LoggerFactory.getLogger(PlanThumbnailService.class);
 
     private final S3Client s3Client;
@@ -41,6 +56,8 @@ public class PlanThumbnailService {
         }
 
         String extension = getExtension(file.getOriginalFilename());
+        validateThumbnailFile(file, extension);
+
         String key = THUMBNAIL_PREFIX + userId + "/" + planId + "/" + UUID.randomUUID() + extension;
 
         try {
@@ -60,12 +77,16 @@ public class PlanThumbnailService {
     }
 
     public void deleteThumbnailFromS3(String imageUrl) {
-        if (!StringUtils.hasText(imageUrl) || !imageUrl.contains(bucket)) {
+        if (!StringUtils.hasText(imageUrl) || !isManagedThumbnailUrl(imageUrl)) {
             return;
         }
 
         try {
             String key = extractKey(imageUrl);
+            if (!StringUtils.hasText(key)) {
+                return;
+            }
+
             DeleteObjectRequest deleteRequest = DeleteObjectRequest.builder()
                     .bucket(bucket)
                     .key(key)
@@ -79,14 +100,14 @@ public class PlanThumbnailService {
 
     private String extractKey(String imageUrl) {
         try {
-            java.net.URI uri = java.net.URI.create(imageUrl);
-            String path = java.net.URLDecoder.decode(uri.getPath(), StandardCharsets.UTF_8);
+            URI uri = URI.create(imageUrl);
+            String path = URLDecoder.decode(uri.getPath(), StandardCharsets.UTF_8);
             if (path.startsWith("/")) {
                 path = path.substring(1);
             }
             return path;
         } catch (Exception e) {
-            return imageUrl;
+            return "";
         }
     }
 
@@ -101,6 +122,33 @@ public class PlanThumbnailService {
             return ".png";
         }
         return originalFilename.substring(originalFilename.lastIndexOf('.')).toLowerCase();
+    }
+
+    private void validateThumbnailFile(MultipartFile file, String extension) {
+        if (file.getSize() > MAX_FILE_SIZE) {
+            throw new IllegalArgumentException("썸네일 이미지는 5MB 이하만 업로드할 수 있습니다.");
+        }
+
+        if (!ALLOWED_CONTENT_TYPES.contains(file.getContentType())) {
+            throw new IllegalArgumentException("JPG, PNG, WEBP 형식의 이미지만 업로드할 수 있습니다.");
+        }
+
+        if (!ALLOWED_EXTENSIONS.contains(extension)) {
+            throw new IllegalArgumentException("지원하지 않는 썸네일 파일 확장자입니다.");
+        }
+    }
+
+    private boolean isManagedThumbnailUrl(String imageUrl) {
+        try {
+            URI uri = URI.create(imageUrl);
+            String expectedHost = bucket + ".s3." + region + ".amazonaws.com";
+            return expectedHost.equalsIgnoreCase(uri.getHost())
+                    && StringUtils.hasText(uri.getPath())
+                    && uri.getPath().startsWith("/" + THUMBNAIL_PREFIX);
+        } catch (Exception e) {
+            log.warn("[플랜 썸네일 삭제] 잘못된 URL 형식: {}", imageUrl);
+            return false;
+        }
     }
 
     private String toObjectUrl(String key) {

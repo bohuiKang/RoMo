@@ -14,7 +14,7 @@ export interface MemberResponse {
 
 export interface InvitePreviewMemberResponse {
   memberId: number;
-  username: string;
+  username?: string | null;
   memberType: string;
   linked: boolean;
 }

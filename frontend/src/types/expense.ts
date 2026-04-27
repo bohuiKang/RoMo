@@ -1,0 +1,206 @@
+/**
+ * 지출 카테고리입니다.
+ * 백엔드 ExpenseCreateRequest.category enum과 동일하게 맞춥니다.
+ */
+export type ExpenseCategory =
+  | "FOOD"
+  | "TRANSPORT"
+  | "LODGING"
+  | "SHOPPING"
+  | "ATTRACTION"
+  | "OTHER";
+
+/**
+ * 통화 단위입니다.
+ * 백엔드 ExpenseCreateRequest.currency enum과 동일하게 맞춥니다.
+ */
+export type ExpenseCurrency =
+  | "KRW"
+  | "USD"
+  | "JPY"
+  | "EUR"
+  | "GBP"
+  | "CNY"
+  | "VND"
+  | "THB"
+  | "PHP"
+  | "ETC";
+
+/**
+ * 지출 등록 방식입니다.
+ * 응답에서 sourceType으로 내려옵니다.
+ */
+export type ExpenseSourceType = "MANUAL" | "OCR";
+
+/**
+ * 지출 유형입니다.
+ * 백엔드 ExpenseCreateRequest.expenseType enum과 동일하게 맞춥니다.
+ */
+export type ExpenseType = "PERSONAL" | "SHARED";
+
+/**
+ * 지출 세부 항목 정보입니다.
+ * 백엔드 ExpenseItemDto와 동일한 구조입니다.
+ */
+export interface ExpenseItemDto {
+  itemName: string;
+  totalPrice: number;
+  quantity?: number;
+  discountAmount?: number;
+  unitPrice?: number;
+}
+
+/**
+ * 지출 등록 화면에서 사용하는 세부내역 입력 상태 타입입니다.
+ *
+ * 입력 중에는 빈 문자열이 존재할 수 있어 number | ""를 허용합니다.
+ */
+export interface ExpenseItemFormDto {
+  itemName: string;
+  totalPrice: string;
+  quantity?: number | "";
+  discountAmount?: number;
+  unitPrice?: number;
+}
+
+/**
+ * 지출 결제자 정보입니다.
+ * 백엔드 ExpensePayerDto와 동일한 구조입니다.
+ *
+ * 생성 요청에서는 memberId, amount만 보내면 됩니다.
+ * nickname, profileImageUrl은 응답에서 내려올 수 있는 표시용 필드입니다.
+ */
+export interface ExpensePayerDto {
+  memberId: number;
+  amount: number;
+  nickname?: string;
+  profileImageUrl?: string;
+}
+
+/**
+ * 지출 참여자 정보입니다.
+ * 백엔드 ExpenseParticipantDto와 동일한 구조입니다.
+ *
+ * 생성 요청에서는 memberId, amount를 중심으로 사용합니다.
+ * itemIds는 정밀 정산용 필드인데, 지출 생성 시점에는 우선 사용하지 않아도 됩니다.
+ */
+export interface ExpenseParticipantDto {
+  memberId: number;
+  amount: number;
+  nickname?: string;
+  profileImageUrl?: string;
+  itemIds?: number[];
+}
+
+/**
+ * 지출 생성 요청 타입입니다.
+ * POST /api/expense 요청 바디와 맞춥니다.
+ */
+export interface ExpenseCreateRequest {
+  planId: number;
+  title: string;
+  category: ExpenseCategory;
+  totalAmount: number;
+  totalDiscountAmount?: number;
+  currency: ExpenseCurrency;
+  exchangeRate: number;
+  expenseType: ExpenseType;
+  expenseDate: string;
+  receiptUrl?: string;
+  locationName?: string;
+  latitude?: number;
+  longitude?: number;
+  payers?: ExpensePayerDto[];
+  participants?: ExpenseParticipantDto[];
+  items?: ExpenseItemDto[];
+  ocrJobId?: string;
+}
+
+/**
+ * 지출 수정 요청 타입입니다.
+ * PUT /api/expense/{id} 요청 바디와 맞춥니다.
+ *
+ * 수정 API는 version이 필수입니다.
+ */
+export interface ExpenseUpdateRequest {
+  version: number;
+  title: string;
+  category?: ExpenseCategory;
+  totalAmount: number;
+  totalDiscountAmount?: number;
+  expenseDate: string;
+  receiptUrl?: string;
+  items?: ExpenseItemDto[];
+  payers: ExpensePayerDto[];
+  participants?: ExpenseParticipantDto[];
+  ocrJobId?: string;
+}
+
+/**
+ * 지출 상세/목록 응답 타입입니다.
+ * GET /api/expense/{id}, GET /api/expense/plan/{planId} 응답의 data 구조와 맞춥니다.
+ */
+export interface ExpenseResponse {
+  id: number;
+  planId: number;
+  title: string;
+  category: ExpenseCategory;
+  categoryDisplayName?: string;
+  totalAmount: number;
+  totalDiscountAmount?: number;
+  currency: ExpenseCurrency;
+  currencySymbol?: string;
+  convertedAmount?: number;
+  sourceType?: ExpenseSourceType;
+  expenseType: ExpenseType;
+  expenseDate: string;
+  receiptUrl?: string;
+  locationName?: string;
+  latitude?: number;
+  longitude?: number;
+  version: number;
+  payers: ExpensePayerDto[];
+  participants: ExpenseParticipantDto[];
+  items: ExpenseItemDto[];
+  createdAt?: string;
+}
+
+/**
+ * 영수증 임시 업로드 응답 타입입니다.
+ * POST /api/expense/receipt/temp 응답의 data 구조와 맞춥니다.
+ */
+export interface ReceiptUploadResponse {
+  receiptKey: string;
+  receiptUrl?: string;
+  ocrImageUrl?: string;
+}
+
+/**
+ * 지출 등록 화면에서 사용하는 폼 상태 타입입니다.
+ *
+ * API 요청 타입과 거의 비슷하지만,
+ * 사용자가 입력 중인 상태를 표현해야 하므로 일부 필드는 빈 문자열을 허용합니다.
+ */
+export interface ExpenseFormState {
+  planId: number;
+  title: string;
+  category: ExpenseCategory | "";
+  totalAmount: string;
+  totalDiscountAmount: number;
+  currency: ExpenseCurrency;
+  exchangeRate: number;
+  expenseType: ExpenseType;
+  expenseDate: string;
+
+  receiptUrl?: string;
+  receiptKey?: string;
+  ocrJobId?: string;
+
+  locationName: string;
+  latitude?: number;
+  longitude?: number;
+
+  payers: ExpensePayerDto[];
+  participants: ExpenseParticipantDto[];
+  items: ExpenseItemFormDto[];
+}

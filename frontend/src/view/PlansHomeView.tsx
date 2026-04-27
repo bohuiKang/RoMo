@@ -1,17 +1,53 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 
+import { getMyPlans } from "@/api/planapi";
 import { AppLogo } from "@/components/layout/AppLogo";
 import { AppShell } from "@/components/layout/AppShell";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { PlanCard } from "@/components/plan/PlanCard";
 import { Button } from "@/components/ui/Button";
-import { mockPlans } from "@/mocks/plan.mock";
+import type { PlanSummaryResponse } from "@/types/plan";
 
 export function PlansHomeView() {
-  // 현재는 mock 데이터를 사용합니다.
-  // API 연결 이후에는 이 값을 서버에서 받은 플랜 목록으로 교체하면 됩니다.
-  const plans = mockPlans;
+  const [plans, setPlans] = useState<PlanSummaryResponse[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadPlans() {
+      try {
+        const data = await getMyPlans();
+        if (!isMounted) {
+          return;
+        }
+
+        setPlans(Array.isArray(data) ? data : []);
+        setErrorMessage(null);
+      } catch {
+        if (!isMounted) {
+          return;
+        }
+
+        setErrorMessage("플랜 목록을 불러오지 못했습니다.");
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void loadPlans();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // 플랜이 하나도 없는 사용자인지 확인합니다.
   // 신규 가입자이거나 아직 플랜을 만들지 않은 경우 true가 됩니다.
@@ -40,7 +76,19 @@ export function PlansHomeView() {
           </Link>
         </header>
 
-        {isEmpty ? (
+        {isLoading ? (
+          <section className="flex flex-1 items-center justify-center rounded-[24px] bg-white px-6 py-12 text-center shadow-sm">
+            <p className="text-sm text-[#6a7282]">플랜 목록을 불러오는 중입니다.</p>
+          </section>
+        ) : null}
+
+        {!isLoading && errorMessage ? (
+          <section className="flex flex-1 items-center justify-center rounded-[24px] bg-white px-6 py-12 text-center shadow-sm">
+            <p className="text-sm text-[#fb2c36]">플랜 목록을 불러오지 못했습니다.</p>
+          </section>
+        ) : null}
+
+        {!isLoading && !errorMessage && isEmpty ? (
           /**
            * 플랜 목록이 비어 있을 때 보여줄 빈 상태 UI입니다.
            *
@@ -53,7 +101,7 @@ export function PlansHomeView() {
             className="flex flex-1 flex-col items-center justify-center rounded-[24px] bg-white px-6 py-12 text-center shadow-sm"
           >
             <p className="text-[18px] font-semibold leading-7 text-[#101828]">
-              아직 등록된 플랜이 없습니다.
+              아직 생성된 플랜이 없습니다.
             </p>
 
             <p className="mt-2 text-[14px] leading-5 text-[#6a7282]">
@@ -77,19 +125,18 @@ export function PlansHomeView() {
               </Button>
             </Link>
           </section>
-        ) : (
+        ) : null}
+
+        {!isLoading && !errorMessage && !isEmpty ? (
           /**
            * 플랜 목록이 있을 때 카드 목록을 렌더링합니다.
-           *
-           * 현재는 mockPlans를 사용하지만,
-           * API 연결 이후에는 서버에서 받은 plans 배열을 map으로 렌더링하면 됩니다.
            */
           <section aria-label="플랜 목록" className="flex flex-col gap-5">
             {plans.map((plan) => (
               <PlanCard key={plan.planId} plan={plan} />
             ))}
           </section>
-        )}
+        ) : null}
       </main>
 
       <BottomNav active="home" />

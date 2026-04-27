@@ -1,28 +1,35 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useParams } from "next/navigation";
-import { Menu, Plus, UserRoundPlus, DollarSign, TrendingUp } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { DollarSign, Menu, Plus, TrendingUp, UserRoundPlus } from "lucide-react";
+
+import {
+  getPersonalBudget,
+  getPlanBudget,
+  getPlanDetail,
+  getPlanExpenses,
+  getPlanMembers,
+} from "@/api/planapi";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
-import { Button } from "@/components/ui/Button";
-import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
-import { Card } from "@/components/ui/Card";
-import { PlanStatsTab, type CategoryStat, type MemberStatItem } from "@/components/plan/PlanStatsTab";
 import { MemberAddSheet } from "@/components/plan/MemberAddSheet";
-import { cn } from "@/lib/utils/cn";
 import {
-  getPlanDetail,
-  getPlanBudget,
-  getPersonalBudget,
-  getPlanMembers,
-  getPlanExpenses,
-  type PlanDetailResponse,
-  type PlanBudgetResponse,
-  type PersonalBudgetResponse,
-  type PlanMemberResponse,
-  type ExpenseResponse,
-} from "@/api/planapi";
+  PlanStatsTab,
+  type CategoryStat,
+  type MemberStatItem,
+} from "@/components/plan/PlanStatsTab";
+import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { cn } from "@/lib/utils/cn";
+import type {
+  ExpenseResponse,
+  PersonalBudgetResponse,
+  PlanBudgetResponse,
+  PlanDetailResponse,
+  PlanMemberResponse,
+} from "@/types/plan";
 
 // ─── 내부 타입 ────────────────────────────────────────────────────────────────
 
@@ -34,9 +41,10 @@ type Member = {
   profileImageUrl?: string | null;
 };
 
-type ExpenseItem = {
+type ExpenseCardItem = {
   id: string;
   title: string;
+  categoryLabel: string;
   amount: string;
   payer: Member;
   participants: Member[];
@@ -44,7 +52,7 @@ type ExpenseItem = {
 
 type ExpenseGroup = {
   date: string;
-  items: ExpenseItem[];
+  items: ExpenseCardItem[];
 };
 
 type FetchedData = {
@@ -68,9 +76,19 @@ type TabType = "expense" | "stats";
 
 // ─── 상수 ─────────────────────────────────────────────────────────────────────
 
-const AVATAR_VARIANTS: AvatarVariant[] = ["purple", "red", "yellow", "blue", "black"];
+const AVATAR_VARIANTS: AvatarVariant[] = [
+  "purple",
+  "red",
+  "yellow",
+  "blue",
+  "black",
+];
 
-const PUBLIC_MEMBER: Member = { id: "public", name: "공", variant: "black" };
+const PUBLIC_MEMBER: Member = {
+  id: "public",
+  name: "공",
+  variant: "black",
+};
 
 const CATEGORY_COLORS: Record<string, string> = {
   FOOD: "#000000",
@@ -81,37 +99,71 @@ const CATEGORY_COLORS: Record<string, string> = {
   ETC: "#e5e7eb",
 };
 
-const FALLBACK_COLORS = ["#000000", "#92bfff", "#94e9b8", "#aec7ed", "#f9c5d1", "#e5e7eb"];
+const FALLBACK_COLORS = [
+  "#000000",
+  "#92bfff",
+  "#94e9b8",
+  "#aec7ed",
+  "#f9c5d1",
+  "#e5e7eb",
+];
 
 const DAY_KO = ["일", "월", "화", "수", "목", "금", "토"];
+
+const INITIAL_VIEW_STATE: ViewState = {
+  status: "loading",
+  forPlanId: null,
+  forRetryCount: -1,
+  data: null,
+};
 
 // ─── 헬퍼 함수 ────────────────────────────────────────────────────────────────
 
 function formatDateLabel(isoDate: string): string {
-  const d = new Date(isoDate);
-  return `${d.getMonth() + 1}월 ${d.getDate()}일 (${DAY_KO[d.getDay()]})`;
+  const date = new Date(isoDate);
+
+  if (Number.isNaN(date.getTime())) {
+    return "날짜 정보 없음";
+  }
+
+  return `${date.getMonth() + 1}월 ${date.getDate()}일 (${DAY_KO[date.getDay()]})`;
 }
 
 function toDateKey(isoDate: string): string {
-  return isoDate.slice(0, 10);
+  if (!isoDate) {
+    return "unknown";
+  }
+
+  const date = new Date(isoDate);
+
+  if (Number.isNaN(date.getTime())) {
+    return "unknown";
+  }
+
+  return date.toISOString().slice(0, 10);
 }
 
 function formatAmount(amount: number, currency: string): string {
-  if (currency === "KRW") return `${amount.toLocaleString()}원`;
-  return `${amount.toLocaleString()}`;
+  if (currency === "KRW") {
+    return `${amount.toLocaleString()}원`;
+  }
+
+  return `${amount.toLocaleString()} ${currency}`;
 }
 
 function buildMemberMap(members: PlanMemberResponse[]): Map<number, Member> {
   const map = new Map<number, Member>();
-  members.forEach((m, i) => {
-    map.set(m.memberId, {
-      id: String(m.memberId),
-      name: m.username.charAt(0),
-      fullName: m.username,
-      variant: AVATAR_VARIANTS[i % AVATAR_VARIANTS.length],
-      profileImageUrl: m.profileImageUrl,
+
+  members.forEach((member, index) => {
+    map.set(member.memberId, {
+      id: String(member.memberId),
+      name: member.username.charAt(0) || "멤",
+      fullName: member.username,
+      variant: AVATAR_VARIANTS[index % AVATAR_VARIANTS.length],
+      profileImageUrl: member.profileImageUrl,
     });
   });
+
   return map;
 }
 
@@ -119,43 +171,67 @@ function groupExpensesByDate(
   expenses: ExpenseResponse[],
   memberMap: Map<number, Member>,
 ): ExpenseGroup[] {
-  const grouped = new Map<string, { label: string; items: ExpenseItem[] }>();
+  const grouped = new Map<string, { label: string; items: ExpenseCardItem[] }>();
 
-  const sorted = [...expenses].sort((a, b) => b.expenseDate.localeCompare(a.expenseDate));
+  const sorted = [...expenses].sort((a, b) =>
+    b.expenseDate.localeCompare(a.expenseDate),
+  );
 
   for (const expense of sorted) {
     const key = toDateKey(expense.expenseDate);
+
     if (!grouped.has(key)) {
-      grouped.set(key, { label: formatDateLabel(expense.expenseDate), items: [] });
+      grouped.set(key, {
+        label:
+          key === "unknown"
+            ? "날짜 정보 없음"
+            : formatDateLabel(expense.expenseDate),
+        items: [],
+      });
     }
 
     const firstPayer = expense.payers[0];
+
     const payer: Member = firstPayer
-      ? (memberMap.get(firstPayer.memberId) ?? {
+      ? memberMap.get(firstPayer.memberId) ?? {
           id: String(firstPayer.memberId),
-          name: firstPayer.nickname.charAt(0),
+          name: firstPayer.nickname.charAt(0) || "결",
           fullName: firstPayer.nickname,
-        })
+          profileImageUrl: firstPayer.profileImageUrl,
+          variant: "black",
+        }
       : PUBLIC_MEMBER;
 
-    const participants: Member[] = expense.participants.map((p) =>
-      memberMap.get(p.memberId) ?? {
-        id: String(p.memberId),
-        name: p.nickname.charAt(0),
-        fullName: p.nickname,
+    const participants: Member[] = expense.participants.map(
+      (participant, index) => {
+        const member = memberMap.get(participant.memberId);
+
+        return (
+          member ?? {
+            id: String(participant.memberId),
+            name: participant.nickname.charAt(0) || "멤",
+            fullName: participant.nickname,
+            profileImageUrl: participant.profileImageUrl,
+            variant: AVATAR_VARIANTS[index % AVATAR_VARIANTS.length],
+          }
+        );
       },
     );
 
     grouped.get(key)!.items.push({
       id: String(expense.id),
       title: expense.title,
+      categoryLabel: expense.categoryDisplayName || expense.category,
       amount: formatAmount(expense.convertedAmount, expense.currency),
       payer,
       participants,
     });
   }
 
-  return Array.from(grouped.values()).map(({ label, items }) => ({ date: label, items }));
+  return Array.from(grouped.values()).map(({ label, items }) => ({
+    date: label,
+    items,
+  }));
 }
 
 function buildCategoryStats(expenses: ExpenseResponse[]): CategoryStat[] {
@@ -164,6 +240,7 @@ function buildCategoryStats(expenses: ExpenseResponse[]): CategoryStat[] {
 
   for (const expense of expenses) {
     const existing = totals.get(expense.category);
+
     if (existing) {
       existing.amount += expense.convertedAmount;
     } else {
@@ -172,16 +249,22 @@ function buildCategoryStats(expenses: ExpenseResponse[]): CategoryStat[] {
         amount: expense.convertedAmount,
       });
     }
+
     grandTotal += expense.convertedAmount;
   }
 
-  if (grandTotal === 0) return [];
+  if (grandTotal === 0) {
+    return [];
+  }
 
-  let fallbackIdx = 0;
+  let fallbackIndex = 0;
+
   return Array.from(totals.entries()).map(([category, { label, amount }]) => ({
     label,
     percent: Math.round((amount / grandTotal) * 1000) / 10,
-    color: CATEGORY_COLORS[category] ?? FALLBACK_COLORS[fallbackIdx++ % FALLBACK_COLORS.length],
+    color:
+      CATEGORY_COLORS[category] ??
+      FALLBACK_COLORS[fallbackIndex++ % FALLBACK_COLORS.length],
   }));
 }
 
@@ -193,17 +276,27 @@ function buildMemberStats(
 
   for (const expense of expenses) {
     for (const payer of expense.payers) {
-      amountByMember.set(payer.memberId, (amountByMember.get(payer.memberId) ?? 0) + payer.amount);
+      amountByMember.set(
+        payer.memberId,
+        (amountByMember.get(payer.memberId) ?? 0) + payer.amount,
+      );
     }
   }
 
-  const total = Array.from(amountByMember.values()).reduce((sum, a) => sum + a, 0);
-  if (total === 0) return [];
+  const total = Array.from(amountByMember.values()).reduce(
+    (sum, amount) => sum + amount,
+    0,
+  );
+
+  if (total === 0) {
+    return [];
+  }
 
   return Array.from(amountByMember.entries())
     .sort((a, b) => b[1] - a[1])
     .map(([memberId, amount]) => {
       const member = memberMap.get(memberId);
+
       return {
         id: member?.id ?? String(memberId),
         name: member?.name ?? String(memberId),
@@ -215,14 +308,22 @@ function buildMemberStats(
     });
 }
 
-// ─── 서브 컴포넌트 ────────────────────────────────────────────────────────────
-
-function ExpenseCard({ item }: { item: ExpenseItem }) {
+function ExpenseCard({ item }: { item: ExpenseCardItem }) {
   return (
-    <Card className="flex flex-col gap-3 rounded-[16px] border-none shadow-none px-5 py-5 max-w-full">
-      <div className="flex items-start justify-between">
-        <span className="text-[18px] font-semibold leading-7 text-[#101828]">{item.title}</span>
-        <span className="text-[20px] font-bold leading-7 text-[#101828]">{item.amount}</span>
+    <Card className="flex max-w-full flex-col gap-3 rounded-[16px] border-none px-5 py-5 shadow-none">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-[18px] font-semibold leading-7 text-[#101828]">
+            {item.title}
+          </p>
+          <p className="mt-0.5 text-xs text-[#6a7282]">
+            {item.categoryLabel}
+          </p>
+        </div>
+
+        <span className="shrink-0 text-[20px] font-bold leading-7 text-[#101828]">
+          {item.amount}
+        </span>
       </div>
 
       <div className="flex items-center justify-between border-t border-[#f3f4f6] pt-3">
@@ -237,13 +338,16 @@ function ExpenseCard({ item }: { item: ExpenseItem }) {
         </div>
 
         <div className="flex items-center">
-          {item.participants.map((m, i) => (
+          {item.participants.map((participant, index) => (
             <Avatar
-              key={m.id}
-              name={m.name}
-              imageUrl={m.profileImageUrl ?? undefined}
-              variant={m.variant}
-              className={cn("size-[30px] border border-white text-[11px]", i > 0 && "-ml-[6px]")}
+              key={`${item.id}-participant-${participant.id}-${index}`}
+              name={participant.name}
+              imageUrl={participant.profileImageUrl ?? undefined}
+              variant={participant.variant}
+              className={cn(
+                "size-[30px] border border-white text-[11px]",
+                index > 0 && "-ml-[6px]",
+              )}
             />
           ))}
         </div>
@@ -254,15 +358,9 @@ function ExpenseCard({ item }: { item: ExpenseItem }) {
 
 // ─── 메인 뷰 ─────────────────────────────────────────────────────────────────
 
-const INITIAL_VIEW_STATE: ViewState = {
-  status: "loading",
-  forPlanId: null,
-  forRetryCount: -1,
-  data: null,
-};
-
 export function PlanDetailView() {
-  const params = useParams();
+  const router = useRouter();
+  const params = useParams<{ planId: string }>();
   const planId = Number(params.planId);
 
   const [activeTab, setActiveTab] = useState<TabType>("expense");
@@ -270,24 +368,29 @@ export function PlanDetailView() {
   const [retryCount, setRetryCount] = useState(0);
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW_STATE);
 
-  // loading/error/data는 viewState에서 파생 — effect 내 동기 setState 없음
-  const isInvalidId = !planId || isNaN(planId);
+  const isInvalidId = !Number.isFinite(planId) || planId <= 0;
+
   const loading =
     !isInvalidId &&
-    (viewState.forPlanId !== planId || viewState.forRetryCount !== retryCount);
+    (viewState.forPlanId !== planId ||
+      viewState.forRetryCount !== retryCount);
+
   const criticalError =
     isInvalidId ||
     (viewState.status === "error" &&
       viewState.forPlanId === planId &&
       viewState.forRetryCount === retryCount);
+
   const data = !loading && !criticalError ? viewState.data : null;
 
   useEffect(() => {
-    if (!planId || isNaN(planId)) return;
+    if (isInvalidId) {
+      return;
+    }
 
     let cancelled = false;
 
-    (async () => {
+    async function loadPlanDetail() {
       const [planRes, budgetRes, personalRes, membersRes, expensesRes] =
         await Promise.allSettled([
           getPlanDetail(planId),
@@ -297,15 +400,26 @@ export function PlanDetailView() {
           getPlanExpenses(planId),
         ]);
 
-      if (cancelled) return;
-
-      if (planRes.status === "rejected") {
-        setViewState({ status: "error", forPlanId: planId, forRetryCount: retryCount, data: null });
+      if (cancelled) {
         return;
       }
 
-      const membersData = membersRes.status === "fulfilled" ? (membersRes.value ?? []) : [];
-      const expensesData = expensesRes.status === "fulfilled" ? (expensesRes.value ?? []) : [];
+      if (planRes.status === "rejected") {
+        setViewState({
+          status: "error",
+          forPlanId: planId,
+          forRetryCount: retryCount,
+          data: null,
+        });
+        return;
+      }
+
+      const membersData =
+        membersRes.status === "fulfilled" ? membersRes.value ?? [] : [];
+
+      const expensesData =
+        expensesRes.status === "fulfilled" ? expensesRes.value ?? [] : [];
+
       const memberMap = buildMemberMap(membersData);
 
       setViewState({
@@ -314,25 +428,28 @@ export function PlanDetailView() {
         forRetryCount: retryCount,
         data: {
           plan: planRes.value,
-          publicBudget: budgetRes.status === "fulfilled" ? budgetRes.value : null,
-          personalBudget: personalRes.status === "fulfilled" ? personalRes.value : null,
+          publicBudget:
+            budgetRes.status === "fulfilled" ? budgetRes.value : null,
+          personalBudget:
+            personalRes.status === "fulfilled" ? personalRes.value : null,
           members: Array.from(memberMap.values()),
           expenseGroups: groupExpensesByDate(expensesData, memberMap),
           categoryStats: buildCategoryStats(expensesData),
           memberStats: buildMemberStats(expensesData, memberMap),
         },
       });
-    })();
+    }
+
+    void loadPlanDetail();
 
     return () => {
       cancelled = true;
     };
-  }, [planId, retryCount]);
+  }, [isInvalidId, planId, retryCount]);
 
   return (
     <>
       <AppShell className="bg-[#f9fafb]">
-        {/* 상단 서브 헤더 */}
         <DetailHeader
           title={data?.plan?.title ?? ""}
           right={
@@ -342,19 +459,19 @@ export function PlanDetailView() {
           }
         />
 
-        {/* 스크롤 가능한 본문 */}
         <main className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 pb-6 pt-2">
-
-          {/* 플랜 정보 로드 실패 */}
           {criticalError && (
             <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
               <p className="text-[16px] font-medium text-[#101828]">
-                {isInvalidId ? "존재하지 않는 플랜입니다." : "플랜 정보를 불러오지 못했습니다."}
+                {isInvalidId
+                  ? "존재하지 않는 플랜입니다."
+                  : "플랜 정보를 불러오지 못했습니다."}
               </p>
+
               {!isInvalidId && (
                 <button
                   type="button"
-                  onClick={() => setRetryCount((c) => c + 1)}
+                  onClick={() => setRetryCount((count) => count + 1)}
                   className="rounded-[12px] bg-[#55d2c3] px-6 py-2.5 text-[14px] font-medium text-white"
                 >
                   다시 시도
@@ -365,7 +482,6 @@ export function PlanDetailView() {
 
           {!criticalError && (
             <>
-              {/* 여행 대표 이미지 */}
               {data?.plan?.thumbnail && (
                 <div className="overflow-hidden rounded-[24px] shadow-[0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -377,14 +493,16 @@ export function PlanDetailView() {
                 </div>
               )}
 
-              {/* 공금 */}
               {!loading && (
                 <div className="flex flex-col gap-1.5">
-                  <p className="text-[14px] leading-5 text-[#6a7282]">공금</p>
+                  <p className="text-[14px] leading-5 text-[#6a7282]">
+                    공금
+                  </p>
                   <p className="text-[0px] font-bold leading-none text-[#101828]">
                     <span className="text-[36px] leading-10">
                       {(data?.publicBudget?.totalSpent ?? 0).toLocaleString()}
                     </span>
+
                     {data?.publicBudget?.totalBudget != null && (
                       <span className="text-[16px] font-semibold leading-10 text-[#6a7282]">
                         /{data.publicBudget.totalBudget.toLocaleString()}
@@ -394,14 +512,16 @@ export function PlanDetailView() {
                 </div>
               )}
 
-              {/* 개인 지출 */}
               {!loading && (
                 <div className="flex flex-col gap-1.5">
-                  <p className="text-[14px] leading-5 text-[#6a7282]">개인 지출</p>
+                  <p className="text-[14px] leading-5 text-[#6a7282]">
+                    개인 지출
+                  </p>
                   <p className="text-[0px] font-bold leading-none text-[#101828]">
                     <span className="text-[36px] leading-10">
                       {(data?.personalBudget?.totalSpent ?? 0).toLocaleString()}
                     </span>
+
                     {data?.personalBudget?.budgetAmount != null && (
                       <span className="text-[16px] font-semibold leading-10 text-[#6a7282]">
                         /{data.personalBudget.budgetAmount.toLocaleString()}
@@ -411,42 +531,50 @@ export function PlanDetailView() {
                 </div>
               )}
 
-              {/* 멤버 */}
               <div className="flex items-center justify-between">
-                <span className="text-[14px] font-semibold leading-5 text-[#364153]">멤버</span>
+                <span className="text-[14px] font-semibold leading-5 text-[#364153]">
+                  멤버
+                </span>
+
                 <div className="flex items-center gap-1">
                   <div className="flex items-center pr-2">
-                    {(data?.members ?? []).map((m, i) => (
+                    {(data?.members ?? []).slice(0, 4).map((member, index) => (
                       <Avatar
-                        key={m.id}
-                        name={m.name}
-                        imageUrl={m.profileImageUrl ?? undefined}
-                        variant={m.variant}
-                        className={cn("size-10 border-2 border-background text-[16px]", i > 0 && "-ml-2")}
+                        key={member.id}
+                        name={member.name}
+                        imageUrl={member.profileImageUrl ?? undefined}
+                        variant={member.variant}
+                        className={cn(
+                          "size-10 border-2 border-background text-[16px]",
+                          index > 0 && "-ml-2",
+                        )}
                       />
                     ))}
                   </div>
+
                   <button
                     type="button"
                     aria-label="멤버 관리"
                     onClick={() => setMemberSheetOpen(true)}
-                    className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-background bg-[#e5e7eb] transition hover:bg-[#d1d5db] cursor-pointer"
+                    className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-background bg-[#e5e7eb] transition hover:bg-[#d1d5db]"
                   >
-                    <UserRoundPlus className="size-5 text-[#6a7282]" strokeWidth={1.8} />
+                    <UserRoundPlus
+                      className="size-5 text-[#6a7282]"
+                      strokeWidth={1.8}
+                    />
                   </button>
                 </div>
               </div>
 
-              {/* 기록 추가 버튼 */}
               <Button
                 fullWidth
                 className="h-14 rounded-[16px] bg-[#55d2c3] text-[16px] font-medium text-white shadow-[0px_1px_3px_0px_rgba(0,0,0,0.1),0px_1px_2px_0px_rgba(0,0,0,0.1)] hover:brightness-95"
                 leftIcon={<Plus className="size-4" strokeWidth={2.5} />}
+                onClick={() => router.push(`/plans/${planId}/expenses/new`)}
               >
                 기록 추가
               </Button>
 
-              {/* 탭 */}
               <div className="flex flex-col gap-6">
                 <div className="flex items-center rounded-[16px] bg-[#f3f4f6] p-1">
                   <button
@@ -462,6 +590,7 @@ export function PlanDetailView() {
                     <DollarSign className="size-3.5" strokeWidth={2} />
                     지출 이력
                   </button>
+
                   <button
                     type="button"
                     onClick={() => setActiveTab("stats")}
@@ -477,17 +606,23 @@ export function PlanDetailView() {
                   </button>
                 </div>
 
-                {/* 탭 콘텐츠 */}
                 {activeTab === "expense" ? (
                   <div className="flex flex-col gap-3">
                     {loading ? (
-                      <p className="py-8 text-center text-[14px] text-[#6a7282]">불러오는 중...</p>
+                      <p className="py-8 text-center text-[14px] text-[#6a7282]">
+                        불러오는 중...
+                      </p>
                     ) : (data?.expenseGroups ?? []).length === 0 ? (
-                      <p className="py-8 text-center text-[14px] text-[#6a7282]">지출 내역이 없습니다.</p>
+                      <p className="py-8 text-center text-[14px] text-[#6a7282]">
+                        지출 내역이 없습니다.
+                      </p>
                     ) : (
                       (data?.expenseGroups ?? []).map((group) => (
                         <div key={group.date} className="flex flex-col gap-3">
-                          <p className="text-[14px] leading-5 text-[#6a7282]">{group.date}</p>
+                          <p className="text-[14px] leading-5 text-[#6a7282]">
+                            {group.date}
+                          </p>
+
                           <div className="flex flex-col gap-3">
                             {group.items.map((item) => (
                               <ExpenseCard key={item.id} item={item} />
@@ -509,25 +644,21 @@ export function PlanDetailView() {
         </main>
       </AppShell>
 
-      {/* 멤버 추가 바텀 시트 */}
       <MemberAddSheet
         open={memberSheetOpen}
         onClose={() => setMemberSheetOpen(false)}
-        initialMembers={(data?.members ?? []).map((m) => ({
-          id: m.id,
-          fullName: m.fullName ?? m.name,
-          variant: m.variant ?? "default",
+        initialMembers={(data?.members ?? []).map((member) => ({
+          id: member.id,
+          fullName: member.fullName ?? member.name,
+          variant: member.variant ?? "default",
         }))}
         onAdd={async (memberName) => {
-          // TODO: await api.post(`/plans/${planId}/members`, { name: memberName });
           console.log("[멤버 추가]", memberName);
         }}
         onRemove={async (memberId) => {
-          // TODO: await api.delete(`/plans/${planId}/members/${memberId}`);
           console.log("[멤버 삭제]", memberId);
         }}
         onEdit={async (memberId, newName) => {
-          // TODO: await api.patch(`/plans/${planId}/members/${memberId}`, { name: newName });
           console.log("[멤버 수정]", memberId, "→", newName);
         }}
       />

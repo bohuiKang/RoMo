@@ -38,7 +38,7 @@ export function DetailHeader({ title, right, onBack, className }: DetailHeaderPr
         {title}
       </h1>
       
-      <div className="flex w-7 items-center justify-end text-[#101828]">
+      <div className="flex min-w-[56px] items-center justify-end gap-3 text-[#101828]">
         {right}
       </div>
     </header>

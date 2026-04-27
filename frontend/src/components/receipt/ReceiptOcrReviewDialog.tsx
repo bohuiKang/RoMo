@@ -24,6 +24,8 @@ type EditableOcrDraft = {
   expenseDate: string;
   totalAmount: string;
   totalDiscountAmount: string;
+  warning?: string;
+  requireRecheck?: boolean;
   items: EditableOcrItem[];
 };
 
@@ -33,6 +35,8 @@ function toEditableDraft(draft: ReceiptOcrDraft): EditableOcrDraft {
     expenseDate: draft.expenseDate,
     totalAmount: String(draft.totalAmount),
     totalDiscountAmount: String(draft.totalDiscountAmount),
+    warning: draft.warning,
+    requireRecheck: draft.requireRecheck,
     items: draft.items.map((item) => ({
       itemName: item.itemName,
       quantity: item.quantity ? String(item.quantity) : "",
@@ -67,6 +71,9 @@ export function ReceiptOcrReviewDialog({
   const parsedTotalAmount = parseAmountInput(editable?.totalAmount ?? "");
   const isInvalidTotalAmount = parsedTotalAmount <= 0;
   const canConfirm = Boolean(draft && editable) && !isInvalidTotalAmount;
+  const shouldShowRecheckNotice = Boolean(
+    editable?.requireRecheck || editable?.warning,
+  );
 
   const handleConfirm = () => {
     // 버튼 비활성화와 별개로 함수 레벨에서도 한 번 더 방어합니다.
@@ -137,6 +144,17 @@ export function ReceiptOcrReviewDialog({
         </div>
 
         <div className="space-y-3 overflow-y-auto pb-3">
+          {shouldShowRecheckNotice ? (
+            <div className="rounded-2xl border border-border bg-surface-subtle p-3">
+              <p className="text-sm font-semibold text-foreground">
+                OCR 결과 확인이 필요해요.
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                품목 합계와 총 금액이 다르거나 인식 신뢰도가 낮을 수 있어요. 금액과 날짜를 확인해 주세요.
+              </p>
+            </div>
+          ) : null}
+
           <div className="rounded-2xl border border-border bg-surface-subtle p-3">
             <label className="mb-1 block text-xs font-medium text-muted-foreground">
               가맹점명

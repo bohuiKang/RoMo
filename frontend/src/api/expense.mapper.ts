@@ -144,6 +144,23 @@ function toOptionalNumber(value: unknown): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+function toOptionalString(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function toOptionalBoolean(value: unknown): boolean | undefined {
+  if (typeof value === "boolean") {
+    return value;
+  }
+
+  return undefined;
+}
+
 function pickFirstNonEmptyString(
   ...values: Array<unknown>
 ): string | undefined {
@@ -159,6 +176,52 @@ function pickFirstNonEmptyString(
   }
 
   return undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * AI/백엔드 rawText 구조가 달라져도 화면용 mapper가 안정적으로 동작하도록
+ * 실제 OCR 결과 payload만 꺼내는 함수입니다.
+ *
+ * 현재 주 경로:
+ * - event.rawText 자체가 result_payload JSON 문자열
+ *
+ * 방어 경로:
+ * - { job_id, status, result } wrapper
+ * - { raw_text: "{...}" } nested raw_text
+ */
+function unwrapRawOcrPayload(parsed: unknown): RawOcrPayload {
+  if (!isRecord(parsed)) {
+    throw new Error("OCR 결과 형식이 올바르지 않습니다.");
+  }
+
+  // 1) wrapper.result 구조
+  if (isRecord(parsed.result)) {
+    return parsed.result as RawOcrPayload;
+  }
+
+  // 2) raw_text 내부 중첩 JSON 구조
+  if (
+    typeof parsed.raw_text === "string" &&
+    parsed.raw_text.trim().length > 0 &&
+    parsed.total_amount === undefined &&
+    parsed.totalAmount === undefined
+  ) {
+    try {
+      const nested = JSON.parse(parsed.raw_text) as unknown;
+      if (isRecord(nested)) {
+        return nested as RawOcrPayload;
+      }
+    } catch (error) {
+      console.error("OCR raw_text 중첩 JSON 파싱 실패", error);
+    }
+  }
+
+  // 3) rawText 자체가 OCR 결과 본문
+  return parsed as RawOcrPayload;
 }
 
 function toDateTimeLocalString(date: Date): string {
@@ -221,19 +284,19 @@ function mapRawItemToDraftItem(
     .find((value): value is string => typeof value === "string" && value.trim().length > 0);
   const itemName = itemNameCandidate?.trim() || `품목 ${index + 1}`;
 
-  const quantityRaw = toNumber(item.quantity, 0);
-  const quantity = quantityRaw > 0 ? quantityRaw : undefined;
+  // AI 스키마에서 quantity는 required지만, 프론트는 안전하게 1로 보정합니다.
+  const quantity = toNumber(item.quantity, 1);
 
-  const unitPrice = toOptionalNumber(item.unitPrice);
-
-  const discountAmount = toOptionalNumber(item.discountAmount ?? item.discount);
-
-  const fallbackTotal = unitPrice && quantity ? unitPrice * quantity : 0;
+  // AI 스키마에서 price는 "단가"가 아니라 "해당 품목의 총액"입니다.
+  const fallbackTotal = toNumber(item.unitPrice, 0) * quantity;
   const totalPrice = toNumber(item.totalPrice ?? item.price ?? item.amount, fallbackTotal);
+  const unitPrice =
+    quantity > 0 && totalPrice > 0 ? Math.round(totalPrice / quantity) : undefined;
+  const discountAmount = toNumber(item.discountAmount ?? item.discount, 0);
 
   return {
     itemName,
-    quantity,
+    quantity: quantity > 0 ? quantity : 1,
     unitPrice,
     totalPrice,
     discountAmount,
@@ -249,12 +312,7 @@ export function mapOcrEventToReceiptDraft(
   }
 
   const parsed = JSON.parse(event.rawText) as unknown;
-  if (!parsed || typeof parsed !== "object") {
-    throw new Error("OCR rawText가 올바른 JSON 객체가 아닙니다.");
-  }
-
-  // snake_case / camelCase가 혼재될 수 있어 둘 다 안전하게 읽습니다.
-  const raw = parsed as RawOcrPayload;
+  const raw = unwrapRawOcrPayload(parsed);
   const merchantName = pickFirstNonEmptyString(
     raw.merchant_name,
     raw.merchantName,
@@ -276,14 +334,23 @@ export function mapOcrEventToReceiptDraft(
     ? totalAmountFromRaw
     : itemsTotalAmount;
 
-  const itemsDiscountAmount = items.reduce(
-    (sum, item) => sum + (item.discountAmount ?? 0),
-    0,
-  );
+  // total_discount는 품목 할인 합계가 아니라 영수증 하단의 총액 차감 할인입니다.
   const totalDiscountAmount = toNumber(
     raw.total_discount ?? raw.totalDiscountAmount ?? raw.discountAmount,
-    itemsDiscountAmount,
+    0,
   );
+
+  const warning = toOptionalString(raw.warning);
+  const requireRecheck =
+    toOptionalBoolean(raw.requireRecheck) ??
+    toOptionalBoolean(raw.require_recheck) ??
+    false;
+  const ocrConfidence =
+    toOptionalNumber(raw.ocrConfidence) ??
+    toOptionalNumber(raw.ocr_confidence) ??
+    (typeof event.ocrConfidence === "number" ? event.ocrConfidence : undefined);
+  const businessNumber = toOptionalString(raw.businessNumber ?? raw.business_number);
+  const currency = toOptionalString(raw.currency);
 
   return {
     ocrJobId: event.jobId,
@@ -294,6 +361,11 @@ export function mapOcrEventToReceiptDraft(
     receiptUrl,
     items,
     raw,
+    warning,
+    requireRecheck,
+    ocrConfidence,
+    businessNumber,
+    currency,
   };
 }
 

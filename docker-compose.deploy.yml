@@ -12,6 +12,7 @@ services:
 
     depends_on:
       - frontend
+      - n8n
     restart: unless-stopped
 
   jenkins:
@@ -82,6 +83,20 @@ services:
       MAIL_PASSWORD: ${MAIL_PASSWORD}
       EMAIL_VERIFICATION_ENABLED: ${ROMO_AUTH_EMAIL_VERIFICATION_ENABLED}
       FRONTEND_URL: https://zeromemo.site
+      OAUTH2_REDIRECT_URI: https://zeromemo.site/oauth/callback
+      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET}
+      NAVER_CLIENT_ID: ${NAVER_CLIENT_ID}
+      NAVER_CLIENT_SECRET: ${NAVER_CLIENT_SECRET}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      AWS_ACCESS_KEY: ${AWS_ACCESS_KEY}
+      AWS_SECRET_KEY: ${AWS_SECRET_KEY}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
+      AWS_REGION: ${AWS_REGION}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ACCESS_EXPIRATION: ${JWT_ACCESS_EXPIRATION}
+      JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION}
       JWT_COOKIE_SECURE: "true"
     depends_on:
       redis:
@@ -109,6 +124,20 @@ services:
       MAIL_PASSWORD: ${MAIL_PASSWORD}
       EMAIL_VERIFICATION_ENABLED: ${ROMO_AUTH_EMAIL_VERIFICATION_ENABLED}
       FRONTEND_URL: https://zeromemo.site
+      OAUTH2_REDIRECT_URI: https://zeromemo.site/oauth/callback
+      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET}
+      NAVER_CLIENT_ID: ${NAVER_CLIENT_ID}
+      NAVER_CLIENT_SECRET: ${NAVER_CLIENT_SECRET}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      AWS_ACCESS_KEY: ${AWS_ACCESS_KEY}
+      AWS_SECRET_KEY: ${AWS_SECRET_KEY}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
+      AWS_REGION: ${AWS_REGION}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ACCESS_EXPIRATION: ${JWT_ACCESS_EXPIRATION}
+      JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION}
       JWT_COOKIE_SECURE: "true"
     depends_on:
       redis:
@@ -128,6 +157,24 @@ services:
       timeout: 5s
       retries: 5
 
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: n8n
+    expose:
+      - "5678"
+    environment:
+      TZ: Asia/Seoul
+      GENERIC_TIMEZONE: Asia/Seoul
+      N8N_HOST: n8n.zeromemo.site
+      N8N_PORT: 5678
+      N8N_PROTOCOL: https
+      N8N_EDITOR_BASE_URL: https://n8n.zeromemo.site/
+      WEBHOOK_URL: https://n8n.zeromemo.site/
+      N8N_SECURE_COOKIE: "true"
+    volumes:
+      - n8n-data:/home/node/.n8n
+    restart: unless-stopped
+
   redis:
     image: redis:7-alpine
     container_name: deploy-redis
@@ -144,3 +191,4 @@ services:
 volumes:
   jenkins-home:
   deploy-redis-data:
+  n8n-data:

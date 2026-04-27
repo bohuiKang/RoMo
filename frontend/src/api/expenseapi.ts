@@ -1,4 +1,5 @@
 import { apiRequest } from "./client";
+import type { ExpenseCreateRequest, ExpenseResponse } from "@/types/expense";
 
 export interface ExpenseSettlementDateSummary {
   expenseDate: string;
@@ -58,3 +59,11 @@ export const expenseApi = {
     });
   }
 };
+
+// 지출 생성 (named export - ExpenseCreateView에서 사용)
+export function createExpense(request: ExpenseCreateRequest): Promise<ExpenseResponse> {
+  return apiRequest<ExpenseResponse>("/api/expense", {
+    method: "POST",
+    body: request,
+  });
+}

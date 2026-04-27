@@ -701,6 +701,9 @@ export function PlanDetailView() {
 
       <PlanShareSheet
         open={shareSheetOpen}
+        planId={planId}
+        planTitle={data?.plan?.title}
+        isOwner={isCurrentUserOwner}
         onClose={() => setShareSheetOpen(false)}
       />
 

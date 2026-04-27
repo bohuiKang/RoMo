@@ -82,7 +82,7 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/**").permitAll()
                 
                 // 3. 정적 조회 API (필요시 추가 허용)
-                .requestMatchers(HttpMethod.GET, "/api/notices/**", "/api/terms", "/api/faq/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/notices/**", "/api/terms", "/api/faq/**", "/api/plans/invites/**").permitAll()
                 
                 // 그 외 모든 요청은 인증 필요
                 .anyRequest().authenticated())

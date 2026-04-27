@@ -3,6 +3,7 @@
 import { Suspense, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { getPostLoginPath } from "@/lib/auth/getPostLoginPath";
+import { consumePostLoginRedirectPath } from "@/lib/auth/postLoginRedirect";
 
 function OAuthCallbackContent() {
   const searchParams = useSearchParams();
@@ -15,7 +16,9 @@ function OAuthCallbackContent() {
 
     if (accessToken) {
       localStorage.setItem("accessToken", accessToken);
-      window.location.replace(getPostLoginPath(role, needsOnboarding));
+      window.location.replace(
+        consumePostLoginRedirectPath() ?? getPostLoginPath(role, needsOnboarding),
+      );
       return;
     }
 

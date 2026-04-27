@@ -7,24 +7,31 @@ import com.romo.common.util.SecurityUtil;
 import com.romo.plan.dto.PlanCreateRequest;
 import com.romo.plan.dto.PlanDetailResponse;
 import com.romo.plan.dto.PlanSummaryResponse;
-import com.romo.plan.dto.UnifiedPlanCreateRequest;
 import com.romo.plan.dto.PlanUpdateRequest;
+import com.romo.plan.dto.UnifiedPlanCreateRequest;
 import com.romo.plan.service.PlanService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
-/**
- * 플랜 관리 컨트롤러
- */
-@Tag(name = "Plan", description = "플랜 관리 API")
+@Tag(name = "Plan", description = "Plan API")
 @RestController
 @RequestMapping("/api/plans")
 @RequiredArgsConstructor
@@ -33,9 +40,6 @@ public class PlanController {
     private final PlanService planService;
     private final SecurityUtil securityUtil;
 
-    /**
-     * SecurityUtil을 통해 사용자 ID를 조회하는 내부 헬퍼 메서드
-     */
     private Long getUserId(Authentication authentication) {
         Long userId = securityUtil.getCurrentUserId(authentication);
         if (userId == null) {
@@ -44,77 +48,89 @@ public class PlanController {
         return userId;
     }
 
-    // [참고] 기존 단순 플랜 생성은 통합 생성으로 대체되거나 별도 경로(예: /simple)로 이동 가능
     @Deprecated
-    @Operation(summary = "단순 플랜 생성 (사용 권장 안 함)", description = "통합 생성을 이용하세요.", deprecated = true)
+    @Operation(summary = "Create plan (legacy)", description = "Creates a plan with the legacy request format.", deprecated = true)
     @PostMapping("/simple")
     public ResponseEntity<ApiResponse<PlanDetailResponse>> createPlan(
-            Authentication authentication,
-            @Valid @RequestBody PlanCreateRequest request) {
+            Authentication authentication
+          , @Valid @RequestBody PlanCreateRequest request) {
 
         Long userId = getUserId(authentication);
         PlanDetailResponse response = planService.createPlan(userId, request);
 
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(HttpStatus.CREATED.value(), "플랜 단순 생성 완료", response));
+                .body(ApiResponse.success(HttpStatus.CREATED.value(), "Plan created.", response));
     }
 
-    @Operation(summary = "플랜 생성 (통합)", description = "플랜, 임시 멤버, 예산을 한 번에 생성합니다.")
+    @Operation(summary = "Create plan", description = "Creates a plan with members and budget in one request.")
     @PostMapping
     public ResponseEntity<ApiResponse<PlanDetailResponse>> createUnifiedPlan(
-            Authentication authentication,
-            @Valid @RequestBody UnifiedPlanCreateRequest request) {
+            Authentication authentication
+          , @Valid @RequestBody UnifiedPlanCreateRequest request) {
 
         Long userId = getUserId(authentication);
         PlanDetailResponse response = planService.createUnifiedPlan(userId, request);
 
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(HttpStatus.CREATED.value(), "플랜 생성 완료", response));
+                .body(ApiResponse.success(HttpStatus.CREATED.value(), "Plan created.", response));
     }
 
-    @Operation(summary = "내 플랜 목록 조회", description = "오너 자격인 플랜 목록 전체를 조회합니다.")
+    @Operation(summary = "Get my plans", description = "Returns the plan list owned by the current user.")
     @GetMapping
     public ResponseEntity<ApiResponse<List<PlanSummaryResponse>>> getMyPlans(Authentication authentication) {
         Long userId = getUserId(authentication);
         List<PlanSummaryResponse> response = planService.getMyPlans(userId);
 
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 목록 조회 완료", response));
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "Plan list fetched.", response));
     }
 
-    @Operation(summary = "플랜 상세 조회", description = "특정 플랜의 상세 정보를 조회합니다.")
+    @Operation(summary = "Get plan detail", description = "Returns the detail of a plan owned by the current user.")
     @GetMapping("/{planId}")
     public ResponseEntity<ApiResponse<PlanDetailResponse>> getPlanDetail(
-            Authentication authentication,
-            @PathVariable Long planId) {
+            Authentication authentication
+          , @PathVariable Long planId) {
 
         Long userId = getUserId(authentication);
         PlanDetailResponse response = planService.getPlanDetail(userId, planId);
 
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 상세 조회 완료", response));
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "Plan detail fetched.", response));
     }
 
-    @Operation(summary = "플랜 수정", description = "기존 플랜의 정보를 수정합니다. (타입은 수정할 수 없습니다.)")
+    @Operation(summary = "Upload plan thumbnail", description = "Uploads a plan thumbnail to S3 and returns its URL.")
+    @PostMapping(value = "/{planId}/thumbnail/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<String>> uploadPlanThumbnail(
+            Authentication authentication
+          , @PathVariable Long planId
+          , @RequestPart("file") MultipartFile file) {
+
+        Long userId = getUserId(authentication);
+        String thumbnailUrl = planService.uploadPlanThumbnail(userId, planId, file);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "Plan thumbnail uploaded.", thumbnailUrl));
+    }
+
+    @Operation(summary = "Update plan", description = "Updates a plan owned by the current user.")
     @PutMapping("/{planId}")
     public ResponseEntity<ApiResponse<Void>> updatePlan(
-            Authentication authentication,
-            @PathVariable Long planId,
-            @Valid @RequestBody PlanUpdateRequest request) {
+            Authentication authentication
+          , @PathVariable Long planId
+          , @Valid @RequestBody PlanUpdateRequest request) {
 
         Long userId = getUserId(authentication);
         planService.updatePlan(userId, planId, request);
 
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 수정 완료"));
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "Plan updated."));
     }
 
-    @Operation(summary = "플랜 삭제", description = "오너 자격인 특정 플랜을 물리 삭제합니다.")
+    @Operation(summary = "Delete plan", description = "Deletes a plan owned by the current user.")
     @DeleteMapping("/{planId}")
     public ResponseEntity<ApiResponse<Void>> deletePlan(
-            Authentication authentication,
-            @PathVariable Long planId) {
+            Authentication authentication
+          , @PathVariable Long planId) {
 
         Long userId = getUserId(authentication);
         planService.deletePlan(userId, planId);
 
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 삭제 완료"));
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "Plan deleted."));
     }
 }

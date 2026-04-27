@@ -1,5 +1,10 @@
+import { Suspense } from "react";
 import { SignupView } from "@/view/SignupView";
 
 export default function SignupPage() {
-  return <SignupView />;
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <SignupView />
+    </Suspense>
+  );
 }

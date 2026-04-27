@@ -11,3 +11,31 @@ export interface MemberResponse {
   owner?: boolean;
   leftAt?: string;
 }
+
+export interface InvitePreviewMemberResponse {
+  memberId: number;
+  username?: string | null;
+  memberType: string;
+  linked: boolean;
+}
+
+export interface InvitePreviewCurrentUserResponse {
+  authenticated: boolean;
+  memberId?: number | null;
+  memberStatus?: string | null;
+  alreadyJoined: boolean;
+  canJoin: boolean;
+}
+
+export interface InvitePreviewResponse {
+  planId: number;
+  title: string;
+  planType: string;
+  planStatus: string;
+  planStart?: string | null;
+  planEnd?: string | null;
+  activeMemberCount: number;
+  members: InvitePreviewMemberResponse[];
+  selectableTempMembers: InvitePreviewMemberResponse[];
+  currentUser: InvitePreviewCurrentUserResponse;
+}

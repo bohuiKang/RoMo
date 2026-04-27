@@ -18,7 +18,8 @@ import com.romo.plan.entity.PlanStatus;
 import com.romo.plan.entity.PlanType;
 import com.romo.plan.repository.PlanRepository;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,13 +40,15 @@ import java.util.List;
  */
 @Service
 @RequiredArgsConstructor
-@Slf4j
 @Transactional(readOnly = true)
 public class PlanService {
+
+    private static final Logger log = LoggerFactory.getLogger(PlanService.class);
 
     private final PlanRepository planRepository;
     private final MemberRepository memberRepository;
     private final BudgetService budgetService;
+    private final PlanThumbnailService planThumbnailService;
 
     /**
      * [플랜 생성]
@@ -172,6 +175,12 @@ public class PlanService {
         // 날짜 검증 수행 (기존 플랜의 type 기준)
         validatePlanDates(plan.getType(), request.getPlanStart(), request.getPlanEnd());
 
+        String oldThumbnail = plan.getThumbnail();
+        String newThumbnail = request.getThumbnail();
+        if (oldThumbnail != null && !oldThumbnail.equals(newThumbnail)) {
+            planThumbnailService.deleteThumbnailFromS3(oldThumbnail);
+        }
+
         plan.update(
                 request.getTitle(),
                 request.getThumbnail(),
@@ -234,6 +243,13 @@ public class PlanService {
             plan.updateInviteToken(inviteToken);
         }
         return plan.getInviteToken();
+    }
+
+    public String uploadPlanThumbnail(Long userId, Long planId, org.springframework.web.multipart.MultipartFile file) {
+        Plan plan = planRepository.findByIdAndOwnerId(planId, userId)
+                .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+
+        return planThumbnailService.uploadThumbnail(userId, plan.getId(), file);
     }
 
     @Transactional

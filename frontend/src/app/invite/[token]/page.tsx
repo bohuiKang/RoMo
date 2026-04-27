@@ -1,5 +1,5 @@
-import { PlaceholderPage } from "@/components/common/PlaceholderPage";
+import { InviteView } from "@/view/InviteView";
 
 export default function InvitePage() {
-  return <PlaceholderPage title="Invite" />;
+  return <InviteView />;
 }

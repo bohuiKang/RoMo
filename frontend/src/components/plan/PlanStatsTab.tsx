@@ -36,14 +36,17 @@ function DonutChart({ stats }: { stats: CategoryStat[] }) {
   const gapDeg = 2; // 세그먼트 간 간격(도)
   const gapLen = (gapDeg / 360) * circumference;
 
-  let offset = 0;
-  const segments = stats.map((s) => {
+  const segments = stats.reduce<
+    Array<CategoryStat & { dash: number; offset: number }>
+  >((acc, s, index) => {
     const raw = (s.percent / 100) * circumference;
     const dash = Math.max(raw - gapLen, 0);
-    const seg = { ...s, dash, offset };
-    offset += raw;
-    return seg;
-  });
+    const offset = stats
+      .slice(0, index)
+      .reduce((sum, item) => sum + (item.percent / 100) * circumference, 0);
+
+    return [...acc, { ...s, dash, offset }];
+  }, []);
 
   return (
     // 각 circle에 rotate transform을 직접 적용해 음수 strokeDashoffset를 피합니다.

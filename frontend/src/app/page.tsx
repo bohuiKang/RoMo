@@ -63,13 +63,23 @@ export default function Home() {
           </Link>
 
           {process.env.NODE_ENV !== "production" ? (
-            <button
-              type="button"
-              onClick={handleDevLogin}
-              className="inline-flex h-12 w-full items-center justify-center rounded-[var(--radius-pill)] border border-primary bg-white px-5 text-base font-medium leading-6 text-primary transition hover:bg-[rgba(85,210,195,0.08)]"
-            >
-              개발용 임시 로그인
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleDevLogin}
+                className="inline-flex h-12 w-full items-center justify-center rounded-[var(--radius-pill)] border border-primary bg-white px-5 text-base font-medium leading-6 text-primary transition hover:bg-[rgba(85,210,195,0.08)]"
+              >
+                개발용 임시 로그인
+              </button>
+
+              {/* TODO: 플랜 상세 화면 연결 완료 후 제거할 개발용 임시 진입 버튼 */}
+              <Link
+                href="/plans/1/expenses/new"
+                className="inline-flex h-12 w-full items-center justify-center rounded-[var(--radius-pill)] border border-border bg-surface px-5 text-base font-medium leading-6 text-foreground transition hover:bg-surface-subtle"
+              >
+                지출 추가 화면 테스트
+              </Link>
+            </>
           ) : null}
 
           <div className="grid grid-cols-2 gap-3">

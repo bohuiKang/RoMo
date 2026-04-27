@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plane, Utensils, Users, PenLine } from "lucide-react";
 import type { ElementType } from "react";
@@ -47,15 +47,13 @@ export function PlanCreateView() {
   const [members, setMembers] = useState<PlanMember[]>([
     { id: OWNER_ID, name: "나", isOwner: true },
   ]);
+  const normalizedMembers = members.map((member) =>
+    member.id === OWNER_ID && user?.username
+      ? { ...member, name: user.username }
+      : member,
+  );
 
   // 유저 정보 로드 후 생성자 이름 업데이트
-  useEffect(() => {
-    if (user?.username) {
-      setMembers((prev) =>
-        prev.map((m) => (m.id === OWNER_ID ? { ...m, name: user.username } : m)),
-      );
-    }
-  }, [user]);
 
   // Step 4
   const [useSharedFund, setUseSharedFund] = useState(false);
@@ -97,12 +95,12 @@ export function PlanCreateView() {
   function handleShowDetailBudgetToggle() {
     if (!showDetailBudget) {
       const total = parseInt(budget, 10) || 0;
-      if (total > 0 && members.length > 0) {
-        const n = members.length;
+      if (total > 0 && normalizedMembers.length > 0) {
+        const n = normalizedMembers.length;
         const base = Math.floor(total / n);
         const remainder = total - base * n;
         const newBudgets: Record<string, string> = {};
-        members.forEach((m) => {
+        normalizedMembers.forEach((m) => {
           // 나머지는 생성자에게 추가
           newBudgets[m.id] = m.isOwner
             ? String(base + remainder)
@@ -120,7 +118,7 @@ export function PlanCreateView() {
     if (!useSharedFund || !showDetailBudget) return true;
     const total = parseFloat(budget) || 0;
     if (total === 0) return true;
-    const allocated = members.reduce(
+    const allocated = normalizedMembers.reduce(
       (sum, m) => sum + (parseFloat(memberBudgets[m.id] || "0") || 0),
       0,
     );
@@ -152,8 +150,8 @@ export function PlanCreateView() {
   // ── API 제출 ─────────────────────────────────────
 
   async function handleSubmit() {
-    const ownerMember = members.find((m) => m.isOwner)!;
-    const nonOwnerMembers = members.filter((m) => !m.isOwner);
+    const ownerMember = normalizedMembers.find((m) => m.isOwner)!;
+    const nonOwnerMembers = normalizedMembers.filter((m) => !m.isOwner);
     const totalBudgetNum = parseFloat(budget) || 0;
     const hasDetailBudget = useSharedFund && showDetailBudget;
 
@@ -219,7 +217,7 @@ export function PlanCreateView() {
 
       {step === 3 && (
         <PlanMemberForm
-          members={members}
+          members={normalizedMembers}
           onAddMember={handleAddMember}
           onEditMember={handleEditMember}
           onRemoveMember={handleRemoveMember}
@@ -234,7 +232,7 @@ export function PlanCreateView() {
           onBudgetChange={setBudget}
           showDetailBudget={showDetailBudget}
           onShowDetailBudgetToggle={handleShowDetailBudgetToggle}
-          members={members}
+          members={normalizedMembers}
           memberBudgets={memberBudgets}
           onMemberBudgetChange={handleMemberBudgetChange}
           isBudgetValid={isBudgetAllocationValid()}

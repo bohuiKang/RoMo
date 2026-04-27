@@ -143,7 +143,7 @@ export function ProfileSetupForm() {
       try {
         const result = await uploadProfileImage(file);
         // ApiResponse의 data 필드에 URL이 담겨 옵니다.
-        const imageUrl = typeof result === "string" ? result : (result as any).data;
+        const imageUrl = typeof result === "string" ? result : (result as { data: string }).data;
         setCurrentImageUrl(imageUrl);
       } catch (error) {
         setErrorMessage("이미지 업로드에 실패했습니다.");

@@ -325,20 +325,22 @@ export function mapOcrEventToReceiptDraft(
   const items = (Array.isArray(raw.items) ? raw.items : [])
     .map((item, index) => mapRawItemToDraftItem(item, index));
 
-  const itemsTotalAmount = items.reduce((sum, item) => sum + item.totalPrice, 0);
-  const totalAmountFromRaw = toNumber(
-    raw.total_amount ?? raw.totalAmount,
-    Number.NaN,
-  );
-  const totalAmount = Number.isFinite(totalAmountFromRaw)
-    ? totalAmountFromRaw
-    : itemsTotalAmount;
-
   // total_discount는 품목 할인 합계가 아니라 영수증 하단의 총액 차감 할인입니다.
   const totalDiscountAmount = toNumber(
     raw.total_discount ?? raw.totalDiscountAmount ?? raw.discountAmount,
     0,
   );
+  const totalAmountFromRaw = toNumber(
+    raw.total_amount ?? raw.totalAmount,
+    Number.NaN,
+  );
+  const fallbackExpectedTotal = items.reduce(
+    (sum, item) => sum + (item.totalPrice - (item.discountAmount ?? 0)),
+    0,
+  ) - totalDiscountAmount;
+  const totalAmount = Number.isFinite(totalAmountFromRaw)
+    ? totalAmountFromRaw
+    : Math.max(0, fallbackExpectedTotal);
 
   const warning = toOptionalString(raw.warning);
   const requireRecheck =
@@ -382,5 +384,5 @@ export function mapOcrEventToReceiptDraft(
  * (확인 모달에서 [확인] 비활성화)
  *
  * 3) 총 금액 없음 + 품목 합계 있음
- * totalAmount -> 품목 totalPrice 합계
+ * totalAmount -> sum(item.totalPrice - item.discountAmount) - totalDiscountAmount
  */

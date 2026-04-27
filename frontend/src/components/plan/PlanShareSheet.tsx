@@ -1,32 +1,138 @@
 "use client";
 
-import { Copy, Link2, Share2, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  Check,
+  Copy,
+  Link2,
+  Loader2,
+  RefreshCw,
+  Share2,
+  UserRoundPlus,
+  X,
+} from "lucide-react";
+
+import { createInviteLink, reissueInviteLink } from "@/api/memberapi";
 import { cn } from "@/lib/utils/cn";
 
 export type PlanShareSheetProps = {
   open: boolean;
+  planId: number;
+  planTitle?: string;
+  isOwner?: boolean;
   onClose: () => void;
 };
 
-const MOCK_SHARE_OPTIONS = [
-  {
-    id: "invite-link",
-    icon: Link2,
-    title: "초대 링크 공유",
-    description: "멤버가 바로 입장할 수 있는 링크를 보냅니다.",
-  },
-  {
-    id: "share-code",
-    icon: Copy,
-    title: "초대 코드 공유",
-    description: "채팅방에 붙여 넣기 쉬운 코드를 공유합니다.",
-  },
-];
+type CopyTarget = "plan" | "invite" | null;
 
-export function PlanShareSheet({ open, onClose }: PlanShareSheetProps) {
+async function copyText(text: string) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  document.execCommand("copy");
+  document.body.removeChild(textarea);
+}
+
+function getOrigin() {
+  if (typeof window === "undefined") {
+    return "";
+  }
+  return window.location.origin;
+}
+
+export function PlanShareSheet({
+  open,
+  planId,
+  planTitle,
+  isOwner = false,
+  onClose,
+}: PlanShareSheetProps) {
+  const [inviteUrl, setInviteUrl] = useState("");
+  const [loadingInvite, setLoadingInvite] = useState(false);
+  const [copyTarget, setCopyTarget] = useState<CopyTarget>(null);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  const planUrl = useMemo(() => `${getOrigin()}/plans/${planId}`, [planId]);
+
   function handleOverlayClick(e: React.MouseEvent<HTMLDivElement>) {
     if (e.target === e.currentTarget) {
       onClose();
+    }
+  }
+
+  async function markCopied(target: CopyTarget) {
+    setCopyTarget(target);
+    window.setTimeout(() => setCopyTarget(null), 1600);
+  }
+
+  async function handleCopyPlanLink() {
+    setErrorMessage("");
+    await copyText(planUrl);
+    await markCopied("plan");
+  }
+
+  async function handleSharePlanLink() {
+    setErrorMessage("");
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: planTitle ?? "RoMo 플랜",
+          text: planTitle ? `${planTitle} 플랜을 확인해보세요.` : "RoMo 플랜을 확인해보세요.",
+          url: planUrl,
+        });
+        return;
+      } catch {
+        return;
+      }
+    }
+
+    await handleCopyPlanLink();
+  }
+
+  async function getInviteUrl(forceReissue = false) {
+    if (!Number.isFinite(planId) || planId <= 0) {
+      throw new Error("플랜 정보를 찾을 수 없습니다.");
+    }
+
+    if (inviteUrl && !forceReissue) {
+      return inviteUrl;
+    }
+
+    setLoadingInvite(true);
+    try {
+      const response = forceReissue
+        ? await reissueInviteLink(planId)
+        : await createInviteLink(planId);
+      setInviteUrl(response.inviteUrl);
+      return response.inviteUrl;
+    } finally {
+      setLoadingInvite(false);
+    }
+  }
+
+  async function handleCopyInviteLink(forceReissue = false) {
+    setErrorMessage("");
+
+    try {
+      const url = await getInviteUrl(forceReissue);
+      await copyText(url);
+      await markCopied("invite");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "초대 링크를 가져오지 못했습니다.",
+      );
     }
   }
 
@@ -70,48 +176,108 @@ export function PlanShareSheet({ open, onClose }: PlanShareSheetProps) {
           </button>
         </div>
 
-        <div className="mb-4 rounded-[16px] bg-[#f9fafb] px-4 py-3">
-          <p className="text-[14px] leading-5 text-[#364153]">
-            초대 방식을 선택하세요.
-          </p>
-          <p className="mt-1 text-[12px] leading-4 text-[#6a7282]">
-            현재는 목업 UI만 연결되어 있습니다.
-          </p>
-        </div>
-
         <div className="flex flex-col gap-3">
-          {MOCK_SHARE_OPTIONS.map((option) => {
-            const Icon = option.icon;
+          <section className="rounded-[16px] border border-[#e5e7eb] bg-white p-4">
+            <div className="flex items-start gap-3">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#ecfeff] text-[#0fafa0]">
+                <Link2 className="size-5" strokeWidth={2} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-semibold leading-5 text-[#101828]">
+                  플랜 링크 공유
+                </p>
+                <p className="mt-1 text-[13px] leading-5 text-[#6a7282]">
+                  플랜 상세 화면으로 이동하는 링크입니다. 이미 참여 중인 멤버가 플랜을 바로 열 때 사용합니다.
+                </p>
+                <p className="mt-3 truncate rounded-[10px] bg-[#f9fafb] px-3 py-2 text-[12px] leading-4 text-[#364153]">
+                  {planUrl}
+                </p>
+              </div>
+            </div>
 
-            return (
+            <div className="mt-4 grid grid-cols-2 gap-2">
               <button
-                key={option.id}
                 type="button"
-                className="flex items-center gap-4 rounded-[16px] border border-[#e5e7eb] bg-white px-4 py-4 text-left transition hover:bg-[#f9fafb]"
+                onClick={handleCopyPlanLink}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-[12px] border border-[#d1d5db] bg-white text-[14px] font-medium text-[#101828] transition hover:bg-[#f9fafb]"
               >
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#ecfeff] text-[#55d2c3]">
-                  <Icon className="size-5" strokeWidth={2} />
-                </span>
-
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-semibold leading-5 text-[#101828]">
-                    {option.title}
-                  </span>
-                  <span className="mt-1 block text-[13px] leading-5 text-[#6a7282]">
-                    {option.description}
-                  </span>
-                </span>
+                {copyTarget === "plan" ? (
+                  <Check className="size-4 text-[#0fafa0]" strokeWidth={2.4} />
+                ) : (
+                  <Copy className="size-4" strokeWidth={2} />
+                )}
+                {copyTarget === "plan" ? "복사됨" : "복사"}
               </button>
-            );
-          })}
+              <button
+                type="button"
+                onClick={handleSharePlanLink}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-[12px] bg-[#55d2c3] text-[14px] font-medium text-white transition hover:brightness-95"
+              >
+                <Share2 className="size-4" strokeWidth={2} />
+                공유
+              </button>
+            </div>
+          </section>
+
+          <section className="rounded-[16px] border border-[#e5e7eb] bg-white p-4">
+            <div className="flex items-start gap-3">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#f0fdf4] text-[#16a34a]">
+                <UserRoundPlus className="size-5" strokeWidth={2} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-semibold leading-5 text-[#101828]">
+                  멤버 초대 링크
+                </p>
+                <p className="mt-1 text-[13px] leading-5 text-[#6a7282]">
+                  새 멤버가 플랜에 참여할 수 있는 초대 링크입니다. 링크를 받은 사용자는 로그인 후 멤버로 추가됩니다.
+                </p>
+                <p className="mt-3 truncate rounded-[10px] bg-[#f9fafb] px-3 py-2 text-[12px] leading-4 text-[#364153]">
+                  {inviteUrl || "초대 링크를 만들면 여기에 표시됩니다."}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={() => handleCopyInviteLink(false)}
+                disabled={loadingInvite}
+                className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-[12px] bg-[#101828] text-[14px] font-medium text-white transition hover:bg-[#1f2937] disabled:opacity-60"
+              >
+                {loadingInvite ? (
+                  <Loader2 className="size-4 animate-spin" strokeWidth={2} />
+                ) : copyTarget === "invite" ? (
+                  <Check className="size-4 text-[#55d2c3]" strokeWidth={2.4} />
+                ) : (
+                  <Copy className="size-4" strokeWidth={2} />
+                )}
+                {copyTarget === "invite" ? "복사됨" : "초대 링크 복사"}
+              </button>
+
+              {isOwner && (
+                <button
+                  type="button"
+                  onClick={() => handleCopyInviteLink(true)}
+                  disabled={loadingInvite}
+                  aria-label="초대 링크 새로 만들기"
+                  title="초대 링크 새로 만들기"
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-[12px] border border-[#d1d5db] bg-white text-[#364153] transition hover:bg-[#f9fafb] disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={cn("size-4", loadingInvite && "animate-spin")}
+                    strokeWidth={2}
+                  />
+                </button>
+              )}
+            </div>
+          </section>
         </div>
 
-        <div className="mt-6 flex items-center gap-2 rounded-[14px] bg-[#f3f4f6] px-4 py-3 text-[#6a7282]">
-          <Share2 className="size-4 shrink-0" strokeWidth={2} />
-          <p className="text-[12px] leading-4">
-            실제 공유 동작은 다음 단계에서 연결합니다.
+        {errorMessage && (
+          <p className="mt-4 rounded-[12px] bg-[#fff1f2] px-4 py-3 text-[13px] leading-5 text-[#be123c]">
+            {errorMessage}
           </p>
-        </div>
+        )}
       </div>
     </>
   );

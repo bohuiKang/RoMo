@@ -1,0 +1,48 @@
+import Link from "next/link";
+import { legalDocuments, type LegalDocumentKind } from "@/lib/legalDocuments";
+
+type LegalDocumentPageProps = {
+  kind: LegalDocumentKind;
+};
+
+export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
+  const document = legalDocuments[kind];
+
+  return (
+    <main className="min-h-dvh bg-[#f9fafb] px-5 py-8 text-[#101828]">
+      <article className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+        <header className="flex flex-col gap-4 border-b border-[#e5e7eb] pb-6">
+          <Link href="/" className="text-sm font-bold text-primary">
+            RoMo
+          </Link>
+          <div className="flex flex-col gap-2">
+            <h1 className="text-3xl font-black leading-tight">
+              {document.title}
+            </h1>
+            <p className="text-sm leading-5 text-[#6a7282]">
+              버전 {document.version} · 시행일 {document.updatedAt}
+            </p>
+          </div>
+          <nav className="flex flex-wrap gap-2 text-sm font-bold">
+            <Link
+              href="/terms/service"
+              className="rounded-full border border-[#d1d5dc] bg-white px-4 py-2 text-[#101828]"
+            >
+              서비스 이용약관
+            </Link>
+            <Link
+              href="/terms/privacy"
+              className="rounded-full border border-[#d1d5dc] bg-white px-4 py-2 text-[#101828]"
+            >
+              개인정보 처리방침
+            </Link>
+          </nav>
+        </header>
+
+        <section className="whitespace-pre-wrap rounded-lg border border-[#e5e7eb] bg-white p-6 text-[15px] leading-7 text-[#364153] shadow-sm">
+          {document.content}
+        </section>
+      </article>
+    </main>
+  );
+}

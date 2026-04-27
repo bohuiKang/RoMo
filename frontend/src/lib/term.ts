@@ -4,20 +4,26 @@ export type TermDocumentKind = "terms" | "privacy";
 
 export const termDocumentConfig = {
   terms: {
-    heading: "서비스 약관",
+    heading: "서비스 이용약관",
     fallbackIndex: 0,
-    keywords: ["서비스", "이용약관", "약관"],
+    href: "/terms/service",
+    keywords: ["서비스 이용약관", "이용약관", "약관"],
   },
   privacy: {
     heading: "개인정보 처리방침",
     fallbackIndex: 1,
+    href: "/terms/privacy",
     keywords: ["개인정보", "처리방침"],
   },
-} satisfies Record<TermDocumentKind, {
-  heading: string;
-  fallbackIndex: number;
-  keywords: string[];
-}>;
+} satisfies Record<
+  TermDocumentKind,
+  {
+    heading: string;
+    fallbackIndex: number;
+    href: string;
+    keywords: string[];
+  }
+>;
 
 export const termDocumentKinds = ["terms", "privacy"] as const;
 
@@ -31,5 +37,5 @@ export function findTermDocument(terms: TermResponse[], kind: TermDocumentKind) 
     return matchedTerm;
   }
 
-  return terms.filter((term) => term.isRequired)[config.fallbackIndex] ?? null;
+  return terms[config.fallbackIndex] ?? null;
 }

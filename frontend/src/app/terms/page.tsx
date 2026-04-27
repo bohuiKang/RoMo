@@ -1,5 +1,5 @@
-import { TermDocumentView } from "@/view/TermDocumentView";
+import { LegalDocumentPage } from "@/view/LegalDocumentPage";
 
 export default function TermsPage() {
-  return <TermDocumentView kind="terms" />;
+  return <LegalDocumentPage kind="service" />;
 }

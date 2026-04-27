@@ -14,6 +14,8 @@ import {
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { MemberAddSheet } from "@/components/plan/MemberAddSheet";
+import { PlanMenuSheet } from "@/components/plan/PlanMenuSheet";
+import { cn } from "@/lib/utils/cn";
 import {
   PlanStatsTab,
   type CategoryStat,
@@ -22,7 +24,6 @@ import {
 import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { cn } from "@/lib/utils/cn";
 import type {
   ExpenseResponse,
   PersonalBudgetResponse,
@@ -194,12 +195,12 @@ function groupExpensesByDate(
 
     const payer: Member = firstPayer
       ? memberMap.get(firstPayer.memberId) ?? {
-          id: String(firstPayer.memberId),
-          name: firstPayer.nickname.charAt(0) || "결",
-          fullName: firstPayer.nickname,
-          profileImageUrl: firstPayer.profileImageUrl,
-          variant: "black",
-        }
+        id: String(firstPayer.memberId),
+        name: firstPayer.nickname.charAt(0) || "결",
+        fullName: firstPayer.nickname,
+        profileImageUrl: firstPayer.profileImageUrl,
+        variant: "black",
+      }
       : PUBLIC_MEMBER;
 
     const participants: Member[] = expense.participants.map(
@@ -365,6 +366,7 @@ export function PlanDetailView() {
 
   const [activeTab, setActiveTab] = useState<TabType>("expense");
   const [memberSheetOpen, setMemberSheetOpen] = useState(false);
+  const [menuSheetOpen, setMenuSheetOpen] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW_STATE);
 
@@ -453,7 +455,7 @@ export function PlanDetailView() {
         <DetailHeader
           title={data?.plan?.title ?? ""}
           right={
-            <button type="button" aria-label="메뉴" className="flex items-center">
+            <button type="button" aria-label="메뉴" onClick={() => setMenuSheetOpen(true)} className="flex items-center">
               <Menu className="size-[25px]" strokeWidth={2} />
             </button>
           }
@@ -661,6 +663,11 @@ export function PlanDetailView() {
         onEdit={async (memberId, newName) => {
           console.log("[멤버 수정]", memberId, "→", newName);
         }}
+      />
+
+      <PlanMenuSheet
+        open={menuSheetOpen}
+        onClose={() => setMenuSheetOpen(false)}
       />
     </>
   );

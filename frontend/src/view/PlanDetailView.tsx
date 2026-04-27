@@ -348,14 +348,18 @@ export function PlanDetailView() {
           {/* 플랜 정보 로드 실패 */}
           {criticalError && (
             <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
-              <p className="text-[16px] font-medium text-[#101828]">플랜 정보를 불러오지 못했습니다.</p>
-              <button
-                type="button"
-                onClick={() => setRetryCount((c) => c + 1)}
-                className="rounded-[12px] bg-[#55d2c3] px-6 py-2.5 text-[14px] font-medium text-white"
-              >
-                다시 시도
-              </button>
+              <p className="text-[16px] font-medium text-[#101828]">
+                {isInvalidId ? "존재하지 않는 플랜입니다." : "플랜 정보를 불러오지 못했습니다."}
+              </p>
+              {!isInvalidId && (
+                <button
+                  type="button"
+                  onClick={() => setRetryCount((c) => c + 1)}
+                  className="rounded-[12px] bg-[#55d2c3] px-6 py-2.5 text-[14px] font-medium text-white"
+                >
+                  다시 시도
+                </button>
+              )}
             </div>
           )}
 

@@ -10,3 +10,15 @@ scrape_configs:
     static_configs:
       - targets:
           - prometheus:9090
+
+  - job_name: backend
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - backend-blue:8080
+        labels:
+          color: blue
+      - targets:
+          - backend-green:8080
+        labels:
+          color: green

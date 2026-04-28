@@ -56,6 +56,9 @@ export function PlanCreateView() {
   // 유저 정보 로드 후 생성자 이름 업데이트
 
   // Step 4
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Step 4
   const [useSharedFund, setUseSharedFund] = useState(false);
   const [budget, setBudget] = useState("");
   const [showDetailBudget, setShowDetailBudget] = useState(false);
@@ -154,6 +157,8 @@ export function PlanCreateView() {
   // ── API 제출 ─────────────────────────────────────
 
   async function handleSubmit() {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     const ownerMember = normalizedMembers.find((m) => m.isOwner)!;
     const nonOwnerMembers = normalizedMembers.filter((m) => !m.isOwner);
     const totalBudgetNum = parseInt(budget, 10) || 0;
@@ -198,6 +203,7 @@ export function PlanCreateView() {
     });
 
     router.push("/plans");
+    setIsSubmitting(false);
   }
 
   return (
@@ -205,7 +211,7 @@ export function PlanCreateView() {
       step={step}
       onBack={handleBack}
       onNext={handleNext}
-      nextDisabled={isNextDisabled()}
+      nextDisabled={isNextDisabled() || isSubmitting}
     >
       {step === 1 && (
         <div className="grid grid-cols-2 gap-3">

@@ -31,6 +31,19 @@ const AUTH_REFRESH_EXCLUDED_PATHS = new Set([
   "/api/auth/reset-password",
 ]);
 
+function normalizePathname(path: string): string {
+  try {
+    // 절대 URL/상대 경로/쿼리 포함 경로를 모두 pathname 기준으로 통일합니다.
+    const resolved = path.startsWith("http")
+      ? new URL(path)
+      : new URL(path, "http://localhost");
+    return resolved.pathname;
+  } catch {
+    // URL 파싱에 실패하면 최소한 쿼리 문자열만 제거해서 비교합니다.
+    return path.split("?")[0];
+  }
+}
+
 /**
  * 401 응답이 발생했을 때 accessToken 재발급을 시도할지 판단합니다.
  *
@@ -39,11 +52,12 @@ const AUTH_REFRESH_EXCLUDED_PATHS = new Set([
  * 불필요한 인증 루프를 방지하기 위한 예외 처리입니다.
  */
 function shouldTryRefresh(path: string, responseStatus: number, isRetry: boolean) {
+  const normalizedPath = normalizePathname(path);
   return (
     responseStatus === 401 &&
     !isRetry &&
     typeof window !== "undefined" &&
-    !AUTH_REFRESH_EXCLUDED_PATHS.has(path)
+    !AUTH_REFRESH_EXCLUDED_PATHS.has(normalizedPath)
   );
 }
 // 토큰 갱신 중 동시 요청을 대기시키기 위한 큐
@@ -168,4 +182,3 @@ export async function apiRequest<T>(
 
   return payload.data as T;
 }
-

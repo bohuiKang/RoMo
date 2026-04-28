@@ -4,6 +4,7 @@ import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
 import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
+import com.romo.plan.dto.PlanUpdateRequest;
 import com.romo.plan.entity.Plan;
 import com.romo.plan.entity.PlanType;
 import com.romo.plan.repository.PlanRepository;
@@ -32,6 +33,9 @@ class PlanServiceTest {
 
     @Mock
     private MemberRepository memberRepository;
+
+    @Mock
+    private PlanThumbnailService planThumbnailService;
 
     @InjectMocks
     private PlanService planService;
@@ -84,6 +88,26 @@ class PlanServiceTest {
 
         verify(memberRepository, never()).deleteByPlanId(planId);
         verify(planRepository, never()).delete(plan);
+    }
+
+    @Test
+    void updatePlanDeletesOldThumbnailWhenThumbnailChanges() {
+        Long ownerId = 1L;
+        Long planId = 10L;
+        Plan plan = plan(planId, ownerId);
+        PlanUpdateRequest request = new PlanUpdateRequest();
+
+        ReflectionTestUtils.setField(plan, "thumbnail", "https://bucket.s3.ap-northeast-2.amazonaws.com/plans/thumbnails/1/10/old.png");
+        ReflectionTestUtils.setField(request, "title", "updated");
+        ReflectionTestUtils.setField(request, "thumbnail", "https://bucket.s3.ap-northeast-2.amazonaws.com/plans/thumbnails/1/10/new.png");
+        ReflectionTestUtils.setField(request, "planStart", LocalDate.now());
+        ReflectionTestUtils.setField(request, "planEnd", LocalDate.now());
+
+        when(planRepository.findByIdAndOwnerId(planId, ownerId)).thenReturn(Optional.of(plan));
+
+        planService.updatePlan(ownerId, planId, request);
+
+        verify(planThumbnailService).deleteThumbnailFromS3("https://bucket.s3.ap-northeast-2.amazonaws.com/plans/thumbnails/1/10/old.png");
     }
 
     private Plan plan(Long planId, Long ownerId) {

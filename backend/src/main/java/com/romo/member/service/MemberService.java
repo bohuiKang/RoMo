@@ -3,10 +3,14 @@ package com.romo.member.service;
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
 import com.romo.member.dto.InviteLinkResponse;
+import com.romo.member.dto.InvitePreviewCurrentUserResponse;
+import com.romo.member.dto.InvitePreviewMemberResponse;
+import com.romo.member.dto.InvitePreviewResponse;
 import com.romo.member.dto.MemberResponse;
 import com.romo.member.dto.TempMemberCreateRequest;
 import com.romo.member.dto.TempMemberUpdateRequest;
 import com.romo.member.entity.Member;
+import com.romo.member.entity.MemberType;
 import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
 import com.romo.notification.service.NotificationService;
@@ -22,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 플랜 멤버 관리 서비스
@@ -57,6 +62,34 @@ public class MemberService {
                         (User) row[1],
                         plan.getOwnerId()))
                 .toList();
+    }
+
+    public InvitePreviewResponse getInvitePreview(String inviteToken, Long currentUserId) {
+        Plan plan = planService.getPlanByInviteToken(inviteToken);
+        List<Object[]> activeMemberRows = memberRepository.findActiveMembersWithUsersByPlanId(plan.getId());
+
+        List<InvitePreviewMemberResponse> members = activeMemberRows.stream()
+                .map(row -> InvitePreviewMemberResponse.from((Member) row[0], (User) row[1]))
+                .toList();
+
+        List<InvitePreviewMemberResponse> selectableTempMembers = activeMemberRows.stream()
+                .map(row -> (Member) row[0])
+                .filter(member -> member.getType() == MemberType.TEMP && member.getUserId() == null)
+                .map(member -> InvitePreviewMemberResponse.from(member, null))
+                .toList();
+
+        return InvitePreviewResponse.builder()
+                .planId(plan.getId())
+                .title(plan.getTitle())
+                .planType(plan.getType().name())
+                .planStatus(plan.getStatus().name())
+                .planStart(plan.getPlanStart())
+                .planEnd(plan.getPlanEnd())
+                .activeMemberCount(members.size())
+                .members(members)
+                .selectableTempMembers(selectableTempMembers)
+                .currentUser(buildCurrentUserPreview(plan.getId(), plan.getStatus(), currentUserId))
+                .build();
     }
 
     @Transactional
@@ -290,6 +323,29 @@ public class MemberService {
         if (!plan.getOwnerId().equals(userId)) {
             throw new CustomException(ErrorCode.OWNER_REQUIRED);
         }
+    }
+
+    private InvitePreviewCurrentUserResponse buildCurrentUserPreview(Long planId, PlanStatus planStatus, Long currentUserId) {
+        if (currentUserId == null) {
+            return InvitePreviewCurrentUserResponse.builder()
+                    .authenticated(false)
+                    .alreadyJoined(false)
+                    .canJoin(planStatus != PlanStatus.CLOSED)
+                    .build();
+        }
+
+        Optional<Member> currentMember = memberRepository.findByPlanIdAndUserId(planId, currentUserId);
+        boolean alreadyJoined = currentMember
+                .map(member -> member.getStatus() == MemberStatus.ACTIVE)
+                .orElse(false);
+
+        return InvitePreviewCurrentUserResponse.builder()
+                .authenticated(true)
+                .memberId(currentMember.map(Member::getId).orElse(null))
+                .memberStatus(currentMember.map(member -> member.getStatus().name()).orElse(null))
+                .alreadyJoined(alreadyJoined)
+                .canJoin(planStatus != PlanStatus.CLOSED && !alreadyJoined)
+                .build();
     }
 
     private String generateInviteToken() {

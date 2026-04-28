@@ -4,16 +4,16 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 
-import { getMyPlans } from "@/api/planapi";
+import { getPlanCards } from "@/api/planapi";
 import { AppLogo } from "@/components/layout/AppLogo";
 import { AppShell } from "@/components/layout/AppShell";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { PlanCard } from "@/components/plan/PlanCard";
 import { Button } from "@/components/ui/Button";
-import type { PlanSummaryResponse } from "@/types/plan";
+import type { PlanCardModel } from "@/types/plan";
 
 export function PlansHomeView() {
-  const [plans, setPlans] = useState<PlanSummaryResponse[]>([]);
+  const [plans, setPlans] = useState<PlanCardModel[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -22,7 +22,7 @@ export function PlansHomeView() {
 
     async function loadPlans() {
       try {
-        const data = await getMyPlans();
+        const data = await getPlanCards();
         if (!isMounted) {
           return;
         }

@@ -1,3 +1,5 @@
+import type { AvatarVariant } from "@/components/ui/Avatar";
+
 export type PlanType = "TRAVEL" | "DAY_PROMISE" | "MEETING" | string;
 
 /**
@@ -15,6 +17,57 @@ export interface PlanSummaryResponse {
   planStart?: string;
   planEnd?: string;
 }
+
+/**
+ * /plans 카드의 아바타 표시에 사용하는 멤버 모델입니다.
+ */
+export type PlanCardMemberModel = {
+  memberId: number;
+  username: string;
+  profileImageUrl: string | null;
+  variant: AvatarVariant;
+};
+
+/**
+ * /plans 화면 카드 렌더링 전용 모델입니다.
+ *
+ * 화면 컴포넌트가 서버 응답 원형(PlanSummaryResponse, MemberResponse)에
+ * 직접 의존하지 않도록 mapper 계층에서 이 타입으로 변환해 사용합니다.
+ */
+export type PlanCardModel = {
+  planId: number;
+  title: string;
+  thumbnail: string | null;
+  type: PlanType;
+  totalBudget: number | null;
+
+  /**
+   * 플랜 전체 총 지출 금액입니다.
+   * 개인 지출 금액이 아닙니다.
+   */
+  totalSpent: number;
+  status: string;
+  planStart: string | null;
+  planEnd: string | null;
+
+  /**
+   * 플랜 카드에서 표시할 멤버 수입니다.
+   * 현재는 GET /api/plans/{planId}/members 응답 길이로 계산합니다.
+   */
+  memberCount: number;
+
+  /**
+   * 플랜 카드에서 표시할 멤버 이름 목록입니다.
+   * 현재는 MemberResponse.username 값을 사용합니다.
+   */
+  memberNames: string[];
+
+  /**
+   * 플랜 카드 아바타 표시용 멤버 목록입니다.
+   * profileImageUrl이 있으면 AvatarStack에서 개인 프로필 이미지로 표시됩니다.
+   */
+  members: PlanCardMemberModel[];
+};
 
 /**
  * GET /api/plans/{planId} 응답의 data 구조입니다.

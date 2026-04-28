@@ -5,6 +5,7 @@ import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
 import com.romo.common.util.SecurityUtil;
 import com.romo.member.dto.InviteLinkResponse;
+import com.romo.member.dto.InvitePreviewResponse;
 import com.romo.member.dto.JoinPlanRequest;
 import com.romo.member.dto.MemberResponse;
 import com.romo.member.dto.TempMemberCreateRequest;
@@ -64,7 +65,21 @@ public class MemberController {
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "멤버 목록 조회 완료", response));
     }
 
-    @Operation(summary = "초대 링크 생성/조회", description = "ACTIVE 멤버가 플랜 초대 링크를 생성하거나 기존 링크를 조회합니다.")
+    @Operation(
+            summary = "초대 링크 미리보기",
+            description = "초대 토큰으로 플랜 기본 정보와 멤버 목록, 선택 가능한 TEMP 멤버 목록을 조회합니다."
+    )
+    @GetMapping("/invites/{inviteToken}")
+    public ResponseEntity<ApiResponse<InvitePreviewResponse>> getInvitePreview(
+            Authentication authentication,
+            @PathVariable String inviteToken) {
+
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        InvitePreviewResponse response = memberService.getInvitePreview(inviteToken, userId);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "초대 링크 조회 완료", response));
+    }
+
     @PostMapping("/{planId}/invite-link")
     public ResponseEntity<ApiResponse<InviteLinkResponse>> createInviteLink(
             Authentication authentication,

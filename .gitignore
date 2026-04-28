@@ -45,3 +45,5 @@ __pycache__/
 
 # Visual Test Files
 vtest/
+
+*.zip

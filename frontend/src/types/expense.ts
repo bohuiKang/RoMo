@@ -170,9 +170,143 @@ export interface ExpenseResponse {
  * POST /api/expense/receipt/temp 응답의 data 구조와 맞춥니다.
  */
 export interface ReceiptUploadResponse {
+  receiptKey?: string;
+  receiptUrl?: string;
+  ocrImageUrl?: string;
+}
+
+/**
+ * OCR 스캔 요청 응답 타입입니다.
+ * Swagger상 Map<string, string> 형태라서 키 이름 변동을 방어적으로 허용합니다.
+ */
+export type OcrScanResponse = {
+  jobId?: string;
+  ocrJobId?: string;
+  job_id?: string;
+  [key: string]: string | undefined;
+};
+
+export type OcrSseEvent = {
+  jobId: string;
+  success: boolean;
+  status: "DONE" | "FAILED" | string;
+  rawText?: string;
+  ocrEngine?: string | null;
+  ocrConfidence?: number | null;
+  modelUsed?: string | null;
+  elapsedSec?: number | null;
+  message?: string;
+};
+
+export type OcrResultResponse = OcrSseEvent;
+
+export type RawOcrItemPayload = {
+  name?: string;
+  itemName?: string;
+  title?: string;
+  price?: number | string | null;
+  totalPrice?: number | string | null;
+  amount?: number | string | null;
+  quantity?: number | string | null;
+  discount?: number | string | null;
+  discountAmount?: number | string | null;
+  unitPrice?: number | string | null;
+  [key: string]: unknown;
+};
+
+export type RawOcrPayload = {
+  merchant_name?: string | null;
+  merchantName?: string | null;
+  store_name?: string | null;
+  storeName?: string | null;
+  shop_name?: string | null;
+  vendorName?: string | null;
+
+  category?: string | null;
+  date?: string | null;
+  time?: string | null;
+  paidAt?: string | null;
+  expenseDate?: string | null;
+
+  total_amount?: number | string | null;
+  totalAmount?: number | string | null;
+  total_discount?: number | string | null;
+  totalDiscountAmount?: number | string | null;
+  discountAmount?: number | string | null;
+
+  currency?: ExpenseCurrency | string | null;
+  business_number?: string | null;
+  businessNumber?: string | null;
+
+  items?: RawOcrItemPayload[];
+
+  warning?: string | null;
+  require_recheck?: boolean | null;
+  requireRecheck?: boolean | null;
+  ocr_confidence?: number | null;
+  ocrConfidence?: number | null;
+
+  raw_text?: string | null;
+  rawText?: string | null;
+  ocr_engine?: string | null;
+  ocrEngine?: string | null;
+  ocr_model?: string | null;
+  model_used?: string | null;
+  modelUsed?: string | null;
+  elapsed_sec?: number | null;
+  elapsedSec?: number | null;
+
+  [key: string]: unknown;
+};
+
+export type ReceiptOcrItemDraft = {
+  itemName: string;
+  quantity?: number;
+  unitPrice?: number;
+  totalPrice: number;
+  discountAmount?: number;
+};
+
+export type ReceiptOcrDraft = {
+  ocrJobId: string;
+  merchantName: string;
+  expenseDate: string;
+  totalAmount: number;
+  totalDiscountAmount: number;
+  receiptUrl?: string;
+  items: ReceiptOcrItemDraft[];
+  raw: RawOcrPayload;
+  warning?: string;
+  requireRecheck?: boolean;
+  ocrConfidence?: number;
+  businessNumber?: string;
+  currency?: ExpenseCurrency | string;
+};
+
+export type PendingOcrJob = {
+  planId: number;
   receiptKey: string;
   receiptUrl?: string;
   ocrImageUrl?: string;
+  ocrJobId: string;
+  startedAt: string;
+};
+
+/**
+ * OCR 응답에서 실제 작업 ID를 꺼내는 헬퍼입니다.
+ * 백엔드 키 이름이 확정되지 않아 복수 키를 순서대로 확인합니다.
+ */
+export function resolveOcrJobId(data: OcrScanResponse): string {
+  const jobIdCandidates = [data.jobId, data.ocrJobId, data.job_id];
+  const jobId = jobIdCandidates.find(
+    (value): value is string => typeof value === "string" && value.trim().length > 0,
+  );
+
+  if (!jobId) {
+    throw new Error("OCR 작업 ID를 확인하지 못했습니다.");
+  }
+
+  return jobId;
 }
 
 /**
@@ -195,6 +329,7 @@ export interface ExpenseFormState {
   receiptUrl?: string;
   receiptKey?: string;
   ocrJobId?: string;
+  ocrImageUrl?: string;
 
   locationName: string;
   latitude?: number;

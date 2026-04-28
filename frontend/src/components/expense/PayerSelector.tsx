@@ -18,14 +18,17 @@ export function PayerSelector({
 }: PayerSelectorProps) {
   return (
     <div className="flex flex-wrap gap-2">
+      <span className="rounded-full bg-[#f3f4f6] px-4 py-2 text-sm font-medium leading-5 text-[#364153]">
+        공금
+      </span>
       {members.map((member) => (
         <button
           key={member.memberId}
           type="button"
-          className={`rounded-full px-4 py-1.5 text-sm font-medium ${
+          className={`h-9 rounded-full px-4 text-sm font-medium ${
             selectedMemberIds.includes(member.memberId)
               ? "bg-[#55d2c3] text-white"
-              : "bg-[#f3f4f6] text-[#6a7282]"
+              : "bg-[#f3f4f6] text-[#364153]"
           }`}
           onClick={() => onToggle(member.memberId)}
         >

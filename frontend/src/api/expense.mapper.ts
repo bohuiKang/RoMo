@@ -117,10 +117,14 @@ export function toExpenseCreateRequest(
 
     payers: form.payers,
     participants: form.participants,
+    // 세부 내역에는 화면 전용 상태(참여자 칩/세부 금액 입력 UI)가 섞일 수 있어
+    // 저장 payload에는 백엔드 DTO 필드만 명시적으로 매핑합니다.
     items: form.items.map((item) => ({
-      ...item,
+      itemName: item.itemName.trim(),
       totalPrice: parseAmountInput(item.totalPrice),
       quantity: item.quantity === undefined ? undefined : Number(item.quantity),
+      discountAmount: item.discountAmount,
+      unitPrice: item.unitPrice,
     })),
     ocrJobId: form.ocrJobId,
   };

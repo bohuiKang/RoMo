@@ -76,7 +76,8 @@ public class Plan extends BaseEntity {
             LocalDate planEnd,
             Boolean isSharedBudgetEnabled,
             Boolean isPersonalBudgetEnabled,
-            Boolean isPublicEditAllowed
+            Boolean isPublicEditAllowed,
+            String inviteToken
     ) {
         this.title = title;
         this.thumbnail = thumbnail;
@@ -90,6 +91,7 @@ public class Plan extends BaseEntity {
         this.isSharedBudgetEnabled = isSharedBudgetEnabled != null ? isSharedBudgetEnabled : true;
         this.isPersonalBudgetEnabled = isPersonalBudgetEnabled != null ? isPersonalBudgetEnabled : false;
         this.isPublicEditAllowed = isPublicEditAllowed != null ? isPublicEditAllowed : true;
+        this.inviteToken = inviteToken;
     }
 
     public void update(

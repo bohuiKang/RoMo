@@ -24,7 +24,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.security.SecureRandom;
 import java.time.LocalDate;
+import java.util.Base64;
 import java.util.List;
 
 /**
@@ -44,6 +46,7 @@ import java.util.List;
 public class PlanService {
 
     private static final Logger log = LoggerFactory.getLogger(PlanService.class);
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final PlanRepository planRepository;
     private final MemberRepository memberRepository;
@@ -72,6 +75,7 @@ public class PlanService {
                 .isSharedBudgetEnabled(request.getIsSharedBudgetEnabled())
                 .isPersonalBudgetEnabled(request.getIsPersonalBudgetEnabled())
                 .isPublicEditAllowed(request.getIsPublicEditAllowed())
+                .inviteToken(generateInviteToken())
                 .build();
 
         Plan savedPlan = planRepository.save(plan);
@@ -133,12 +137,12 @@ public class PlanService {
 
     /**
      * [플랜 목록 조회]
-     * 내 플랜 목록 전체 조회
+     * 내가 참여한 플랜 목록 전체 조회
      * @param userId 요청 사용자 ID
      * @return 플랜 목록
      */
     public List<PlanSummaryResponse> getMyPlans(Long userId) {
-        List<Plan> plans = planRepository.findAllByOwnerId(userId);
+        List<Plan> plans = planRepository.findAllAccessibleByUserId(userId);
 
         return plans.stream()
                 .map(PlanSummaryResponse::from)
@@ -152,8 +156,25 @@ public class PlanService {
      * @return 플랜 상세 정보
      */
     public PlanDetailResponse getPlanDetail(Long userId, Long planId) {
-        Plan plan = planRepository.findByIdAndOwnerId(planId, userId)
+        Plan plan = planRepository.findAccessibleByIdAndUserId(planId, userId)
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+
+        return PlanDetailResponse.from(plan);
+    }
+
+    /**
+     * [플랜 상세 조회]
+     * 초대 링크를 통해 플랜 상세 조회
+     * @param inviteToken 초대 링크 토큰
+     * @return 플랜 상세 정보
+     */
+    public PlanDetailResponse getPlanDetailByInviteToken(String inviteToken) {
+        Plan plan = planRepository.findByInviteToken(inviteToken)
+                .orElseThrow(() -> new CustomException(ErrorCode.INVALID_INVITE_LINK));
+
+        if (!plan.isPublicEditAllowed()) {
+            throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+        }
 
         return PlanDetailResponse.from(plan);
     }
@@ -343,5 +364,11 @@ public class PlanService {
         if (request.getBudgetAmount().compareTo(ownerAmount.add(membersAmount)) != 0) {
             throw new CustomException(ErrorCode.INVALID_BUDGET_CONTRIBUTION_SUM);
         }
+    }
+
+    private String generateInviteToken() {
+        byte[] randomBytes = new byte[20];
+        SECURE_RANDOM.nextBytes(randomBytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
     }
 }

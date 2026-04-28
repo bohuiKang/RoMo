@@ -2,11 +2,15 @@ package com.romo.member.dto;
 
 import com.romo.member.entity.Member;
 import com.romo.user.entity.User;
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Getter
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class InvitePreviewMemberResponse {
 
     private Long memberId;

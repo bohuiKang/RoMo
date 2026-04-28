@@ -37,6 +37,8 @@ public class PlanSummaryResponse {
     private LocalDate planStart;
     @Schema(description = "플랜 종료일", example = "2024-05-04")
     private LocalDate planEnd;
+    @Schema(description = "플랜 접근 및 편집 권한 허용 여부 (true: 링크 가진 사용자 허용, false: 멤버만)", example = "true")
+    private boolean isPublicEditAllowed;
 
     public static PlanSummaryResponse from(Plan plan) {
         return PlanSummaryResponse.builder()
@@ -49,6 +51,7 @@ public class PlanSummaryResponse {
                 .status(plan.getStatus().name())
                 .planStart(plan.getPlanStart())
                 .planEnd(plan.getPlanEnd())
+                .isPublicEditAllowed(plan.isPublicEditAllowed())
                 .build();
     }
 }

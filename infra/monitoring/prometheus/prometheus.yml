@@ -1,0 +1,12 @@
+# infra/monitoring/prometheus/prometheus.yml
+# Prometheus가 메트릭을 수집할 대상과 수집 주기를 정의하는 설정 파일입니다.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets:
+          - prometheus:9090

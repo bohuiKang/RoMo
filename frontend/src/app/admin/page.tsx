@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+
 import { LogOut } from "lucide-react";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { AppShell } from "@/components/layout/AppShell";
@@ -23,7 +23,7 @@ const tabs: { id: AdminTab; label: string }[] = [
 ];
 
 export default function AdminPage() {
-  const router = useRouter();
+
   const [activeTab, setActiveTab] = useState<AdminTab>("users");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +38,7 @@ export default function AdminPage() {
     if (window.confirm("로그아웃 하시겠습니까?")) {
       window.localStorage.removeItem("accessToken");
       window.localStorage.removeItem("refreshToken");
-      router.replace("/login");
+      window.location.href = "/";
     }
   };
 

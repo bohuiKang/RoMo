@@ -2,7 +2,6 @@ package com.romo.plan.service;
 
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
-import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
 import com.romo.plan.dto.PlanUpdateRequest;
 import com.romo.plan.entity.Plan;
@@ -19,6 +18,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.time.LocalDate;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -47,7 +47,6 @@ class PlanServiceTest {
         Plan plan = plan(planId, ownerId);
 
         when(planRepository.findByIdAndOwnerId(planId, ownerId)).thenReturn(Optional.of(plan));
-        when(memberRepository.countByPlanIdAndStatus(planId, MemberStatus.ACTIVE)).thenReturn(1L);
 
         planService.deletePlan(ownerId, planId);
 
@@ -64,30 +63,26 @@ class PlanServiceTest {
         when(planRepository.findByIdAndOwnerId(planId, nonOwnerId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> planService.deletePlan(nonOwnerId, planId))
-                .isInstanceOf(CustomException.class)
-                .extracting("errorCode")
-                .isEqualTo(ErrorCode.PLAN_NOT_FOUND);
+                .isInstanceOfSatisfying(CustomException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.PLAN_NOT_FOUND));
 
         verify(memberRepository, never()).deleteByPlanId(planId);
         verify(planRepository, never()).delete(org.mockito.ArgumentMatchers.any(Plan.class));
     }
 
     @Test
-    void deletePlanRejectsOwnerWhenOtherActiveMembersExist() {
+    void deletePlanAllowsOwnerDeletionWithoutActiveMemberCountCheck() {
         Long ownerId = 1L;
         Long planId = 10L;
         Plan plan = plan(planId, ownerId);
 
         when(planRepository.findByIdAndOwnerId(planId, ownerId)).thenReturn(Optional.of(plan));
-        when(memberRepository.countByPlanIdAndStatus(planId, MemberStatus.ACTIVE)).thenReturn(2L);
 
-        assertThatThrownBy(() -> planService.deletePlan(ownerId, planId))
-                .isInstanceOf(CustomException.class)
-                .extracting("errorCode")
-                .isEqualTo(ErrorCode.OWNER_LEAVE_NOT_ALLOWED);
+        planService.deletePlan(ownerId, planId);
 
-        verify(memberRepository, never()).deleteByPlanId(planId);
-        verify(planRepository, never()).delete(plan);
+        InOrder inOrder = inOrder(memberRepository, planRepository);
+        inOrder.verify(memberRepository).deleteByPlanId(planId);
+        inOrder.verify(planRepository).delete(plan);
     }
 
     @Test

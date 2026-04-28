@@ -2,6 +2,7 @@ import { apiRequest } from "./client";
 import type {
   ExpenseCreateRequest,
   ExpenseResponse,
+  ExpenseUpdateRequest,
   OcrScanResponse,
   ReceiptUploadResponse,
 } from "@/types/expense";
@@ -77,6 +78,20 @@ export const expenseApi = {
 export function createExpense(request: ExpenseCreateRequest): Promise<ExpenseResponse> {
   return apiRequest<ExpenseResponse>("/api/expense", {
     method: "POST",
+    body: request,
+  });
+}
+
+export function getExpenseDetail(expenseId: number): Promise<ExpenseResponse> {
+  return apiRequest<ExpenseResponse>(`/api/expense/${expenseId}`);
+}
+
+export function updateExpense(
+  expenseId: number,
+  request: ExpenseUpdateRequest,
+): Promise<ExpenseResponse> {
+  return apiRequest<ExpenseResponse>(`/api/expense/${expenseId}`, {
+    method: "PUT",
     body: request,
   });
 }

@@ -1,10 +1,10 @@
 import { AuthGuard } from "@/components/auth/AuthGuard";
-import { PlaceholderPage } from "@/components/common/PlaceholderPage";
+import { ExpenseDetailView } from "@/view/ExpenseDetailView";
 
 export default function ExpenseDetailPage() {
   return (
     <AuthGuard>
-      <PlaceholderPage title="Expense Detail" />
+      <ExpenseDetailView />
     </AuthGuard>
   );
 }

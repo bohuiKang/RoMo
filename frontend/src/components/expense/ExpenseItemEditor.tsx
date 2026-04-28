@@ -1,13 +1,14 @@
 import { Pencil, X } from "lucide-react";
 import { ExpenseItemParticipantAmountEditor } from "@/components/expense/ExpenseItemParticipantAmountEditor";
 import type { ExpenseMemberOption } from "@/components/expense/PayerSelector";
-import { formatAmountInput, onlyDigits } from "@/lib/numberFormat";
+import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
 import type { ExpenseItemFormDto } from "@/types/expense";
 
 type ExpenseItemEditorProps = {
   items: ExpenseItemFormDto[];
   members: ExpenseMemberOption[];
   defaultParticipantIds: number[];
+  readOnly?: boolean;
   onAddItem: () => void;
   onRemoveItem: (index: number) => void;
   onChangeItem: (
@@ -19,7 +20,8 @@ type ExpenseItemEditorProps = {
       | "discountAmount"
       | "participantMemberIds"
       | "participantAmounts"
-      | "isParticipantAmountOpen",
+      | "isParticipantAmountOpen"
+      | "isEditingMeta",
     value: string | number | "" | number[] | Record<number, string> | boolean,
   ) => void;
 };
@@ -28,11 +30,15 @@ export function ExpenseItemEditor({
   items,
   members,
   defaultParticipantIds,
+  readOnly = false,
   onAddItem,
   onRemoveItem,
   onChangeItem,
 }: ExpenseItemEditorProps) {
   const toggleItemParticipant = (item: ExpenseItemFormDto, index: number, memberId: number) => {
+    if (readOnly) {
+      return;
+    }
     // 항목별 참여자는 전체 참여자와 별개 상태로 유지하되, 초기값은 전체 참여자 선택을 따릅니다.
     const current = item.participantMemberIds ?? defaultParticipantIds;
     const nextIds = current.includes(memberId)
@@ -43,7 +49,7 @@ export function ExpenseItemEditor({
 
   const splitItemAmountEvenly = (item: ExpenseItemFormDto, index: number) => {
     const memberIds = item.participantMemberIds ?? defaultParticipantIds;
-    if (memberIds.length === 0) {
+    if (memberIds.length === 0 || readOnly) {
       return;
     }
     // 세부 금액 균등 분할은 항목 금액(totalPrice)을 기준으로 계산합니다.
@@ -65,47 +71,90 @@ export function ExpenseItemEditor({
     <div className="flex flex-col gap-3">
       {items.map((item, index) => {
         const selectedMemberIds = item.participantMemberIds ?? defaultParticipantIds;
+        const discountAmount = Number(item.discountAmount ?? 0);
+        const itemAmount = parseAmountInput(item.totalPrice);
+        // 할인 금액은 '실결제 금액'에 더해 원래 금액을 안내하는 표시용 보정값입니다.
+        const originalItemAmount = discountAmount > 0 ? itemAmount + discountAmount : null;
         return (
           <div key={`expense-item-${index}`} className="rounded-2xl border border-[#e5e7eb] bg-white p-4">
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between">
                 <div className="flex min-w-0 items-center gap-2">
-                  <input
-                    value={item.itemName}
-                    onChange={(event) => onChangeItem(index, "itemName", event.target.value)}
-                    placeholder="항목명"
-                    className="min-w-0 bg-transparent text-[15px] font-medium text-[#364153] outline-none placeholder:text-[#9ca3af]"
-                  />
-                  <Pencil className="size-3.5 text-[#9ca3af]" />
-                  <span className="text-sm text-[#6a7282]">x {item.quantity === "" ? 1 : item.quantity ?? 1}</span>
+                  {item.isEditingMeta && !readOnly ? (
+                    <>
+                      <input
+                        value={item.itemName}
+                        onChange={(event) => onChangeItem(index, "itemName", event.target.value)}
+                        placeholder="항목명"
+                        className="h-8 w-[120px] rounded-[10px] bg-[#f3f3f5] px-2 text-sm text-[#364153] outline-none"
+                      />
+                      <span className="text-sm text-[#6a7282]">x</span>
+                      <input
+                        type="number"
+                        min={1}
+                        value={item.quantity ?? 1}
+                        onChange={(event) => {
+                          const parsed = Number.parseInt(event.target.value, 10);
+                          // 수량은 저장 payload에 포함되는 값이라 소수/음수/빈 값을 1 이상의 정수로 보정합니다.
+                          const nextQuantity = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+                          onChangeItem(index, "quantity", nextQuantity);
+                        }}
+                        className="h-8 w-16 rounded-[10px] bg-[#f3f3f5] px-2 text-right text-sm text-[#364153] outline-none"
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-[15px] font-medium text-[#364153]">{item.itemName || "항목명"}</span>
+                      <span className="text-sm text-[#6a7282]">x {item.quantity === "" ? 1 : item.quantity ?? 1}</span>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => !readOnly && onChangeItem(index, "isEditingMeta", !item.isEditingMeta)}
+                    className="text-[#9ca3af]"
+                    aria-label="항목명/수량 수정"
+                    disabled={readOnly}
+                  >
+                    <Pencil className="size-3.5" />
+                  </button>
                 </div>
                 <button
                   type="button"
                   onClick={() => onRemoveItem(index)}
                   className="text-[#9ca3af]"
                   aria-label="항목 삭제"
+                  disabled={readOnly}
                 >
                   <X className="size-4" />
                 </button>
               </div>
 
-              <input
-                type="text"
-                inputMode="numeric"
-                value={formatAmountInput(item.totalPrice)}
-                onChange={(event) => onChangeItem(index, "totalPrice", onlyDigits(event.target.value))}
-                placeholder="28,000"
-                className="h-10 w-full rounded-[14px] bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
-              />
+              <div className="flex items-center justify-between gap-3">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={formatAmountInput(item.totalPrice)}
+                  onChange={(event) => onChangeItem(index, "totalPrice", onlyDigits(event.target.value))}
+                  placeholder="28,000"
+                  className="h-10 w-full rounded-[14px] bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+                  readOnly={readOnly}
+                />
+                {originalItemAmount ? (
+                  <span className="whitespace-nowrap text-xs text-[#364153]">
+                    (원래 가격: {originalItemAmount.toLocaleString()})
+                  </span>
+                ) : null}
+              </div>
 
               <div className="flex items-center justify-between">
                 <p className="text-sm font-medium text-[#364153]">이 항목을 함께한 사람</p>
                 <button
                   type="button"
                   onClick={() =>
-                    onChangeItem(index, "isParticipantAmountOpen", !item.isParticipantAmountOpen)
+                    !readOnly && onChangeItem(index, "isParticipantAmountOpen", !item.isParticipantAmountOpen)
                   }
                   className="text-xs font-medium text-[#364153]"
+                  disabled={readOnly}
                 >
                   세부 금액 설정
                 </button>
@@ -122,6 +171,7 @@ export function ExpenseItemEditor({
                         isSelected ? "bg-[#55d2c3] text-white" : "bg-[#f3f4f6] text-[#364153]"
                       }`}
                       onClick={() => toggleItemParticipant(item, index, member.memberId)}
+                      disabled={readOnly}
                     >
                       {member.username}
                     </button>
@@ -136,6 +186,9 @@ export function ExpenseItemEditor({
                   members={members}
                   amounts={item.participantAmounts ?? {}}
                   onChangeAmount={(memberId, value) => {
+                    if (readOnly) {
+                      return;
+                    }
                     const nextAmounts = { ...(item.participantAmounts ?? {}), [memberId]: value };
                     onChangeItem(index, "participantAmounts", nextAmounts);
                   }}
@@ -157,6 +210,7 @@ export function ExpenseItemEditor({
                     )
                   }
                   className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+                  readOnly={readOnly}
                 />
               </div>
             </div>
@@ -164,13 +218,15 @@ export function ExpenseItemEditor({
         );
       })}
 
-      <button
-        type="button"
-        onClick={onAddItem}
-        className="h-12 w-full rounded-2xl border-2 border-dashed border-[#d1d5dc] bg-transparent text-sm font-medium text-[#6a7282]"
-      >
-        + 항목 추가
-      </button>
+      {readOnly ? null : (
+        <button
+          type="button"
+          onClick={onAddItem}
+          className="h-12 w-full rounded-2xl border-2 border-dashed border-[#d1d5dc] bg-transparent text-sm font-medium text-[#6a7282]"
+        >
+          + 항목 추가
+        </button>
+      )}
     </div>
   );
 }

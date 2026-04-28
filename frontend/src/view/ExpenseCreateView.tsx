@@ -123,13 +123,16 @@ export function ExpenseCreateView() {
   const safePlanId = Number.isFinite(planId) && planId > 0 ? planId : 0;
 
   const members = useMemo(() => mockExpenseMembers as ExpenseMemberOption[], []);
-
-  const [form, setForm] = useState<ExpenseFormState>(() =>
-    createInitialExpenseForm(safePlanId),
+  const defaultMeId = useMemo(
+    () => members.find((member) => member.username === "나")?.memberId ?? members[0]?.memberId,
+    [members],
   );
+
+  const [form, setForm] = useState<ExpenseFormState>(() => createInitialExpenseForm(safePlanId));
   const [selectedCategoryUi, setSelectedCategoryUi] = useState<ExpenseCategoryUiValue | "">("");
-  const [selectedPayerIds, setSelectedPayerIds] = useState<number[]>([]);
-  const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>([]);
+  // 현재 사용자와 플랜 멤버를 매칭할 API가 아직 없어서 mock 기준 "나"를 기본 선택합니다.
+  const [selectedPayerIds, setSelectedPayerIds] = useState<number[]>(() => (defaultMeId ? [defaultMeId] : []));
+  const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>(() => (defaultMeId ? [defaultMeId] : []));
   const [memo, setMemo] = useState("");
   const [isPrivateView, setIsPrivateView] = useState(false);
   const [receiptFileName, setReceiptFileName] = useState<string | null>(null);
@@ -160,10 +163,7 @@ export function ExpenseCreateView() {
     // 총 금액 변경 시 결제한 사람/함께한 사람 분담 금액을 동일한 규칙으로 다시 계산합니다.
     const totalAmount = toNumberAmount(nextTotalAmount);
     const nextPayers: ExpensePayerDto[] = splitAmount(totalAmount, nextPayerIds);
-    const nextParticipants: ExpenseParticipantDto[] = splitAmount(
-      totalAmount,
-      nextParticipantIds,
-    );
+    const nextParticipants: ExpenseParticipantDto[] = splitAmount(totalAmount, nextParticipantIds);
     setForm((prev) => ({
       ...prev,
       totalAmount: nextTotalAmount,
@@ -315,6 +315,7 @@ export function ExpenseCreateView() {
         participantMemberIds: selectedParticipantIds,
         participantAmounts: {},
         isParticipantAmountOpen: false,
+        isEditingMeta: false,
       })),
       payers: nextPayers,
       participants: nextParticipants,
@@ -342,11 +343,19 @@ export function ExpenseCreateView() {
     const nextSelectedIds = selectedPayerIds.includes(memberId)
       ? selectedPayerIds.filter((id) => id !== memberId)
       : [...selectedPayerIds, memberId];
+
+    // 결제자를 선택하면 함께한 사람에도 자동 포함합니다.
+    const nextParticipants = selectedParticipantIds.includes(memberId)
+      ? selectedParticipantIds
+      : [...selectedParticipantIds, memberId];
+
     setSelectedPayerIds(nextSelectedIds);
-    updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds);
+    setSelectedParticipantIds(nextParticipants);
+    updateDistribution(form.totalAmount, nextSelectedIds, nextParticipants);
   };
 
   const handleParticipantToggle = (memberId: number) => {
+    // 함께한 사람 선택 해제는 결제자 선택 상태와 분리해 처리합니다.
     const nextSelectedIds = selectedParticipantIds.includes(memberId)
       ? selectedParticipantIds.filter((id) => id !== memberId)
       : [...selectedParticipantIds, memberId];
@@ -364,6 +373,7 @@ export function ExpenseCreateView() {
       participantMemberIds: selectedParticipantIds,
       participantAmounts: {},
       isParticipantAmountOpen: false,
+      isEditingMeta: true,
     };
 
     setForm((prev) => ({ ...prev, items: [...prev.items, nextItem] }));
@@ -385,7 +395,8 @@ export function ExpenseCreateView() {
       | "discountAmount"
       | "participantMemberIds"
       | "participantAmounts"
-      | "isParticipantAmountOpen",
+      | "isParticipantAmountOpen"
+      | "isEditingMeta",
     value: string | number | "" | number[] | Record<number, string> | boolean,
   ) => {
     setForm((prev) => ({
@@ -514,9 +525,7 @@ export function ExpenseCreateView() {
       setFormError(null);
       router.push(`/plans/${form.planId}`);
     } catch (error) {
-      setFormError(
-        error instanceof Error ? error.message : "지출 저장에 실패했습니다.",
-      );
+      setFormError(error instanceof Error ? error.message : "지출 저장에 실패했습니다.");
     } finally {
       setIsSubmitting(false);
     }
@@ -528,6 +537,8 @@ export function ExpenseCreateView() {
   const itemTotal = form.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0);
   const hasUploadedReceipt = Boolean(receiptUploadResult?.receiptKey);
   const shouldShowItemMismatchWarning = form.items.length > 0 && itemTotal !== totalAmountValue;
+  const originalTotalAmount =
+    form.totalDiscountAmount > 0 ? totalAmountValue + form.totalDiscountAmount : null;
 
   return (
     <AppShell className="bg-[#f9fafb]">
@@ -567,7 +578,12 @@ export function ExpenseCreateView() {
           </section>
 
           <section className="flex flex-col gap-2">
-            <p className="text-sm font-medium text-[#364153]">총 금액</p>
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-[#364153]">총 금액</p>
+              {originalTotalAmount ? (
+                <p className="text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()})</p>
+              ) : null}
+            </div>
             <input
               type="text"
               inputMode="numeric"

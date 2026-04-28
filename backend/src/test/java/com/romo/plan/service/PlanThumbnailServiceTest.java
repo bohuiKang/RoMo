@@ -11,10 +11,10 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class PlanThumbnailServiceTest {
@@ -75,5 +75,24 @@ class PlanThumbnailServiceTest {
         planThumbnailService.deleteThumbnailFromS3("https://romo-bucket.s3.ap-northeast-2.amazonaws.com/plans/thumbnails/1/10/file.png");
 
         verify(s3Client).deleteObject(any(DeleteObjectRequest.class));
+    }
+
+    @Test
+    void getPresignedUrlReturnsUrlFromPresigner() throws java.net.MalformedURLException {
+        // given
+        String key = "plans/thumbnails/1/10/file.png";
+        java.net.URL mockUrl = new java.net.URL("https://romo-bucket.s3.ap-northeast-2.amazonaws.com/" + key + "?token=abc");
+        software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest mockResponse = mock(software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest.class);
+        
+        when(mockResponse.url()).thenReturn(mockUrl);
+        when(s3Presigner.presignGetObject(any(software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest.class)))
+                .thenReturn(mockResponse);
+
+        // when
+        String result = planThumbnailService.getPresignedUrl(key);
+
+        // then
+        assertThat(result).isEqualTo(mockUrl.toString());
+        verify(s3Presigner).presignGetObject(any(software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest.class));
     }
 }

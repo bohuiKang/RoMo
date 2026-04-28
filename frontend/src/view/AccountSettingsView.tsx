@@ -17,6 +17,7 @@ export function AccountSettingsView() {
   const [bankName, setBankName] = useState(user?.bankName || "");
   const [accountNumber, setAccountNumber] = useState(user?.accountNumber || "");
   const [profileImageUrl, setProfileImageUrl] = useState(user?.profileImageUrl || "");
+  const [previewUrl, setPreviewUrl] = useState(user?.profileImageUrl || "");
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
 
@@ -36,16 +37,21 @@ export function AccountSettingsView() {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    // 1. 즉시 로컬 프리뷰 생성
+    const localUrl = URL.createObjectURL(file);
+    setPreviewUrl(localUrl);
+
     try {
       setIsUploading(true);
-      // 1. S3 업로드 (Key 반환)
-      const newKey = await uploadProfileImage(file);
-      // 2. 프리뷰 업데이트 (실제로는 아직 DB 저장은 아님)
-      setProfileImageUrl(newKey);
-      alert("이미지가 선택되었습니다. 상단의 '저장' 버튼을 눌러야 반영됩니다.");
+      // 2. S3 업로드
+      const uploadedValue = await uploadProfileImage(file);
+      // 3. 서버에서 받은 경로 저장 (저장 버튼 누를 때 사용)
+      setProfileImageUrl(uploadedValue);
     } catch (error) {
       console.error(error);
       alert("이미지 업로드 중 오류가 발생했습니다.");
+      // 실패 시 원래 이미지로 복구
+      setPreviewUrl(profileImageUrl);
     } finally {
       setIsUploading(false);
     }
@@ -118,9 +124,9 @@ export function AccountSettingsView() {
         <section className="flex flex-col items-center justify-center py-4">
           <div className="relative">
             <div className="size-24 overflow-hidden rounded-full border-2 border-white bg-white shadow-sm">
-              {profileImageUrl ? (
+              {previewUrl ? (
                 <img 
-                  src={profileImageUrl} 
+                  src={previewUrl} 
                   alt="프로필" 
                   className="size-full object-cover"
                 />

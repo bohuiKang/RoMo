@@ -7,5 +7,5 @@ export function getPostLoginPath(role?: string | null, needsOnboarding = false) 
     return "/admin";
   }
 
-  return "/";
+  return "/plans";
 }

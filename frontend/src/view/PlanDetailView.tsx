@@ -10,6 +10,9 @@ import {
   getPlanDetail,
   getPlanExpenses,
   getPlanMembers,
+  createTempMember,
+  updateTempMember,
+  deleteTempMember,
 } from "@/api/planapi";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
@@ -43,6 +46,8 @@ type Member = {
   variant?: AvatarVariant;
   profileImageUrl?: string | null;
   owner?: boolean;
+  /** TEMP 멤버인 경우 true — 추가/수정/삭제 가능 여부 판단에 사용 */
+  isTemp?: boolean;
 };
 
 type ExpenseCardItem = {
@@ -166,6 +171,7 @@ function buildMemberMap(members: PlanMemberResponse[]): Map<number, Member> {
       variant: AVATAR_VARIANTS[index % AVATAR_VARIANTS.length],
       profileImageUrl: member.profileImageUrl,
       owner: member.owner,
+      isTemp: member.memberType === "TEMP",
     });
   });
 
@@ -683,19 +689,40 @@ export function PlanDetailView() {
       <MemberAddSheet
         open={memberSheetOpen}
         onClose={() => setMemberSheetOpen(false)}
+        isOwner={isCurrentUserOwner}
         initialMembers={(data?.members ?? []).map((member) => ({
           id: member.id,
           fullName: member.fullName ?? member.name,
           variant: member.variant ?? "default",
+          isTemp: member.isTemp,
         }))}
         onAdd={async (memberName) => {
-          console.log("[멤버 추가]", memberName);
+          try {
+            const result = await createTempMember(planId, { displayName: memberName });
+            setRetryCount((c) => c + 1);
+            return { id: String(result.memberId) };
+          } catch (error: any) {
+            alert(error.message || "멤버 추가에 실패했습니다.");
+            throw error;
+          }
         }}
         onRemove={async (memberId) => {
-          console.log("[멤버 삭제]", memberId);
+          try {
+            await deleteTempMember(planId, Number(memberId));
+            setRetryCount((c) => c + 1);
+          } catch (error: any) {
+            alert(error.message || "멤버 삭제에 실패했습니다.");
+            throw error;
+          }
         }}
         onEdit={async (memberId, newName) => {
-          console.log("[멤버 수정]", memberId, "→", newName);
+          try {
+            await updateTempMember(planId, Number(memberId), { displayName: newName });
+            setRetryCount((c) => c + 1);
+          } catch (error: any) {
+            alert(error.message || "멤버 이름 수정에 실패했습니다.");
+            throw error;
+          }
         }}
       />
 

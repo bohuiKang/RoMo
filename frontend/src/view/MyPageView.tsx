@@ -92,7 +92,7 @@ export function MyPageView() {
   const handleLogout = () => {
     window.localStorage.removeItem("accessToken");
     window.localStorage.removeItem("refreshToken");
-    router.replace("/login");
+    window.location.href = "/";
   };
 
   if (isLoading) {

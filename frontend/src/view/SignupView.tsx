@@ -15,8 +15,8 @@ export function SignupView() {
       <div className="mx-auto flex min-h-dvh w-full max-w-[var(--app-max-width)] flex-col bg-background">
         <header className="flex h-[65px] shrink-0 items-center px-5">
           <Link
-            href="/login"
-            aria-label="로그인 화면으로 이동"
+            href="/"
+            aria-label="이전 화면으로 이동"
             className="flex size-8 items-center justify-center text-[#364153]"
           >
             <ArrowLeft className="size-5" />

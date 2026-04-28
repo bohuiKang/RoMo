@@ -1,4 +1,12 @@
-import type { ExpenseCreateRequest, ExpenseFormState } from "@/types/expense";
+import type {
+  ExpenseCreateRequest,
+  ExpenseFormState,
+  OcrSseEvent,
+  RawOcrItemPayload,
+  RawOcrPayload,
+  ReceiptOcrDraft,
+  ReceiptOcrItemDraft,
+} from "@/types/expense";
 import { parseAmountInput } from "@/lib/numberFormat";
 
 /**
@@ -117,3 +125,264 @@ export function toExpenseCreateRequest(
     ocrJobId: form.ocrJobId,
   };
 }
+
+function toNumber(value: unknown, fallback = 0): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const parsed = Number(value.replaceAll(",", "").trim());
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+
+  return fallback;
+}
+
+function toOptionalNumber(value: unknown): number | undefined {
+  const parsed = toNumber(value, Number.NaN);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function toOptionalString(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function toOptionalBoolean(value: unknown): boolean | undefined {
+  if (typeof value === "boolean") {
+    return value;
+  }
+
+  return undefined;
+}
+
+function pickFirstNonEmptyString(
+  ...values: Array<unknown>
+): string | undefined {
+  for (const value of values) {
+    if (typeof value !== "string") {
+      continue;
+    }
+
+    const trimmed = value.trim();
+    if (trimmed.length > 0) {
+      return trimmed;
+    }
+  }
+
+  return undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * AI/백엔드 rawText 구조가 달라져도 화면용 mapper가 안정적으로 동작하도록
+ * 실제 OCR 결과 payload만 꺼내는 함수입니다.
+ *
+ * 현재 주 경로:
+ * - event.rawText 자체가 result_payload JSON 문자열
+ *
+ * 방어 경로:
+ * - { job_id, status, result } wrapper
+ * - { raw_text: "{...}" } nested raw_text
+ */
+function unwrapRawOcrPayload(parsed: unknown): RawOcrPayload {
+  if (!isRecord(parsed)) {
+    throw new Error("OCR 결과 형식이 올바르지 않습니다.");
+  }
+
+  // 1) wrapper.result 구조
+  if (isRecord(parsed.result)) {
+    return parsed.result as RawOcrPayload;
+  }
+
+  // 2) raw_text 내부 중첩 JSON 구조
+  if (
+    typeof parsed.raw_text === "string" &&
+    parsed.raw_text.trim().length > 0 &&
+    parsed.total_amount === undefined &&
+    parsed.totalAmount === undefined
+  ) {
+    try {
+      const nested = JSON.parse(parsed.raw_text) as unknown;
+      if (isRecord(nested)) {
+        return nested as RawOcrPayload;
+      }
+    } catch (error) {
+      console.error("OCR raw_text 중첩 JSON 파싱 실패", error);
+    }
+  }
+
+  // 3) rawText 자체가 OCR 결과 본문
+  return parsed as RawOcrPayload;
+}
+
+function toDateTimeLocalString(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+}
+
+function getTodayAtMidnightForDatetimeLocal(): string {
+  const now = new Date();
+  return `${toDateTimeLocalString(now).slice(0, 10)}T00:00`;
+}
+
+function normalizeDateTime(raw: RawOcrPayload): string {
+  // paidAt/expenseDate가 있으면 우선 사용하되 datetime-local 형식으로 정규화합니다.
+  const preferred = [raw.paidAt, raw.expenseDate]
+    .find((value): value is string => typeof value === "string" && value.trim().length > 0);
+
+  if (preferred) {
+    const trimmed = preferred.trim().replace(" ", "T");
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(trimmed)) {
+      return trimmed.slice(0, 16);
+    }
+
+    const parsed = new Date(trimmed);
+    if (!Number.isNaN(parsed.getTime())) {
+      return toDateTimeLocalString(parsed);
+    }
+  }
+
+  const date = typeof raw.date === "string" ? raw.date.trim() : "";
+  const time = typeof raw.time === "string" ? raw.time.trim() : "";
+
+  if (date && time) {
+    const [hourRaw = "", minuteRaw = ""] = time.replace(".", ":").split(":");
+    const hour = hourRaw.padStart(2, "0").slice(0, 2);
+    const minute = minuteRaw.padEnd(2, "0").slice(0, 2);
+    if (hour && minute) {
+      return `${date}T${hour}:${minute}`;
+    }
+    return `${date}T00:00`;
+  }
+
+  if (date) {
+    return `${date}T00:00`;
+  }
+
+  return getTodayAtMidnightForDatetimeLocal();
+}
+
+function mapRawItemToDraftItem(
+  item: RawOcrItemPayload,
+  index: number,
+): ReceiptOcrItemDraft {
+  const itemNameCandidate = [item.name, item.itemName, item.title]
+    .find((value): value is string => typeof value === "string" && value.trim().length > 0);
+  const itemName = itemNameCandidate?.trim() || `품목 ${index + 1}`;
+
+  // AI 스키마에서 quantity는 required지만, 프론트는 안전하게 1로 보정합니다.
+  const quantity = toNumber(item.quantity, 1);
+
+  // AI 스키마에서 price는 "단가"가 아니라 "해당 품목의 총액"입니다.
+  const fallbackTotal = toNumber(item.unitPrice, 0) * quantity;
+  const totalPrice = toNumber(item.totalPrice ?? item.price ?? item.amount, fallbackTotal);
+  const unitPrice =
+    quantity > 0 && totalPrice > 0 ? Math.round(totalPrice / quantity) : undefined;
+  const discountAmount = toNumber(item.discountAmount ?? item.discount, 0);
+
+  return {
+    itemName,
+    quantity: quantity > 0 ? quantity : 1,
+    unitPrice,
+    totalPrice,
+    discountAmount,
+  };
+}
+
+export function mapOcrEventToReceiptDraft(
+  event: OcrSseEvent,
+  receiptUrl?: string,
+): ReceiptOcrDraft {
+  if (!event.rawText) {
+    throw new Error("OCR rawText가 없습니다.");
+  }
+
+  const parsed = JSON.parse(event.rawText) as unknown;
+  const raw = unwrapRawOcrPayload(parsed);
+  const merchantName = pickFirstNonEmptyString(
+    raw.merchant_name,
+    raw.merchantName,
+    raw.store_name,
+    raw.storeName,
+    raw.shop_name,
+    raw.vendorName,
+  ) ?? "미확인 장소";
+
+  const items = (Array.isArray(raw.items) ? raw.items : [])
+    .map((item, index) => mapRawItemToDraftItem(item, index));
+
+  // total_discount는 품목 할인 합계가 아니라 영수증 하단의 총액 차감 할인입니다.
+  const totalDiscountAmount = toNumber(
+    raw.total_discount ?? raw.totalDiscountAmount ?? raw.discountAmount,
+    0,
+  );
+  const totalAmountFromRaw = toNumber(
+    raw.total_amount ?? raw.totalAmount,
+    Number.NaN,
+  );
+  const fallbackExpectedTotal = items.reduce(
+    (sum, item) => sum + (item.totalPrice - (item.discountAmount ?? 0)),
+    0,
+  ) - totalDiscountAmount;
+  const totalAmount = Number.isFinite(totalAmountFromRaw)
+    ? totalAmountFromRaw
+    : Math.max(0, fallbackExpectedTotal);
+
+  const warning = toOptionalString(raw.warning);
+  const requireRecheck =
+    toOptionalBoolean(raw.requireRecheck) ??
+    toOptionalBoolean(raw.require_recheck) ??
+    false;
+  const ocrConfidence =
+    toOptionalNumber(raw.ocrConfidence) ??
+    toOptionalNumber(raw.ocr_confidence) ??
+    (typeof event.ocrConfidence === "number" ? event.ocrConfidence : undefined);
+  const businessNumber = toOptionalString(raw.businessNumber ?? raw.business_number);
+  const currency = toOptionalString(raw.currency);
+
+  return {
+    ocrJobId: event.jobId,
+    merchantName,
+    expenseDate: normalizeDateTime(raw),
+    totalAmount,
+    totalDiscountAmount,
+    receiptUrl,
+    items,
+    raw,
+    warning,
+    requireRecheck,
+    ocrConfidence,
+    businessNumber,
+    currency,
+  };
+}
+
+/**
+ * 수동 확인용 mock 예시
+ *
+ * 1) 가맹점명 없음 + 날짜만 있음 + 품목 없음
+ * merchantName -> "미확인 장소"
+ * expenseDate -> "YYYY-MM-DDT00:00"
+ * items -> []
+ *
+ * 2) 총 금액 없음 + 품목 없음
+ * totalAmount -> 0
+ * (확인 모달에서 [확인] 비활성화)
+ *
+ * 3) 총 금액 없음 + 품목 합계 있음
+ * totalAmount -> sum(item.totalPrice - item.discountAmount) - totalDiscountAmount
+ */

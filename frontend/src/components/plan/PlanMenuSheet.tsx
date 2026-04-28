@@ -102,13 +102,15 @@ export function PlanMenuSheet({
                 <span className="text-[16px] font-medium leading-[24px] text-[#101828]">공금 관리</span>
               </button>
             )}
-            <button
-              onClick={() => { router.push(`/plans/${planId}/settings`); onClose(); }}
-              className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
-            >
-              <Settings className="size-[18px] text-[#101828]" strokeWidth={2} />
-              <span className="text-[16px] font-medium leading-[24px] text-[#101828]">설정</span>
-            </button>
+            {isOwner && (
+              <button
+                onClick={() => { router.push(`/plans/${planId}/settings`); onClose(); }}
+                className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
+              >
+                <Settings className="size-[18px] text-[#101828]" strokeWidth={2} />
+                <span className="text-[16px] font-medium leading-[24px] text-[#101828]">설정</span>
+              </button>
+            )}
           </div>
 
           <div className="border-t border-[#f3f4f6] p-4">

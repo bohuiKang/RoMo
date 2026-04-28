@@ -138,7 +138,10 @@ export async function uploadPlanThumbnail(planId: number, file: File): Promise<s
     body: formData,
   });
 
-  if (!res.ok) throw new Error("썸네일 업로드에 실패했습니다.");
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`썸네일 업로드 실패 (${res.status}): ${body}`);
+  }
   const data = await res.json();
   return (data.data ?? data) as string;
 }

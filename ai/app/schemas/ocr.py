@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field
 from typing import Literal, Optional
-from datetime import date
+from datetime import date as Date
 
 
 class OCRItem(BaseModel):
@@ -15,7 +15,7 @@ class OCRResult(BaseModel):
     total_amount: int
     total_discount: Optional[int] = None
     currency: Optional[str] = None
-    date: Optional[date] = None
+    date: Optional[Date] = None
     time: Optional[str] = None
     category: Optional[str] = None
     business_number: Optional[str] = None

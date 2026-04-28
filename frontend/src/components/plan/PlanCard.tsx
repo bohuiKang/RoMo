@@ -121,9 +121,9 @@ export function PlanCard({ plan }: { plan: PlanCardModel }) {
                     strokeWidth={1.8}
                   />
                 )}
-                <span className="truncate text-[11px] leading-4 text-[#6a7282]">
+                {/* <span className="truncate text-[11px] leading-4 text-[#6a7282]">
                   {memberLabel}
-                </span>
+                </span> */}
               </div>
             </div>
           </div>

@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -74,9 +75,9 @@ public class MemberService {
         // [추가] 링크를 통한 접근/편집 권한 체크
         // 비공개 상태(isPublicEditAllowed=false)라면 멤버만 조회 가능
         if (!plan.isPublicEditAllowed()) {
-            boolean isMember = memberRepository.existsByPlanIdAndUserIdAndStatus(
+            boolean isMember = currentUserId != null && memberRepository.existsByPlanIdAndUserIdAndStatus(
                     plan.getId(), currentUserId, MemberStatus.ACTIVE);
-            if (!isMember && !plan.getOwnerId().equals(currentUserId)) {
+            if (!isMember && !Objects.equals(plan.getOwnerId(), currentUserId)) {
                 throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
             }
         }
@@ -199,7 +200,7 @@ public class MemberService {
                             .build()));
         }
 
-        if (!plan.getOwnerId().equals(currentUserId)) {
+        if (!Objects.equals(plan.getOwnerId(), currentUserId)) {
             notificationService.createJoinNotification(
                     plan.getOwnerId(),
                     plan.getId(),
@@ -207,7 +208,6 @@ public class MemberService {
                     user.getUsername()
             );
         }
-
         String profileImageUrl = (user != null) ? profileImageService.getPresignedUrl(user.getProfileImageUrl()) : null;
         return MemberResponse.from(member, user, plan.getOwnerId(), profileImageUrl);
     }
@@ -229,7 +229,7 @@ public class MemberService {
         Member member = memberRepository.findByPlanIdAndUserIdAndStatus(planId, currentUserId, MemberStatus.ACTIVE)
                 .orElseThrow(() -> new CustomException(ErrorCode.MEMBER_NOT_FOUND));
 
-        if (plan.getOwnerId().equals(currentUserId)) {
+        if (Objects.equals(plan.getOwnerId(), currentUserId)) {
             long activeMemberCount = memberRepository.countByPlanIdAndStatus(planId, MemberStatus.ACTIVE);
             if (activeMemberCount > 1) {
                 throw new CustomException(ErrorCode.OWNER_LEAVE_NOT_ALLOWED);
@@ -328,7 +328,7 @@ public class MemberService {
     }
 
     private void validateActiveMemberOrOwner(Plan plan, Long userId) {
-        if (plan.getOwnerId().equals(userId)) {
+        if (Objects.equals(plan.getOwnerId(), userId)) {
             return;
         }
         validateActiveMember(plan.getId(), userId);
@@ -341,7 +341,7 @@ public class MemberService {
     }
 
     private void validateOwner(Plan plan, Long userId) {
-        if (!plan.getOwnerId().equals(userId)) {
+        if (!Objects.equals(plan.getOwnerId(), userId)) {
             throw new CustomException(ErrorCode.OWNER_REQUIRED);
         }
     }

@@ -81,6 +81,11 @@ public class PlanController {
         Long userId = getUserId(authentication);
         List<PlanSummaryResponse> response = planService.getMyPlans(userId);
 
+    @GetMapping
+    public ResponseEntity<ApiResponse<List<PlanSummaryResponse>>> getMyPlans(Authentication authentication) {
+        Long userId = getUserId(authentication);
+        List<PlanSummaryResponse> response = planService.getMyPlans(userId);
+
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 목록을 조회했습니다.", response));
     }
 
@@ -97,12 +102,14 @@ public class PlanController {
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 상세 정보를 조회했습니다.", response));
     }
 
+    @Operation(summary = "초대 코드로 플랜 상세 조회", description = "초대 코드를 통해 플랜의 기본 정보를 조회합니다.")
+    @GetMapping("/invite/{inviteToken}")
+    public ResponseEntity<ApiResponse<PlanDetailResponse>> getPlanDetailByInviteToken(@PathVariable String inviteToken) {
+        PlanDetailResponse response = planService.getPlanDetailByInviteToken(inviteToken);
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "초대 코드로 플랜 정보를 조회했습니다.", response));
+    }
+
     @Operation(summary = "플랜 썸네일 업로드", description = "플랜 썸네일 이미지를 S3에 업로드하고 URL을 반환합니다.")
-    @PostMapping(value = "/{planId}/thumbnail/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponse<String>> uploadPlanThumbnail(
-            Authentication authentication
-          , @PathVariable Long planId
-          , @RequestPart("file") MultipartFile file) {
 
         Long userId = getUserId(authentication);
         String thumbnailUrl = planService.uploadPlanThumbnail(userId, planId, file);

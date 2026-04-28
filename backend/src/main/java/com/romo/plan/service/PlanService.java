@@ -75,7 +75,7 @@ public class PlanService {
                 .isSharedBudgetEnabled(request.getIsSharedBudgetEnabled())
                 .isPersonalBudgetEnabled(request.getIsPersonalBudgetEnabled())
                 .isPublicEditAllowed(request.getIsPublicEditAllowed())
-                .inviteToken(generateInviteToken())
+                .inviteToken(generateUniqueInviteToken())
                 .build();
 
         Plan savedPlan = planRepository.save(plan);
@@ -261,7 +261,7 @@ public class PlanService {
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
 
         if (plan.getInviteToken() == null || plan.getInviteToken().isBlank()) {
-            plan.updateInviteToken(inviteToken);
+            plan.updateInviteToken(generateUniqueInviteToken());
         }
         return plan.getInviteToken();
     }
@@ -282,7 +282,7 @@ public class PlanService {
             throw new CustomException(ErrorCode.OWNER_REQUIRED);
         }
 
-        plan.updateInviteToken(newInviteToken);
+        plan.updateInviteToken(generateUniqueInviteToken());
         return plan.getInviteToken();
     }
 
@@ -364,6 +364,23 @@ public class PlanService {
         if (request.getBudgetAmount().compareTo(ownerAmount.add(membersAmount)) != 0) {
             throw new CustomException(ErrorCode.INVALID_BUDGET_CONTRIBUTION_SUM);
         }
+    }
+
+    private String generateUniqueInviteToken() {
+        String token;
+        int maxRetries = 5;
+        int retryCount = 0;
+
+        do {
+            token = generateInviteToken();
+            retryCount++;
+        } while (planRepository.existsByInviteToken(token) && retryCount < maxRetries);
+
+        if (retryCount >= maxRetries) {
+            throw new CustomException(ErrorCode.SERVER_ERROR); // Or a specific error
+        }
+
+        return token;
     }
 
     private String generateInviteToken() {

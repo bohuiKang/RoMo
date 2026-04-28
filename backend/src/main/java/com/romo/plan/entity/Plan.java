@@ -47,7 +47,7 @@ public class Plan extends BaseEntity {
     @Column(name = "status", nullable = false, length = 20)
     private PlanStatus status;
 
-    @Column(name = "invite_token")
+    @Column(name = "invite_token", unique = true)
     private String inviteToken;
 
     @Column(name = "plan_start")

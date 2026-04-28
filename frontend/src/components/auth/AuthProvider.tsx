@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { usePathname } from "next/navigation";
 import { AuthContext } from "@/stores/auth.store";
 import { getMe } from "@/api/authapi";
 import type { UserProfile } from "@/types/auth";
@@ -9,7 +8,6 @@ import type { UserProfile } from "@/types/auth";
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const pathname = usePathname();
 
   useEffect(() => {
     let ignore = false;
@@ -44,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       ignore = true;
     };
-  }, [pathname]); // 라우트 변경마다 세션 유효성을 /me 기준으로 재검증합니다.
+  }, []); // 앱 최초 마운트 시 1회만 /me를 확인하고, 이후 401/refresh 처리는 apiRequest가 담당합니다.
 
   return (
     <AuthContext.Provider value={{ user, isLoading, setUser }}>

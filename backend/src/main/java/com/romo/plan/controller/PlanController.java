@@ -15,18 +15,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestPart;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -81,10 +72,8 @@ public class PlanController {
         Long userId = getUserId(authentication);
         List<PlanSummaryResponse> response = planService.getMyPlans(userId);
 
-
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 목록을 조회했습니다.", response));
     }
-
 
     @Operation(summary = "플랜 상세 조회", description = "소유자 또는 참여 중인 멤버가 플랜 상세 정보를 조회합니다.")
     @GetMapping("/{planId}")
@@ -106,6 +95,11 @@ public class PlanController {
     }
 
     @Operation(summary = "플랜 썸네일 업로드", description = "플랜 썸네일 이미지를 S3에 업로드하고 URL을 반환합니다.")
+    @PostMapping("/{planId}/thumbnail")
+    public ResponseEntity<ApiResponse<String>> uploadPlanThumbnail(
+            Authentication authentication,
+            @PathVariable Long planId,
+            @RequestParam("file") MultipartFile file) {
 
         Long userId = getUserId(authentication);
         String thumbnailUrl = planService.uploadPlanThumbnail(userId, planId, file);

@@ -12,9 +12,11 @@ import { AuthPasswordInput } from "@/components/auth/AuthPasswordInput";
 import { SocialLoginButton } from "@/components/auth/SocialLoginButton";
 import { Button } from "@/components/ui/Button";
 import { getPostLoginPath } from "@/lib/auth/getPostLoginPath";
+import { useAuthStore } from "@/stores/auth.store";
 
 export function LoginView() {
   const router = useRouter();
+  const { setUser } = useAuthStore();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -39,6 +41,19 @@ export function LoginView() {
 
       window.localStorage.setItem("accessToken", response.accessToken);
       
+      // 스토어에 기본 유저 정보 저장 (상세 정보는 AuthProvider의 getMe에서 보완됨)
+      setUser({
+        userId: response.userId,
+        email: response.email,
+        username: response.username,
+        role: response.role,
+        profileImageUrl: null,
+        provider: null,
+        bankName: null,
+        accountNumber: null,
+        createdAt: new Date().toISOString(),
+      });
+
       if (response.needsOnboarding) {
         router.replace("/profile-setup");
       } else {

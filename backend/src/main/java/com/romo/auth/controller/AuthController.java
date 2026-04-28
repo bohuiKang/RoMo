@@ -124,6 +124,7 @@ public class AuthController {
             .role(signinResult.getRole())
             .expiresIn(signinResult.getExpiresIn())
             .needsOnboarding(signinResult.isNeedsOnboarding())
+            .userId(signinResult.getUserId())
             .build();
         
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "로그인이 완료되었습니다.", loginResponse));
@@ -190,6 +191,7 @@ public class AuthController {
                 .role(result.getRole())
                 .expiresIn(result.getExpiresIn())
                 .needsOnboarding(result.isNeedsOnboarding())
+                .userId(result.getUserId())
                 .build();
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "토큰이 갱신되었습니다.", bodyResponse));
     }

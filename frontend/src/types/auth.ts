@@ -34,6 +34,7 @@ export type LoginResponse = {
   role: string;
   expiresIn: number;
   needsOnboarding: boolean;
+  userId: number;
 };
 
 export type FindPasswordRequest = {
@@ -46,6 +47,7 @@ export type ResetPasswordRequest = {
 };
 
 export type UserProfile = {
+  userId: number;
   email: string;
   username: string;
   profileImageUrl: string | null;

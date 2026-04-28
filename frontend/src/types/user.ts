@@ -2,6 +2,7 @@
  * GET /api/users/me 응답의 data 구조입니다.
  */
 export interface UserResponse {
+  userId: number;
   email: string;
   username: string;
   profileImageUrl: string | null;

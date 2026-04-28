@@ -3,6 +3,7 @@ import {
   Car,
   MapPinned,
   MoreHorizontal,
+  Plane,
   ShoppingBag,
   Utensils,
 } from "lucide-react";
@@ -10,6 +11,7 @@ import type { ExpenseCategory } from "@/types/expense";
 
 const EXPENSE_CATEGORY_OPTIONS = [
   { value: "LODGING", label: "숙박", icon: BedDouble },
+  { value: "AIR", label: "항공", icon: Plane },
   { value: "TRANSPORT", label: "교통", icon: Car },
   { value: "ATTRACTION", label: "관광", icon: MapPinned },
   { value: "FOOD", label: "식비", icon: Utensils },
@@ -17,20 +19,29 @@ const EXPENSE_CATEGORY_OPTIONS = [
   { value: "OTHER", label: "기타", icon: MoreHorizontal },
 ] as const;
 
+export type ExpenseCategoryUiValue = ExpenseCategory | "AIR";
+
 type CategorySelectorProps = {
-  value: ExpenseCategory | "";
-  onChange: (nextCategory: ExpenseCategory) => void;
+  value: ExpenseCategoryUiValue | "";
+  disabled?: boolean;
+  onChange: (nextCategory: ExpenseCategoryUiValue) => void;
 };
 
-export function CategorySelector({ value, onChange }: CategorySelectorProps) {
+export function CategorySelector({ value, disabled = false, onChange }: CategorySelectorProps) {
   return (
-    <div className="grid grid-cols-6 gap-2">
+    <div className="flex gap-2 overflow-x-auto pb-1">
       {EXPENSE_CATEGORY_OPTIONS.map((option) => (
         <button
           key={option.value}
           type="button"
-          className="flex flex-col items-center gap-2"
-          onClick={() => onChange(option.value)}
+          disabled={disabled}
+          className={`flex shrink-0 flex-col items-center gap-2 ${
+            disabled ? "cursor-default opacity-80" : ""
+          }`}
+          onClick={() => {
+            if (disabled) return;
+            onChange(option.value);
+          }}
         >
           <span
             className={`flex size-12 items-center justify-center rounded-[14px] ${

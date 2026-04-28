@@ -9,7 +9,10 @@ import {
   uploadTempReceipt,
 } from "@/api/expenseapi";
 import { mapOcrEventToReceiptDraft, toExpenseCreateRequest } from "@/api/expense.mapper";
-import { CategorySelector } from "@/components/expense/CategorySelector";
+import {
+  CategorySelector,
+  type ExpenseCategoryUiValue,
+} from "@/components/expense/CategorySelector";
 import { ExpenseItemEditor } from "@/components/expense/ExpenseItemEditor";
 import { ParticipantSelector } from "@/components/expense/ParticipantSelector";
 import { PayerSelector, type ExpenseMemberOption } from "@/components/expense/PayerSelector";
@@ -25,6 +28,7 @@ import { Button } from "@/components/ui/Button";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
 import { createInitialExpenseForm, mockExpenseMembers } from "@/mocks/expense.mock";
 import type {
+  ExpenseCategory,
   ExpenseFormState,
   ExpenseItemFormDto,
   ExpenseParticipantDto,
@@ -41,6 +45,7 @@ function splitAmount(totalAmount: number, memberIds: number[]) {
     return [];
   }
 
+  // 균등 분할 시 정수 나눗셈 오차가 생기지 않도록 나머지를 마지막 멤버에 보정합니다.
   const baseAmount = Math.floor(totalAmount / memberIds.length);
   const remainder = totalAmount % memberIds.length;
 
@@ -56,6 +61,11 @@ function toNumberAmount(totalAmount: ExpenseFormState["totalAmount"]) {
 
 function getPendingOcrJobStorageKey(planId: number) {
   return `romo:pending-ocr:${planId}`;
+}
+
+function toPayloadCategory(category: ExpenseCategoryUiValue): ExpenseCategory {
+  // 백엔드 enum에는 AIR가 없어 UI 전용 항목은 기존 TRANSPORT로 안전 매핑합니다.
+  return category === "AIR" ? "TRANSPORT" : category;
 }
 
 function savePendingOcrJob(job: PendingOcrJob) {
@@ -113,12 +123,18 @@ export function ExpenseCreateView() {
   const safePlanId = Number.isFinite(planId) && planId > 0 ? planId : 0;
 
   const members = useMemo(() => mockExpenseMembers as ExpenseMemberOption[], []);
-
-  const [form, setForm] = useState<ExpenseFormState>(() =>
-    createInitialExpenseForm(safePlanId),
+  const defaultMeId = useMemo(
+    () => members.find((member) => member.username === "나")?.memberId ?? members[0]?.memberId,
+    [members],
   );
-  const [selectedPayerIds, setSelectedPayerIds] = useState<number[]>([]);
-  const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>([]);
+
+  const [form, setForm] = useState<ExpenseFormState>(() => createInitialExpenseForm(safePlanId));
+  const [selectedCategoryUi, setSelectedCategoryUi] = useState<ExpenseCategoryUiValue | "">("");
+  // 현재 사용자와 플랜 멤버를 매칭할 API가 아직 없어서 mock 기준 "나"를 기본 선택합니다.
+  const [selectedPayerIds, setSelectedPayerIds] = useState<number[]>(() => (defaultMeId ? [defaultMeId] : []));
+  const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>(() => (defaultMeId ? [defaultMeId] : []));
+  const [memo, setMemo] = useState("");
+  const [isPrivateView, setIsPrivateView] = useState(false);
   const [receiptFileName, setReceiptFileName] = useState<string | null>(null);
   const [selectedReceiptFile, setSelectedReceiptFile] = useState<File | null>(null);
   const [isReceiptPreviewOpen, setIsReceiptPreviewOpen] = useState(false);
@@ -144,12 +160,10 @@ export function ExpenseCreateView() {
     nextPayerIds: number[],
     nextParticipantIds: number[],
   ) => {
+    // 총 금액 변경 시 결제한 사람/함께한 사람 분담 금액을 동일한 규칙으로 다시 계산합니다.
     const totalAmount = toNumberAmount(nextTotalAmount);
     const nextPayers: ExpensePayerDto[] = splitAmount(totalAmount, nextPayerIds);
-    const nextParticipants: ExpenseParticipantDto[] = splitAmount(
-      totalAmount,
-      nextParticipantIds,
-    );
+    const nextParticipants: ExpenseParticipantDto[] = splitAmount(totalAmount, nextParticipantIds);
     setForm((prev) => ({
       ...prev,
       totalAmount: nextTotalAmount,
@@ -161,21 +175,17 @@ export function ExpenseCreateView() {
   const handleOcrCompleted = useCallback((event: OcrSseEvent, receiptUrl?: string) => {
     try {
       const draft = mapOcrEventToReceiptDraft(event, receiptUrl);
-
       setOcrDraft(draft);
       setReceiptAnalyzeStep("review");
       setIsReceiptPreviewOpen(false);
       setIsOcrReviewOpen(true);
       setCurrentOcrJobId(null);
-
       ocrSubscriptionRef.current?.close();
       ocrSubscriptionRef.current = null;
     } catch (error) {
       console.error("OCR 결과 변환 실패", error);
       setReceiptAnalyzeStep("error");
-      setReceiptUploadError(
-        "영수증 결과를 읽는 중 문제가 발생했어요. 직접 입력해 주세요.",
-      );
+      setReceiptUploadError("영수증 결과를 읽는 중 문제가 발생했어요. 직접 입력해 주세요.");
       setCurrentOcrJobId(null);
       ocrSubscriptionRef.current?.close();
       ocrSubscriptionRef.current = null;
@@ -186,16 +196,13 @@ export function ExpenseCreateView() {
     console.error("OCR 분석 실패", event);
     removePendingOcrJob(safePlanId);
     setReceiptAnalyzeStep("error");
-    setReceiptUploadError(
-      "영수증을 읽지 못했어요. 사진을 다시 선택하거나 직접 입력해 주세요.",
-    );
+    setReceiptUploadError("영수증을 읽지 못했어요. 사진을 다시 선택하거나 직접 입력해 주세요.");
     setCurrentOcrJobId(null);
     ocrSubscriptionRef.current?.close();
     ocrSubscriptionRef.current = null;
   }, [safePlanId]);
 
   const startOcrSseSubscription = useCallback((ocrJobId: string, receiptUrl?: string) => {
-    // 기존 SSE 연결이 있으면 먼저 닫아 중복 수신을 방지합니다.
     ocrSubscriptionRef.current?.close();
 
     ocrSubscriptionRef.current = subscribeOcrResult({
@@ -205,7 +212,6 @@ export function ExpenseCreateView() {
       onError: (error) => {
         console.error("OCR SSE 연결 오류", error);
 
-        // 반복 polling은 하지 않고 fallback API를 1회만 조회합니다.
         void (async () => {
           try {
             const fallbackResult = await getOcrResult(ocrJobId);
@@ -239,7 +245,6 @@ export function ExpenseCreateView() {
 
     const restorePendingOcrJob = async () => {
       try {
-        // pending job이 있으면 우선 폼 상태를 복구해 사용자가 맥락을 잃지 않게 합니다.
         setReceiptAnalyzeStep("waiting-result");
         setCurrentOcrJobId(pendingJob.ocrJobId);
         setForm((prev) => ({
@@ -265,7 +270,6 @@ export function ExpenseCreateView() {
           return;
         }
 
-        // 아직 처리 중이면 SSE를 재구독해서 완료/실패 이벤트를 이어서 받습니다.
         startOcrSseSubscription(pendingJob.ocrJobId, pendingJob.receiptUrl);
       } catch (error) {
         console.error("pending OCR job 복구 실패", error);
@@ -273,9 +277,7 @@ export function ExpenseCreateView() {
 
         if (!isCancelled) {
           setReceiptAnalyzeStep("error");
-          setReceiptUploadError(
-            "이전 영수증 분석 결과를 불러오지 못했어요. 다시 시도해 주세요.",
-          );
+          setReceiptUploadError("이전 영수증 분석 결과를 불러오지 못했어요. 다시 시도해 주세요.");
         }
       }
     };
@@ -285,18 +287,12 @@ export function ExpenseCreateView() {
     return () => {
       isCancelled = true;
     };
-  }, [
-    handleOcrCompleted,
-    handleOcrFailed,
-    safePlanId,
-    startOcrSseSubscription,
-  ]);
+  }, [handleOcrCompleted, handleOcrFailed, safePlanId, startOcrSseSubscription]);
 
   const handleConfirmOcrDraft = (draft: ReceiptOcrDraft) => {
+    // OCR 반영 시에도 기존 분담 구조를 유지하고, 선택된 멤버 기준으로만 금액을 재분배합니다.
     const nextPayers: ExpensePayerDto[] =
-      selectedPayerIds.length > 0
-        ? splitAmount(draft.totalAmount, selectedPayerIds)
-        : form.payers;
+      selectedPayerIds.length > 0 ? splitAmount(draft.totalAmount, selectedPayerIds) : form.payers;
     const nextParticipants: ExpenseParticipantDto[] =
       selectedParticipantIds.length > 0
         ? splitAmount(draft.totalAmount, selectedParticipantIds)
@@ -316,13 +312,16 @@ export function ExpenseCreateView() {
         quantity: item.quantity ?? 1,
         discountAmount: item.discountAmount,
         unitPrice: item.unitPrice,
+        participantMemberIds: selectedParticipantIds,
+        participantAmounts: {},
+        isParticipantAmountOpen: false,
+        isEditingMeta: false,
       })),
       payers: nextPayers,
       participants: nextParticipants,
       category: prev.category || "OTHER",
     }));
 
-    // 최종 반영이 끝나면 pending job을 제거합니다.
     removePendingOcrJob(safePlanId);
     setOcrDraft(null);
     setIsOcrReviewOpen(false);
@@ -330,8 +329,9 @@ export function ExpenseCreateView() {
     setReceiptAnalyzeStep("preview");
   };
 
-  const handleCategoryChange = (nextCategory: NonNullable<ExpenseFormState["category"]>) => {
-    setForm((prev) => ({ ...prev, category: nextCategory }));
+  const handleCategoryChange = (nextCategory: ExpenseCategoryUiValue) => {
+    setSelectedCategoryUi(nextCategory);
+    setForm((prev) => ({ ...prev, category: toPayloadCategory(nextCategory) }));
   };
 
   const handleTotalAmountChange = (value: string) => {
@@ -343,11 +343,19 @@ export function ExpenseCreateView() {
     const nextSelectedIds = selectedPayerIds.includes(memberId)
       ? selectedPayerIds.filter((id) => id !== memberId)
       : [...selectedPayerIds, memberId];
+
+    // 결제자를 선택하면 함께한 사람에도 자동 포함합니다.
+    const nextParticipants = selectedParticipantIds.includes(memberId)
+      ? selectedParticipantIds
+      : [...selectedParticipantIds, memberId];
+
     setSelectedPayerIds(nextSelectedIds);
-    updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds);
+    setSelectedParticipantIds(nextParticipants);
+    updateDistribution(form.totalAmount, nextSelectedIds, nextParticipants);
   };
 
   const handleParticipantToggle = (memberId: number) => {
+    // 함께한 사람 선택 해제는 결제자 선택 상태와 분리해 처리합니다.
     const nextSelectedIds = selectedParticipantIds.includes(memberId)
       ? selectedParticipantIds.filter((id) => id !== memberId)
       : [...selectedParticipantIds, memberId];
@@ -361,12 +369,14 @@ export function ExpenseCreateView() {
       itemName: "",
       totalPrice: "",
       quantity: 1,
+      discountAmount: 0,
+      participantMemberIds: selectedParticipantIds,
+      participantAmounts: {},
+      isParticipantAmountOpen: false,
+      isEditingMeta: true,
     };
 
-    setForm((prev) => ({
-      ...prev,
-      items: [...prev.items, nextItem],
-    }));
+    setForm((prev) => ({ ...prev, items: [...prev.items, nextItem] }));
   };
 
   const handleRemoveItem = (index: number) => {
@@ -378,8 +388,16 @@ export function ExpenseCreateView() {
 
   const handleChangeItem = (
     index: number,
-    field: "itemName" | "totalPrice" | "quantity",
-    value: string | number | "",
+    field:
+      | "itemName"
+      | "totalPrice"
+      | "quantity"
+      | "discountAmount"
+      | "participantMemberIds"
+      | "participantAmounts"
+      | "isParticipantAmountOpen"
+      | "isEditingMeta",
+    value: string | number | "" | number[] | Record<number, string> | boolean,
   ) => {
     setForm((prev) => ({
       ...prev,
@@ -389,19 +407,7 @@ export function ExpenseCreateView() {
     }));
   };
 
-  const handleDecreaseQuantity = (index: number) => {
-    const currentQuantity = Number(form.items[index]?.quantity || 1);
-    const nextQuantity = Math.max(1, currentQuantity - 1);
-    handleChangeItem(index, "quantity", nextQuantity);
-  };
-
-  const handleIncreaseQuantity = (index: number) => {
-    const currentQuantity = Number(form.items[index]?.quantity || 1);
-    handleChangeItem(index, "quantity", currentQuantity + 1);
-  };
-
   const handleReceiptFileSelected = (file: File | null) => {
-    // 새 파일 선택 시 이전 pending OCR job을 정리합니다.
     removePendingOcrJob(safePlanId);
     setReceiptFileName(file?.name ?? null);
     setSelectedReceiptFile(file);
@@ -413,7 +419,6 @@ export function ExpenseCreateView() {
     ocrSubscriptionRef.current?.close();
     ocrSubscriptionRef.current = null;
 
-    // 새로운 파일 선택 시 이전 OCR 결과 필드를 정리합니다.
     setForm((prev) => ({
       ...prev,
       receiptKey: undefined,
@@ -435,7 +440,6 @@ export function ExpenseCreateView() {
 
     try {
       setReceiptUploadError(null);
-
       setReceiptAnalyzeStep("uploading");
       const uploadResult = await uploadTempReceipt(selectedReceiptFile);
 
@@ -456,7 +460,7 @@ export function ExpenseCreateView() {
       const ocrJobId = resolveOcrJobId(scanResult);
       setCurrentOcrJobId(ocrJobId);
 
-      // 화면 이탈/새로고침 이후에도 결과를 복구할 수 있도록 pending job을 저장합니다.
+      // 새로고침/이탈 이후에도 같은 OCR 작업을 복구할 수 있도록 pending job을 저장합니다.
       const pendingJob: PendingOcrJob = {
         planId: safePlanId,
         receiptKey: uploadResult.receiptKey,
@@ -467,20 +471,14 @@ export function ExpenseCreateView() {
       };
       savePendingOcrJob(pendingJob);
 
-      setForm((prev) => ({
-        ...prev,
-        ocrJobId,
-      }));
-
+      setForm((prev) => ({ ...prev, ocrJobId }));
       setReceiptAnalyzeStep("waiting-result");
       startOcrSseSubscription(ocrJobId, uploadResult.receiptUrl);
     } catch (error) {
       console.error("영수증 업로드 또는 OCR 요청 실패", error);
       setReceiptAnalyzeStep("error");
       setCurrentOcrJobId(null);
-      setReceiptUploadError(
-        "죄송합니다. 사진 등록 오류가 있습니다. 조금 있다 다시 시도해 주세요.",
-      );
+      setReceiptUploadError("죄송합니다. 사진 등록 오류가 있습니다. 조금 있다 다시 시도해 주세요.");
     }
   };
 
@@ -520,15 +518,15 @@ export function ExpenseCreateView() {
     if (isSubmitting) return;
     try {
       setIsSubmitting(true);
+      // 최종 저장 직전에 폼 상태를 API 요청 DTO로 변환합니다.
+      // 실제 payload 필드 정합성은 toExpenseCreateRequest에서 검증/매핑합니다.
       const requestBody = toExpenseCreateRequest(form);
       const response = await createExpense(requestBody);
       console.log("ExpenseCreateResponse", response);
       setFormError(null);
       router.push(`/plans/${form.planId}`);
     } catch (error) {
-      setFormError(
-        error instanceof Error ? error.message : "지출 저장에 실패했습니다.",
-      );
+      setFormError(error instanceof Error ? error.message : "지출 저장에 실패했습니다.");
     } finally {
       setIsSubmitting(false);
     }
@@ -537,48 +535,41 @@ export function ExpenseCreateView() {
   const totalAmountValue = toNumberAmount(form.totalAmount);
   const payerTotal = form.payers.reduce((sum, payer) => sum + payer.amount, 0);
   const participantTotal = form.participants.reduce((sum, participant) => sum + participant.amount, 0);
-  const itemTotal = form.items.reduce((sum, item) => {
-    const price = parseAmountInput(item.totalPrice);
-    return Number.isFinite(price) ? sum + price : sum;
-  }, 0);
+  const itemTotal = form.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0);
   const hasUploadedReceipt = Boolean(receiptUploadResult?.receiptKey);
   const shouldShowItemMismatchWarning = form.items.length > 0 && itemTotal !== totalAmountValue;
+  const originalTotalAmount =
+    form.totalDiscountAmount > 0 ? totalAmountValue + form.totalDiscountAmount : null;
 
   return (
     <AppShell className="bg-[#f9fafb]">
       <DetailHeader
-        title="지출 입력"
+        title="지출 추가"
         className="h-[61px] border-b border-[#e5e7eb] bg-white"
         onBack={() => router.back()}
       />
 
       <main className="flex-1 overflow-y-auto px-5 py-8">
-        <div className="flex flex-col gap-4 pb-24">
+        <div className="mx-auto flex w-full max-w-[var(--app-max-width)] flex-col gap-8 pb-28">
           <ReceiptScanButton
             fileName={receiptFileName}
             onFileSelected={handleReceiptFileSelected}
             openRequestKey={receiptScanOpenRequestKey}
           />
           {hasUploadedReceipt ? (
-            <p className="px-1 text-xs text-muted-foreground">
-              영수증 업로드 및 OCR 분석 요청이 완료되었습니다.
-            </p>
+            <p className="px-1 text-xs text-muted-foreground">영수증 업로드 및 OCR 분석 요청이 완료되었습니다.</p>
           ) : null}
           {currentOcrJobId && receiptAnalyzeStep === "waiting-result" ? (
-            <p className="px-1 text-xs text-muted-foreground">
-              OCR 처리 중... (Job ID: {currentOcrJobId})
-            </p>
+            <p className="px-1 text-xs text-muted-foreground">OCR 처리 중... (Job ID: {currentOcrJobId})</p>
           ) : null}
 
           <section className="flex flex-col gap-3">
-            <p className="text-sm font-medium text-[#364153]">
-              카테고리 <span className="text-[#fb2c36]">*</span>
-            </p>
-            <CategorySelector value={form.category} onChange={handleCategoryChange} />
+            <p className="text-sm font-medium text-[#364153]">카테고리 <span className="text-[#fb2c36]">*</span></p>
+            <CategorySelector value={selectedCategoryUi} onChange={handleCategoryChange} />
           </section>
 
           <section className="flex flex-col gap-2">
-            <p className="text-sm font-medium text-[#364153]">지출 제목</p>
+            <p className="text-sm font-medium text-[#364153]">제목</p>
             <input
               value={form.title}
               placeholder="예: 저녁 식사"
@@ -588,7 +579,12 @@ export function ExpenseCreateView() {
           </section>
 
           <section className="flex flex-col gap-2">
-            <p className="text-sm font-medium text-[#364153]">총 금액</p>
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-[#364153]">총 금액</p>
+              {originalTotalAmount ? (
+                <p className="text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()})</p>
+              ) : null}
+            </div>
             <input
               type="text"
               inputMode="numeric"
@@ -601,25 +597,21 @@ export function ExpenseCreateView() {
 
           <section className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-2">
-              <p className="text-sm font-medium text-[#364153]">결제 일시</p>
+              <p className="text-sm font-medium text-[#364153]">날짜/시간</p>
               <input
                 type="datetime-local"
                 value={form.expenseDate}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, expenseDate: event.target.value }))
-                }
+                onChange={(event) => setForm((prev) => ({ ...prev, expenseDate: event.target.value }))}
                 className="h-12 w-full min-w-0 rounded-2xl bg-[#f3f3f5] px-2 text-[12px] text-[#364153] outline-none"
               />
             </div>
 
             <div className="flex flex-col gap-2">
-              <p className="text-sm font-medium text-[#364153]">지출 장소</p>
+              <p className="text-sm font-medium text-[#364153]">장소</p>
               <input
                 value={form.locationName}
                 placeholder="예: 명동 성심당"
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, locationName: event.target.value }))
-                }
+                onChange={(event) => setForm((prev) => ({ ...prev, locationName: event.target.value }))}
                 className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
               />
             </div>
@@ -627,53 +619,69 @@ export function ExpenseCreateView() {
 
           <section className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-[20px] font-bold text-[#101828]">결제자 선택</h2>
-              <p className="text-sm text-[#6a7282]">
-                {selectedPayerIds.length === 0 ? "선택 없음" : `${selectedPayerIds.length}명 선택`}{" "}
-                {payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원
-              </p>
+              <h2 className="text-[20px] font-bold text-[#101828]">결제한 사람</h2>
+              <p className="text-sm text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
             </div>
-            <PayerSelector
-              members={members}
-              selectedMemberIds={selectedPayerIds}
-              onToggle={handlePayerToggle}
-            />
+            <PayerSelector members={members} selectedMemberIds={selectedPayerIds} onToggle={handlePayerToggle} />
           </section>
 
           <section className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-[20px] font-bold text-[#101828]">참여자 선택</h2>
-              <p className="text-sm text-[#6a7282]">
-                {participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원
-              </p>
+              <h2 className="text-[20px] font-bold text-[#101828]">함께한 사람</h2>
+              <p className="text-sm text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
             </div>
-            <ParticipantSelector
-              members={members}
-              selectedMemberIds={selectedParticipantIds}
-              onToggle={handleParticipantToggle}
-            />
+            <ParticipantSelector members={members} selectedMemberIds={selectedParticipantIds} onToggle={handleParticipantToggle} />
           </section>
 
           <section className="flex flex-col gap-3">
             <h2 className="text-[20px] font-bold text-[#101828]">
-              품목 목록{" "}
-              <span className="text-sm font-medium text-[#6a7282]">
-                {itemTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원
-              </span>
+              세부 내역 <span className="text-sm font-medium text-[#6a7282]">{itemTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
             </h2>
             {shouldShowItemMismatchWarning ? (
-              <p className="text-xs text-[#f79009]">
-                품목 합계와 총 금액이 다릅니다. 저장 전 금액을 다시 확인해 주세요.
-              </p>
+              <p className="text-xs text-[#f79009]">세부 내역 합계와 총 금액이 다릅니다. 저장 전 금액을 다시 확인해 주세요.</p>
             ) : null}
             <ExpenseItemEditor
               items={form.items}
+              members={members}
+              defaultParticipantIds={selectedParticipantIds}
               onAddItem={handleAddItem}
               onRemoveItem={handleRemoveItem}
-              onDecreaseQuantity={handleDecreaseQuantity}
-              onIncreaseQuantity={handleIncreaseQuantity}
               onChangeItem={handleChangeItem}
             />
+          </section>
+
+          <section className="flex flex-col gap-2">
+            <p className="text-sm font-medium text-[#364153]">전체 할인 금액</p>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={formatAmountInput(String(form.totalDiscountAmount || ""))}
+              placeholder="전체 할인 받은 금액이 있다면 작성해주세요"
+              onChange={(event) => setForm((prev) => ({ ...prev, totalDiscountAmount: Number(onlyDigits(event.target.value) || "0") }))}
+              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+            />
+          </section>
+
+          <section className="flex flex-col gap-2">
+            <p className="text-sm font-medium text-[#364153]">메모</p>
+            <input
+              value={memo}
+              placeholder="메모를 입력하세요"
+              onChange={(event) => setMemo(event.target.value)}
+              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+            />
+          </section>
+
+          <section className="flex items-center justify-between rounded-2xl bg-white p-4">
+            <p className="text-sm font-medium text-[#364153]">나만 보기</p>
+            <button
+              type="button"
+              onClick={() => setIsPrivateView((prev) => !prev)}
+              className={`flex h-7 w-12 items-center rounded-full p-1 transition ${isPrivateView ? "bg-[#55d2c3]" : "bg-[#d1d5db]"}`}
+              aria-label="나만 보기"
+            >
+              <span className={`size-5 rounded-full bg-white transition ${isPrivateView ? "translate-x-5" : "translate-x-0"}`} />
+            </button>
           </section>
         </div>
       </main>

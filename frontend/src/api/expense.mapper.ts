@@ -1,6 +1,7 @@
 import type {
   ExpenseCreateRequest,
   ExpenseFormState,
+  ExpenseUpdateRequest,
   OcrSseEvent,
   RawOcrItemPayload,
   RawOcrPayload,
@@ -117,10 +118,45 @@ export function toExpenseCreateRequest(
 
     payers: form.payers,
     participants: form.participants,
+    // 세부 내역에는 화면 전용 상태(참여자 칩/세부 금액 입력 UI)가 섞일 수 있어
+    // 저장 payload에는 백엔드 DTO 필드만 명시적으로 매핑합니다.
     items: form.items.map((item) => ({
-      ...item,
+      itemName: item.itemName.trim(),
       totalPrice: parseAmountInput(item.totalPrice),
       quantity: item.quantity === undefined ? undefined : Number(item.quantity),
+      discountAmount: item.discountAmount,
+      unitPrice: item.unitPrice,
+    })),
+    ocrJobId: form.ocrJobId,
+  };
+}
+
+export function toExpenseUpdateRequest(
+  form: ExpenseFormState,
+  version: number,
+): ExpenseUpdateRequest {
+  validateExpenseForm(form);
+
+  // 백엔드 ExpenseUpdateRequest DTO에는 locationName/latitude/longitude 필드가 없어
+  // 수정 payload에는 장소 관련 값을 포함하지 않습니다.
+
+  // 수정 payload도 생성 payload와 동일하게 UI 전용 상태를 제외하고 DTO 필드만 보냅니다.
+  return {
+    version,
+    title: form.title.trim(),
+    category: form.category as ExpenseUpdateRequest["category"],
+    totalAmount: parseAmountInput(form.totalAmount),
+    totalDiscountAmount: form.totalDiscountAmount,
+    expenseDate: new Date(form.expenseDate).toISOString(),
+    receiptUrl: form.receiptUrl,
+    payers: form.payers,
+    participants: form.participants,
+    items: form.items.map((item) => ({
+      itemName: item.itemName.trim(),
+      totalPrice: parseAmountInput(item.totalPrice),
+      quantity: item.quantity === undefined ? undefined : Number(item.quantity),
+      discountAmount: item.discountAmount,
+      unitPrice: item.unitPrice,
     })),
     ocrJobId: form.ocrJobId,
   };

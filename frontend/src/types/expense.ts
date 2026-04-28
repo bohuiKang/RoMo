@@ -61,6 +61,10 @@ export interface ExpenseItemFormDto {
   quantity?: number | "";
   discountAmount?: number;
   unitPrice?: number;
+  participantMemberIds?: number[];
+  participantAmounts?: Record<number, string>;
+  isParticipantAmountOpen?: boolean;
+  isEditingMeta?: boolean;
 }
 
 /**

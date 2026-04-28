@@ -7,6 +7,7 @@ import Image from "next/image";
 import { ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { useAuthStore } from "@/stores/auth.store";
+import { getPostLoginPath } from "@/lib/auth/getPostLoginPath";
 
 export default function Home() {
   const router = useRouter();
@@ -14,7 +15,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!isLoading && user) {
-      router.replace("/plans");
+      router.replace(getPostLoginPath(user.role));
     }
   }, [user, isLoading, router]);
 

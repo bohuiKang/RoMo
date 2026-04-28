@@ -106,12 +106,25 @@ export function MemberRoleView() {
       return;
     }
 
+    // 임시 멤버(userId === null)는 팀장 위임 불가
+    if (member.userId === null || member.memberType === "TEMP") {
+      alert("임시 멤버에게는 팀장 권한을 위임할 수 없습니다.");
+      return;
+    }
+
     setSelectedMember(member);
     setConfirmOpen(true);
   };
 
   const handleConfirmRoleChange = async () => {
     if (!selectedMember || !planId) return;
+
+    // userId가 null이면 API 요청 불가 (방어 처리)
+    if (selectedMember.userId === null) {
+      alert("해당 멤버에게는 팀장 권한을 위임할 수 없습니다.");
+      setConfirmOpen(false);
+      return;
+    }
 
     const previousMembers = [...viewState.members];
 
@@ -127,7 +140,7 @@ export function MemberRoleView() {
       }));
 
       setConfirmOpen(false);
-      await transferPlanOwner(planId, selectedMember.userId!);
+      await transferPlanOwner(planId, selectedMember.userId);
       alert("팀장 권한이 성공적으로 위임되었습니다.");
     } catch (error) {
       console.error("[Owner Transfer Error]", error);
@@ -212,7 +225,7 @@ export function MemberRoleView() {
               className={cn(
                 "flex items-center gap-2 border-b-2 px-4 py-3 text-[15px] font-bold transition-all",
                 activeTab === "members" 
-                  ? "border-[#007aff] text-[#007aff]" 
+                  ? "border-primary text-primary" 
                   : "border-transparent text-[#99a1af]"
               )}
             >
@@ -224,7 +237,7 @@ export function MemberRoleView() {
               className={cn(
                 "flex items-center gap-2 border-b-2 px-4 py-3 text-[15px] font-bold transition-all",
                 activeTab === "permissions" 
-                  ? "border-[#007aff] text-[#007aff]" 
+                  ? "border-primary text-primary" 
                   : "border-transparent text-[#99a1af]"
               )}
             >
@@ -240,7 +253,7 @@ export function MemberRoleView() {
                   <div className="mb-4 flex items-center justify-between px-1">
                     <span className="text-[14px] font-bold text-[#6a7282]">참여 인원 {viewState.members.length}명</span>
                     {isCurrentUserOwner && (
-                      <span className="text-[12px] text-[#007aff] font-medium">클릭하여 팀장 위임</span>
+                      <span className="text-[12px] text-primary font-medium">클릭하여 팀장 위임</span>
                     )}
                   </div>
                   
@@ -252,7 +265,7 @@ export function MemberRoleView() {
                         onClick={() => handleMemberClick(member)}
                         className={cn(
                           "flex w-full items-center gap-4 py-4 transition first:pt-0 last:pb-0",
-                          isCurrentUserOwner && !member.owner && "hover:bg-[#f9fafb] active:scale-[0.98]"
+                          isCurrentUserOwner && !member.owner && member.memberType === "REAL" && "hover:bg-[#f9fafb] active:scale-[0.98]"
                         )}
                       >
                         <Avatar
@@ -266,12 +279,14 @@ export function MemberRoleView() {
                             {member.username}
                             {member.username === user?.username && " (나)"}
                           </span>
-                          <span className="text-[13px] text-[#6a7282]">{member.owner ? "방장" : "팀원"}</span>
+                          <span className="text-[13px] text-[#6a7282]">
+                            {member.owner ? "방장" : member.memberType === "TEMP" ? "임시 멤버" : "팀원"}
+                          </span>
                         </div>
 
                         {member.owner && (
-                          <div className="rounded-full bg-[#eefaff] px-3 py-1">
-                            <span className="text-[12px] font-bold text-[#007aff]">Owner</span>
+                          <div className="rounded-full bg-primary/10 px-3 py-1">
+                            <span className="text-[12px] font-bold text-primary">Owner</span>
                           </div>
                         )}
                       </button>
@@ -279,10 +294,10 @@ export function MemberRoleView() {
                   </div>
                 </div>
 
-                <div className="rounded-[24px] bg-[#f0f7ff] p-5">
+                <div className="rounded-[24px] bg-primary/10 p-5">
                   <div className="flex gap-3">
-                    <Info className="size-5 text-[#007aff] shrink-0" />
-                    <p className="text-[13px] leading-relaxed text-[#007aff]">
+                    <Info className="size-5 text-primary shrink-0" />
+                    <p className="text-[13px] leading-relaxed text-primary">
                       팀장(Owner)은 플랜을 삭제하거나 멤버 권한을 위임할 수 있습니다. 위임하면 본인은 팀원으로 변경됩니다.
                     </p>
                   </div>
@@ -304,7 +319,7 @@ export function MemberRoleView() {
                       disabled={!isCurrentUserOwner || isToggling}
                       className={cn(
                         "relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full transition-colors focus:outline-none",
-                        viewState.plan.publicEditAllowed ? "bg-[#007aff]" : "bg-[#e5e7eb]",
+                        viewState.plan.publicEditAllowed ? "bg-primary" : "bg-[#e5e7eb]",
                         (!isCurrentUserOwner || isToggling) && "opacity-50 cursor-not-allowed"
                       )}
                     >

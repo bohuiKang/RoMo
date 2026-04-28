@@ -1,0 +1,14 @@
+# infra/monitoring/grafana/provisioning/dashboards/dashboards.yml
+# Grafana가 지정된 디렉터리의 대시보드 JSON 파일을 자동으로 불러오도록 정의하는 설정 파일입니다.
+
+apiVersion: 1
+
+providers:
+  - name: Default
+    orgId: 1
+    folder: ""
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

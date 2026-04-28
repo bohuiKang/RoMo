@@ -120,3 +120,15 @@ romo:
         email: ${TEST_USER_EMAIL:test@romo.com}
         password: ${TEST_USER_PASSWORD:test1234}
         username: ${TEST_USER_USERNAME:테스트유저}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}

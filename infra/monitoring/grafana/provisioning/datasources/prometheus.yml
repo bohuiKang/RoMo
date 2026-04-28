@@ -1,0 +1,13 @@
+# infra/monitoring/grafana/provisioning/datasources/prometheus.yml
+# Grafana가 Prometheus를 기본 데이터 소스로 자동 등록하도록 정의하는 설정 파일입니다.
+
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: true

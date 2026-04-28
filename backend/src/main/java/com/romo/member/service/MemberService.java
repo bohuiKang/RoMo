@@ -48,6 +48,7 @@ public class MemberService {
     private final PlanService planService;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
+    private final com.romo.user.service.ProfileImageService profileImageService;
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final String INVITE_URL_PREFIX = "https://zeromemo.site/invite/";
@@ -57,10 +58,12 @@ public class MemberService {
         validateActiveMemberOrOwner(plan, currentUserId);
 
         return memberRepository.findActiveMembersWithUsersByPlanId(planId).stream()
-                .map(row -> MemberResponse.from(
-                        (Member) row[0],
-                        (User) row[1],
-                        plan.getOwnerId()))
+                .map(row -> {
+                    Member m = (Member) row[0];
+                    User u = (User) row[1];
+                    String profileImageUrl = (u != null) ? profileImageService.getPresignedUrl(u.getProfileImageUrl()) : null;
+                    return MemberResponse.from(m, u, plan.getOwnerId(), profileImageUrl);
+                })
                 .toList();
     }
 
@@ -81,13 +84,18 @@ public class MemberService {
         List<Object[]> activeMemberRows = memberRepository.findActiveMembersWithUsersByPlanId(plan.getId());
 
         List<InvitePreviewMemberResponse> members = activeMemberRows.stream()
-                .map(row -> InvitePreviewMemberResponse.from((Member) row[0], (User) row[1]))
+                .map(row -> {
+                    Member m = (Member) row[0];
+                    User u = (User) row[1];
+                    String profileImageUrl = (u != null) ? profileImageService.getPresignedUrl(u.getProfileImageUrl()) : null;
+                    return InvitePreviewMemberResponse.from(m, u, profileImageUrl);
+                })
                 .toList();
 
         List<InvitePreviewMemberResponse> selectableTempMembers = activeMemberRows.stream()
                 .map(row -> (Member) row[0])
                 .filter(member -> member.getType() == MemberType.TEMP && member.getUserId() == null)
-                .map(member -> InvitePreviewMemberResponse.from(member, null))
+                .map(member -> InvitePreviewMemberResponse.from(member, null, null))
                 .toList();
 
         return InvitePreviewResponse.builder()
@@ -200,7 +208,8 @@ public class MemberService {
             );
         }
 
-        return MemberResponse.from(member, user, plan.getOwnerId());
+        String profileImageUrl = (user != null) ? profileImageService.getPresignedUrl(user.getProfileImageUrl()) : null;
+        return MemberResponse.from(member, user, plan.getOwnerId(), profileImageUrl);
     }
 
     @Transactional
@@ -240,7 +249,7 @@ public class MemberService {
         validateOwner(plan, currentUserId);
 
         Member tempMember = memberRepository.save(Member.createTemp(planId, request.getDisplayName()));
-        return MemberResponse.from(tempMember, null, plan.getOwnerId());
+        return MemberResponse.from(tempMember, null, plan.getOwnerId(), null);
     }
 
     @Transactional
@@ -251,7 +260,7 @@ public class MemberService {
         Member tempMember = getTempMember(planId, memberId);
         tempMember.updateTempName(request.getDisplayName());
 
-        return MemberResponse.from(tempMember, null, plan.getOwnerId());
+        return MemberResponse.from(tempMember, null, plan.getOwnerId(), null);
     }
 
     @Transactional

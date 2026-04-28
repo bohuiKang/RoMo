@@ -85,7 +85,7 @@ public class PlanService {
                 .build());
         log.info("[플랜 생성] 완료 (UserId: {}, PlanId: {})", userId, savedPlan.getId());
 
-        return PlanDetailResponse.from(savedPlan);
+        return PlanDetailResponse.from(savedPlan, planThumbnailService.getPresignedUrl(savedPlan.getThumbnail()));
     }
 
     /**

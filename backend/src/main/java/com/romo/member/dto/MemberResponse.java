@@ -36,19 +36,18 @@ public class MemberResponse {
     @Schema(description = "나간 시각", type = "string", example = "2026-04-22T12:00:00")
     private LocalDateTime leftAt;
 
-    public static MemberResponse from(Member member, User user, Long ownerId) {
+    public static MemberResponse from(Member member, User user, Long ownerId, String profileImageUrl) {
         if (member == null) {
             throw new IllegalArgumentException("member must not be null");
         }
 
         String displayUsername = (member.getDisplayName() != null) ? member.getDisplayName() : (user != null ? user.getUsername() : null);
-        String profileImg = (user != null) ? user.getProfileImageUrl() : null;
 
         return MemberResponse.builder()
                 .memberId(member.getId())
                 .userId(member.getUserId())
                 .username(displayUsername)
-                .profileImageUrl(profileImg)
+                .profileImageUrl(profileImageUrl)
                 .memberType(member.getType() != null ? member.getType().name() : null)
                 .status(member.getStatus() != null ? member.getStatus().name() : null)
                 .owner(member.getUserId() != null && member.getUserId().equals(ownerId))

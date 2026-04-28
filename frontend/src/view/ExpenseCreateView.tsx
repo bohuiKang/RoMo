@@ -196,13 +196,18 @@ export function ExpenseCreateView() {
       // 1) 영수증 이미지를 임시 저장합니다.
       setReceiptAnalyzeStep("uploading");
       const uploadResult = await uploadTempReceipt(selectedReceiptFile);
+
+      if (!uploadResult.receiptKey) {
+        throw new Error("영수증 업로드 결과를 확인하지 못했습니다. 다시 시도해주세요.");
+      }
+
       setReceiptUploadResult(uploadResult);
 
-      // 추후 최종 저장 API에서 사용할 수 있도록 업로드 결과를 form에 반영합니다.
       setForm((prev) => ({
         ...prev,
         receiptKey: uploadResult.receiptKey,
         receiptUrl: uploadResult.receiptUrl,
+        ocrImageUrl: uploadResult.ocrImageUrl,
       }));
 
       // 2) 업로드된 영수증 키로 OCR 스캔 작업을 시작합니다.

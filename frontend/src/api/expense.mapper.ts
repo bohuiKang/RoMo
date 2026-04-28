@@ -126,6 +126,7 @@ export function toExpenseCreateRequest(
       quantity: item.quantity === undefined ? undefined : Number(item.quantity),
       discountAmount: item.discountAmount,
       unitPrice: item.unitPrice,
+      participants: mapItemParticipants(item),
     })),
     ocrJobId: form.ocrJobId,
   };
@@ -157,9 +158,37 @@ export function toExpenseUpdateRequest(
       quantity: item.quantity === undefined ? undefined : Number(item.quantity),
       discountAmount: item.discountAmount,
       unitPrice: item.unitPrice,
+      participants: mapItemParticipants(item),
     })),
     ocrJobId: form.ocrJobId,
   };
+}
+
+function mapItemParticipants(item: ExpenseFormState["items"][number]) {
+  const participantMemberIds = item.participantMemberIds ?? [];
+
+  if (participantMemberIds.length === 0) {
+    return undefined;
+  }
+
+  const participants = participantMemberIds
+    .map((memberId) => {
+      const rawAmount = item.participantAmounts?.[memberId];
+      const trimmedAmount =
+        typeof rawAmount === "string" ? rawAmount.trim() : "";
+
+      if (!trimmedAmount) {
+        return null;
+      }
+
+      return {
+        memberId,
+        amount: Number(trimmedAmount),
+      };
+    })
+    .filter((participant): participant is { memberId: number; amount: number } => participant !== null);
+
+  return participants.length > 0 ? participants : undefined;
 }
 
 function toNumber(value: unknown, fallback = 0): number {

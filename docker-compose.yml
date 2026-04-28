@@ -93,6 +93,11 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_ACCESS_EXPIRATION: ${JWT_ACCESS_EXPIRATION}
       JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION}
+      AWS_ACCESS_KEY: ${AWS_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_REGION: ${AWS_REGION}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
+      OCR_WEBHOOK_SECRET: ${OCR_WEBHOOK_SECRET}
     depends_on:
       postgres:
         condition: service_healthy
@@ -120,6 +125,17 @@ services:
     image: romo-ai
     container_name: ai-worker
     command: arq app.worker.settings.WorkerSettings
+    env_file:
+      - ./ai/.env
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  ocr-consumer:
+    image: romo-ai
+    container_name: ocr-consumer
+    command: python -m app.worker.ocr_consumer
     env_file:
       - ./ai/.env
     depends_on:

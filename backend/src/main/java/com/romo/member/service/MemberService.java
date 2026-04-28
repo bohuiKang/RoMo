@@ -230,11 +230,16 @@ public class MemberService {
                 .orElseThrow(() -> new CustomException(ErrorCode.MEMBER_NOT_FOUND));
 
         if (Objects.equals(plan.getOwnerId(), currentUserId)) {
-            long activeMemberCount = memberRepository.countByPlanIdAndStatus(planId, MemberStatus.ACTIVE);
-            if (activeMemberCount > 1) {
+            // 나를 제외한 '실제 유저(REAL)'가 있는지 확인
+            boolean hasOtherRealMembers = memberRepository.existsByPlanIdAndUserIdNotAndTypeAndStatus(
+                    planId, currentUserId, MemberType.REAL, MemberStatus.ACTIVE);
+
+            if (hasOtherRealMembers) {
+                // 실제 유저가 남아있다면 권한 위임 필요
                 throw new CustomException(ErrorCode.OWNER_LEAVE_NOT_ALLOWED);
             }
 
+            // 나 외에 실제 유저가 없다면 (TEMP 멤버만 있거나 나 혼자라면) 탈퇴 및 플랜 삭제
             member.leave();
             planService.deletePlanByMemberService(planId);
             return;

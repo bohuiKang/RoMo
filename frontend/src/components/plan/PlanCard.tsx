@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { CalendarDays, UserRound } from "lucide-react";
 
-import type { PlanSummaryResponse } from "@/types/plan";
+import { AvatarStack } from "@/components/ui/AvatarStack";
+import type { PlanCardModel } from "@/types/plan";
 
 // 플랜에 썸네일 이미지가 없을 때 사용할 기본 이미지 경로입니다.
 // 현재 public/images/plans/sample-trip.jpg 파일이 없다면 이미지가 깨질 수 있습니다.
@@ -27,7 +28,7 @@ function formatDateForLabel(value: string) {
  * - 종료일만 있으면: "26.12.13"
  * - 둘 다 없으면: "-"
  */
-function getDateLabel(plan: PlanSummaryResponse) {
+function getDateLabel(plan: PlanCardModel) {
   if (plan.planStart && plan.planEnd) {
     const start = formatDateForLabel(plan.planStart);
     const end = formatDateForLabel(plan.planEnd);
@@ -46,7 +47,7 @@ function getDateLabel(plan: PlanSummaryResponse) {
   return "-";
 }
 
-export function PlanCard({ plan }: { plan: PlanSummaryResponse }) {
+export function PlanCard({ plan }: { plan: PlanCardModel }) {
   // 백엔드 또는 mock 데이터에서 thumbnail이 오면 해당 이미지를 사용합니다.
   // thumbnail이 null이면 기본 이미지를 사용합니다.
   const imageUrl = plan.thumbnail ?? DEFAULT_PLAN_THUMBNAIL;
@@ -56,6 +57,13 @@ export function PlanCard({ plan }: { plan: PlanSummaryResponse }) {
 
   // 카드에 표시할 날짜 문구를 계산합니다.
   const dateLabel = getDateLabel(plan);
+  const memberLabel = plan.memberCount > 0 ? `${plan.memberCount}명 참여` : "멤버 정보 없음";
+  const avatarMembers = plan.members.map((member) => ({
+    id: String(member.memberId),
+    name: member.username || "멤버",
+    imageUrl: member.profileImageUrl ?? undefined,
+    variant: member.variant,
+  }));
 
   return (
     <Link href={`/plans/${plan.planId}`} className="block">
@@ -100,13 +108,21 @@ export function PlanCard({ plan }: { plan: PlanSummaryResponse }) {
 
               {/* 멤버 표시 영역 */}
               <div className="flex min-w-0 items-center gap-2 text-[#99a1af]">
-                <UserRound
-                  aria-hidden="true"
-                  className="size-3.5"
-                  strokeWidth={1.8}
-                />
-                <span className="text-[11px] leading-4 text-[#6a7282]">
-                  멤버 정보 없음
+                {avatarMembers.length > 0 ? (
+                  <AvatarStack
+                    members={avatarMembers}
+                    max={3}
+                    className="shrink-0"
+                  />
+                ) : (
+                  <UserRound
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0"
+                    strokeWidth={1.8}
+                  />
+                )}
+                <span className="truncate text-[11px] leading-4 text-[#6a7282]">
+                  {memberLabel}
                 </span>
               </div>
             </div>

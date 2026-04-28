@@ -1,10 +1,11 @@
-import { Avatar } from "@/components/ui/Avatar";
+import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
 import { cn } from "@/lib/utils/cn";
 
 type AvatarStackItem = {
   id: string;
   name: string;
   imageUrl?: string;
+  variant?: AvatarVariant;
 };
 
 type AvatarStackProps = {
@@ -25,12 +26,17 @@ export function AvatarStack({ members, max = 4, className }: AvatarStackProps) {
           key={member.id}
           name={member.name}
           imageUrl={member.imageUrl}
-          size="md"
-          className={cn(index > 0 && "-ml-2", "ring-2 ring-background")}
+          variant={member.variant}
+          size="sm"
+          className={cn(
+            "size-7 text-[11px]",
+            index > 0 && "-ml-1.5",
+            "ring-2 ring-background",
+          )}
         />
       ))}
       {hiddenCount > 0 ? (
-        <span className="-ml-2 inline-flex size-10 items-center justify-center rounded-full bg-surface-subtle text-sm font-semibold text-muted-foreground ring-2 ring-background">
+        <span className="ml-1 text-[11px] font-semibold leading-4 text-[#6a7282]">
           +{hiddenCount}
         </span>
       ) : null}

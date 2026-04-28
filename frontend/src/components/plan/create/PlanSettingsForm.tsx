@@ -1,6 +1,6 @@
 import { Info } from "lucide-react";
 import { Card } from "@/components/ui/Card";
-import { Input } from "@/components/ui/Input";
+import { formatAmountInput, onlyDigits } from "@/lib/numberFormat";
 import { PlanSettingRow } from "./PlanSettingRow";
 import { PlanBudgetAllocation } from "./PlanBudgetAllocation";
 import type { PlanMember } from "./PlanMemberForm";
@@ -15,6 +15,7 @@ type PlanSettingsFormProps = {
   members: PlanMember[];
   memberBudgets: Record<string, string>;
   onMemberBudgetChange: (memberId: string, amount: string) => void;
+  onEqualSplit: () => void;
   isBudgetValid: boolean;
   allowPersonalExpense: boolean;
   onAllowPersonalExpenseChange: (checked: boolean) => void;
@@ -32,6 +33,7 @@ export function PlanSettingsForm({
   members,
   memberBudgets,
   onMemberBudgetChange,
+  onEqualSplit,
   isBudgetValid,
   allowPersonalExpense,
   onAllowPersonalExpenseChange,
@@ -49,27 +51,11 @@ export function PlanSettingsForm({
 
       {useSharedFund && (
         <div className="flex flex-col gap-4 border-t border-border px-5 py-4">
-          {/* 통화 설정 — 현재 원화(KRW)만 지원하므로 주석 처리 */}
-          {/*
-          <div className="flex flex-col gap-2">
-            <label htmlFor="currency" className="text-sm font-medium text-foreground">
-              통화 설정
-            </label>
-            <select
-              id="currency"
-              className="h-14 w-full rounded-[var(--radius-md)] border border-border bg-surface px-4 text-base text-foreground outline-none focus:border-primary"
-            >
-              <option value="KRW">KRW(₩)</option>
-            </select>
-          </div>
-          */}
-
           {/* 예산 설정 */}
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 <span className="text-sm font-medium text-foreground">예산 설정</span>
-                {/* 공금 예산은 개인 소비 예산과 별도임을 안내 — 불필요 시 주석 처리 */}
                 <span title="공금 예산은 개인 소비 예산과 별도로 관리됩니다.">
                   <Info className="size-3.5 text-muted" />
                 </span>
@@ -79,30 +65,42 @@ export function PlanSettingsForm({
                 onClick={onShowDetailBudgetToggle}
                 className="text-xs font-medium text-primary hover:underline"
               >
-                세부 금액 설정
+                {showDetailBudget ? "세부금액 설정 취소" : "세부 금액 설정"}
               </button>
             </div>
-            <Input
+            <input
               type="text"
               inputMode="numeric"
               placeholder="예산을 입력해주세요."
-              value={budget ? Number(budget).toLocaleString("ko-KR") : ""}
-              onChange={(e) => {
-                const raw = e.target.value.replace(/[^0-9]/g, "");
-                onBudgetChange(raw);
-              }}
+              value={formatAmountInput(budget)}
+              onChange={(e) => onBudgetChange(onlyDigits(e.target.value))}
+              className={`h-14 w-full rounded-[var(--radius-md)] bg-[#f3f3f5] px-4 text-base text-[#364153] outline-none placeholder:text-[#9ca3af] ${
+                !Number(budget) ? "ring-1 ring-inset ring-[#ef4444]" : ""
+              }`}
             />
+            {!Number(budget) && (
+              <p className="text-sm text-danger">
+                공금 사용 시 예산 설정은 필수입니다.
+              </p>
+            )}
           </div>
 
-          {/* 세부 금액 설정 — 멤버별 예산 배분 */}
           {showDetailBudget && (
-            <PlanBudgetAllocation
-              totalBudget={budget}
-              members={members}
-              memberBudgets={memberBudgets}
-              onAmountChange={onMemberBudgetChange}
-              isValid={isBudgetValid}
-            />
+            <>
+              <PlanBudgetAllocation
+                totalBudget={budget}
+                members={members}
+                memberBudgets={memberBudgets}
+                onAmountChange={onMemberBudgetChange}
+                onEqualSplit={onEqualSplit}
+                isValid={isBudgetValid}
+              />
+              {!isBudgetValid && (
+                <p className="text-sm text-danger">
+                  금액 합계가 총 예산과 일치하지 않습니다.
+                </p>
+              )}
+            </>
           )}
         </div>
       )}

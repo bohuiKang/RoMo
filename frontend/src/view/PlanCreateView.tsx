@@ -92,24 +92,25 @@ export function PlanCreateView() {
     setMemberBudgets((prev) => ({ ...prev, [memberId]: amount }));
   }
 
+  function equalSplit(total: number) {
+    if (total <= 0 || normalizedMembers.length === 0) return;
+    const n = normalizedMembers.length;
+    const base = Math.floor(total / n);
+    const remainder = total - base * n;
+    const newBudgets: Record<string, string> = {};
+    normalizedMembers.forEach((m) => {
+      newBudgets[m.id] = m.isOwner ? String(base + remainder) : String(base);
+    });
+    setMemberBudgets(newBudgets);
+  }
+
   function handleShowDetailBudgetToggle() {
-    if (!showDetailBudget) {
-      const total = parseInt(budget, 10) || 0;
-      if (total > 0 && normalizedMembers.length > 0) {
-        const n = normalizedMembers.length;
-        const base = Math.floor(total / n);
-        const remainder = total - base * n;
-        const newBudgets: Record<string, string> = {};
-        normalizedMembers.forEach((m) => {
-          // 나머지는 생성자에게 추가
-          newBudgets[m.id] = m.isOwner
-            ? String(base + remainder)
-            : String(base);
-        });
-        setMemberBudgets(newBudgets);
-      }
-    }
+    equalSplit(parseInt(budget, 10) || 0);
     setShowDetailBudget((v) => !v);
+  }
+
+  function handleEqualSplit() {
+    equalSplit(parseInt(budget, 10) || 0);
   }
 
   // ── 유효성 검사 ──────────────────────────────────
@@ -128,7 +129,10 @@ export function PlanCreateView() {
   function isNextDisabled(): boolean {
     if (step === 1) return planType === null;
     if (step === 2) return !name.trim();
-    if (step === 4) return !isBudgetAllocationValid();
+    if (step === 4) {
+      if (useSharedFund && !Number(budget)) return true; // 공금 ON이면 예산 필수
+      return !isBudgetAllocationValid();
+    }
     return false;
   }
 
@@ -152,8 +156,21 @@ export function PlanCreateView() {
   async function handleSubmit() {
     const ownerMember = normalizedMembers.find((m) => m.isOwner)!;
     const nonOwnerMembers = normalizedMembers.filter((m) => !m.isOwner);
-    const totalBudgetNum = parseFloat(budget) || 0;
-    const hasDetailBudget = useSharedFund && showDetailBudget;
+    const totalBudgetNum = parseInt(budget, 10) || 0;
+
+    // 세부 금액 설정 미사용 시 1/n 자동 계산 (나머지는 생성자에게)
+    let resolvedBudgets = memberBudgets;
+    if (useSharedFund && !showDetailBudget && totalBudgetNum > 0) {
+      const n = normalizedMembers.length;
+      const base = Math.floor(totalBudgetNum / n);
+      const remainder = totalBudgetNum - base * n;
+      resolvedBudgets = Object.fromEntries(
+        normalizedMembers.map((m) => [
+          m.id,
+          m.isOwner ? String(base + remainder) : String(base),
+        ]),
+      );
+    }
 
     await apiRequest("/api/plans", {
       method: "POST",
@@ -169,13 +186,13 @@ export function PlanCreateView() {
           isPersonalBudgetEnabled: allowPersonalExpense,
           isPublicEditAllowed: allowMemberEdit,
         },
-        ownerAmount: hasDetailBudget
-          ? parseFloat(memberBudgets[ownerMember.id]) || null
+        ownerAmount: useSharedFund
+          ? parseFloat(resolvedBudgets[ownerMember.id]) || null
           : null,
         budgetAmount: useSharedFund ? totalBudgetNum || null : null,
         members: nonOwnerMembers.map((m) => ({
           name: m.name,
-          amount: hasDetailBudget ? parseFloat(memberBudgets[m.id]) || null : null,
+          amount: useSharedFund ? parseFloat(resolvedBudgets[m.id]) || null : null,
         })),
       },
     });
@@ -235,6 +252,7 @@ export function PlanCreateView() {
           members={normalizedMembers}
           memberBudgets={memberBudgets}
           onMemberBudgetChange={handleMemberBudgetChange}
+          onEqualSplit={handleEqualSplit}
           isBudgetValid={isBudgetAllocationValid()}
           allowPersonalExpense={allowPersonalExpense}
           onAllowPersonalExpenseChange={setAllowPersonalExpense}

@@ -11,6 +11,7 @@ import com.romo.plan.entity.PlanType;
 import com.romo.plan.service.PlanService;
 import com.romo.user.entity.User;
 import com.romo.user.repository.UserRepository;
+import com.romo.user.service.ProfileImageService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -39,6 +40,9 @@ class MemberInvitePreviewServiceTest {
 
     @Mock
     private NotificationService notificationService;
+
+    @Mock
+    private ProfileImageService profileImageService;
 
     @InjectMocks
     private MemberService memberService;

@@ -11,6 +11,24 @@ infra/monitoring/grafana/dashboards/infrastructure-overview.json
 
 서버 자체 상태는 `node_exporter` 지표로 확인하고, 컨테이너별 상태는 `cAdvisor` 지표로 확인합니다.
 
+서비스 컨테이너별 패널은 cAdvisor가 Docker 컨테이너 메타데이터를 함께 노출한다는 전제를 둡니다.
+
+필요한 대표 라벨은 다음과 같습니다.
+
+```text
+name
+image
+container_label_com_docker_compose_service
+```
+
+로컬 Docker Desktop 또는 WSL 환경에서는 cAdvisor가 위 라벨 없이 `id` 라벨만 노출할 수 있습니다. 이 경우 Prometheus에는 cAdvisor 지표가 수집되더라도, 컨테이너 이름 기준으로 필터링하는 서비스 컨테이너 패널은 `No data`로 표시될 수 있습니다.
+
+운영 EC2 Docker 환경에서도 같은 문제가 발생하면 다음 중 하나로 조정해야 합니다.
+
+1. cAdvisor Docker 메타데이터 라벨 노출 설정을 보완한다.
+2. `id=~"/docker/.+"` 기준 쿼리로 대체한다.
+3. Docker API 기반 exporter를 추가해 컨테이너 이름과 상태를 별도로 수집한다.
+
 ### 표시 지표
 
 | 패널 | PromQL 기준 지표 | 설명 |
@@ -86,18 +104,21 @@ infra/monitoring/grafana/dashboards/infrastructure-overview.json
 
    - 의미: 주요 서비스 컨테이너의 CPU 사용량을 나타냅니다.
    - 확인 포인트: `nginx`, `frontend`, `backend-blue`, `backend-green`, `ai`, `deploy-redis`, `n8n`, `jenkins`, 모니터링 컨테이너의 CPU 사용량을 확인합니다.
+   - 전제: cAdvisor 지표에 컨테이너 이름 또는 Docker Compose 서비스 라벨이 있어야 합니다.
    - 이상 징후: 특정 컨테이너 CPU가 높게 유지되면 해당 서비스의 요청 증가, 작업 처리 증가, 비정상 루프를 확인해야 합니다.
 
 10. Service Container Memory Usage
 
    - 의미: 주요 서비스 컨테이너의 메모리 사용량을 나타냅니다.
    - 확인 포인트: 어떤 주요 컨테이너가 서버 메모리를 많이 사용하는지 확인합니다.
+   - 전제: cAdvisor 지표에 컨테이너 이름 또는 Docker Compose 서비스 라벨이 있어야 합니다.
    - 이상 징후: 특정 컨테이너 메모리가 계속 증가하면 메모리 누수, 큐 backlog, 캐시 증가를 의심할 수 있습니다.
 
 11. Service Container Network Throughput
 
    - 의미: 주요 서비스 컨테이너의 네트워크 송수신량을 나타냅니다.
    - 확인 포인트: 어떤 주요 컨테이너가 네트워크를 많이 사용하는지 확인합니다.
+   - 전제: cAdvisor 지표에 컨테이너 이름 또는 Docker Compose 서비스 라벨이 있어야 합니다.
    - 이상 징후: 특정 컨테이너 네트워크 사용량이 급증하면 트래픽 증가, 외부 API 호출 증가, 비정상 요청을 의심할 수 있습니다.
 
 12. Host Root Filesystem Usage
@@ -128,6 +149,7 @@ infra/monitoring/grafana/dashboards/infrastructure-overview.json
 
    - 의미: 주요 서비스 컨테이너의 파일시스템 사용량을 나타냅니다.
    - 확인 포인트: 컨테이너별 로그, 임시 파일, 캐시 파일이 쌓이는지 확인합니다.
+   - 전제: cAdvisor 지표에 컨테이너 이름 또는 Docker Compose 서비스 라벨이 있어야 합니다.
    - 이상 징후: 특정 컨테이너 파일시스템 사용량이 계속 증가하면 로그 적재, 임시 파일 미삭제, 대량 파일 처리 문제를 의심할 수 있습니다.
 
 ### 참고

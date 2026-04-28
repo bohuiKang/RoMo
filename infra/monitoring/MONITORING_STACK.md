@@ -1,4 +1,4 @@
-<!-- infra/monitoring/README.md -->
+<!-- infra/monitoring/MONITORING_STACK.md -->
 <!-- Prometheus와 Grafana 기반 모니터링 스택의 개념, 대안, 선택 이유를 설명하는 기술 문서입니다. -->
 
 # Monitoring
@@ -261,6 +261,6 @@ Prometheus는 수집과 저장에 집중하고, Grafana는 시각화에 집중�
 
 현재 단계에서는 Prometheus + Grafana 구성이 가장 적합하다.
 
-이 구성은 초기 구축이 단순하고, 운영 메트릭을 확인하기에 충분하며, 이후 Redis, Nginx, 컨테이너, 서버 메트릭으로 확장하기 쉽다.
+이 구성은 초기 구축이 단순하고, 운영 메트릭을 확인하기에 충분하며, 현재처럼 Spring Boot 백엔드, Redis, 서버, 컨테이너 메트릭으로 확장하기 쉽다. 이후 필요하면 Nginx, 알림, 로그, 트레이싱 영역으로도 단계적으로 확장할 수 있다.
 
 ELK, OpenTelemetry, CloudWatch, Datadog 같은 대안도 사용할 수 있지만, 현재 목적이 애플리케이션과 인프라의 기본 운영 메트릭을 빠르게 수집하고 시각화하는 것이라면 Prometheus + Grafana가 가장 현실적인 선택이다.

@@ -46,4 +46,7 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     // TEMP + ACTIVE + planId + memberId 기준 검증용 메서드
     Optional<Member> findByIdAndPlanIdAndTypeAndStatus(Long id, Long planId, com.romo.member.entity.MemberType type, MemberStatus status);
+
+    // 나를 제외한 활성 실제 멤버 존재 여부 확인용 메서드
+    boolean existsByPlanIdAndUserIdNotAndTypeAndStatus(Long planId, Long userId, com.romo.member.entity.MemberType type, MemberStatus status);
 }

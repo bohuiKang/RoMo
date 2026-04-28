@@ -106,7 +106,7 @@ export async function apiRequest<T>(
         // 리프레시 토큰마저 만료되었거나 에러가 난 경우 완전 로그아웃 처리
         processQueue(err as Error, null);
         window.localStorage.removeItem("accessToken");
-        window.location.href = "/login";
+        // AuthProvider/AuthGuard가 /me 기준으로 리다이렉트를 처리하므로 이 지점에서 강제 이동하지 않습니다.
         throw new ApiError("인증이 만료되었습니다. 다시 로그인해주세요.", 401);
       } finally {
         isRefreshing = false;
@@ -140,3 +140,4 @@ export async function apiRequest<T>(
 
   return payload.data as T;
 }
+

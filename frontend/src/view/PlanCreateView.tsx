@@ -34,6 +34,7 @@ export function PlanCreateView() {
   const router = useRouter();
   const { user } = useAuthStore();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Step 1
   const [planType, setPlanType] = useState<PlanType | null>(null);
@@ -54,9 +55,6 @@ export function PlanCreateView() {
   );
 
   // 유저 정보 로드 후 생성자 이름 업데이트
-
-  // Step 4
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Step 4
   const [useSharedFund, setUseSharedFund] = useState(false);
@@ -130,6 +128,7 @@ export function PlanCreateView() {
   }
 
   function isNextDisabled(): boolean {
+    if (isSubmitting) return true;
     if (step === 1) return planType === null;
     if (step === 2) return !name.trim();
     if (step === 4) {
@@ -224,7 +223,13 @@ export function PlanCreateView() {
               label={label}
               icon={icon}
               selected={planType === value}
-              onClick={() => setPlanType(value)}
+              onClick={() => {
+                if (value !== planType) {
+                  setStartDate("");
+                  setEndDate("");
+                }
+                setPlanType(value);
+              }}
             />
           ))}
         </div>
@@ -238,6 +243,7 @@ export function PlanCreateView() {
           onStartDateChange={setStartDate}
           endDate={endDate}
           onEndDateChange={setEndDate}
+          planType={planType}
         />
       )}
 

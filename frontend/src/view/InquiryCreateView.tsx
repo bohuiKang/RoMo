@@ -25,6 +25,7 @@ export function InquiryCreateView() {
   ];
 
   const handleSubmit = async () => {
+    if (isSubmitting) return;
     if (!title.trim() || !content.trim()) {
       alert("제목과 내용을 모두 입력해주세요.");
       return;

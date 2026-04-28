@@ -5,6 +5,7 @@ type PlanBasicInfoFormProps = {
   name: string;
   startDate: string;
   endDate: string;
+  planType?: string | null;
   onNameChange: (value: string) => void;
   onStartDateChange: (value: string) => void;
   onEndDateChange: (value: string) => void;
@@ -14,10 +15,19 @@ export function PlanBasicInfoForm({
   name,
   startDate,
   endDate,
+  planType,
   onNameChange,
   onStartDateChange,
   onEndDateChange,
 }: PlanBasicInfoFormProps) {
+  const isDaily = planType === "daily";
+  const isClub = planType === "club";
+
+  function handleDailyDateChange(value: string) {
+    onStartDateChange(value);
+    onEndDateChange(value);
+  }
+
   return (
     <div className="flex flex-col gap-5">
       <FormField label="방 이름" htmlFor="plan-name">
@@ -30,8 +40,17 @@ export function PlanBasicInfoForm({
         />
       </FormField>
 
-      <div className="flex gap-3">
-        <FormField label="시작일" htmlFor="start-date" className="flex-1">
+      {isDaily ? (
+        <FormField label="약속 날짜" htmlFor="plan-date">
+          <Input
+            id="plan-date"
+            type="date"
+            value={startDate}
+            onChange={(e) => handleDailyDateChange(e.target.value)}
+          />
+        </FormField>
+      ) : isClub ? (
+        <FormField label="시작일" htmlFor="start-date">
           <Input
             id="start-date"
             type="date"
@@ -39,16 +58,27 @@ export function PlanBasicInfoForm({
             onChange={(e) => onStartDateChange(e.target.value)}
           />
         </FormField>
-        <FormField label="종료일" htmlFor="end-date" className="flex-1">
-          <Input
-            id="end-date"
-            type="date"
-            value={endDate}
-            onChange={(e) => onEndDateChange(e.target.value)}
-            min={startDate}
-          />
-        </FormField>
-      </div>
+      ) : (
+        <div className="flex gap-3">
+          <FormField label="시작일" htmlFor="start-date" className="flex-1">
+            <Input
+              id="start-date"
+              type="date"
+              value={startDate}
+              onChange={(e) => onStartDateChange(e.target.value)}
+            />
+          </FormField>
+          <FormField label="종료일" htmlFor="end-date" className="flex-1">
+            <Input
+              id="end-date"
+              type="date"
+              value={endDate}
+              onChange={(e) => onEndDateChange(e.target.value)}
+              min={startDate}
+            />
+          </FormField>
+        </div>
+      )}
     </div>
   );
 }

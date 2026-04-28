@@ -517,6 +517,7 @@ export function ExpenseCreateView() {
   };
 
   const handleSubmit = async () => {
+    if (isSubmitting) return;
     try {
       setIsSubmitting(true);
       const requestBody = toExpenseCreateRequest(form);

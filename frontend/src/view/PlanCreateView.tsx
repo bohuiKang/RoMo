@@ -56,6 +56,9 @@ export function PlanCreateView() {
   // 유저 정보 로드 후 생성자 이름 업데이트
 
   // Step 4
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Step 4
   const [useSharedFund, setUseSharedFund] = useState(false);
   const [budget, setBudget] = useState("");
   const [showDetailBudget, setShowDetailBudget] = useState(false);
@@ -154,50 +157,56 @@ export function PlanCreateView() {
   // ── API 제출 ─────────────────────────────────────
 
   async function handleSubmit() {
-    const ownerMember = normalizedMembers.find((m) => m.isOwner)!;
-    const nonOwnerMembers = normalizedMembers.filter((m) => !m.isOwner);
-    const totalBudgetNum = parseInt(budget, 10) || 0;
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const ownerMember = normalizedMembers.find((m) => m.isOwner)!;
+      const nonOwnerMembers = normalizedMembers.filter((m) => !m.isOwner);
+      const totalBudgetNum = parseInt(budget, 10) || 0;
 
-    // 세부 금액 설정 미사용 시 1/n 자동 계산 (나머지는 생성자에게)
-    let resolvedBudgets = memberBudgets;
-    if (useSharedFund && !showDetailBudget && totalBudgetNum > 0) {
-      const n = normalizedMembers.length;
-      const base = Math.floor(totalBudgetNum / n);
-      const remainder = totalBudgetNum - base * n;
-      resolvedBudgets = Object.fromEntries(
-        normalizedMembers.map((m) => [
-          m.id,
-          m.isOwner ? String(base + remainder) : String(base),
-        ]),
-      );
-    }
+      // 세부 금액 설정 미사용 시 1/n 자동 계산 (나머지는 생성자에게)
+      let resolvedBudgets = memberBudgets;
+      if (useSharedFund && !showDetailBudget && totalBudgetNum > 0) {
+        const n = normalizedMembers.length;
+        const base = Math.floor(totalBudgetNum / n);
+        const remainder = totalBudgetNum - base * n;
+        resolvedBudgets = Object.fromEntries(
+          normalizedMembers.map((m) => [
+            m.id,
+            m.isOwner ? String(base + remainder) : String(base),
+          ]),
+        );
+      }
 
-    await apiRequest("/api/plans", {
-      method: "POST",
-      body: {
-        plan: {
-          title: name,
-          thumbnail: "/images/default-plan.svg",
-          type: PLAN_TYPE_MAP[planType!],
-          totalBudget: useSharedFund ? totalBudgetNum || null : null,
-          planStart: startDate || null,
-          planEnd: endDate || null,
-          isSharedBudgetEnabled: useSharedFund,
-          isPersonalBudgetEnabled: allowPersonalExpense,
-          isPublicEditAllowed: allowMemberEdit,
+      await apiRequest("/api/plans", {
+        method: "POST",
+        body: {
+          plan: {
+            title: name,
+            thumbnail: "/images/default-plan.svg",
+            type: PLAN_TYPE_MAP[planType!],
+            totalBudget: useSharedFund ? totalBudgetNum || null : null,
+            planStart: startDate || null,
+            planEnd: endDate || null,
+            isSharedBudgetEnabled: useSharedFund,
+            isPersonalBudgetEnabled: allowPersonalExpense,
+            isPublicEditAllowed: allowMemberEdit,
+          },
+          ownerAmount: useSharedFund
+            ? parseFloat(resolvedBudgets[ownerMember.id]) || null
+            : null,
+          budgetAmount: useSharedFund ? totalBudgetNum || null : null,
+          members: nonOwnerMembers.map((m) => ({
+            name: m.name,
+            amount: useSharedFund ? parseFloat(resolvedBudgets[m.id]) || null : null,
+          })),
         },
-        ownerAmount: useSharedFund
-          ? parseFloat(resolvedBudgets[ownerMember.id]) || null
-          : null,
-        budgetAmount: useSharedFund ? totalBudgetNum || null : null,
-        members: nonOwnerMembers.map((m) => ({
-          name: m.name,
-          amount: useSharedFund ? parseFloat(resolvedBudgets[m.id]) || null : null,
-        })),
-      },
-    });
+      });
 
-    router.push("/plans");
+      router.push("/plans");
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -205,7 +214,7 @@ export function PlanCreateView() {
       step={step}
       onBack={handleBack}
       onNext={handleNext}
-      nextDisabled={isNextDisabled()}
+      nextDisabled={isNextDisabled() || isSubmitting}
     >
       {step === 1 && (
         <div className="grid grid-cols-2 gap-3">

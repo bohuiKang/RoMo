@@ -60,7 +60,9 @@ export function PlanBudgetAllocation({
               value={formatAmountInput(memberBudgets[member.id] ?? "")}
               onChange={(e) => onAmountChange(member.id, onlyDigits(e.target.value))}
               placeholder="0"
-              className="h-10 w-28 rounded-[14px] bg-[#f3f3f5] px-3 text-right text-sm text-[#364153] outline-none placeholder:text-[#9ca3af]"
+              className={`h-10 w-28 rounded-[14px] bg-[#f3f3f5] px-3 text-right text-sm text-[#364153] outline-none placeholder:text-[#9ca3af] ${
+                !isValid ? "ring-1 ring-inset ring-[#ef4444]" : ""
+              }`}
             />
           </div>
         ))}

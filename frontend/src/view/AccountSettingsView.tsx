@@ -6,7 +6,7 @@ import { ChevronLeft, Save, User as UserIcon, CreditCard, Lock, UserX, Clipboard
 
 import { AppShell } from "@/components/layout/AppShell";
 import { useAuthStore } from "@/stores/auth.store";
-import { updateMyUsername, onboardUser } from "@/api/userapi";
+import { updateMyUsername, onboardUser, uploadProfileImage } from "@/api/userapi";
 import { cn } from "@/lib/utils/cn";
 
 export function AccountSettingsView() {
@@ -16,7 +16,9 @@ export function AccountSettingsView() {
   const [username, setUsername] = useState(user?.username || "");
   const [bankName, setBankName] = useState(user?.bankName || "");
   const [accountNumber, setAccountNumber] = useState(user?.accountNumber || "");
+  const [profileImageUrl, setProfileImageUrl] = useState(user?.profileImageUrl || "");
   const [isSaving, setIsSaving] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
 
   if (isLoading) {
     return (
@@ -30,6 +32,25 @@ export function AccountSettingsView() {
 
   if (!user) return null;
 
+  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      setIsUploading(true);
+      // 1. S3 업로드 (Key 반환)
+      const newKey = await uploadProfileImage(file);
+      // 2. 프리뷰 업데이트 (실제로는 아직 DB 저장은 아님)
+      setProfileImageUrl(newKey);
+      alert("이미지가 선택되었습니다. 상단의 '저장' 버튼을 눌러야 반영됩니다.");
+    } catch (error) {
+      console.error(error);
+      alert("이미지 업로드 중 오류가 발생했습니다.");
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
   const handleSaveProfile = async () => {
     try {
       setIsSaving(true);
@@ -37,17 +58,29 @@ export function AccountSettingsView() {
       if (username !== user.username) {
         await updateMyUsername(username);
       }
-      // 계좌 정보 업데이트 (onboardUser 재활용 혹은 전용 API 필요)
-      // 현재 UserService에는 updateAccountInfo가 있으므로 onboarding API를 통해 업데이트 가능
-      await onboardUser({
-        username,
-        profileImageUrl: user.profileImageUrl,
-        bankName,
-        accountNumber
-      });
+      
+      // 프로필 이미지 업데이트 (변경된 경우에만)
+      if (profileImageUrl !== user.profileImageUrl) {
+        await onboardUser({
+          username,
+          profileImageUrl,
+          bankName,
+          accountNumber
+        });
+        // 전역 상태 업데이트는 router.refresh()나 별도 로직으로 처리
+      } else {
+        // 계좌 정보만 업데이트
+        await onboardUser({
+          username,
+          profileImageUrl: user.profileImageUrl,
+          bankName,
+          accountNumber
+        });
+      }
       
       alert("정보가 수정되었습니다.");
       router.refresh();
+      router.back();
     } catch (error) {
       console.error(error);
       alert("수정 중 오류가 발생했습니다.");
@@ -73,7 +106,7 @@ export function AccountSettingsView() {
         <h1 className="text-[18px] font-bold text-[#101828]">계정 설정</h1>
         <button 
           onClick={handleSaveProfile} 
-          disabled={isSaving}
+          disabled={isSaving || isUploading}
           className="text-[16px] font-medium text-[#007aff] disabled:opacity-50"
         >
           {isSaving ? "저장 중" : "저장"}
@@ -81,6 +114,40 @@ export function AccountSettingsView() {
       </header>
 
       <main className="flex flex-1 flex-col gap-6 px-5 py-8 overflow-y-auto">
+        {/* 프로필 이미지 섹션 */}
+        <section className="flex flex-col items-center justify-center py-4">
+          <div className="relative">
+            <div className="size-24 overflow-hidden rounded-full border-2 border-white bg-white shadow-sm">
+              {profileImageUrl ? (
+                <img 
+                  src={profileImageUrl} 
+                  alt="프로필" 
+                  className="size-full object-cover"
+                />
+              ) : (
+                <div className="flex size-full items-center justify-center bg-[#f3f4f6]">
+                  <UserIcon className="size-10 text-[#99a1af]" />
+                </div>
+              )}
+              {isUploading && (
+                <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                  <div className="size-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                </div>
+              )}
+            </div>
+            <label className="absolute bottom-0 right-0 flex size-8 cursor-pointer items-center justify-center rounded-full bg-[#101828] text-white shadow-md transition active:scale-90">
+              <UserIcon className="size-4" />
+              <input 
+                type="file" 
+                accept="image/*" 
+                onChange={handleImageChange} 
+                className="hidden" 
+              />
+            </label>
+          </div>
+          <p className="mt-3 text-[14px] font-medium text-[#6a7282]">프로필 사진 변경</p>
+        </section>
+
         {/* 프로필 섹션 */}
         <section>
           <div className="mb-3 flex items-center gap-2 px-1">

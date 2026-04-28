@@ -52,10 +52,14 @@ public class PlanDetailResponse {
     private LocalDateTime updatedAt;
 
     public static PlanDetailResponse from(Plan plan) {
+        return from(plan, plan.getThumbnail());
+    }
+
+    public static PlanDetailResponse from(Plan plan, String thumbnailUrl) {
         return PlanDetailResponse.builder()
                 .planId(plan.getId())
                 .title(plan.getTitle())
-                .thumbnail(plan.getThumbnail())
+                .thumbnail(thumbnailUrl)
                 .type(plan.getType().name())
                 .totalBudget(plan.getTotalBudget())
                 .totalSpent(plan.getTotalSpent())

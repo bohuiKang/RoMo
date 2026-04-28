@@ -41,10 +41,14 @@ public class PlanSummaryResponse {
     private boolean isPublicEditAllowed;
 
     public static PlanSummaryResponse from(Plan plan) {
+        return from(plan, plan.getThumbnail());
+    }
+
+    public static PlanSummaryResponse from(Plan plan, String thumbnailUrl) {
         return PlanSummaryResponse.builder()
                 .planId(plan.getId())
                 .title(plan.getTitle())
-                .thumbnail(plan.getThumbnail())
+                .thumbnail(thumbnailUrl)
                 .type(plan.getType().name())
                 .totalBudget(plan.getTotalBudget())
                 .totalSpent(plan.getTotalSpent())

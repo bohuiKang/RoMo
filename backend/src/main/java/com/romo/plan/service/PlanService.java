@@ -145,7 +145,7 @@ public class PlanService {
         List<Plan> plans = planRepository.findAllAccessibleByUserId(userId);
 
         return plans.stream()
-                .map(PlanSummaryResponse::from)
+                .map(plan -> PlanSummaryResponse.from(plan, planThumbnailService.getPresignedUrl(plan.getThumbnail())))
                 .toList();
     }
 
@@ -159,7 +159,7 @@ public class PlanService {
         Plan plan = planRepository.findAccessibleByIdAndUserId(planId, userId)
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
 
-        return PlanDetailResponse.from(plan);
+        return PlanDetailResponse.from(plan, planThumbnailService.getPresignedUrl(plan.getThumbnail()));
     }
 
     /**
@@ -176,7 +176,7 @@ public class PlanService {
             throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
         }
 
-        return PlanDetailResponse.from(plan);
+        return PlanDetailResponse.from(plan, planThumbnailService.getPresignedUrl(plan.getThumbnail()));
     }
 
     /**

@@ -64,8 +64,20 @@ public class MemberService {
                 .toList();
     }
 
+    // 플랜 초대 링크 유효성 검사 및 미리보기
     public InvitePreviewResponse getInvitePreview(String inviteToken, Long currentUserId) {
         Plan plan = planService.getPlanByInviteToken(inviteToken);
+
+        // [추가] 링크를 통한 접근/편집 권한 체크
+        // 비공개 상태(isPublicEditAllowed=false)라면 멤버만 조회 가능
+        if (!plan.isPublicEditAllowed()) {
+            boolean isMember = memberRepository.existsByPlanIdAndUserIdAndStatus(
+                    plan.getId(), currentUserId, MemberStatus.ACTIVE);
+            if (!isMember && !plan.getOwnerId().equals(currentUserId)) {
+                throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+            }
+        }
+
         List<Object[]> activeMemberRows = memberRepository.findActiveMembersWithUsersByPlanId(plan.getId());
 
         List<InvitePreviewMemberResponse> members = activeMemberRows.stream()

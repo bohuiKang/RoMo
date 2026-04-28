@@ -84,15 +84,6 @@ public class PlanController {
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 목록을 조회했습니다.", response));
     }
 
-    @Operation(summary = "초대 링크 플랜 조회", description = "초대 링크 토큰으로 링크 접근이 허용된 플랜 정보를 조회합니다.")
-    @GetMapping("/invites/{inviteToken}")
-    public ResponseEntity<ApiResponse<PlanDetailResponse>> getPlanDetailByInviteToken(
-            @PathVariable String inviteToken) {
-
-        PlanDetailResponse response = planService.getPlanDetailByInviteToken(inviteToken);
-
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "초대 링크 플랜 정보를 조회했습니다.", response));
-    }
 
     @Operation(summary = "플랜 상세 조회", description = "소유자 또는 참여 중인 멤버가 플랜 상세 정보를 조회합니다.")
     @GetMapping("/{planId}")

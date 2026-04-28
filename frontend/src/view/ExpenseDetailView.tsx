@@ -268,16 +268,14 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       <main className="flex-1 overflow-y-auto px-5 py-8">
         <div className="mx-auto flex w-full max-w-[var(--app-max-width)] flex-col gap-8 pb-32">
           
-          <section className="flex flex-col gap-2">
-            <p className="text-sm font-medium text-[#364153]">영수증</p>
-            {form.receiptUrl ? (
+          {form.receiptUrl ? (
+            <section className="flex flex-col gap-2">
+              <p className="text-sm font-medium text-[#364153]">영수증</p>
               <a href={form.receiptUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-sm text-[#364153] underline">
                 <Receipt className="size-4" /> 영수증 보기
               </a>
-            ) : (
-              <p className="text-sm text-[#6a7282]">영수증 없음</p>
-            )}
-          </section>
+            </section>
+          ) : null}
 
           <section className="flex flex-col gap-3">
             <p className="text-sm font-medium text-[#364153]">카테고리</p>
@@ -490,7 +488,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 {settlementSummary.map((item) => (
                   <div key={item.memberId} className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <Avatar src={item.profileImageUrl ?? undefined} name={item.username} className="size-8" />
+                      <Avatar imageUrl={item.profileImageUrl ?? undefined} name={item.username} className="size-8" />
                       <div>
                         <p className="text-sm font-bold text-[#364153]">{item.username}</p>
                         <p className="text-[10px] text-[#9aa1ae]">결제 {item.paid.toLocaleString()}원 · 부담 {item.owed.toLocaleString()}원</p>

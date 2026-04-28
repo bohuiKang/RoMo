@@ -304,9 +304,9 @@ export function ExpenseCreateView() {
         ]);
         setMembers(memberRes.map(m => ({
           memberId: m.memberId,
-          username: m.username,
-          owner: m.owner,
-          profileImageUrl: m.profileImageUrl
+          username: m.username ?? `멤버${m.memberId}`,
+          owner: m.owner ?? false,
+          profileImageUrl: m.profileImageUrl ?? null
         })));
         setPlan(planRes);
       } catch (error) {

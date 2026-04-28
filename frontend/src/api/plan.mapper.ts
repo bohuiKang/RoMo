@@ -1,4 +1,4 @@
-﻿import type { AvatarVariant } from "@/components/ui/Avatar";
+import type { AvatarVariant } from "@/components/ui/Avatar";
 import type { MemberResponse } from "@/types/member";
 import type {
   PlanCardMemberModel,

@@ -223,7 +223,13 @@ export function PlanCreateView() {
               label={label}
               icon={icon}
               selected={planType === value}
-              onClick={() => setPlanType(value)}
+              onClick={() => {
+                if (value !== planType) {
+                  setStartDate("");
+                  setEndDate("");
+                }
+                setPlanType(value);
+              }}
             />
           ))}
         </div>

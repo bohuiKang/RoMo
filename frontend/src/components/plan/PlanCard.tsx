@@ -25,8 +25,8 @@ function formatDateForLabel(value: string) {
  * - D+N: 시작일로부터 N일 경과
  */
 function getDdayLabel(startDateStr: string): string {
-  const start = new Date(startDateStr);
-  start.setHours(0, 0, 0, 0);
+  const [year, month, day] = startDateStr.split("-").map(Number);
+  const start = new Date(year, month - 1, day);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const diff = Math.floor((today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));

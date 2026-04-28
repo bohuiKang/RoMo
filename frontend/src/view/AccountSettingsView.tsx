@@ -2,12 +2,23 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Save, User as UserIcon, CreditCard, Lock, UserX, ClipboardList } from "lucide-react";
+import { ChevronLeft, Camera, CreditCard, Lock, UserX, ClipboardList, User as UserIcon } from "lucide-react";
 
 import { AppShell } from "@/components/layout/AppShell";
 import { useAuthStore } from "@/stores/auth.store";
 import { updateMyUsername, onboardUser, uploadProfileImage } from "@/api/userapi";
+import { AuthField } from "@/components/auth/AuthField";
+import { AuthInput } from "@/components/auth/AuthInput";
+import { AuthSelect } from "@/components/auth/AuthSelect";
+import { Avatar } from "@/components/ui/Avatar";
+import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils/cn";
+
+const BANKS = [
+  "NH농협", "KB국민", "신한", "우리", "하나", "IBK기업", "SC제일", "씨티",
+  "대구", "부산", "광주", "제주", "전북", "경남", "새마을", "신협",
+  "상호저축은행", "산림조합", "우체국", "카카오뱅크", "케이뱅크", "토스뱅크",
+];
 
 export function AccountSettingsView() {
   const router = useRouter();
@@ -23,7 +34,7 @@ export function AccountSettingsView() {
 
   if (isLoading) {
     return (
-      <AppShell className="bg-[#f9fafb]">
+      <AppShell className="bg-background">
         <div className="flex flex-1 items-center justify-center">
           <p className="text-[#6a7282]">불러오는 중...</p>
         </div>
@@ -37,20 +48,16 @@ export function AccountSettingsView() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // 1. 즉시 로컬 프리뷰 생성
     const localUrl = URL.createObjectURL(file);
     setPreviewUrl(localUrl);
 
     try {
       setIsUploading(true);
-      // 2. S3 업로드
       const uploadedValue = await uploadProfileImage(file);
-      // 3. 서버에서 받은 경로 저장 (저장 버튼 누를 때 사용)
       setProfileImageUrl(uploadedValue);
     } catch (error) {
       console.error(error);
       alert("이미지 업로드 중 오류가 발생했습니다.");
-      // 실패 시 원래 이미지로 복구
       setPreviewUrl(profileImageUrl);
     } finally {
       setIsUploading(false);
@@ -60,29 +67,16 @@ export function AccountSettingsView() {
   const handleSaveProfile = async () => {
     try {
       setIsSaving(true);
-      // 닉네임 업데이트
       if (username !== user.username) {
         await updateMyUsername(username);
       }
       
-      // 프로필 이미지 업데이트 (변경된 경우에만)
-      if (profileImageUrl !== user.profileImageUrl) {
-        await onboardUser({
-          username,
-          profileImageUrl,
-          bankName,
-          accountNumber
-        });
-        // 전역 상태 업데이트는 router.refresh()나 별도 로직으로 처리
-      } else {
-        // 계좌 정보만 업데이트
-        await onboardUser({
-          username,
-          profileImageUrl: user.profileImageUrl,
-          bankName,
-          accountNumber
-        });
-      }
+      await onboardUser({
+        username,
+        profileImageUrl,
+        bankName: bankName || undefined,
+        accountNumber: accountNumber || undefined,
+      });
       
       alert("정보가 수정되었습니다.");
       router.refresh();
@@ -97,160 +91,162 @@ export function AccountSettingsView() {
 
   const handleWithdrawal = () => {
     if (confirm("정말로 탈퇴하시겠습니까? 모든 데이터가 삭제됩니다.")) {
-      // 탈퇴 API 연결 필요
       alert("탈퇴 처리는 준비 중입니다.");
     }
   };
 
   return (
-    <AppShell className="bg-[#f9fafb]">
+    <AppShell className="bg-background">
       {/* 상단 네비게이션 */}
-      <header className="flex h-16 items-center justify-between border-b border-[#f3f4f6] bg-white px-5">
-        <button onClick={() => router.back()} className="p-1">
-          <ChevronLeft className="size-6 text-[#101828]" />
-        </button>
-        <h1 className="text-[18px] font-bold text-[#101828]">계정 설정</h1>
-        <button 
-          onClick={handleSaveProfile} 
-          disabled={isSaving || isUploading}
-          className="text-[16px] font-medium text-[#007aff] disabled:opacity-50"
-        >
-          {isSaving ? "저장 중" : "저장"}
+      <header className="flex h-[65px] shrink-0 items-center px-5">
+        <button onClick={() => router.back()} className="flex size-8 items-center justify-center text-[#364153]">
+          <ChevronLeft className="size-6" />
         </button>
       </header>
 
-      <main className="flex flex-1 flex-col gap-6 px-5 py-8 overflow-y-auto">
+      <main className="flex flex-1 flex-col gap-8 px-5 pb-12 overflow-y-auto">
+        <div className="flex flex-col gap-2">
+          <h1 className="text-[30px] font-bold leading-9 text-[#101828]">계정 설정</h1>
+          <p className="text-[15px] text-[#6a7282]">나의 프로필과 결제 정보를 관리합니다.</p>
+        </div>
+
         {/* 프로필 이미지 섹션 */}
-        <section className="flex flex-col items-center justify-center py-4">
+        <section className="flex flex-col items-center">
           <div className="relative">
-            <div className="size-24 overflow-hidden rounded-full border-2 border-white bg-white shadow-sm">
-              {previewUrl ? (
-                <img 
-                  src={previewUrl} 
-                  alt="프로필" 
-                  className="size-full object-cover"
-                />
-              ) : (
-                <div className="flex size-full items-center justify-center bg-[#f3f4f6]">
-                  <UserIcon className="size-10 text-[#99a1af]" />
-                </div>
-              )}
-              {isUploading && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-                  <div className="size-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                </div>
-              )}
-            </div>
-            <label className="absolute bottom-0 right-0 flex size-8 cursor-pointer items-center justify-center rounded-full bg-[#101828] text-white shadow-md transition active:scale-90">
-              <UserIcon className="size-4" />
+            <Avatar
+              name={username || user.email}
+              imageUrl={previewUrl ?? undefined}
+              size="lg"
+              className="size-32 text-4xl shadow-sm"
+            />
+            <label
+              htmlFor="profile-settings-upload"
+              className="absolute bottom-1 right-1 flex size-9 cursor-pointer items-center justify-center rounded-full border border-border bg-white text-[#364153] shadow-md transition hover:bg-gray-50 active:scale-95"
+            >
+              <Camera className="size-5" />
               <input 
+                id="profile-settings-upload"
                 type="file" 
                 accept="image/*" 
                 onChange={handleImageChange} 
                 className="hidden" 
               />
             </label>
+            {isUploading && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/10 rounded-full">
+                <div className="size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+              </div>
+            )}
           </div>
-          <p className="mt-3 text-[14px] font-medium text-[#6a7282]">프로필 사진 변경</p>
+          <button
+            type="button"
+            onClick={() => {
+              setProfileImageUrl("");
+              setPreviewUrl("");
+            }}
+            className="mt-3 text-xs text-[#6a7282] underline underline-offset-4 hover:text-[#364153]"
+          >
+            기본 이미지로 변경
+          </button>
         </section>
 
-        {/* 프로필 섹션 */}
-        <section>
-          <div className="mb-3 flex items-center gap-2 px-1">
-            <UserIcon className="size-4 text-[#6a7282]" />
-            <h2 className="text-[14px] font-semibold text-[#6a7282] uppercase tracking-wider">기본 정보</h2>
-          </div>
-          <div className="rounded-[24px] border border-[#f3f4f6] bg-white p-5 space-y-4">
-            <div>
-              <label className="text-[13px] font-medium text-[#99a1af] ml-1">닉네임</label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="닉네임을 입력하세요"
-                className="mt-1 w-full rounded-xl border border-[#f3f4f6] bg-[#f9fafb] px-4 py-3 text-[16px] outline-none focus:border-[#007aff] transition-all"
-              />
-            </div>
-            <div>
-              <label className="text-[13px] font-medium text-[#99a1af] ml-1">이메일</label>
-              <input
-                type="text"
-                value={user.email}
-                disabled
-                className="mt-1 w-full rounded-xl border border-[#f3f4f6] bg-[#f3f4f6] px-4 py-3 text-[16px] text-[#99a1af]"
-              />
-            </div>
-          </div>
-        </section>
+        {/* 기본 정보 섹션 */}
+        <div className="flex flex-col gap-6">
+          <AuthField label="닉네임" required hint="멤버들이 보게 될 이름이에요.">
+            <AuthInput
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="닉네임을 입력해 주세요."
+            />
+          </AuthField>
 
-        {/* 계좌 정보 섹션 */}
-        <section>
-          <div className="mb-3 flex items-center gap-2 px-1">
-            <CreditCard className="size-4 text-[#6a7282]" />
-            <h2 className="text-[14px] font-semibold text-[#6a7282] uppercase tracking-wider">정산 정보</h2>
-          </div>
-          <div className="rounded-[24px] border border-[#f3f4f6] bg-white p-5 space-y-4">
-            <div>
-              <label className="text-[13px] font-medium text-[#99a1af] ml-1">은행명</label>
-              <input
-                type="text"
+          <AuthField label="이메일">
+            <AuthInput
+              value={user.email}
+              disabled
+            />
+          </AuthField>
+
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+            <AuthField label="은행명(선택)" hint="정산 받을 은행을 선택해 주세요.">
+              <AuthSelect
                 value={bankName}
-                onChange={(e) => setBankName(e.target.value)}
-                placeholder="예: 우리은행"
-                className="mt-1 w-full rounded-xl border border-[#f3f4f6] bg-[#f9fafb] px-4 py-3 text-[16px] outline-none focus:border-[#007aff] transition-all"
+                onChange={(val) => setBankName(val)}
+                options={BANKS}
+                placeholder="은행 선택"
               />
-            </div>
-            <div>
-              <label className="text-[13px] font-medium text-[#99a1af] ml-1">계좌번호</label>
-              <input
-                type="text"
+            </AuthField>
+
+            <AuthField label="계좌번호(선택)" hint="하이픈(-) 없이 입력해 주세요.">
+              <AuthInput
                 value={accountNumber}
                 onChange={(e) => setAccountNumber(e.target.value)}
-                placeholder="하이픈(-) 없이 입력"
-                className="mt-1 w-full rounded-xl border border-[#f3f4f6] bg-[#f9fafb] px-4 py-3 text-[16px] outline-none focus:border-[#007aff] transition-all"
+                placeholder="계좌번호 입력"
               />
+            </AuthField>
+          </div>
+        </div>
+
+        {/* 기타 설정 */}
+        <div className="mt-4 flex flex-col gap-4">
+          <h2 className="text-[14px] font-bold text-[#6a7282] uppercase tracking-wider px-1">기타 설정</h2>
+          
+          <div className="flex flex-col gap-3">
+            <button 
+              onClick={() => alert("비밀번호 변경 페이지로 이동합니다.")}
+              className="flex w-full items-center justify-between rounded-2xl border border-[#f3f4f6] bg-white p-5 transition active:scale-[0.98] shadow-sm"
+            >
+              <div className="flex items-center gap-3 text-[#101828]">
+                <Lock className="size-5 text-[#6a7282]" />
+                <span className="text-[16px] font-medium">비밀번호 변경</span>
+              </div>
+              <ChevronLeft className="size-5 text-[#99a1af] rotate-180" />
+            </button>
+
+            <div className="rounded-2xl border border-[#f3f4f6] bg-white p-5 shadow-sm">
+              <div className="flex items-center gap-3 text-[#6a7282] mb-4">
+                <ClipboardList className="size-5" />
+                <span className="text-[16px] font-medium text-[#101828]">약관</span>
+              </div>
+              <div className="flex flex-col divide-y divide-[#f9fafb]">
+                <button 
+                  onClick={() => router.push("/terms/service")}
+                  className="flex items-center justify-between py-3 text-[15px] text-[#364153] hover:text-[#101828]"
+                >
+                  서비스 이용약관
+                  <ChevronLeft className="size-4 text-[#99a1af] rotate-180" />
+                </button>
+                <button 
+                  onClick={() => router.push("/terms/privacy")}
+                  className="flex items-center justify-between py-3 text-[15px] text-[#364153] hover:text-[#101828]"
+                >
+                  개인정보 처리방침
+                  <ChevronLeft className="size-4 text-[#99a1af] rotate-180" />
+                </button>
+              </div>
             </div>
           </div>
-        </section>
+        </div>
 
-        {/* 보안 섹션 */}
-        <section>
-          <div className="mb-3 flex items-center gap-2 px-1">
-            <Lock className="size-4 text-[#6a7282]" />
-            <h2 className="text-[14px] font-semibold text-[#6a7282] uppercase tracking-wider">보안</h2>
-          </div>
-          <button 
-            onClick={() => alert("비밀번호 변경 페이지로 이동합니다.")}
-            className="flex w-full items-center justify-between rounded-[24px] border border-[#f3f4f6] bg-white p-5 transition active:scale-[0.98]"
+        {/* 하단 버튼 */}
+        <div className="mt-4 flex flex-col gap-3">
+          <Button
+            onClick={handleSaveProfile}
+            disabled={isSaving || isUploading}
+            fullWidth
+            className="h-14 text-lg font-bold shadow-lg"
           >
-            <span className="text-[16px] font-small text-[#101828]">비밀번호 변경</span>
-            <Lock className="size-5 text-[#99a1af]" />
-          </button>
-        </section>
-        {/* 서비스 정보 섹션 */}
-        <section>
-          <div className="mb-3 flex items-center gap-2 px-1">
-            <ClipboardList className="size-4 text-[#6a7282]" />
-            <h2 className="text-[14px] font-semibold text-[#6a7282] uppercase tracking-wider">서비스 정보</h2>
-          </div>
-          <button 
-            onClick={() => router.push("/terms")}
-            className="flex w-full items-center justify-between rounded-[24px] border border-[#f3f4f6] bg-white p-5 transition active:scale-[0.98]"
-          >
-            <span className="text-[16px] font-small text-[#101828]">서비스 약관 확인</span>
-            <ChevronLeft className="size-5 text-[#99a1af] rotate-180" />
-          </button>
-        </section>
-        {/* 탈퇴 섹션 */}
-        <section className="mt-4 pb-10">
+            {isSaving ? "저장 중..." : "설정 저장하기"}
+          </Button>
+
           <button 
             onClick={handleWithdrawal}
-            className="flex w-full items-center justify-center gap-2 rounded-[24px] bg-[#fff0f0] p-5 text-[#ff3b30] transition active:scale-[0.98]"
+            className="flex w-full items-center justify-center gap-2 py-4 text-[#ff3b30] text-[14px] font-medium"
           >
-            <UserX className="size-5" />
-            <span className="text-[16px] font-bold">회원 탈퇴</span>
+            <UserX className="size-4" />
+            회원 탈퇴하기
           </button>
-        </section>
+        </div>
       </main>
     </AppShell>
   );

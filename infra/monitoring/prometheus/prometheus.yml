@@ -22,3 +22,8 @@ scrape_configs:
           - backend-green:8080
         labels:
           color: green
+
+  - job_name: redis
+    static_configs:
+      - targets:
+          - redis-exporter:9121

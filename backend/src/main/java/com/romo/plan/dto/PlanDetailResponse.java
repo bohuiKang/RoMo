@@ -42,18 +42,24 @@ public class PlanDetailResponse {
     private boolean isSharedBudgetEnabled;
     @Schema(description = "개인 예산 사용 여부", example = "false")
     private boolean isPersonalBudgetEnabled;
-    @Schema(description = "멤버 편집 권한", example = "true")
+    @Schema(description = "플랜 접근 및 편집 권한 허용 여부 (true: 링크 가진 사용자 허용, false: 멤버만)", example = "true")
     private boolean isPublicEditAllowed;
+    @Schema(description = "초대 링크 토큰")
+    private String inviteToken;
     @Schema(description = "생성 일시", type = "string", example = "2024-04-22T12:00:00")
     private LocalDateTime createdAt;
     @Schema(description = "수정 일시", type = "string", example = "2024-04-22T15:30:00")
     private LocalDateTime updatedAt;
 
     public static PlanDetailResponse from(Plan plan) {
+        return from(plan, plan.getThumbnail());
+    }
+
+    public static PlanDetailResponse from(Plan plan, String thumbnailUrl) {
         return PlanDetailResponse.builder()
                 .planId(plan.getId())
                 .title(plan.getTitle())
-                .thumbnail(plan.getThumbnail())
+                .thumbnail(thumbnailUrl)
                 .type(plan.getType().name())
                 .totalBudget(plan.getTotalBudget())
                 .totalSpent(plan.getTotalSpent())
@@ -63,6 +69,7 @@ public class PlanDetailResponse {
                 .isSharedBudgetEnabled(plan.isSharedBudgetEnabled())
                 .isPersonalBudgetEnabled(plan.isPersonalBudgetEnabled())
                 .isPublicEditAllowed(plan.isPublicEditAllowed())
+                .inviteToken(plan.getInviteToken())
                 .createdAt(plan.getCreatedAt())
                 .updatedAt(plan.getUpdatedAt())
                 .build();

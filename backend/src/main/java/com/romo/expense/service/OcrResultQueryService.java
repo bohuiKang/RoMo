@@ -13,6 +13,7 @@ import java.util.Objects;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
+// OCR 결과 조회 서비스 (조회 전용)
 public class OcrResultQueryService {
 
     private final ExpenseOcrRepository expenseOcrRepository;

@@ -48,7 +48,8 @@ public class UserController {
         // 유저 정보 조회
         User user = userService.getUserInfo(userId);
 
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "조회 완료", UserResponse.from(user)));
+        String profileImageUrl = profileImageService.getPresignedUrl(user.getProfileImageUrl());
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "조회 완료", UserResponse.from(user, profileImageUrl)));
     }
 
     /**
@@ -69,7 +70,8 @@ public class UserController {
         // 닉네임 변경
         User user = userService.updateUsername(userId, request.getUsername());
 
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user)));
+        String profileImageUrl = profileImageService.getPresignedUrl(user.getProfileImageUrl());
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user, profileImageUrl)));
     }
 
     /**
@@ -90,7 +92,8 @@ public class UserController {
         // 프로필 이미지 변경
         User user = userService.updateProfileImage(userId, request.getProfileImageUrl());
 
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user)));
+        String profileImageUrl = profileImageService.getPresignedUrl(user.getProfileImageUrl());
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user, profileImageUrl)));
     }
 
     /**
@@ -111,7 +114,8 @@ public class UserController {
         // 계좌 정보 변경
         User user = userService.updateAccountInfo(userId, request.getBankName(), request.getAccountNumber());
 
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user)));
+        String profileImageUrl = profileImageService.getPresignedUrl(user.getProfileImageUrl());
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user, profileImageUrl)));
     }
 
     /**
@@ -166,7 +170,8 @@ public class UserController {
         Long userId = securityUtil.getCurrentUserId(authentication);
         User user = userService.onboardUser(userId, request);
 
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "온보딩이 완료되었습니다.", UserResponse.from(user)));
+        String profileImageUrl = profileImageService.getPresignedUrl(user.getProfileImageUrl());
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "온보딩이 완료되었습니다.", UserResponse.from(user, profileImageUrl)));
     }
 
     /**

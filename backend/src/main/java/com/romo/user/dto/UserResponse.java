@@ -40,10 +40,14 @@ public class UserResponse {
     private LocalDateTime createdAt;
 
     public static UserResponse from(User user) {
+        return from(user, user.getProfileImageUrl());
+    }
+
+    public static UserResponse from(User user, String profileImageUrl) {
         return UserResponse.builder()
                 .email(user.getEmail())
                 .username(user.getUsername())
-                .profileImageUrl(user.getProfileImageUrl())
+                .profileImageUrl(profileImageUrl)
                 .role(user.getRole().name())
                 .provider(user.getProvider() != null ? user.getProvider().name() : null)
                 .bankName(user.getBankName())

@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -48,6 +49,7 @@ public class MemberService {
     private final PlanService planService;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
+    private final com.romo.user.service.ProfileImageService profileImageService;
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final String INVITE_URL_PREFIX = "https://zeromemo.site/invite/";
@@ -57,25 +59,44 @@ public class MemberService {
         validateActiveMemberOrOwner(plan, currentUserId);
 
         return memberRepository.findActiveMembersWithUsersByPlanId(planId).stream()
-                .map(row -> MemberResponse.from(
-                        (Member) row[0],
-                        (User) row[1],
-                        plan.getOwnerId()))
+                .map(row -> {
+                    Member m = (Member) row[0];
+                    User u = (User) row[1];
+                    String profileImageUrl = (u != null) ? profileImageService.getPresignedUrl(u.getProfileImageUrl()) : null;
+                    return MemberResponse.from(m, u, plan.getOwnerId(), profileImageUrl);
+                })
                 .toList();
     }
 
+    // 플랜 초대 링크 유효성 검사 및 미리보기
     public InvitePreviewResponse getInvitePreview(String inviteToken, Long currentUserId) {
         Plan plan = planService.getPlanByInviteToken(inviteToken);
+
+        // [추가] 링크를 통한 접근/편집 권한 체크
+        // 비공개 상태(isPublicEditAllowed=false)라면 멤버만 조회 가능
+        if (!plan.isPublicEditAllowed()) {
+            boolean isMember = currentUserId != null && memberRepository.existsByPlanIdAndUserIdAndStatus(
+                    plan.getId(), currentUserId, MemberStatus.ACTIVE);
+            if (!isMember && !Objects.equals(plan.getOwnerId(), currentUserId)) {
+                throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+            }
+        }
+
         List<Object[]> activeMemberRows = memberRepository.findActiveMembersWithUsersByPlanId(plan.getId());
 
         List<InvitePreviewMemberResponse> members = activeMemberRows.stream()
-                .map(row -> InvitePreviewMemberResponse.from((Member) row[0], (User) row[1]))
+                .map(row -> {
+                    Member m = (Member) row[0];
+                    User u = (User) row[1];
+                    String profileImageUrl = (u != null) ? profileImageService.getPresignedUrl(u.getProfileImageUrl()) : null;
+                    return InvitePreviewMemberResponse.from(m, u, profileImageUrl);
+                })
                 .toList();
 
         List<InvitePreviewMemberResponse> selectableTempMembers = activeMemberRows.stream()
                 .map(row -> (Member) row[0])
                 .filter(member -> member.getType() == MemberType.TEMP && member.getUserId() == null)
-                .map(member -> InvitePreviewMemberResponse.from(member, null))
+                .map(member -> InvitePreviewMemberResponse.from(member, null, null))
                 .toList();
 
         return InvitePreviewResponse.builder()
@@ -179,7 +200,7 @@ public class MemberService {
                             .build()));
         }
 
-        if (!plan.getOwnerId().equals(currentUserId)) {
+        if (!Objects.equals(plan.getOwnerId(), currentUserId)) {
             notificationService.createJoinNotification(
                     plan.getOwnerId(),
                     plan.getId(),
@@ -187,8 +208,8 @@ public class MemberService {
                     user.getUsername()
             );
         }
-
-        return MemberResponse.from(member, user, plan.getOwnerId());
+        String profileImageUrl = (user != null) ? profileImageService.getPresignedUrl(user.getProfileImageUrl()) : null;
+        return MemberResponse.from(member, user, plan.getOwnerId(), profileImageUrl);
     }
 
     @Transactional
@@ -208,7 +229,7 @@ public class MemberService {
         Member member = memberRepository.findByPlanIdAndUserIdAndStatus(planId, currentUserId, MemberStatus.ACTIVE)
                 .orElseThrow(() -> new CustomException(ErrorCode.MEMBER_NOT_FOUND));
 
-        if (plan.getOwnerId().equals(currentUserId)) {
+        if (Objects.equals(plan.getOwnerId(), currentUserId)) {
             long activeMemberCount = memberRepository.countByPlanIdAndStatus(planId, MemberStatus.ACTIVE);
             if (activeMemberCount > 1) {
                 throw new CustomException(ErrorCode.OWNER_LEAVE_NOT_ALLOWED);
@@ -228,7 +249,7 @@ public class MemberService {
         validateOwner(plan, currentUserId);
 
         Member tempMember = memberRepository.save(Member.createTemp(planId, request.getDisplayName()));
-        return MemberResponse.from(tempMember, null, plan.getOwnerId());
+        return MemberResponse.from(tempMember, null, plan.getOwnerId(), null);
     }
 
     @Transactional
@@ -239,7 +260,7 @@ public class MemberService {
         Member tempMember = getTempMember(planId, memberId);
         tempMember.updateTempName(request.getDisplayName());
 
-        return MemberResponse.from(tempMember, null, plan.getOwnerId());
+        return MemberResponse.from(tempMember, null, plan.getOwnerId(), null);
     }
 
     @Transactional
@@ -307,7 +328,7 @@ public class MemberService {
     }
 
     private void validateActiveMemberOrOwner(Plan plan, Long userId) {
-        if (plan.getOwnerId().equals(userId)) {
+        if (Objects.equals(plan.getOwnerId(), userId)) {
             return;
         }
         validateActiveMember(plan.getId(), userId);
@@ -320,7 +341,7 @@ public class MemberService {
     }
 
     private void validateOwner(Plan plan, Long userId) {
-        if (!plan.getOwnerId().equals(userId)) {
+        if (!Objects.equals(plan.getOwnerId(), userId)) {
             throw new CustomException(ErrorCode.OWNER_REQUIRED);
         }
     }

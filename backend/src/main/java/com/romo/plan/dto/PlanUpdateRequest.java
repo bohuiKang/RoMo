@@ -2,7 +2,6 @@ package com.romo.plan.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
@@ -42,6 +41,6 @@ public class PlanUpdateRequest {
     @Schema(description = "개인 예산(용돈) 사용 여부", example = "false")
     private Boolean isPersonalBudgetEnabled;
 
-    @Schema(description = "멤버 편집 권한 허용 여부", example = "true")
+    @Schema(description = "플랜 접근 및 편집 권한 허용 여부 (true: 링크 가진 사용자 허용, false: 멤버만)", example = "true")
     private Boolean isPublicEditAllowed;
 }

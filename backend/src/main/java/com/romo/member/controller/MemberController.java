@@ -74,7 +74,7 @@ public class MemberController {
             Authentication authentication,
             @PathVariable String inviteToken) {
 
-        Long userId = securityUtil.getCurrentUserId(authentication);
+        Long userId = getUserId(authentication);
         InvitePreviewResponse response = memberService.getInvitePreview(inviteToken, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "초대 링크 조회 완료", response));

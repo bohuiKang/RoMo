@@ -21,7 +21,7 @@ public class S3Config {
     @Value("${aws.region:ap-northeast-2}")
     private String region;
 
-    @Value("${AWS_ACCESS_KEY_ID:}")
+    @Value("${AWS_ACCESS_KEY:}")
     private String accessKeyId;
 
     @Value("${AWS_SECRET_ACCESS_KEY:}")

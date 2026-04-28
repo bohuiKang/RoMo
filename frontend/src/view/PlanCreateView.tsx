@@ -34,6 +34,7 @@ export function PlanCreateView() {
   const router = useRouter();
   const { user } = useAuthStore();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Step 1
   const [planType, setPlanType] = useState<PlanType | null>(null);
@@ -126,6 +127,7 @@ export function PlanCreateView() {
   }
 
   function isNextDisabled(): boolean {
+    if (isSubmitting) return true;
     if (step === 1) return planType === null;
     if (step === 2) return !name.trim();
     if (step === 4) return !isBudgetAllocationValid();
@@ -150,37 +152,45 @@ export function PlanCreateView() {
   // ── API 제출 ─────────────────────────────────────
 
   async function handleSubmit() {
-    const ownerMember = normalizedMembers.find((m) => m.isOwner)!;
-    const nonOwnerMembers = normalizedMembers.filter((m) => !m.isOwner);
-    const totalBudgetNum = parseFloat(budget) || 0;
-    const hasDetailBudget = useSharedFund && showDetailBudget;
+    if (isSubmitting) return;
+    setIsSubmitting(true);
 
-    await apiRequest("/api/plans", {
-      method: "POST",
-      body: {
-        plan: {
-          title: name,
-          thumbnail: "/images/default-plan.svg",
-          type: PLAN_TYPE_MAP[planType!],
-          totalBudget: useSharedFund ? totalBudgetNum || null : null,
-          planStart: startDate || null,
-          planEnd: endDate || null,
-          isSharedBudgetEnabled: useSharedFund,
-          isPersonalBudgetEnabled: allowPersonalExpense,
-          isPublicEditAllowed: allowMemberEdit,
+    try {
+      const ownerMember = normalizedMembers.find((m) => m.isOwner)!;
+      const nonOwnerMembers = normalizedMembers.filter((m) => !m.isOwner);
+      const totalBudgetNum = parseFloat(budget) || 0;
+      const hasDetailBudget = useSharedFund && showDetailBudget;
+
+      await apiRequest("/api/plans", {
+        method: "POST",
+        body: {
+          plan: {
+            title: name,
+            thumbnail: "/images/default-plan.svg",
+            type: PLAN_TYPE_MAP[planType!],
+            totalBudget: useSharedFund ? totalBudgetNum || null : null,
+            planStart: startDate || null,
+            planEnd: endDate || null,
+            isSharedBudgetEnabled: useSharedFund,
+            isPersonalBudgetEnabled: allowPersonalExpense,
+            isPublicEditAllowed: allowMemberEdit,
+          },
+          ownerAmount: hasDetailBudget
+            ? parseFloat(memberBudgets[ownerMember.id]) || null
+            : null,
+          budgetAmount: useSharedFund ? totalBudgetNum || null : null,
+          members: nonOwnerMembers.map((m) => ({
+            name: m.name,
+            amount: hasDetailBudget ? parseFloat(memberBudgets[m.id]) || null : null,
+          })),
         },
-        ownerAmount: hasDetailBudget
-          ? parseFloat(memberBudgets[ownerMember.id]) || null
-          : null,
-        budgetAmount: useSharedFund ? totalBudgetNum || null : null,
-        members: nonOwnerMembers.map((m) => ({
-          name: m.name,
-          amount: hasDetailBudget ? parseFloat(memberBudgets[m.id]) || null : null,
-        })),
-      },
-    });
+      });
 
-    router.push("/plans");
+      router.push("/plans");
+    } catch (error) {
+      console.error("Failed to create plan:", error);
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -212,6 +222,7 @@ export function PlanCreateView() {
           onStartDateChange={setStartDate}
           endDate={endDate}
           onEndDateChange={setEndDate}
+          planType={planType}
         />
       )}
 

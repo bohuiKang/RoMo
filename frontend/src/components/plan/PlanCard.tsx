@@ -20,8 +20,25 @@ function formatDateForLabel(value: string) {
 }
 
 /**
+ * 시작일로부터 오늘까지 경과 일수를 계산합니다.
+ * - D-0: 시작일 당일
+ * - D+N: 시작일로부터 N일 경과
+ */
+function getDdayLabel(startDateStr: string): string {
+  const start = new Date(startDateStr);
+  start.setHours(0, 0, 0, 0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diff = Math.floor((today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+  if (diff === 0) return "D-0";
+  if (diff > 0) return `D+${diff}`;
+  return `D${diff}`;
+}
+
+/**
  * 플랜의 시작일/종료일 값을 보고 카드에 표시할 날짜 문구를 만듭니다.
  *
+ * - MEETING 타입 + 시작일 있음: "26.04.28 · D+5"
  * - 시작일과 종료일이 모두 있으면: "26.12.10 - 26.12.13"
  * - 시작일과 종료일이 같으면: "26.12.10"
  * - 시작일만 있으면: "26.12.10"
@@ -29,6 +46,10 @@ function formatDateForLabel(value: string) {
  * - 둘 다 없으면: "-"
  */
 function getDateLabel(plan: PlanCardModel) {
+  if (plan.type === "MEETING" && plan.planStart) {
+    return getDdayLabel(plan.planStart);
+  }
+
   if (plan.planStart && plan.planEnd) {
     const start = formatDateForLabel(plan.planStart);
     const end = formatDateForLabel(plan.planEnd);

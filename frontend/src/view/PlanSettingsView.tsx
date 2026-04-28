@@ -1,0 +1,185 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { Camera } from "lucide-react";
+
+import { getPlanDetail, updatePlan, deletePlan, uploadPlanThumbnail } from "@/api/planapi";
+import { AppShell } from "@/components/layout/AppShell";
+import { DetailHeader } from "@/components/layout/DetailHeader";
+import { PlanBasicInfoForm } from "@/components/plan/create/PlanBasicInfoForm";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+
+export function PlanSettingsView() {
+  const router = useRouter();
+  const params = useParams<{ planId: string }>();
+  const planId = Number(params.planId);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+
+  const [thumbnail, setThumbnail] = useState<string | null>(null);
+  const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
+  const [name, setName] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+
+  const [cachedPlan, setCachedPlan] = useState<{
+    totalBudget: number | null;
+    sharedBudgetEnabled: boolean;
+    personalBudgetEnabled: boolean;
+    publicEditAllowed: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    getPlanDetail(planId).then((plan) => {
+      setThumbnail(plan.thumbnail);
+      setName(plan.title);
+      setStartDate(plan.planStart ?? "");
+      setEndDate(plan.planEnd ?? "");
+      setCachedPlan({
+        totalBudget: plan.totalBudget,
+        sharedBudgetEnabled: plan.sharedBudgetEnabled,
+        personalBudgetEnabled: plan.personalBudgetEnabled,
+        publicEditAllowed: plan.publicEditAllowed,
+      });
+      setLoading(false);
+    }).catch(() => {
+      setLoading(false);
+    });
+  }, [planId]);
+
+  function handleThumbnailClick() {
+    fileInputRef.current?.click();
+  }
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setThumbnailFile(file);
+    setThumbnail(URL.createObjectURL(file));
+    e.target.value = "";
+  }
+
+  async function handleSave() {
+    if (!name.trim() || saving) return;
+    setSaving(true);
+    try {
+      let finalThumbnail = thumbnail;
+      if (thumbnailFile) {
+        finalThumbnail = await uploadPlanThumbnail(planId, thumbnailFile);
+      }
+      await updatePlan(planId, {
+        title: name.trim(),
+        thumbnail: finalThumbnail,
+        planStart: startDate || null,
+        planEnd: endDate || null,
+        totalBudget: cachedPlan?.totalBudget ?? null,
+        isSharedBudgetEnabled: cachedPlan?.sharedBudgetEnabled,
+        isPersonalBudgetEnabled: cachedPlan?.personalBudgetEnabled,
+        isPublicEditAllowed: cachedPlan?.publicEditAllowed,
+      });
+      router.back();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete() {
+    try {
+      await deletePlan(planId);
+      router.push("/plans");
+    } catch {
+      setDeleteConfirmOpen(false);
+    }
+  }
+
+  return (
+    <>
+      <AppShell>
+        <DetailHeader title="설정" />
+
+        <main className="flex flex-1 flex-col px-5 pb-8 pt-2">
+          {loading ? (
+            <div className="flex flex-1 items-center justify-center">
+              <p className="text-[14px] text-[#6a7282]">불러오는 중...</p>
+            </div>
+          ) : (
+            <div className="flex flex-1 flex-col gap-6">
+              {/* 썸네일 */}
+              <button
+                type="button"
+                onClick={handleThumbnailClick}
+                className="relative w-full overflow-hidden rounded-[16px]"
+                aria-label="썸네일 변경"
+              >
+                {thumbnail ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={thumbnail}
+                    alt="플랜 썸네일"
+                    className="h-[180px] w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-[180px] w-full items-center justify-center bg-[#f3f4f6]" />
+                )}
+                <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                  <Camera className="size-8 text-white" strokeWidth={1.8} />
+                </div>
+              </button>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleFileChange}
+              />
+
+              <PlanBasicInfoForm
+                name={name}
+                onNameChange={setName}
+                startDate={startDate}
+                onStartDateChange={setStartDate}
+                endDate={endDate}
+                onEndDateChange={setEndDate}
+              />
+
+              <div className="mt-auto flex gap-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setDeleteConfirmOpen(true)}
+                  className="flex h-[52px] flex-1 items-center justify-center rounded-[14px] bg-[#da4346] text-[16px] font-medium text-white transition hover:brightness-95"
+                >
+                  삭제
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={!name.trim() || saving}
+                  className="flex h-[52px] flex-1 items-center justify-center rounded-[14px] bg-[#55d2c3] text-[16px] font-medium text-white transition hover:brightness-95 disabled:opacity-50"
+                >
+                  {saving ? "저장 중..." : "확인"}
+                </button>
+              </div>
+            </div>
+          )}
+        </main>
+      </AppShell>
+
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        title="플랜을 삭제하시겠습니까?"
+        description={`플랜을 삭제하면 모든 지출 기록과\n데이터가 영구적으로 삭제됩니다.`}
+        confirmLabel="삭제"
+        confirmVariant="danger"
+        cancelLabel="취소"
+        onConfirm={handleDelete}
+        onCancel={() => setDeleteConfirmOpen(false)}
+      />
+    </>
+  );
+}

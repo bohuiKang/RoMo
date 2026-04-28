@@ -107,6 +107,52 @@ export function transferPlanOwner(planId: number, newOwnerUserId: number) {
   });
 }
 
+export type PlanUpdateRequest = {
+  title: string;
+  thumbnail: string | null;
+  totalBudget?: number | null;
+  planStart: string | null;
+  planEnd: string | null;
+  isSharedBudgetEnabled?: boolean;
+  isPersonalBudgetEnabled?: boolean;
+  isPublicEditAllowed?: boolean;
+};
+
+export function updatePlan(planId: number, body: PlanUpdateRequest) {
+  return apiRequest<string>(`/api/plans/${planId}`, {
+    method: "PUT",
+    body,
+  });
+}
+
+export function deletePlan(planId: number) {
+  return apiRequest<void>(`/api/admin/plans/${planId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function uploadPlanThumbnail(planId: number, file: File): Promise<string> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const accessToken = typeof window !== "undefined" ? window.localStorage.getItem("accessToken") : null;
+  const headers: HeadersInit = {};
+  if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+
+  const res = await fetch(`/api/plans/${planId}/thumbnail/upload`, {
+    method: "POST",
+    credentials: "include",
+    headers,
+    body: formData,
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`썸네일 업로드 실패 (${res.status}): ${body}`);
+  }
+  const data = await res.json();
+  return (data.data ?? data) as string;
+}
 /**
  * 임시 멤버를 추가합니다. (owner 전용)
  */
@@ -135,4 +181,3 @@ export function deleteTempMember(planId: number, memberId: number) {
     method: "DELETE",
   });
 }
-

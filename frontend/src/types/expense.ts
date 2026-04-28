@@ -39,6 +39,15 @@ export type ExpenseSourceType = "MANUAL" | "OCR";
 export type ExpenseType = "PERSONAL" | "SHARED";
 
 /**
+ * 항목별 참여자 분담 정보입니다.
+ * 백엔드 ItemParticipantDto와 동일한 구조입니다.
+ */
+export interface ItemParticipantDto {
+  memberId: number;
+  amount: number;
+}
+
+/**
  * 지출 세부 항목 정보입니다.
  * 백엔드 ExpenseItemDto와 동일한 구조입니다.
  */
@@ -48,6 +57,7 @@ export interface ExpenseItemDto {
   quantity?: number;
   discountAmount?: number;
   unitPrice?: number;
+  participants?: ItemParticipantDto[];
 }
 
 /**

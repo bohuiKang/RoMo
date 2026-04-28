@@ -126,6 +126,10 @@ export function toExpenseCreateRequest(
       quantity: item.quantity === undefined ? undefined : Number(item.quantity),
       discountAmount: item.discountAmount,
       unitPrice: item.unitPrice,
+      participants: (item.participantMemberIds ?? []).map((memberId) => ({
+        memberId,
+        amount: Number(item.participantAmounts?.[memberId] || 0),
+      })),
     })),
     ocrJobId: form.ocrJobId,
   };
@@ -157,6 +161,10 @@ export function toExpenseUpdateRequest(
       quantity: item.quantity === undefined ? undefined : Number(item.quantity),
       discountAmount: item.discountAmount,
       unitPrice: item.unitPrice,
+      participants: (item.participantMemberIds ?? []).map((memberId) => ({
+        memberId,
+        amount: Number(item.participantAmounts?.[memberId] || 0),
+      })),
     })),
     ocrJobId: form.ocrJobId,
   };

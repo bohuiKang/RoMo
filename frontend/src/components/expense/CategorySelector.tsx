@@ -29,13 +29,13 @@ type CategorySelectorProps = {
 
 export function CategorySelector({ value, disabled = false, onChange }: CategorySelectorProps) {
   return (
-    <div className="flex gap-2 overflow-x-auto pb-1">
+    <div className="grid grid-cols-7 gap-1">
       {EXPENSE_CATEGORY_OPTIONS.map((option) => (
         <button
           key={option.value}
           type="button"
           disabled={disabled}
-          className={`flex shrink-0 flex-col items-center gap-2 ${
+          className={`flex flex-col items-center gap-1.5 ${
             disabled ? "cursor-default opacity-80" : ""
           }`}
           onClick={() => {
@@ -44,15 +44,15 @@ export function CategorySelector({ value, disabled = false, onChange }: Category
           }}
         >
           <span
-            className={`flex size-12 items-center justify-center rounded-[14px] ${
+            className={`flex size-[42px] items-center justify-center rounded-[12px] transition ${
               value === option.value ? "bg-[#55d2c3] text-white" : "bg-[#f3f4f6] text-[#6a7282]"
             }`}
           >
             <option.icon className="size-5" />
           </span>
           <span
-            className={`text-xs leading-4 ${
-              value === option.value ? "font-semibold text-[#101828]" : "text-[#6a7282]"
+            className={`text-[10px] leading-3 transition ${
+              value === option.value ? "font-bold text-[#101828]" : "text-[#6a7282]"
             }`}
           >
             {option.label}

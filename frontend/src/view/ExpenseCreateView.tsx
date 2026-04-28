@@ -2,12 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { Info } from "lucide-react";
 import { getOcrResult, subscribeOcrResult } from "@/api/ocrapi";
 import {
   createExpense,
   requestReceiptOcrScan,
   uploadTempReceipt,
 } from "@/api/expenseapi";
+import { getPlanMembers } from "@/api/memberapi";
+import { getPlanDetail } from "@/api/planapi";
+import type { PlanDetailResponse } from "@/types/plan";
 import { mapOcrEventToReceiptDraft, toExpenseCreateRequest } from "@/api/expense.mapper";
 import {
   CategorySelector,
@@ -17,6 +21,7 @@ import { ExpenseItemEditor } from "@/components/expense/ExpenseItemEditor";
 import { ParticipantSelector } from "@/components/expense/ParticipantSelector";
 import { PayerSelector, type ExpenseMemberOption } from "@/components/expense/PayerSelector";
 import { ReceiptScanButton } from "@/components/expense/ReceiptScanButton";
+import { PayerAmountEditor } from "@/components/expense/PayerAmountEditor";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import {
@@ -122,7 +127,8 @@ export function ExpenseCreateView() {
   const planId = Number(rawPlanId);
   const safePlanId = Number.isFinite(planId) && planId > 0 ? planId : 0;
 
-  const members = useMemo(() => mockExpenseMembers as ExpenseMemberOption[], []);
+  const [members, setMembers] = useState<ExpenseMemberOption[]>([]);
+  const [plan, setPlan] = useState<PlanDetailResponse | null>(null);
   const defaultMeId = useMemo(
     () => members.find((member) => member.username === "나")?.memberId ?? members[0]?.memberId,
     [members],
@@ -130,11 +136,21 @@ export function ExpenseCreateView() {
 
   const [form, setForm] = useState<ExpenseFormState>(() => createInitialExpenseForm(safePlanId));
   const [selectedCategoryUi, setSelectedCategoryUi] = useState<ExpenseCategoryUiValue | "">("");
-  // 현재 사용자와 플랜 멤버를 매칭할 API가 아직 없어서 mock 기준 "나"를 기본 선택합니다.
   const [selectedPayerIds, setSelectedPayerIds] = useState<number[]>(() => (defaultMeId ? [defaultMeId] : []));
   const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>(() => (defaultMeId ? [defaultMeId] : []));
+  const [payerAmounts, setPayerAmounts] = useState<Record<number, string>>({});
+  const [isPayerAmountOpen, setIsPayerAmountOpen] = useState(false);
   const [memo, setMemo] = useState("");
   const [isPrivateView, setIsPrivateView] = useState(false);
+  const [showDiscountTooltip, setShowDiscountTooltip] = useState(false);
+
+  const togglePrivateView = () => {
+    setIsPrivateView((prev) => {
+      const next = !prev;
+      setForm((f) => ({ ...f, expenseType: next ? "PERSONAL" : "SHARED" }));
+      return next;
+    });
+  };
   const [receiptFileName, setReceiptFileName] = useState<string | null>(null);
   const [selectedReceiptFile, setSelectedReceiptFile] = useState<File | null>(null);
   const [isReceiptPreviewOpen, setIsReceiptPreviewOpen] = useState(false);
@@ -156,19 +172,62 @@ export function ExpenseCreateView() {
   }, []);
 
   const updateDistribution = (
-    nextTotalAmount: ExpenseFormState["totalAmount"],
+    nextTotalAmount: string,
     nextPayerIds: number[],
     nextParticipantIds: number[],
+    nextPayerAmounts: Record<number, string> = payerAmounts,
+    nextItems: ExpenseItemFormDto[] = form.items,
   ) => {
-    // 총 금액 변경 시 결제한 사람/함께한 사람 분담 금액을 동일한 규칙으로 다시 계산합니다.
     const totalAmount = toNumberAmount(nextTotalAmount);
-    const nextPayers: ExpensePayerDto[] = splitAmount(totalAmount, nextPayerIds);
-    const nextParticipants: ExpenseParticipantDto[] = splitAmount(totalAmount, nextParticipantIds);
+    
+    // 1. 결제자 금액 계산
+    const nextPayers = nextPayerIds.map(memberId => ({
+      memberId,
+      amount: parseAmountInput(nextPayerAmounts[memberId] ?? "0")
+    }));
+    const currentPayerSum = nextPayers.reduce((sum, p) => sum + p.amount, 0);
+    const finalPayers = (currentPayerSum !== totalAmount && !isPayerAmountOpen) 
+      ? splitAmount(totalAmount, nextPayerIds) 
+      : nextPayers;
+
+    // 2. 참여자 금액 계산 (사용자 요청 로직)
+    const hasItemDetails = nextItems.some(item => 
+      item.participantAmounts && Object.keys(item.participantAmounts).length > 0
+    );
+
+    let finalParticipants: ExpenseParticipantDto[];
+
+    if (!hasItemDetails) {
+      // 세부 항목 설정 없는 경우 -> 전체 금액 n/1
+      finalParticipants = splitAmount(totalAmount, nextParticipantIds);
+    } else {
+      // 세부 항목 있는 경우 -> 항목별 합산
+      const memberSums = new Map<number, number>();
+      nextItems.forEach(item => {
+        const itemPrice = parseAmountInput(item.totalPrice);
+        const itemMemberIds = item.participantMemberIds ?? nextParticipantIds;
+        
+        if (item.participantAmounts && Object.keys(item.participantAmounts).length > 0) {
+          itemMemberIds.forEach(id => {
+            const amt = parseAmountInput(item.participantAmounts?.[id] ?? "0");
+            memberSums.set(id, (memberSums.get(id) || 0) + amt);
+          });
+        } else {
+          const split = splitAmount(itemPrice, itemMemberIds);
+          split.forEach(s => {
+            memberSums.set(s.memberId, (memberSums.get(s.memberId) || 0) + s.amount);
+          });
+        }
+      });
+      finalParticipants = Array.from(memberSums.entries()).map(([memberId, amount]) => ({ memberId, amount }));
+    }
+    
     setForm((prev) => ({
       ...prev,
       totalAmount: nextTotalAmount,
-      payers: nextPayers,
-      participants: nextParticipants,
+      items: nextItems,
+      payers: finalPayers,
+      participants: finalParticipants,
     }));
   };
 
@@ -234,6 +293,29 @@ export function ExpenseCreateView() {
       },
     });
   }, [handleOcrCompleted, handleOcrFailed]);
+
+  useEffect(() => {
+    const loadPlanData = async () => {
+      if (!safePlanId) return;
+      try {
+        const [memberRes, planRes] = await Promise.all([
+          getPlanMembers(safePlanId),
+          getPlanDetail(safePlanId)
+        ]);
+        setMembers(memberRes.map(m => ({
+          memberId: m.memberId,
+          username: m.username,
+          owner: m.owner,
+          profileImageUrl: m.profileImageUrl
+        })));
+        setPlan(planRes);
+      } catch (error) {
+        console.error("플랜 데이터 로드 실패", error);
+        setMembers(mockExpenseMembers as ExpenseMemberOption[]);
+      }
+    };
+    loadPlanData();
+  }, [safePlanId]);
 
   useEffect(() => {
     const pendingJob = readPendingOcrJob(safePlanId);
@@ -336,7 +418,7 @@ export function ExpenseCreateView() {
 
   const handleTotalAmountChange = (value: string) => {
     const nextAmount = onlyDigits(value);
-    updateDistribution(nextAmount, selectedPayerIds, selectedParticipantIds);
+    updateDistribution(nextAmount, selectedPayerIds, selectedParticipantIds, payerAmounts);
   };
 
   const handlePayerToggle = (memberId: number) => {
@@ -351,7 +433,7 @@ export function ExpenseCreateView() {
 
     setSelectedPayerIds(nextSelectedIds);
     setSelectedParticipantIds(nextParticipants);
-    updateDistribution(form.totalAmount, nextSelectedIds, nextParticipants);
+    updateDistribution(form.totalAmount, nextSelectedIds, nextParticipants, payerAmounts);
   };
 
   const handleParticipantToggle = (memberId: number) => {
@@ -364,26 +446,31 @@ export function ExpenseCreateView() {
     updateDistribution(form.totalAmount, selectedPayerIds, nextSelectedIds);
   };
 
+  useEffect(() => {
+    const isMeOnly = selectedPayerIds.length === 1 && selectedPayerIds[0] === defaultMeId &&
+                     selectedParticipantIds.length === 1 && selectedParticipantIds[0] === defaultMeId;
+    if (!isMeOnly && isPrivateView) {
+      setIsPrivateView(false);
+    }
+  }, [selectedPayerIds, selectedParticipantIds, defaultMeId, isPrivateView]);
+
   const handleAddItem = () => {
     const nextItem: ExpenseItemFormDto = {
       itemName: "",
       totalPrice: "",
       quantity: 1,
-      discountAmount: 0,
+      isEditingMeta: true,
       participantMemberIds: selectedParticipantIds,
       participantAmounts: {},
       isParticipantAmountOpen: false,
-      isEditingMeta: true,
     };
-
-    setForm((prev) => ({ ...prev, items: [...prev.items, nextItem] }));
+    const nextItems = [...form.items, nextItem];
+    updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, payerAmounts, nextItems);
   };
 
   const handleRemoveItem = (index: number) => {
-    setForm((prev) => ({
-      ...prev,
-      items: prev.items.filter((_, itemIndex) => itemIndex !== index),
-    }));
+    const nextItems = form.items.filter((_, i) => i !== index);
+    updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, payerAmounts, nextItems);
   };
 
   const handleChangeItem = (
@@ -619,10 +706,47 @@ export function ExpenseCreateView() {
 
           <section className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-[20px] font-bold text-[#101828]">결제한 사람</h2>
-              <p className="text-sm text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
+              <h2 className="text-[20px] font-bold text-[#101828]">
+                결제한 사람 <span className="text-sm font-medium text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
+              </h2>
+              {selectedPayerIds.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setIsPayerAmountOpen(!isPayerAmountOpen)}
+                  className="text-xs font-medium text-[#364153]"
+                >
+                  {isPayerAmountOpen ? "세부 금액 닫기" : "세부 금액 보기"}
+                </button>
+              )}
             </div>
-            <PayerSelector members={members} selectedMemberIds={selectedPayerIds} onToggle={handlePayerToggle} />
+            <PayerSelector 
+              members={members} 
+              selectedMemberIds={selectedPayerIds} 
+              showSharedBudget={plan?.sharedBudgetEnabled ?? false}
+              onToggle={handlePayerToggle} 
+            />
+            {isPayerAmountOpen && (
+              <div className="mt-2">
+                <PayerAmountEditor
+                  totalAmount={form.totalAmount}
+                  selectedMemberIds={selectedPayerIds}
+                  members={members}
+                  amounts={payerAmounts}
+                  onChangeAmount={(memberId, value) => {
+                    const nextAmounts = { ...payerAmounts, [memberId]: value };
+                    setPayerAmounts(nextAmounts);
+                    updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
+                  }}
+                  onSplitEvenly={() => {
+                    const split = splitAmount(parseAmountInput(form.totalAmount), selectedPayerIds);
+                    const nextAmounts: Record<number, string> = {};
+                    split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
+                    setPayerAmounts(nextAmounts);
+                    updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
+                  }}
+                />
+              </div>
+            )}
           </section>
 
           <section className="flex flex-col gap-3">
@@ -650,13 +774,35 @@ export function ExpenseCreateView() {
             />
           </section>
 
-          <section className="flex flex-col gap-2">
-            <p className="text-sm font-medium text-[#364153]">전체 할인 금액</p>
+          <section className="flex flex-col gap-2 relative">
+            <div className="flex items-center gap-1">
+              <p className="text-sm font-medium text-[#364153]">전체 할인 금액</p>
+              <div className="relative">
+                <button
+                  type="button"
+                  onMouseEnter={() => setShowDiscountTooltip(true)}
+                  onMouseLeave={() => setShowDiscountTooltip(false)}
+                  onClick={() => setShowDiscountTooltip(!showDiscountTooltip)}
+                  className="flex items-center text-[#9aa1ae]"
+                >
+                  <Info className="size-3.5" />
+                </button>
+                {showDiscountTooltip && (
+                  <div className="absolute left-0 top-6 z-10 w-64 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
+                    <p className="font-bold mb-1">전체 할인을 진행하셨나요?</p>
+                    <p className="leading-relaxed opacity-90">
+                      상단 [총 금액] 필드에는 할인 후 실제 결제한 금액을, 이곳에는 할인 전 원래 전체 금액을 적어주세요.
+                    </p>
+                    <div className="absolute -top-1 left-1.5 size-2 rotate-45 bg-[#364153]" />
+                  </div>
+                )}
+              </div>
+            </div>
             <input
               type="text"
               inputMode="numeric"
               value={formatAmountInput(String(form.totalDiscountAmount || ""))}
-              placeholder="전체 할인 받은 금액이 있다면 작성해주세요"
+              placeholder="할인 전 전체 금액 (원)"
               onChange={(event) => setForm((prev) => ({ ...prev, totalDiscountAmount: Number(onlyDigits(event.target.value) || "0") }))}
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
             />
@@ -672,28 +818,36 @@ export function ExpenseCreateView() {
             />
           </section>
 
-          <section className="flex items-center justify-between rounded-2xl bg-white p-4">
-            <p className="text-sm font-medium text-[#364153]">나만 보기</p>
-            <button
-              type="button"
-              onClick={() => setIsPrivateView((prev) => !prev)}
-              className={`flex h-7 w-12 items-center rounded-full p-1 transition ${isPrivateView ? "bg-[#55d2c3]" : "bg-[#d1d5db]"}`}
-              aria-label="나만 보기"
-            >
-              <span className={`size-5 rounded-full bg-white transition ${isPrivateView ? "translate-x-5" : "translate-x-0"}`} />
-            </button>
+          <section className="flex flex-col gap-2 rounded-2xl bg-white p-4 border border-[#e5e7eb]">
+            <div className="flex items-center justify-between">
+              <div className="flex flex-col">
+                <p className="text-sm font-medium text-[#364153]">나만 보기</p>
+                {!(selectedPayerIds.length === 1 && selectedPayerIds[0] === defaultMeId && selectedParticipantIds.length === 1 && selectedParticipantIds[0] === defaultMeId) && (
+                  <p className="text-[10px] text-[#9aa1ae]">결제자/참여자가 '나'일 때만 가능합니다.</p>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={!(selectedPayerIds.length === 1 && selectedPayerIds[0] === defaultMeId && selectedParticipantIds.length === 1 && selectedParticipantIds[0] === defaultMeId)}
+                onClick={togglePrivateView}
+                className={`flex h-7 w-12 items-center rounded-full p-1 transition disabled:opacity-30 ${isPrivateView ? "bg-[#55d2c3]" : "bg-[#d1d5db]"}`}
+                aria-label="나만 보기"
+              >
+                <span className={`size-5 rounded-full bg-white transition ${isPrivateView ? "translate-x-5" : "translate-x-0"}`} />
+              </button>
+            </div>
           </section>
         </div>
       </main>
 
-      <div className="fixed bottom-0 left-0 right-0 bg-[#f9fafb] px-5 pb-6 pt-3">
+      <div className="fixed bottom-0 left-0 right-0 border-t border-[#e5e7eb] bg-white px-5 pb-8 pt-3">
         <div className="mx-auto w-full max-w-[var(--app-max-width)]">
-          {formError ? <p className="mb-2 text-sm text-[#fb2c36]">{formError}</p> : null}
+          {formError ? <p className="mb-2 text-center text-xs text-[#fb2c36] font-medium">{formError}</p> : null}
           <Button
             type="button"
             fullWidth
             disabled={isSubmitting}
-            className="h-12 rounded-2xl bg-[#55d2c3] text-sm font-medium text-white hover:brightness-95"
+            className="h-12 rounded-2xl bg-[#55d2c3] text-sm font-bold text-white shadow-none hover:brightness-95"
             onClick={() => {
               void handleSubmit();
             }}

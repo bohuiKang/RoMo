@@ -14,11 +14,13 @@ import com.romo.expense.dto.ExpenseSettlementPreviewResponse;
 import com.romo.expense.dto.ExpenseSettlementRequest;
 import com.romo.expense.dto.ExpenseSettlementTransferDto;
 import com.romo.expense.dto.ExpenseUpdateRequest;
+import com.romo.expense.dto.ItemParticipantDto;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseItem;
 import com.romo.expense.entity.ExpenseOcr;
 import com.romo.expense.entity.ExpenseParticipant;
 import com.romo.expense.entity.ExpensePayer;
+import com.romo.expense.entity.ItemParticipant;
 import com.romo.expense.repository.ExpenseOcrRepository;
 import com.romo.expense.repository.ExpenseRepository;
 import com.romo.member.entity.Member;
@@ -131,6 +133,7 @@ public class ExpenseService {
         replaceExpenseItems(expense, request.getItems());
         replaceExpensePayers(expense, request.getPayers());
         replaceExpenseParticipants(expense, request.getParticipants());
+        recalculateParticipantAmountsIfNeeded(expense);
 
         Expense savedExpense = expenseRepository.save(expense);
         finalizeReceiptIfNeeded(savedExpense, userId);
@@ -203,6 +206,7 @@ public class ExpenseService {
         replaceExpenseItems(expense, request.getItems());
         replaceExpensePayers(expense, request.getPayers());
         replaceExpenseParticipants(expense, request.getParticipants());
+        recalculateParticipantAmountsIfNeeded(expense);
 
         Expense savedExpense = expenseRepository.saveAndFlush(expense);
         log.info("[지출 수정] 지출 정보 수정 완료: ID={}, 수정자={}", id, userId);
@@ -430,6 +434,12 @@ public class ExpenseService {
                                 .discountAmount(item.getDiscountAmount())
                                 .unitPrice(item.getUnitPrice())
                                 .totalPrice(item.getTotalPrice())
+                                .participants(item.getParticipants().stream()
+                                        .map(ip -> ItemParticipantDto.builder()
+                                                .memberId(ip.getMemberId())
+                                                .amount(ip.getAmount())
+                                                .build())
+                                        .collect(Collectors.toList()))
                                 .build())
                         .collect(Collectors.toList()))
                 .createdAt(expense.getCreatedAt())
@@ -443,14 +453,25 @@ public class ExpenseService {
             return;
         }
 
-        itemDtos.forEach(itemDto -> expense.getItems().add(ExpenseItem.builder()
-                .expense(expense)
-                .itemName(itemDto.getItemName())
-                .unitPrice(itemDto.getUnitPrice())
-                .quantity(itemDto.getQuantity())
-                .discountAmount(itemDto.getDiscountAmount())
-                .totalPrice(itemDto.getTotalPrice())
-                .build()));
+        itemDtos.forEach(itemDto -> {
+            ExpenseItem item = ExpenseItem.builder()
+                    .expense(expense)
+                    .itemName(itemDto.getItemName())
+                    .unitPrice(itemDto.getUnitPrice())
+                    .quantity(itemDto.getQuantity())
+                    .discountAmount(itemDto.getDiscountAmount())
+                    .totalPrice(itemDto.getTotalPrice())
+                    .build();
+
+            if (itemDto.getParticipants() != null) {
+                itemDto.getParticipants().forEach(pDto -> item.getParticipants().add(ItemParticipant.builder()
+                        .expenseItem(item)
+                        .memberId(pDto.getMemberId())
+                        .amount(pDto.getAmount())
+                        .build()));
+            }
+            expense.getItems().add(item);
+        });
     }
 
     private void replaceExpensePayers(Expense expense, List<ExpensePayerDto> payerDtos) {
@@ -471,6 +492,77 @@ public class ExpenseService {
                 .memberId(participantDto.getMemberId())
                 .amount(participantDto.getAmount())
                 .build()));
+    }
+
+    /**
+     * [항목별 참여자 금액 기반 정산 금액 재계산]
+     *
+     * 세부항목에 참여자별 금액이 설정된 경우:
+     * 1. 각 항목의 참여자 금액 합이 항목 금액과 일치하는지 검증
+     * 2. 참여자 금액이 미설정된 항목은 해당 항목 참여자끼리 균등 분할
+     * 3. 멤버별 합산 결과로 expense_participants 금액을 덮어씀
+     *
+     * 세부항목이 없거나 어떤 항목에도 참여자 금액이 없으면 기존 균등 분할 유지
+     */
+    private void recalculateParticipantAmountsIfNeeded(Expense expense) {
+        List<ExpenseItem> items = expense.getItems();
+        if (items.isEmpty()) return;
+
+        // 항목별 참여자가 하나라도 설정되어 있는지 확인
+        boolean hasAnyItemParticipants = items.stream()
+                .anyMatch(item -> !item.getParticipants().isEmpty());
+        if (!hasAnyItemParticipants) return;
+
+        // 전체 참여자 멤버 ID (균등 분할 폴백용)
+        Set<Long> allParticipantIds = expense.getParticipants().stream()
+                .map(ExpenseParticipant::getMemberId)
+                .collect(Collectors.toSet());
+
+        Map<Long, BigDecimal> memberAmounts = new HashMap<>();
+
+        for (ExpenseItem item : items) {
+            if (!item.getParticipants().isEmpty()) {
+                // 검증: 참여자 금액 합 == 항목 금액
+                BigDecimal participantSum = item.getParticipants().stream()
+                        .map(ItemParticipant::getAmount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                if (participantSum.compareTo(item.getTotalPrice()) != 0) {
+                    throw new IllegalArgumentException(
+                            String.format("항목 '%s'의 참여자 금액 합(%s)이 항목 금액(%s)과 일치하지 않습니다.",
+                                    item.getItemName(), participantSum, item.getTotalPrice()));
+                }
+                // 설정된 금액 합산
+                for (ItemParticipant ip : item.getParticipants()) {
+                    memberAmounts.merge(ip.getMemberId(), ip.getAmount(), BigDecimal::add);
+                }
+            } else {
+                // 세부 금액 미설정 항목 → 전체 참여자끼리 균등 분할
+                if (!allParticipantIds.isEmpty()) {
+                    BigDecimal perPerson = item.getTotalPrice()
+                            .divide(BigDecimal.valueOf(allParticipantIds.size()), 0, java.math.RoundingMode.DOWN);
+                    BigDecimal remainder = item.getTotalPrice()
+                            .subtract(perPerson.multiply(BigDecimal.valueOf(allParticipantIds.size())));
+                    int idx = 0;
+                    for (Long memberId : allParticipantIds) {
+                        BigDecimal amt = (idx == allParticipantIds.size() - 1)
+                                ? perPerson.add(remainder) : perPerson;
+                        memberAmounts.merge(memberId, amt, BigDecimal::add);
+                        idx++;
+                    }
+                }
+            }
+        }
+
+        // expense_participants 재구성
+        expense.getParticipants().clear();
+        memberAmounts.forEach((memberId, amount) ->
+                expense.getParticipants().add(ExpenseParticipant.builder()
+                        .expense(expense)
+                        .memberId(memberId)
+                        .amount(amount)
+                        .build()));
+
+        log.info("[정산 금액 재계산] 항목별 참여자 금액 기반으로 expense_participants 재구성 완료");
     }
 
     private void validatePlanAccess(Long planId, Long userId) {

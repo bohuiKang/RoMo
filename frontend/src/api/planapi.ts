@@ -14,6 +14,14 @@ import type {
   BudgetUpdateRequest,
 } from "@/types/plan";
 
+export type TempMemberCreateRequest = {
+  displayName: string;
+};
+
+export type TempMemberUpdateRequest = {
+  displayName: string;
+};
+
 /**
  * 로그인한 사용자의 플랜 목록을 조회합니다.
  */
@@ -98,3 +106,33 @@ export function transferPlanOwner(planId: number, newOwnerUserId: number) {
     body: { newOwnerUserId },
   });
 }
+
+/**
+ * 임시 멤버를 추가합니다. (owner 전용)
+ */
+export function createTempMember(planId: number, body: TempMemberCreateRequest) {
+  return apiRequest<PlanMemberResponse>(`/api/plans/${planId}/temp-members`, {
+    method: "POST",
+    body,
+  });
+}
+
+/**
+ * 임시 멤버의 이름을 수정합니다. (owner 전용)
+ */
+export function updateTempMember(planId: number, memberId: number, body: TempMemberUpdateRequest) {
+  return apiRequest<PlanMemberResponse>(`/api/plans/${planId}/temp-members/${memberId}`, {
+    method: "PATCH",
+    body,
+  });
+}
+
+/**
+ * 임시 멤버를 삭제합니다. (owner 전용)
+ */
+export function deleteTempMember(planId: number, memberId: number) {
+  return apiRequest<void>(`/api/plans/${planId}/temp-members/${memberId}`, {
+    method: "DELETE",
+  });
+}
+

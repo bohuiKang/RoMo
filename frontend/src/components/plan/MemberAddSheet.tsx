@@ -13,6 +13,8 @@ export type SheetMember = {
   /** 전체 이름. Avatar 이니셜은 내부에서 fullName.slice(0, 1)로 파생합니다. */
   fullName: string;
   variant: AvatarVariant;
+  /** true이면 임시(TEMP) 멤버 — 수정/삭제 가능. false이면 실제 유저(REAL)로 해당 조작 UI 숨김. */
+  isTemp?: boolean;
 };
 
 export type MemberAddSheetProps = {
@@ -46,6 +48,9 @@ export type MemberAddSheetProps = {
    * @param newName  변경된 전체 이름
    */
   onEdit?: (memberId: string, newName: string) => Promise<void> | void;
+
+  /** 플랜 소유자 여부. true일 때만 멤버 추가/수정/삭제 UI가 활성화됩니다. */
+  isOwner?: boolean;
 };
 
 // ─── 색상 팔레트 (순환 배정) ───────────────────────────────────────────────────
@@ -65,6 +70,7 @@ export function MemberAddSheet({
   onAdd,
   onRemove,
   onEdit,
+  isOwner = false,
 }: MemberAddSheetProps) {
   // ── 로컬 UI 상태 ────────────────────────────────────────────────────────────
   const [members, setMembers] = useState<SheetMember[]>(initialMembers);
@@ -125,6 +131,7 @@ export function MemberAddSheet({
       id: tempId,
       fullName,
       variant: nextVariant(members),
+      isTemp: true,
     };
     setMembers((prev) => [...prev, optimistic]);
     setInputValue("");
@@ -289,38 +296,40 @@ export function MemberAddSheet({
           </button>
         </div>
 
-        {/* ── 이름 입력 행 ── */}
-        <div className="mb-5">
-          <p className="mb-1.5 text-[12px] leading-4 text-[#6a7282]">이름</p>
-          <div className="flex gap-2">
-            <label className="flex h-11 flex-1 items-center rounded-[12px] border border-transparent bg-[#f3f4f6] px-4 transition-colors focus-within:border-[#55d2c3]/60 focus-within:ring-1 focus-within:ring-[#55d2c3]/40 hover:border-[#55d2c3]/40">
-              <input
-                ref={inputRef}
-                type="text"
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                onKeyDown={handleInputKeyDown}
-                placeholder="멤버 이름을 입력하세요"
-                disabled={addLoading}
-                className="min-w-0 flex-1 bg-transparent text-[14px] text-[#101828] outline-none placeholder:text-[#9ca3af] disabled:cursor-not-allowed"
-              />
-            </label>
+        {/* ── 이름 입력 행 (소유자에게만 노출) ── */}
+        {isOwner && (
+          <div className="mb-5">
+            <p className="mb-1.5 text-[12px] leading-4 text-[#6a7282]">이름</p>
+            <div className="flex gap-2">
+              <label className="flex h-11 flex-1 items-center rounded-[12px] border border-transparent bg-[#f3f4f6] px-4 transition-colors focus-within:border-[#55d2c3]/60 focus-within:ring-1 focus-within:ring-[#55d2c3]/40 hover:border-[#55d2c3]/40">
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={inputValue}
+                  onChange={(e) => setInputValue(e.target.value)}
+                  onKeyDown={handleInputKeyDown}
+                  placeholder="멤버 이름을 입력하세요"
+                  disabled={addLoading}
+                  className="min-w-0 flex-1 bg-transparent text-[14px] text-[#101828] outline-none placeholder:text-[#9ca3af] disabled:cursor-not-allowed"
+                />
+              </label>
 
-            {/* 추가 버튼 */}
-            <button
-              type="button"
-              onClick={handleAdd}
-              disabled={!inputValue.trim() || addLoading}
-              className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-[12px] bg-[#55d2c3] px-4 text-[14px] font-medium text-white transition hover:brightness-95 disabled:opacity-40"
-            >
-              {addLoading ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                "추가"
-              )}
-            </button>
+              {/* 추가 버튼 */}
+              <button
+                type="button"
+                onClick={handleAdd}
+                disabled={!inputValue.trim() || addLoading}
+                className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-[12px] bg-[#55d2c3] px-4 text-[14px] font-medium text-white transition hover:brightness-95 disabled:opacity-40"
+              >
+                {addLoading ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  "추가"
+                )}
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* ── 멤버 목록 ── */}
         {members.length > 0 && (
@@ -329,6 +338,8 @@ export function MemberAddSheet({
             <ul className="flex flex-col gap-0.5">
               {members.map((member) => {
                 const isRowLoading = loadingIds.has(member.id);
+                // 소유자이면서 TEMP 멤버일 때만 편집 가능
+                const canEdit = isOwner && member.isTemp === true;
                 return (
                   <li
                     key={member.id}
@@ -360,33 +371,42 @@ export function MemberAddSheet({
                       </span>
                     )}
 
-                    {/* 행 로딩 스피너 */}
-                    {isRowLoading ? (
-                      <Loader2 className="size-4 animate-spin text-[#6a7282]" />
-                    ) : editingId === member.id ? (
-                      /* 편집 확인 버튼 */
-                      <button
-                        type="button"
-                        onClick={() => handleEditConfirm(member.id)}
-                        aria-label="수정 완료"
-                        className="flex size-8 items-center justify-center rounded-full text-[#55d2c3] transition hover:bg-[#f3f4f6]"
-                      >
-                        <Check className="size-4" strokeWidth={2.5} />
-                      </button>
-                    ) : (
-                      /* 편집 시작 버튼 */
-                      <button
-                        type="button"
-                        onClick={() => handleEditStart(member)}
-                        aria-label={`${member.fullName} 수정`}
-                        className="flex size-8 items-center justify-center rounded-full text-[#6a7282] transition hover:bg-[#f3f4f6]"
-                      >
-                        <Pencil className="size-4" strokeWidth={2} />
-                      </button>
+                    {/* REAL 멤버: 편집 불가 뱃지 */}
+                    {!canEdit && (
+                      <span className="shrink-0 rounded-full bg-[#f3f4f6] px-2.5 py-1 text-[11px] font-medium text-[#6a7282]">
+                        참여중
+                      </span>
                     )}
 
-                    {/* 삭제 버튼 — 로딩 중엔 숨김 */}
-                    {!isRowLoading && (
+                    {/* 행 로딩 스피너 */}
+                    {canEdit && (
+                      isRowLoading ? (
+                        <Loader2 className="size-4 animate-spin text-[#6a7282]" />
+                      ) : editingId === member.id ? (
+                        /* 편집 확인 버튼 */
+                        <button
+                          type="button"
+                          onClick={() => handleEditConfirm(member.id)}
+                          aria-label="수정 완료"
+                          className="flex size-8 items-center justify-center rounded-full text-[#55d2c3] transition hover:bg-[#f3f4f6]"
+                        >
+                          <Check className="size-4" strokeWidth={2.5} />
+                        </button>
+                      ) : (
+                        /* 편집 시작 버튼 */
+                        <button
+                          type="button"
+                          onClick={() => handleEditStart(member)}
+                          aria-label={`${member.fullName} 수정`}
+                          className="flex size-8 items-center justify-center rounded-full text-[#6a7282] transition hover:bg-[#f3f4f6]"
+                        >
+                          <Pencil className="size-4" strokeWidth={2} />
+                        </button>
+                      )
+                    )}
+
+                    {/* 삭제 버튼 — REAL 멤버 및 로딩 중엔 숨김 */}
+                    {canEdit && !isRowLoading && (
                       <button
                         type="button"
                         onClick={() => requestRemove(member.id)}

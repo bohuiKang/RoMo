@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { ChevronLeft, Users, Shield, Copy, Check, Info } from "lucide-react";
 
-import { getPlanDetail, getPlanMembers, transferPlanOwner } from "@/api/planapi";
+import { getPlanDetail, getPlanMembers, transferPlanOwner, updatePlan } from "@/api/planapi";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useAuthStore } from "@/stores/auth.store";
 import type { PlanDetailResponse, PlanMemberResponse } from "@/types/plan";
+import { cn } from "@/lib/utils/cn";
 
 const AVATAR_VARIANTS: AvatarVariant[] = [
   "purple",
@@ -27,12 +29,15 @@ type ViewState = {
   members: RoleMember[];
 };
 
+type Tab = "members" | "permissions";
+
 export function MemberRoleView() {
   const router = useRouter();
   const params = useParams();
   const planId = Number(params?.planId);
   const { user } = useAuthStore();
 
+  const [activeTab, setActiveTab] = useState<Tab>("members");
   const [viewState, setViewState] = useState<ViewState>({
     status: "loading",
     plan: null,
@@ -41,6 +46,8 @@ export function MemberRoleView() {
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [selectedMember, setSelectedMember] = useState<RoleMember | null>(null);
+  const [isCopied, setIsCopied] = useState(false);
+  const [isToggling, setIsToggling] = useState(false);
 
   const isInvalidId = !Number.isFinite(planId) || planId <= 0;
 
@@ -69,8 +76,6 @@ export function MemberRoleView() {
         variant: AVATAR_VARIANTS[i % AVATAR_VARIANTS.length]
       }));
 
-      // Find the owner and bring them to the top if needed, otherwise rely on backend order.
-      // We will sort so that the owner is at the top.
       membersWithVariants.sort((a, b) => {
         if (a.owner === b.owner) return 0;
         return a.owner ? -1 : 1;
@@ -90,17 +95,10 @@ export function MemberRoleView() {
     };
   }, [planId, isInvalidId]);
 
-  /**
-   * [보안 리뷰 대응]
-   * 현재 UserProfile에 고유 ID가 없어 username으로 본인 여부를 식별합니다.
-   * 프로젝트 규칙상 username은 유니크하며, 실제 민감한 동작은 백엔드에서 
-   * 세션/토큰의 실제 ID를 기반으로 403 권한 체크를 수행하므로 안전합니다.
-   */
   const isCurrentUserOwner =
     viewState.members.find((m) => m.username === user?.username)?.owner === true;
 
   const handleMemberClick = (member: RoleMember) => {
-    // 본인이 본인에게 위임하거나, 방장이 아닌 사용자가 조작하는 것을 방지
     if (member.owner) return;
 
     if (!isCurrentUserOwner) {
@@ -118,7 +116,6 @@ export function MemberRoleView() {
     const previousMembers = [...viewState.members];
 
     try {
-      // 1. 옵티미스틱 업데이트 (UI 우선 반응)
       setViewState((prev) => ({
         ...prev,
         members: prev.members
@@ -130,22 +127,57 @@ export function MemberRoleView() {
       }));
 
       setConfirmOpen(false);
-
-      // 2. 실제 API 호출
-      // 백엔드 TransferOwnerRequest 스펙에 따라 newOwnerUserId 전달
       await transferPlanOwner(planId, selectedMember.userId!);
-
       alert("팀장 권한이 성공적으로 위임되었습니다.");
     } catch (error) {
       console.error("[Owner Transfer Error]", error);
-      alert("권한 위임 중 오류가 발생했습니다. 다시 시도해주세요.");
-
-      // 3. 실패 시 롤백
-      setViewState((prev) => ({
-        ...prev,
-        members: previousMembers,
-      }));
+      alert("권한 위임 중 오류가 발생했습니다.");
+      setViewState((prev) => ({ ...prev, members: previousMembers }));
     }
+  };
+
+  const handleTogglePublicEdit = async () => {
+    if (!viewState.plan || !isCurrentUserOwner || isToggling) return;
+
+    const newValue = !viewState.plan.publicEditAllowed;
+    
+    try {
+      setIsToggling(true);
+      
+      // 낙관적 업데이트
+      setViewState(prev => ({
+        ...prev,
+        plan: prev.plan ? { ...prev.plan, publicEditAllowed: newValue } : null
+      }));
+
+      await updatePlan(planId, {
+        title: viewState.plan.title,
+        thumbnail: viewState.plan.thumbnail,
+        planStart: viewState.plan.planStart?.toString() || null,
+        planEnd: viewState.plan.planEnd?.toString() || null,
+        isPublicEditAllowed: newValue,
+      });
+
+    } catch (error) {
+      console.error(error);
+      alert("설정 변경 중 오류가 발생했습니다.");
+      // 롤백
+      setViewState(prev => ({
+        ...prev,
+        plan: prev.plan ? { ...prev.plan, publicEditAllowed: !newValue } : null
+      }));
+    } finally {
+      setIsToggling(false);
+    }
+  };
+
+  const handleCopyLink = () => {
+    if (!viewState.plan?.inviteToken) return;
+    
+    const inviteUrl = `${window.location.origin}/invite/${viewState.plan.inviteToken}`;
+    void navigator.clipboard.writeText(inviteUrl);
+    setIsCopied(true);
+    setTimeout(() => setIsCopied(false), 2000);
   };
 
   return (
@@ -164,54 +196,167 @@ export function MemberRoleView() {
         </div>
       )}
 
-      {viewState.status === "success" && (
-        <main className="flex flex-1 flex-col overflow-y-auto px-[21px]">
-          <h2 className="mt-[28px] text-[24px] font-bold leading-[32px] text-[#101828]">
-            멤버 권한 설정
-          </h2>
+      {viewState.status === "success" && viewState.plan && (
+        <main className="flex flex-1 flex-col overflow-y-auto pb-10">
+          <div className="px-5 pt-7">
+            <h2 className="text-[28px] font-bold tracking-tight text-[#101828]">
+              플랜 관리
+            </h2>
+            <p className="mt-1 text-[15px] text-[#6a7282]">멤버 및 권한 설정을 관리합니다.</p>
+          </div>
 
-          <div className="mt-[27px] flex flex-col rounded-[16px] bg-white px-[20px] py-[20px]">
-            <div className="mb-3 flex items-center justify-between">
-              <p className="text-[16px] font-medium leading-[24px] text-[#101828]">
-                교체할 팀장을 선택해주세요.
-              </p>
-            </div>
+          {/* 탭 메뉴 */}
+          <div className="mt-8 flex border-b border-[#f3f4f6] px-5">
+            <button
+              onClick={() => setActiveTab("members")}
+              className={cn(
+                "flex items-center gap-2 border-b-2 px-4 py-3 text-[15px] font-bold transition-all",
+                activeTab === "members" 
+                  ? "border-[#007aff] text-[#007aff]" 
+                  : "border-transparent text-[#99a1af]"
+              )}
+            >
+              <Users className="size-4" />
+              참여 멤버
+            </button>
+            <button
+              onClick={() => setActiveTab("permissions")}
+              className={cn(
+                "flex items-center gap-2 border-b-2 px-4 py-3 text-[15px] font-bold transition-all",
+                activeTab === "permissions" 
+                  ? "border-[#007aff] text-[#007aff]" 
+                  : "border-transparent text-[#99a1af]"
+              )}
+            >
+              <Shield className="size-4" />
+              권한 설정
+            </button>
+          </div>
 
-            <div className="flex flex-col gap-1">
-              {viewState.members.map((member) => (
-                <button
-                  key={member.memberId}
-                  type="button"
-                  onClick={() => handleMemberClick(member)}
-                  aria-label={`${member.username} 선택`}
-                  className="flex w-full items-center gap-2 py-[5px] text-left transition"
-                >
-                  <Avatar
-                    name={member.username.charAt(0) || "멤"}
-                    imageUrl={member.profileImageUrl ?? undefined}
-                    variant={member.variant}
-                    className="size-[30px] shadow-none text-[12px] font-semibold border-none"
-                  />
-                  <span className="flex-1 text-[14px] font-medium leading-[20px] text-[#364153] truncate">
-                    {member.username}
-                  </span>
+          <div className="mt-6 px-5">
+            {activeTab === "members" ? (
+              <div className="space-y-6">
+                <div className="rounded-[24px] border border-[#f3f4f6] bg-white p-5 shadow-sm">
+                  <div className="mb-4 flex items-center justify-between px-1">
+                    <span className="text-[14px] font-bold text-[#6a7282]">참여 인원 {viewState.members.length}명</span>
+                    {isCurrentUserOwner && (
+                      <span className="text-[12px] text-[#007aff] font-medium">클릭하여 팀장 위임</span>
+                    )}
+                  </div>
+                  
+                  <div className="divide-y divide-[#f9fafb]">
+                    {viewState.members.map((member) => (
+                      <button
+                        key={member.memberId}
+                        type="button"
+                        onClick={() => handleMemberClick(member)}
+                        className={cn(
+                          "flex w-full items-center gap-4 py-4 transition first:pt-0 last:pb-0",
+                          isCurrentUserOwner && !member.owner && "hover:bg-[#f9fafb] active:scale-[0.98]"
+                        )}
+                      >
+                        <Avatar
+                          name={member.username.charAt(0)}
+                          imageUrl={member.profileImageUrl ?? undefined}
+                          variant={member.variant}
+                          className="size-12 text-[16px] font-bold"
+                        />
+                        <div className="flex flex-1 flex-col items-start min-w-0">
+                          <span className="text-[16px] font-bold text-[#101828] truncate w-full text-left">
+                            {member.username}
+                            {member.username === user?.username && " (나)"}
+                          </span>
+                          <span className="text-[13px] text-[#6a7282]">{member.owner ? "방장" : "팀원"}</span>
+                        </div>
 
-                  {member.owner ? (
-                    <div className="flex h-[30px] w-[60px] shrink-0 items-center justify-center overflow-hidden rounded-[14px] border border-transparent bg-[#55d2c3] px-[12px] py-[4px]">
-                      <span className="text-[15px] font-bold text-white leading-none whitespace-nowrap">
-                        팀장
-                      </span>
+                        {member.owner && (
+                          <div className="rounded-full bg-[#eefaff] px-3 py-1">
+                            <span className="text-[12px] font-bold text-[#007aff]">Owner</span>
+                          </div>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-[24px] bg-[#f0f7ff] p-5">
+                  <div className="flex gap-3">
+                    <Info className="size-5 text-[#007aff] shrink-0" />
+                    <p className="text-[13px] leading-relaxed text-[#007aff]">
+                      팀장(Owner)은 플랜을 삭제하거나 멤버 권한을 위임할 수 있습니다. 위임하면 본인은 팀원으로 변경됩니다.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {/* 권한 토글 */}
+                <div className="rounded-[24px] border border-[#f3f4f6] bg-white p-6 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <div className="flex-1 pr-4">
+                      <h3 className="text-[17px] font-bold text-[#101828]">링크로 편집 허용</h3>
+                      <p className="mt-1 text-[14px] leading-snug text-[#6a7282]">
+                        링크가 있는 누구나 플랜에 가입하지 않고도 편집할 수 있게 합니다.
+                      </p>
                     </div>
-                  ) : (
-                    <div className="flex h-[30px] w-[60px] shrink-0 items-center justify-center overflow-hidden rounded-[14px] border border-transparent bg-[#f3f3f5] px-[12px] py-[4px]">
-                      <span className="text-[15px] font-normal text-[#364153] leading-none whitespace-nowrap">
-                        팀원
-                      </span>
+                    <button
+                      onClick={handleTogglePublicEdit}
+                      disabled={!isCurrentUserOwner || isToggling}
+                      className={cn(
+                        "relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full transition-colors focus:outline-none",
+                        viewState.plan.publicEditAllowed ? "bg-[#007aff]" : "bg-[#e5e7eb]",
+                        (!isCurrentUserOwner || isToggling) && "opacity-50 cursor-not-allowed"
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "pointer-events-none inline-block size-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out mt-1",
+                          viewState.plan.publicEditAllowed ? "translate-x-6" : "translate-x-1"
+                        )}
+                      />
+                    </button>
+                  </div>
+                  {!isCurrentUserOwner && (
+                    <div className="mt-4 border-t border-[#f9fafb] pt-4">
+                      <p className="text-[12px] text-[#ff3b30]">이 설정은 팀장만 변경할 수 있습니다.</p>
                     </div>
                   )}
-                </button>
-              ))}
-            </div>
+                </div>
+
+                {/* 초대 링크 */}
+                <div className="rounded-[24px] border border-[#f3f4f6] bg-white p-6 shadow-sm">
+                  <h3 className="text-[17px] font-bold text-[#101828]">초대 링크</h3>
+                  <p className="mt-1 text-[14px] text-[#6a7282]">
+                    멤버를 초대하거나 링크를 공유하세요.
+                  </p>
+                  
+                  <div className="mt-4 flex items-center gap-2 overflow-hidden rounded-xl bg-[#f9fafb] p-2 pr-1 border border-[#f3f4f6]">
+                    <div className="flex-1 truncate pl-2 text-[14px] text-[#364153]">
+                      {viewState.plan.inviteToken ? `${window.location.origin}/invite/${viewState.plan.inviteToken}` : "생성된 토큰이 없습니다."}
+                    </div>
+                    <button
+                      onClick={handleCopyLink}
+                      className={cn(
+                        "flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-[14px] font-bold transition-all active:scale-95",
+                        isCopied ? "bg-[#34c759] text-white" : "bg-white text-[#101828] shadow-sm border border-[#f3f4f6]"
+                      )}
+                    >
+                      {isCopied ? (
+                        <>
+                          <Check className="size-4" />
+                          복사됨
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="size-4" />
+                          복사
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </main>
       )}

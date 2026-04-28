@@ -62,6 +62,7 @@ public class ExpenseService {
     private final NotificationService notificationService;
     private final ReceiptStorageService receiptStorageService;
     private final ExpenseOcrRepository expenseOcrRepository;
+    private final com.romo.user.service.ProfileImageService profileImageService;
 
     /**
      * [지출 생성]
@@ -406,7 +407,7 @@ public class ExpenseService {
                             return ExpensePayerDto.builder()
                                     .memberId(payer.getMemberId())
                                     .nickname(user != null ? user.getUsername() : "Unknown user")
-                                    .profileImageUrl(user != null ? user.getProfileImageUrl() : null)
+                                    .profileImageUrl(user != null ? profileImageService.getPresignedUrl(user.getProfileImageUrl()) : null)
                                     .amount(payer.getAmount())
                                     .build();
                         })
@@ -417,7 +418,7 @@ public class ExpenseService {
                             return ExpenseParticipantDto.builder()
                                     .memberId(participant.getMemberId())
                                     .nickname(user != null ? user.getUsername() : "Unknown user")
-                                    .profileImageUrl(user != null ? user.getProfileImageUrl() : null)
+                                    .profileImageUrl(user != null ? profileImageService.getPresignedUrl(user.getProfileImageUrl()) : null)
                                     .amount(participant.getAmount())
                                     .build();
                         })
@@ -587,7 +588,7 @@ public class ExpenseService {
                     return ExpenseSettlementMemberSummaryDto.builder()
                             .memberId(memberId)
                             .nickname(user != null ? user.getUsername() : "Unknown user")
-                            .profileImageUrl(user != null ? user.getProfileImageUrl() : null)
+                            .profileImageUrl(user != null ? profileImageService.getPresignedUrl(user.getProfileImageUrl()) : null)
                             .paidAmount(paidAmount)
                             .usedAmount(usedAmount)
                             .balanceAmount(paidAmount.subtract(usedAmount))

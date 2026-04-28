@@ -2,11 +2,15 @@ package com.romo.expense.dto;
 
 import com.romo.expense.entity.ExpenseOcr;
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Getter
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class OcrResultResponse {
 
     @Schema(description = "OCR job id", example = "ocr_1234abcd")

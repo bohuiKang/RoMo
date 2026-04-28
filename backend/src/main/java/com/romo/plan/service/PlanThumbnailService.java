@@ -42,12 +42,16 @@ public class PlanThumbnailService {
     private static final Logger log = LoggerFactory.getLogger(PlanThumbnailService.class);
 
     private final S3Client s3Client;
+    private final software.amazon.awssdk.services.s3.presigner.S3Presigner s3Presigner;
 
     @Value("${aws.region:ap-northeast-2}")
     private String region;
 
     @Value("${aws.s3.bucket:}")
     private String bucket;
+
+    @Value("${aws.s3.presigned-expiration-minutes:10}")
+    private int presignedExpirationMinutes;
 
     public String uploadThumbnail(Long userId, Long planId, MultipartFile file) {
         validateS3Ready();
@@ -68,11 +72,42 @@ public class PlanThumbnailService {
                     .build();
 
             s3Client.putObject(request, RequestBody.fromInputStream(file.getInputStream(), file.getSize()));
-            String imageUrl = toObjectUrl(key);
-            log.info("[플랜 썸네일 업로드] 완료: userId={}, planId={}, url={}", userId, planId, imageUrl);
-            return imageUrl;
+            // [변경] 전체 URL 대신 S3 Key(경로)를 반환하여 DB에 저장
+            log.info("[플랜 썸네일 업로드] 완료: userId={}, planId={}, key={}", userId, planId, key);
+            return key;
         } catch (IOException e) {
             throw new IllegalStateException("플랜 썸네일 업로드 중 오류가 발생했습니다.", e);
+        }
+    }
+
+    /**
+     * S3 Key를 기반으로 브라우저에서 접근 가능한 임시 보안 URL(Presigned URL)을 생성합니다.
+     */
+    public String getPresignedUrl(String key) {
+        if (!StringUtils.hasText(key)) {
+            return null;
+        }
+
+        // 이미 전체 URL 형태라면 Key만 추출 (하위 호환성)
+        if (key.startsWith("http")) {
+            key = extractKey(key);
+        }
+
+        try {
+            software.amazon.awssdk.services.s3.model.GetObjectRequest getObjectRequest = software.amazon.awssdk.services.s3.model.GetObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(key)
+                    .build();
+
+            software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest presignRequest = software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest.builder()
+                    .signatureDuration(java.time.Duration.ofMinutes(presignedExpirationMinutes))
+                    .getObjectRequest(getObjectRequest)
+                    .build();
+
+            return s3Presigner.presignGetObject(presignRequest).url().toString();
+        } catch (Exception e) {
+            log.error("[Presigned URL 생성 실패] key={}, error={}", key, e.getMessage());
+            return null;
         }
     }
 

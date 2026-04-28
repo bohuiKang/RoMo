@@ -103,6 +103,7 @@ export type PlanDetailResponse = {
   sharedBudgetEnabled: boolean;
   personalBudgetEnabled: boolean;
   publicEditAllowed: boolean;
+  inviteToken?: string | null;
 };
 
 export type BudgetContribution = {

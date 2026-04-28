@@ -82,3 +82,25 @@ graph LR
     A -- "5. 지출 확정 (Job ID 포함)" --> B
     B -- "6. 지출+OCR 연결" --> C
 ```
+
+프론트
+  -> 영수증 사진을 백엔드에 업로드
+
+백엔드
+  -> S3에 저장
+  -> OCR jobId 생성
+  -> DB에 작업 저장
+  -> Redis ocr:request:queue에 작업 넣음
+
+AI
+  -> Redis queue에서 작업 꺼내야 함
+  -> S3에서 이미지 다운로드
+  -> OCR 분석
+  -> Spring webhook 호출
+
+백엔드
+  -> webhook 결과 DB 저장
+  -> SSE로 프론트에 실시간 알림
+
+프론트
+  -> OCR 결과 표시

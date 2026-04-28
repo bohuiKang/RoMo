@@ -96,7 +96,7 @@ export function MemberRoleView() {
   }, [planId, isInvalidId]);
 
   const isCurrentUserOwner =
-    viewState.members.find((m) => m.username === user?.username || m.memberId === user?.id)?.owner === true;
+    viewState.members.find((m) => m.username === user?.username)?.owner === true;
 
   const handleMemberClick = (member: RoleMember) => {
     if (member.owner) return;
@@ -139,7 +139,7 @@ export function MemberRoleView() {
   const handleTogglePublicEdit = async () => {
     if (!viewState.plan || !isCurrentUserOwner || isToggling) return;
 
-    const newValue = !viewState.plan.isPublicEditAllowed;
+    const newValue = !viewState.plan.publicEditAllowed;
     
     try {
       setIsToggling(true);
@@ -147,7 +147,7 @@ export function MemberRoleView() {
       // 낙관적 업데이트
       setViewState(prev => ({
         ...prev,
-        plan: prev.plan ? { ...prev.plan, isPublicEditAllowed: newValue } : null
+        plan: prev.plan ? { ...prev.plan, publicEditAllowed: newValue } : null
       }));
 
       await updatePlan(planId, {
@@ -164,7 +164,7 @@ export function MemberRoleView() {
       // 롤백
       setViewState(prev => ({
         ...prev,
-        plan: prev.plan ? { ...prev.plan, isPublicEditAllowed: !newValue } : null
+        plan: prev.plan ? { ...prev.plan, publicEditAllowed: !newValue } : null
       }));
     } finally {
       setIsToggling(false);
@@ -304,14 +304,14 @@ export function MemberRoleView() {
                       disabled={!isCurrentUserOwner || isToggling}
                       className={cn(
                         "relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full transition-colors focus:outline-none",
-                        viewState.plan.isPublicEditAllowed ? "bg-[#007aff]" : "bg-[#e5e7eb]",
+                        viewState.plan.publicEditAllowed ? "bg-[#007aff]" : "bg-[#e5e7eb]",
                         (!isCurrentUserOwner || isToggling) && "opacity-50 cursor-not-allowed"
                       )}
                     >
                       <span
                         className={cn(
                           "pointer-events-none inline-block size-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out mt-1",
-                          viewState.plan.isPublicEditAllowed ? "translate-x-6" : "translate-x-1"
+                          viewState.plan.publicEditAllowed ? "translate-x-6" : "translate-x-1"
                         )}
                       />
                     </button>

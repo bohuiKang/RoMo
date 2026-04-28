@@ -377,7 +377,7 @@ public class PlanService {
         } while (planRepository.existsByInviteToken(token) && retryCount < maxRetries);
 
         if (retryCount >= maxRetries) {
-            throw new CustomException(ErrorCode.SERVER_ERROR); // Or a specific error
+            throw new CustomException(ErrorCode.INTERNAL_SERVER_ERROR); // Or a specific error
         }
 
         return token;

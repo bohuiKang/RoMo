@@ -39,6 +39,7 @@ public interface PlanRepository extends JpaRepository<Plan, Long> {
     // 초대 링크를 통한 플랜 상세 조회 (보안 강화)
     Optional<Plan> findByInviteToken(String inviteToken);
 
+    // 초대 링크 존재 여부 확인
     boolean existsByInviteToken(String inviteToken);
 
     // 플랜 제목 검색 (소유자 또는 멤버로 접근 허용)

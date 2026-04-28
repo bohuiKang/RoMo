@@ -81,10 +81,6 @@ public class PlanController {
         Long userId = getUserId(authentication);
         List<PlanSummaryResponse> response = planService.getMyPlans(userId);
 
-    @GetMapping
-    public ResponseEntity<ApiResponse<List<PlanSummaryResponse>>> getMyPlans(Authentication authentication) {
-        Long userId = getUserId(authentication);
-        List<PlanSummaryResponse> response = planService.getMyPlans(userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 목록을 조회했습니다.", response));
     }

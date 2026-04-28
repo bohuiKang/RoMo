@@ -9,6 +9,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -21,11 +22,14 @@ class PlanThumbnailServiceTest {
     @Mock
     private S3Client s3Client;
 
+    @Mock
+    private S3Presigner s3Presigner;
+
     private PlanThumbnailService planThumbnailService;
 
     @BeforeEach
     void setUp() {
-        planThumbnailService = new PlanThumbnailService(s3Client);
+        planThumbnailService = new PlanThumbnailService(s3Client, s3Presigner);
         ReflectionTestUtils.setField(planThumbnailService, "bucket", "romo-bucket");
         ReflectionTestUtils.setField(planThumbnailService, "region", "ap-northeast-2");
     }

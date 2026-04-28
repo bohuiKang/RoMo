@@ -394,7 +394,7 @@ export function MemberAddSheet({
                         >
                           <Pencil className="size-4" strokeWidth={2} />
                         </button>
-                      ))
+                      )
                     )}
 
                     {/* 삭제 버튼 — REAL 멤버 및 로딩 중엔 숨김 */}

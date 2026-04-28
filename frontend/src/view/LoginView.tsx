@@ -1,11 +1,11 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ChangeEvent, FormEvent } from "react";
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import { login } from "@/api/authapi";
+import { getMe, login } from "@/api/authapi";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthPasswordInput } from "@/components/auth/AuthPasswordInput";
@@ -40,19 +40,10 @@ export function LoginView() {
       });
 
       window.localStorage.setItem("accessToken", response.accessToken);
-      
-      // 스토어에 기본 유저 정보 저장 (상세 정보는 AuthProvider의 getMe에서 보완됨)
-      setUser({
-        userId: response.userId,
-        email: response.email,
-        username: response.username,
-        role: response.role,
-        profileImageUrl: null,
-        provider: null,
-        bankName: null,
-        accountNumber: null,
-        createdAt: new Date().toISOString(),
-      });
+
+      // 로그인 응답만으로는 userId를 보장할 수 없어서 /me 재조회 결과로 사용자 상태를 세팅합니다.
+      const me = await getMe();
+      setUser(me);
 
       if (response.needsOnboarding) {
         router.replace("/profile-setup");
@@ -60,6 +51,9 @@ export function LoginView() {
         router.replace(getPostLoginPath(response.role));
       }
     } catch (error) {
+      // 로그인 직후 /me 조회가 실패한 경우를 포함해 인증 상태를 안전하게 초기화합니다.
+      window.localStorage.removeItem("accessToken");
+      setUser(null);
       setErrorMessage(error instanceof Error ? error.message : "로그인에 실패했습니다.");
     } finally {
       setIsSubmitting(false);

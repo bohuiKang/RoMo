@@ -208,7 +208,7 @@ services:
     command:
       - --path.rootfs=/host
     volumes:
-      - /:/host:ro,rslave
+      - /:/host:ro
     restart: unless-stopped
 
   cadvisor:
@@ -216,9 +216,13 @@ services:
     container_name: cadvisor
     expose:
       - "8080"
+    command:
+      - --docker=unix:///var/run/docker.sock
+      - --store_container_labels=true
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
       - /sys:/sys:ro
       - /var/lib/docker:/var/lib/docker:ro
       - /dev/disk:/dev/disk:ro

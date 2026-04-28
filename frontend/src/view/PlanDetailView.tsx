@@ -83,6 +83,10 @@ type ViewState = {
 
 type TabType = "expense" | "stats";
 
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
 // ─── 상수 ─────────────────────────────────────────────────────────────────────
 
 const AVATAR_VARIANTS: AvatarVariant[] = [
@@ -701,8 +705,8 @@ export function PlanDetailView() {
             const result = await createTempMember(planId, { displayName: memberName });
             setRetryCount((c) => c + 1);
             return { id: String(result.memberId) };
-          } catch (error: any) {
-            alert(error.message || "멤버 추가에 실패했습니다.");
+          } catch (error: unknown) {
+            alert(getErrorMessage(error, "멤버 추가에 실패했습니다."));
             throw error;
           }
         }}
@@ -710,8 +714,8 @@ export function PlanDetailView() {
           try {
             await deleteTempMember(planId, Number(memberId));
             setRetryCount((c) => c + 1);
-          } catch (error: any) {
-            alert(error.message || "멤버 삭제에 실패했습니다.");
+          } catch (error: unknown) {
+            alert(getErrorMessage(error, "멤버 삭제에 실패했습니다."));
             throw error;
           }
         }}
@@ -719,8 +723,8 @@ export function PlanDetailView() {
           try {
             await updateTempMember(planId, Number(memberId), { displayName: newName });
             setRetryCount((c) => c + 1);
-          } catch (error: any) {
-            alert(error.message || "멤버 이름 수정에 실패했습니다.");
+          } catch (error: unknown) {
+            alert(getErrorMessage(error, "멤버 이름 수정에 실패했습니다."));
             throw error;
           }
         }}

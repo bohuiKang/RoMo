@@ -153,7 +153,6 @@ export async function uploadPlanThumbnail(planId: number, file: File): Promise<s
   const data = await res.json();
   return (data.data ?? data) as string;
 }
-
 /**
  * 임시 멤버를 추가합니다. (owner 전용)
  */

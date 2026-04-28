@@ -18,6 +18,34 @@ type ApiRequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
 };
 
+const AUTH_REFRESH_EXCLUDED_PATHS = new Set([
+  "/api/auth/login",
+  "/api/auth/signup",
+  "/api/auth/refresh",
+  "/api/auth/logout",
+  "/api/auth/check-email",
+  "/api/auth/send-email",
+  "/api/auth/verify-email",
+  "/api/auth/find-password",
+  "/api/auth/verify-reset-code",
+  "/api/auth/reset-password",
+]);
+
+/**
+ * 401 응답이 발생했을 때 accessToken 재발급을 시도할지 판단합니다.
+ *
+ * 인증 API 자체(login, refresh, logout 등)는 refresh 대상에서 제외합니다.
+ * refresh API 실패 후 refresh 재호출, logout 실패 후 refresh 시도 같은
+ * 불필요한 인증 루프를 방지하기 위한 예외 처리입니다.
+ */
+function shouldTryRefresh(path: string, responseStatus: number, isRetry: boolean) {
+  return (
+    responseStatus === 401 &&
+    !isRetry &&
+    typeof window !== "undefined" &&
+    !AUTH_REFRESH_EXCLUDED_PATHS.has(path)
+  );
+}
 // 토큰 갱신 중 동시 요청을 대기시키기 위한 큐
 let isRefreshing = false;
 let failedQueue: Array<{
@@ -77,7 +105,7 @@ export async function apiRequest<T>(
   }
 
   // 401 Unauthorized 에러 처리 및 토큰 자동 갱신 로직
-  if (response.status === 401 && !isRetry && typeof window !== "undefined") {
+  if (shouldTryRefresh(path, response.status, isRetry)) {
     if (!isRefreshing) {
       isRefreshing = true;
       try {

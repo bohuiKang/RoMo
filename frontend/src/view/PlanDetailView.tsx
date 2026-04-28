@@ -689,6 +689,7 @@ export function PlanDetailView() {
       <MemberAddSheet
         open={memberSheetOpen}
         onClose={() => setMemberSheetOpen(false)}
+        isOwner={isCurrentUserOwner}
         initialMembers={(data?.members ?? []).map((member) => ({
           id: member.id,
           fullName: member.fullName ?? member.name,
@@ -696,17 +697,32 @@ export function PlanDetailView() {
           isTemp: member.isTemp,
         }))}
         onAdd={async (memberName) => {
-          const result = await createTempMember(planId, { displayName: memberName });
-          setRetryCount((c) => c + 1);
-          return { id: String(result.memberId) };
+          try {
+            const result = await createTempMember(planId, { displayName: memberName });
+            setRetryCount((c) => c + 1);
+            return { id: String(result.memberId) };
+          } catch (error: any) {
+            alert(error.message || "멤버 추가에 실패했습니다.");
+            throw error;
+          }
         }}
         onRemove={async (memberId) => {
-          await deleteTempMember(planId, Number(memberId));
-          setRetryCount((c) => c + 1);
+          try {
+            await deleteTempMember(planId, Number(memberId));
+            setRetryCount((c) => c + 1);
+          } catch (error: any) {
+            alert(error.message || "멤버 삭제에 실패했습니다.");
+            throw error;
+          }
         }}
         onEdit={async (memberId, newName) => {
-          await updateTempMember(planId, Number(memberId), { displayName: newName });
-          setRetryCount((c) => c + 1);
+          try {
+            await updateTempMember(planId, Number(memberId), { displayName: newName });
+            setRetryCount((c) => c + 1);
+          } catch (error: any) {
+            alert(error.message || "멤버 이름 수정에 실패했습니다.");
+            throw error;
+          }
         }}
       />
 

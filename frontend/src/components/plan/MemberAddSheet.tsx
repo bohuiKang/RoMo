@@ -48,6 +48,9 @@ export type MemberAddSheetProps = {
    * @param newName  변경된 전체 이름
    */
   onEdit?: (memberId: string, newName: string) => Promise<void> | void;
+
+  /** 플랜 소유자 여부. true일 때만 멤버 추가/수정/삭제 UI가 활성화됩니다. */
+  isOwner?: boolean;
 };
 
 // ─── 색상 팔레트 (순환 배정) ───────────────────────────────────────────────────
@@ -67,6 +70,7 @@ export function MemberAddSheet({
   onAdd,
   onRemove,
   onEdit,
+  isOwner = false,
 }: MemberAddSheetProps) {
   // ── 로컬 UI 상태 ────────────────────────────────────────────────────────────
   const [members, setMembers] = useState<SheetMember[]>(initialMembers);
@@ -127,6 +131,7 @@ export function MemberAddSheet({
       id: tempId,
       fullName,
       variant: nextVariant(members),
+      isTemp: true,
     };
     setMembers((prev) => [...prev, optimistic]);
     setInputValue("");
@@ -291,38 +296,40 @@ export function MemberAddSheet({
           </button>
         </div>
 
-        {/* ── 이름 입력 행 ── */}
-        <div className="mb-5">
-          <p className="mb-1.5 text-[12px] leading-4 text-[#6a7282]">이름</p>
-          <div className="flex gap-2">
-            <label className="flex h-11 flex-1 items-center rounded-[12px] border border-transparent bg-[#f3f4f6] px-4 transition-colors focus-within:border-[#55d2c3]/60 focus-within:ring-1 focus-within:ring-[#55d2c3]/40 hover:border-[#55d2c3]/40">
-              <input
-                ref={inputRef}
-                type="text"
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                onKeyDown={handleInputKeyDown}
-                placeholder="멤버 이름을 입력하세요"
-                disabled={addLoading}
-                className="min-w-0 flex-1 bg-transparent text-[14px] text-[#101828] outline-none placeholder:text-[#9ca3af] disabled:cursor-not-allowed"
-              />
-            </label>
+        {/* ── 이름 입력 행 (소유자에게만 노출) ── */}
+        {isOwner && (
+          <div className="mb-5">
+            <p className="mb-1.5 text-[12px] leading-4 text-[#6a7282]">이름</p>
+            <div className="flex gap-2">
+              <label className="flex h-11 flex-1 items-center rounded-[12px] border border-transparent bg-[#f3f4f6] px-4 transition-colors focus-within:border-[#55d2c3]/60 focus-within:ring-1 focus-within:ring-[#55d2c3]/40 hover:border-[#55d2c3]/40">
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={inputValue}
+                  onChange={(e) => setInputValue(e.target.value)}
+                  onKeyDown={handleInputKeyDown}
+                  placeholder="멤버 이름을 입력하세요"
+                  disabled={addLoading}
+                  className="min-w-0 flex-1 bg-transparent text-[14px] text-[#101828] outline-none placeholder:text-[#9ca3af] disabled:cursor-not-allowed"
+                />
+              </label>
 
-            {/* 추가 버튼 */}
-            <button
-              type="button"
-              onClick={handleAdd}
-              disabled={!inputValue.trim() || addLoading}
-              className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-[12px] bg-[#55d2c3] px-4 text-[14px] font-medium text-white transition hover:brightness-95 disabled:opacity-40"
-            >
-              {addLoading ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                "추가"
-              )}
-            </button>
+              {/* 추가 버튼 */}
+              <button
+                type="button"
+                onClick={handleAdd}
+                disabled={!inputValue.trim() || addLoading}
+                className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-[12px] bg-[#55d2c3] px-4 text-[14px] font-medium text-white transition hover:brightness-95 disabled:opacity-40"
+              >
+                {addLoading ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  "추가"
+                )}
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* ── 멤버 목록 ── */}
         {members.length > 0 && (
@@ -331,7 +338,8 @@ export function MemberAddSheet({
             <ul className="flex flex-col gap-0.5">
               {members.map((member) => {
                 const isRowLoading = loadingIds.has(member.id);
-                const canEdit = member.isTemp !== false; // isTemp가 undefined이거나 true인 경우 편집 가능
+                // 소유자이면서 TEMP 멤버일 때만 편집 가능
+                const canEdit = isOwner && member.isTemp === true;
                 return (
                   <li
                     key={member.id}

@@ -66,6 +66,8 @@ async def _process(r: Redis, job_id: str, s3_key: str, requester_id: int | None)
 
 
 async def run() -> None:
+    if not settings.AWS_S3_BUCKET:
+        logger.warning("AWS_S3_BUCKET is not set — S3 downloads will fail")
     r = Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, decode_responses=True)
     logger.info("OCR consumer started — queue: %s", OCR_QUEUE_KEY)
     try:

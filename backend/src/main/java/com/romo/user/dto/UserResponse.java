@@ -14,6 +14,9 @@ import lombok.Getter;
 @Builder
 @Schema(description = "유저 정보 응답 DTO")
 public class UserResponse {
+    
+    @Schema(description = "유저 고유 식별자", example = "1")
+    private Long userId;
 
     @Schema(description = "유저 이메일", example = "user@example.com")
     private String email;
@@ -45,6 +48,7 @@ public class UserResponse {
 
     public static UserResponse from(User user, String profileImageUrl) {
         return UserResponse.builder()
+                .userId(user.getId())
                 .email(user.getEmail())
                 .username(user.getUsername())
                 .profileImageUrl(profileImageUrl)

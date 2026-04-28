@@ -125,6 +125,7 @@ public class AuthService {
                 .role(user.getRole().name())
                 .expiresIn(refreshExpiration)
                 .needsOnboarding(!user.isOnboarded())
+                .userId(user.getId())
                 .build();
     }
 
@@ -171,6 +172,7 @@ public class AuthService {
                 .email(user.getEmail())
                 .role(user.getRole().name())
                 .expiresIn(refreshExpiration)
+                .userId(user.getId())
                 .build();
     }
 

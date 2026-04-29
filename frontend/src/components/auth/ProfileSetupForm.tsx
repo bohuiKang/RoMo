@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera } from "lucide-react";
 import { getMyProfile, onboardUser, uploadProfileImage } from "@/api/userapi";
+import { useAuthStore } from "@/stores/auth.store";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthSelect } from "@/components/auth/AuthSelect";
@@ -49,6 +50,7 @@ function resolveInitialUsername(profile: UserProfile) {
 
 export function ProfileSetupForm() {
   const router = useRouter();
+  const { setUser } = useAuthStore();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [username, setUsername] = useState("");
   const [bankName, setBankName] = useState("");
@@ -61,6 +63,13 @@ export function ProfileSetupForm() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const compressionSeqRef = useRef(0);
+  const blobUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -124,12 +133,13 @@ export function ProfileSetupForm() {
     }
 
     try {
-      await onboardUser({
+      const updatedUser = await onboardUser({
         username: trimmedUsername,
         profileImageUrl: currentImageKey,
         bankName: trimmedBankName || undefined,
         accountNumber: trimmedAccountNumber || undefined,
       });
+      setUser(updatedUser);
       router.replace("/plans");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "프로필 저장에 실패했습니다.");
@@ -153,7 +163,9 @@ export function ProfileSetupForm() {
     const seq = ++compressionSeqRef.current;
     // 업로드 완료 전에도 즉시 미리보기
     const localUrl = URL.createObjectURL(file);
+    const previousBlobUrl = blobUrlRef.current;
     const previousPreviewUrl = previewUrl;
+    blobUrlRef.current = localUrl;
     setPreviewUrl(localUrl);
     setIsSubmitting(true);
     try {
@@ -161,9 +173,14 @@ export function ProfileSetupForm() {
       if (seq !== compressionSeqRef.current) return;
       const key = await uploadProfileImage(fileToUpload);
       if (seq !== compressionSeqRef.current) return;
+      // 업로드 성공 시 이전 blob URL 해제
+      if (previousBlobUrl) URL.revokeObjectURL(previousBlobUrl);
       setCurrentImageKey(typeof key === "string" ? key : (key as { data: string }).data);
     } catch (error) {
       if (seq !== compressionSeqRef.current) return;
+      // 업로드 실패 시 새로 만든 blob URL 해제 후 이전 미리보기로 복구
+      URL.revokeObjectURL(localUrl);
+      blobUrlRef.current = previousBlobUrl;
       setErrorMessage(error instanceof Error ? error.message : "이미지 업로드에 실패했습니다.");
       setPreviewUrl(previousPreviewUrl);
       console.error(error);
@@ -208,23 +225,21 @@ export function ProfileSetupForm() {
           </label>
         </div>
 
-        <div className="mt-4 flex gap-3">
+        <div className="mt-4">
           <button
             type="button"
-            onClick={() => { setCurrentImageKey(null); setPreviewUrl(null); }}
+            onClick={() => {
+              if (blobUrlRef.current) {
+                URL.revokeObjectURL(blobUrlRef.current);
+                blobUrlRef.current = null;
+              }
+              setCurrentImageKey(null);
+              setPreviewUrl(null);
+            }}
             className="text-xs text-[#6a7282] underline underline-offset-4 hover:text-[#364153]"
           >
             기본 이미지로 변경
           </button>
-          {profile.profileImageUrl && currentImageKey !== profile.profileImageUrl && (
-            <button
-              type="button"
-              onClick={() => { setCurrentImageKey(profile.profileImageUrl); setPreviewUrl(profile.profileImageUrl); }}
-              className="text-xs text-primary underline underline-offset-4"
-            >
-              소셜 사진으로 복구
-            </button>
-          )}
         </div>
       </div>
 

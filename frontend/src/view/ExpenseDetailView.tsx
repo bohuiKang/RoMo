@@ -16,9 +16,10 @@ import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
-import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
+import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
 import { mockExpenseMembers } from "@/mocks/expense.mock";
-import type { ExpenseFormState, ExpenseItemFormDto, ExpenseParticipantDto } from "@/types/expense";
+import type { ExpenseFormState, ExpenseItemFormDto, ExpenseParticipantDto, ExpensePayerDto } from "@/types/expense";
+import { SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
 
 type ExpenseDetailViewProps = {
   initialEditMode?: boolean;
@@ -171,9 +172,18 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   }, [expenseId, inviteToken, planId]);
 
   const resolvedMembers = useMemo(() => {
-    if (members.length > 0) return members;
-    const ids = Array.from(new Set([...selectedPayerIds, ...selectedParticipantIds]));
-    return ids.map((id, i) => ({ memberId: id, username: `멤버${i + 1}`, owner: false, profileImageUrl: null }));
+    const base: ExpenseMemberOption[] = members.length > 0
+      ? members
+      : Array.from(new Set([...selectedPayerIds, ...selectedParticipantIds]))
+          .filter(id => id !== SHARED_BUDGET_MEMBER_ID)
+          .map((id, i) => ({ memberId: id, username: `멤버${i + 1}`, owner: false, profileImageUrl: null }));
+
+    // 공금(-1)이 결제자로 포함된 경우 resolvedMembers에도 추가합니다.
+    const hasSharedBudget = [...selectedPayerIds, ...selectedParticipantIds].includes(SHARED_BUDGET_MEMBER_ID);
+    if (hasSharedBudget && !base.some(m => m.memberId === SHARED_BUDGET_MEMBER_ID)) {
+      return [...base, { memberId: SHARED_BUDGET_MEMBER_ID, username: "공금", owner: false, profileImageUrl: null }];
+    }
+    return base;
   }, [members, selectedPayerIds, selectedParticipantIds]);
 
   const totalAmountValue = form ? parseAmountInput(form.totalAmount) : 0;
@@ -390,7 +400,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               inputMode="numeric" 
               value={formatAmountInput(form.totalAmount)} 
               readOnly={readOnly}
-              onChange={(e) => updateDistribution(onlyDigits(e.target.value), selectedPayerIds, selectedParticipantIds)} 
+              onChange={(e) => updateDistribution(stripLeadingZeros(onlyDigits(e.target.value)), selectedPayerIds, selectedParticipantIds)} 
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none" 
             />
           </section>
@@ -420,7 +430,20 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               {selectedPayerIds.length > 1 && (
                 <button
                   type="button"
-                  onClick={() => setIsPayerAmountOpen(!isPayerAmountOpen)}
+                  onClick={() => {
+                    const nextState = !isPayerAmountOpen;
+                    if (nextState) {
+                      setIsPayerAmountOpen(true);
+                      const split = splitAmount(parseAmountInput(form.totalAmount), selectedPayerIds);
+                      const nextAmounts: Record<number, string> = {};
+                      split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
+                      setPayerAmounts(nextAmounts);
+                      updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
+                    } else {
+                      setIsPayerAmountOpen(false);
+                      updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds);
+                    }
+                  }}
                   className="text-xs font-medium text-[#364153]"
                 >
                   {isPayerAmountOpen ? "세부 금액 닫기" : "세부 금액 보기"}
@@ -437,7 +460,22 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 const nextParticipants = selectedParticipantIds.includes(id) ? selectedParticipantIds : [...selectedParticipantIds, id];
                 setSelectedPayerIds(nextPayers);
                 setSelectedParticipantIds(nextParticipants);
-                updateDistribution(form.totalAmount, nextPayers, nextParticipants);
+                
+                let nextIsPayerAmountOpen = isPayerAmountOpen;
+                if (nextPayers.includes(SHARED_BUDGET_MEMBER_ID) && nextPayers.length > 1) {
+                  nextIsPayerAmountOpen = true;
+                }
+                
+                if (nextIsPayerAmountOpen && !isPayerAmountOpen) {
+                  setIsPayerAmountOpen(true);
+                  const split = splitAmount(parseAmountInput(form.totalAmount), nextPayers);
+                  const nextAmounts: Record<number, string> = {};
+                  split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
+                  setPayerAmounts(nextAmounts);
+                  updateDistribution(form.totalAmount, nextPayers, nextParticipants, nextAmounts);
+                } else {
+                  updateDistribution(form.totalAmount, nextPayers, nextParticipants);
+                }
               }}
             />
             {(isPayerAmountOpen || (readOnly && selectedPayerIds.length > 1)) && (
@@ -478,7 +516,19 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               onToggle={(id) => {
                 const next = selectedParticipantIds.includes(id) ? selectedParticipantIds.filter(i => i !== id) : [...selectedParticipantIds, id];
                 setSelectedParticipantIds(next);
-                updateDistribution(form.totalAmount, selectedPayerIds, next);
+                
+                // 함께한 사람 설정 시 세부내역의 함께한 사람에도 반영
+                const nextItems = form.items.map(item => {
+                  const split = splitAmount(parseAmountInput(item.totalPrice), next);
+                  const nextAmounts: Record<number, string> = {};
+                  split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
+                  return {
+                    ...item,
+                    participantMemberIds: next,
+                    participantAmounts: item.isParticipantAmountOpen ? nextAmounts : item.participantAmounts
+                  };
+                });
+                updateDistribution(form.totalAmount, selectedPayerIds, next, payerAmounts, nextItems);
               }}
             />
           </section>
@@ -501,8 +551,31 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, payerAmounts, nextItems);
               }}
               onChangeItem={(i, f, v) => {
-                const nextItems = form.items.map((item, idx) => idx === i ? { ...item, [f]: v } : item);
-                updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, payerAmounts, nextItems);
+                let nextGlobalParticipantIds = selectedParticipantIds;
+                
+                if (f === "participantMemberIds") {
+                  const newIds = v as number[];
+                  const missingIds = newIds.filter(id => !selectedParticipantIds.includes(id));
+                  if (missingIds.length > 0) {
+                    nextGlobalParticipantIds = [...selectedParticipantIds, ...missingIds];
+                    setSelectedParticipantIds(nextGlobalParticipantIds);
+                  }
+                }
+
+                const nextItems = form.items.map((item, idx) => {
+                  if (idx !== i) return item;
+                  
+                  if (f === "isParticipantAmountOpen" && v === true) {
+                    const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
+                    const split = splitAmount(parseAmountInput(item.totalPrice), itemMemberIds);
+                    const nextAmounts: Record<number, string> = {};
+                    split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
+                    return { ...item, [f]: v, participantAmounts: nextAmounts };
+                  }
+                  
+                  return { ...item, [f]: v };
+                });
+                updateDistribution(form.totalAmount, selectedPayerIds, nextGlobalParticipantIds, payerAmounts, nextItems);
               }}
             />
           </section>
@@ -531,14 +604,14 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 )}
               </div>
             </div>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={formatAmountInput(String(form.totalDiscountAmount || ""))}
+            <input 
+              type="text" 
+              inputMode="numeric" 
+              value={formatAmountInput(String(form.totalDiscountAmount || ""))} 
               readOnly={readOnly}
               placeholder="할인 전 전체 금액 (원)"
-              onChange={(e) => updateForm(prev => ({ ...prev, totalDiscountAmount: Number(onlyDigits(e.target.value) || "0") }))}
-              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
+              onChange={(e) => updateForm((prev) => ({ ...prev, totalDiscountAmount: Number(stripLeadingZeros(onlyDigits(e.target.value)) || "0") }))} 
+              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]" 
             />
           </section>
 

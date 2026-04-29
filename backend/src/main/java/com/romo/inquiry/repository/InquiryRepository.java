@@ -27,6 +27,12 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
           , Pageable pageable);
 
     /**
+     * [본인 문의 목록 조회]
+     * 특정 사용자가 작성한 문의 목록 조회 (페이지)
+     */
+    Page<Inquiry> findByUserId(Long userId, Pageable pageable);
+
+    /**
      * [관리자용 문의 목록 조회]
      * 비공개글을 포함한 전체 문의글 중 검색어, 카테고리, 상태 필터링된 목록 조회
      * @param keyword 검색어

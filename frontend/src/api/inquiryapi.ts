@@ -6,6 +6,7 @@ export type InquiryRequest = {
   title: string;
   content: string;
   category: InquiryCategory;
+  email?: string;
 };
 
 export type InquiryListItem = {

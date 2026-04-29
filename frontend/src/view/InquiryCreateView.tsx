@@ -7,13 +7,24 @@ import { ChevronLeft, Send, AlertCircle } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { createInquiry, type InquiryCategory } from "@/api/inquiryapi";
 import { cn } from "@/lib/utils/cn";
+import { useAuthStore } from "@/stores/auth.store";
+import { useEffect } from "react";
 
 export function InquiryCreateView() {
   const router = useRouter();
+  const { user } = useAuthStore();
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [email, setEmail] = useState("");
   const [category, setCategory] = useState<InquiryCategory>("ACCOUNT");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // 로그인 상태라면 이메일 자동 채우기
+  useEffect(() => {
+    if (user?.email) {
+      setEmail(user.email);
+    }
+  }, [user]);
 
   const categories: { value: InquiryCategory; label: string }[] = [
     { value: "ACCOUNT", label: "계정/로그인" },
@@ -26,16 +37,28 @@ export function InquiryCreateView() {
 
   const handleSubmit = async () => {
     if (isSubmitting) return;
+    
     if (!title.trim() || !content.trim()) {
       alert("제목과 내용을 모두 입력해주세요.");
       return;
     }
 
+    if (!user && (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+      alert("답변을 받으실 올바른 이메일을 입력해주세요.");
+      return;
+    }
+
     try {
       setIsSubmitting(true);
-      await createInquiry({ title, content, category });
+      await createInquiry({ title, content, category, email });
       alert("문의가 등록되었습니다.");
-      router.push("/me/inquiries");
+      
+      // 로그인 사용자면 목록으로, 비회원이면 홈으로
+      if (user) {
+        router.push("/me/inquiries");
+      } else {
+        router.push("/login");
+      }
       router.refresh();
     } catch (error) {
       console.error("Failed to submit inquiry:", error);
@@ -77,6 +100,25 @@ export function InquiryCreateView() {
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* 이메일 입력 (비로그인 시 필수, 로그인 시 자동완성) */}
+          <div>
+            <label className="text-[14px] font-bold text-[#101828]">
+              이메일 주소 {!user && <span className="text-red-500">*</span>}
+            </label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="답변을 받으실 이메일을 입력해 주세요"
+              className="mt-2 w-full border-b border-[#f3f4f6] py-3 text-[16px] outline-none focus:border-[#101828] transition-all"
+            />
+            {user && (
+              <p className="mt-1 text-[12px] text-[#6a7282]">
+                로그인 정보로 자동 입력되었습니다.
+              </p>
+            )}
           </div>
 
           {/* 제목 입력 */}

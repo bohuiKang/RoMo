@@ -89,6 +89,29 @@ public class InquiryService {
     }
 
     /**
+     * [본인 문의 목록 조회]
+     * 로그인된 사용자의 본인 작성 문의 목록 조회 (비공개 포함)
+     * @param authentication 인증 객체
+     * @param pageable 페이징 정보
+     * @return 페이징된 본인 문의 목록 응답
+     */
+    public PageResponse<InquiryListResponse> getMyInquiries(Authentication authentication, Pageable pageable) {
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        if (userId == null) {
+            throw new RuntimeException("로그인이 필요한 서비스입니다.");
+        }
+
+        Page<Inquiry> inquiries = inquiryRepository.findByUserId(userId, pageable);
+        
+        return PageResponse.of(
+                inquiries.getContent().stream().map(InquiryListResponse::from).toList(),
+                inquiries.getTotalElements(),
+                inquiries.getTotalPages(),
+                inquiries.hasNext()
+        );
+    }
+
+    /**
      * [문의 상세 조회]
      * 문의 ID로 상세 내용 조회 (공개글은 누구나, 비공개글은 작성자/관리자만)
      * @param authentication 인증 객체

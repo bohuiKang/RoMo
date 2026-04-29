@@ -139,7 +139,7 @@ export async function uploadPlanThumbnail(planId: number, file: File): Promise<s
   const headers: HeadersInit = {};
   if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
 
-  const res = await fetch(`/api/plans/${planId}/thumbnail/upload`, {
+  const res = await fetch(`/api/plans/${planId}/thumbnail`, {
     method: "POST",
     credentials: "include",
     headers,

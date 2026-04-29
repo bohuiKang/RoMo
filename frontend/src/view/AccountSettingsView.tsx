@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, Camera, CreditCard, Lock, UserX, ClipboardList, User as UserIcon } from "lucide-react";
 
@@ -13,6 +13,7 @@ import { AuthSelect } from "@/components/auth/AuthSelect";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils/cn";
+import { validateImageFile, compressImageWithFallback } from "@/lib/utils/imageUtils";
 
 const BANKS = [
   "NH농협", "KB국민", "신한", "우리", "하나", "IBK기업", "SC제일", "씨티",
@@ -31,6 +32,8 @@ export function AccountSettingsView() {
   const [previewUrl, setPreviewUrl] = useState(user?.profileImageUrl || "");
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const compressionSeqRef = useRef(0);
 
   if (isLoading) {
     return (
@@ -48,19 +51,31 @@ export function AccountSettingsView() {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setImageError(null);
+
+    const validation = await validateImageFile(file);
+    if (!validation.valid) {
+      setImageError(validation.error ?? "올바르지 않은 파일입니다.");
+      return;
+    }
+
+    const seq = ++compressionSeqRef.current;
     const localUrl = URL.createObjectURL(file);
     setPreviewUrl(localUrl);
-
+    setIsUploading(true);
     try {
-      setIsUploading(true);
-      const uploadedValue = await uploadProfileImage(file);
+      const fileToUpload = await compressImageWithFallback(file);
+      if (seq !== compressionSeqRef.current) return;
+      const uploadedValue = await uploadProfileImage(fileToUpload);
+      if (seq !== compressionSeqRef.current) return;
       setProfileImageUrl(uploadedValue);
     } catch (error) {
+      if (seq !== compressionSeqRef.current) return;
       console.error(error);
-      alert("이미지 업로드 중 오류가 발생했습니다.");
+      setImageError(error instanceof Error ? error.message : "이미지 업로드 중 오류가 발생했습니다.");
       setPreviewUrl(profileImageUrl);
     } finally {
-      setIsUploading(false);
+      if (seq === compressionSeqRef.current) setIsUploading(false);
     }
   };
 
@@ -148,6 +163,7 @@ export function AccountSettingsView() {
           >
             기본 이미지로 변경
           </button>
+          {imageError ? <p className="mt-2 text-sm text-[#fb2c36]">{imageError}</p> : null}
         </section>
 
         {/* 기본 정보 섹션 */}

@@ -1,4 +1,4 @@
-﻿import type { AvatarVariant } from "@/components/ui/Avatar";
+import type { AvatarVariant } from "@/components/ui/Avatar";
 
 export type PlanType = "TRAVEL" | "DAY_PROMISE" | "MEETING" | string;
 

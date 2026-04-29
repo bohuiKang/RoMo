@@ -16,7 +16,7 @@ Redis의 운영 상태와 캐시 품질을 확인하는 대시보드입니다.
 | 패널 | PromQL 기준 지표 | 설명 |
 | --- | --- | --- |
 | Redis UP | `redis_up{job="redis"}` | Redis exporter가 Redis에 정상 연결해 메트릭을 수집할 수 있는지 표시합니다. |
-| Memory Usage Ratio | `redis_memory_used_bytes / redis_memory_max_bytes` | Redis 최대 메모리 대비 현재 사용률을 표시합니다. |
+| Memory Usage Ratio | `redis_memory_used_bytes / redis_memory_max_bytes` | Redis 최대 메모리 대비 현재 사용률을 표시합니다. `maxmemory`가 미설정이면 0%로 표시합니다. |
 | Memory Used | `redis_memory_used_bytes`, `redis_memory_max_bytes` | Redis 현재 메모리 사용량과 최대 메모리 설정값을 표시합니다. |
 | Clients | `redis_connected_clients`, `redis_blocked_clients` | Redis에 연결된 클라이언트 수와 blocking 상태의 클라이언트 수를 표시합니다. |
 | Commands Processed | `redis_commands_processed_total` | Redis가 처리하는 초당 명령 수를 표시합니다. |
@@ -39,7 +39,7 @@ Redis의 운영 상태와 캐시 품질을 확인하는 대시보드입니다.
    - 확인 포인트: 메모리 사용률이 지속적으로 증가하는지 확인합니다.
    - 이상 징후: 사용률이 높게 유지되면 캐시 key 증가, TTL 부재, 큐 backlog 증가를 의심할 수 있습니다.
    - 주의: Redis를 큐로도 쓰는 경우 메모리 부족으로 key eviction이 발생하면 작업 데이터 유실 위험이 생길 수 있습니다.
-   - 참고: Redis `maxmemory`가 설정되지 않으면 최대 메모리 값이 0으로 수집될 수 있어 이 패널은 표시되지 않을 수 있습니다.
+   - 참고: Redis `maxmemory`가 설정되지 않으면 최대 메모리 값이 0으로 수집됩니다. 이 경우 비율을 계산할 수 없으므로 대시보드는 0%로 표시합니다.
 
 3. Memory Used
 

@@ -185,6 +185,22 @@ public class PlanService {
      * @param planId 수정할 플랜 ID
      * @param request 플랜 수정 요청 데이터
      */
+    public PlanDetailResponse getPlanDetailByInviteToken(Long planId, String inviteToken) {
+        Plan plan = validateInviteTokenAccess(planId, inviteToken);
+        return PlanDetailResponse.from(plan, planThumbnailService.getPresignedUrl(plan.getThumbnail()));
+    }
+
+    public Plan validateInviteTokenAccess(Long planId, String inviteToken) {
+        Plan plan = planRepository.findByInviteToken(inviteToken)
+                .orElseThrow(() -> new CustomException(ErrorCode.INVALID_INVITE_LINK));
+
+        if (!plan.getId().equals(planId) || !plan.isPublicEditAllowed()) {
+            throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+        }
+
+        return plan;
+    }
+
     @Transactional
     public void updatePlan(Long userId, Long planId, PlanUpdateRequest request) {
         Plan plan = planRepository.findByIdAndOwnerId(planId, userId)
@@ -197,14 +213,14 @@ public class PlanService {
         validatePlanDates(plan.getType(), request.getPlanStart(), request.getPlanEnd());
 
         String oldThumbnail = plan.getThumbnail();
-        String newThumbnail = request.getThumbnail();
+        String newThumbnail = planThumbnailService.normalizeStorageValue(request.getThumbnail(), oldThumbnail);
         if (oldThumbnail != null && !oldThumbnail.equals(newThumbnail)) {
             planThumbnailService.deleteThumbnailFromS3(oldThumbnail);
         }
 
         plan.update(
                 request.getTitle(),
-                request.getThumbnail(),
+                newThumbnail,
                 request.getTotalBudget(),
                 request.getPlanStart(),
                 request.getPlanEnd(),
@@ -234,6 +250,17 @@ public class PlanService {
     /**
      * [내부 로직] 플랜 타입별 날짜 유효성 검증
      */
+    @Transactional
+    public void updatePublicEditAllowed(Long userId, Long planId, boolean isPublicEditAllowed) {
+        Plan plan = planRepository.findByIdAndOwnerId(planId, userId)
+                .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+
+        validatePlanStatusForUpdate(plan.getStatus());
+        plan.updatePublicEditAllowed(isPublicEditAllowed);
+
+        log.info("[Plan public edit allowed update] completed (UserId: {}, PlanId: {}, Allowed: {})", userId, planId, isPublicEditAllowed);
+    }
+
     public Plan getPlan(Long planId) {
         return planRepository.findById(planId)
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));

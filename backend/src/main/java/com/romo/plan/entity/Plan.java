@@ -129,4 +129,8 @@ public class Plan extends BaseEntity {
     public void updateInviteToken(String inviteToken) {
         this.inviteToken = inviteToken;
     }
+
+    public void updatePublicEditAllowed(boolean isPublicEditAllowed) {
+        this.isPublicEditAllowed = isPublicEditAllowed;
+    }
 }

@@ -35,7 +35,7 @@ public class BudgetController {
     private Long getUserId(Authentication authentication) {
         Long userId = securityUtil.getCurrentUserId(authentication);
         if (userId == null) {
-            throw new CustomException(ErrorCode.USER_NOT_FOUND);
+            throw new CustomException(ErrorCode.UNAUTHORIZED);
         }
         return userId;
     }
@@ -64,7 +64,13 @@ public class BudgetController {
     @GetMapping
     public ResponseEntity<ApiResponse<BudgetResponse>> getBudget(
             Authentication authentication,
-            @PathVariable Long planId) {
+            @PathVariable Long planId,
+            @RequestParam(required = false) String inviteToken) {
+
+        if (inviteToken != null && !inviteToken.isBlank()) {
+            BudgetResponse response = budgetService.getBudgetByInviteToken(planId, inviteToken);
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "예산 조회가 완료되었습니다.", response));
+        }
 
         Long userId = getUserId(authentication);
         BudgetResponse response = budgetService.getBudget(userId, planId);

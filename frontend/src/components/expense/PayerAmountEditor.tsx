@@ -1,5 +1,6 @@
 import type { ExpenseMemberOption } from "@/components/expense/PayerSelector";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
+import { SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
 
 type PayerAmountEditorProps = {
   totalAmount: string;
@@ -39,7 +40,10 @@ export function PayerAmountEditor({
       
       <div className="flex flex-col gap-3">
         {selectedMemberIds.map((memberId) => {
-          const member = members.find((option) => option.memberId === memberId);
+          let member = members.find((option) => option.memberId === memberId);
+          if (!member && memberId === SHARED_BUDGET_MEMBER_ID) {
+            member = { memberId: SHARED_BUDGET_MEMBER_ID, username: "공금", owner: false, profileImageUrl: null };
+          }
           if (!member) return null;
           
           return (

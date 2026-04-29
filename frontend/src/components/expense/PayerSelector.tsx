@@ -1,3 +1,5 @@
+import { SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
+
 export type ExpenseMemberOption = {
   memberId: number;
   username: string;
@@ -25,9 +27,17 @@ export function PayerSelector({
   return (
     <div className="flex flex-wrap gap-2">
       {showSharedBudget && !disabled && (
-        <span className="rounded-full bg-[#eef0f3] px-4 py-2 text-sm font-medium leading-5 text-[#9aa1ae]">
+        <button
+          type="button"
+          onClick={() => onToggle(SHARED_BUDGET_MEMBER_ID)}
+          className={`h-9 rounded-full px-4 text-sm font-medium ${
+            selectedMemberIds.includes(SHARED_BUDGET_MEMBER_ID)
+              ? "bg-[#55d2c3] text-white"
+              : "bg-[#eef0f3] text-[#9aa1ae]"
+          }`}
+        >
           공금
-        </span>
+        </button>
       )}
       {members.map((member) => (
         <button

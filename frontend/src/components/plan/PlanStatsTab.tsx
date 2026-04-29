@@ -163,13 +163,16 @@ function MemberBarChart({ stats }: { stats: MemberStatItem[] }) {
 type PlanStatsTabProps = {
   categoryStats: CategoryStat[];
   memberStats: MemberStatItem[];
+  sharedBudgetAmount?: number;
 };
 
 /**
  * 플랜 상세 페이지의 통계/요약 탭 컨텐츠입니다.
  * 카테고리별 지출(도넛 차트)과 멤버별 지출(바 차트 + 리스트)을 표시합니다.
  */
-export function PlanStatsTab({ categoryStats, memberStats }: PlanStatsTabProps) {
+export function PlanStatsTab({ categoryStats, memberStats, sharedBudgetAmount = 0 }: PlanStatsTabProps) {
+  const filteredMemberStats = memberStats.filter(s => s.id !== "-1");
+
   return (
     <div className="flex flex-col gap-4">
 
@@ -202,11 +205,11 @@ export function PlanStatsTab({ categoryStats, memberStats }: PlanStatsTabProps) 
         <p className="text-[20px] font-semibold text-black">멤버별 지출</p>
 
         {/* 바 차트 */}
-        <MemberBarChart stats={memberStats} />
+        <MemberBarChart stats={filteredMemberStats} />
 
         {/* 멤버 지출 리스트 */}
         <div className="flex flex-col gap-4 pt-2">
-          {memberStats.map((s) => (
+          {filteredMemberStats.map((s) => (
             <div key={s.id} className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Avatar
@@ -228,6 +231,13 @@ export function PlanStatsTab({ categoryStats, memberStats }: PlanStatsTabProps) 
             </div>
           ))}
         </div>
+
+        {/* 공금 지출 안내 메모 */}
+        {sharedBudgetAmount > 0 && (
+          <p className="text-[12px] text-[rgba(0,0,0,0.4)] text-center">
+            * 공금 지출 {sharedBudgetAmount.toLocaleString()}원은 별도입니다.
+          </p>
+        )}
       </Card>
     </div>
   );

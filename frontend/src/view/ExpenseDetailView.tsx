@@ -73,12 +73,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const [showDiscountTooltip, setShowDiscountTooltip] = useState(false);
   const [showPrivateTooltip, setShowPrivateTooltip] = useState(false);
   const handleBackToPlanDetail = () => {
-    // 비회원(초대 링크) 진입은 브라우저 히스토리 복귀를 우선합니다.
-    if (inviteToken) {
-      router.back();
-      return;
-    }
-    // 멤버 진입은 플랜 상세로 고정 복귀합니다.
+    // 비회원/멤버 여부와 관계없이 플랜 상세로 고정 복귀합니다.
     router.push(`/plans/${planId}`);
   };
 

@@ -105,6 +105,19 @@ class PlanServiceTest {
         verify(planThumbnailService).deleteThumbnailFromS3("https://bucket.s3.ap-northeast-2.amazonaws.com/plans/thumbnails/1/10/old.png");
     }
 
+    @Test
+    void updatePublicEditAllowedChangesOnlyPublicEditAllowed() {
+        Long ownerId = 1L;
+        Long planId = 10L;
+        Plan plan = plan(planId, ownerId);
+
+        when(planRepository.findByIdAndOwnerId(planId, ownerId)).thenReturn(Optional.of(plan));
+
+        planService.updatePublicEditAllowed(ownerId, planId, false);
+
+        assertThat(plan.isPublicEditAllowed()).isFalse();
+    }
+
     private Plan plan(Long planId, Long ownerId) {
         Plan plan = Plan.builder()
                 .title("plan")

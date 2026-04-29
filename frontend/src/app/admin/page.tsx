@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, Suspense } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { AuthGuard } from "@/components/auth/AuthGuard";
@@ -25,6 +25,14 @@ const tabs: { id: AdminTab; label: string }[] = [
 ];
 
 export default function AdminPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminPageContent />
+    </Suspense>
+  );
+}
+
+function AdminPageContent() {
   const router = useRouter();
   const { setUser } = useAuthStore();
   const [activeTab, setActiveTab] = useState<AdminTab>("users");

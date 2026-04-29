@@ -179,7 +179,6 @@ export function BudgetView() {
       return;
     }
     if (hasAnyContribution && !isAllocationValid) {
-      setSaveError("멤버별 금액 합계가 총 예산과 일치해야 합니다.");
       return;
     }
 
@@ -246,14 +245,6 @@ export function BudgetView() {
                 <section>
                   <div className="mb-2 flex items-center justify-between">
                     <p className="text-[13px] font-medium text-[#6a7282]">예산 설정</p>
-                    <button
-                      type="button"
-                      onClick={handleEqualDistribution}
-                      disabled={totalNum <= 0}
-                      className="text-[12px] font-medium text-[#55d2c3] transition disabled:opacity-40"
-                    >
-                      균등분배
-                    </button>
                   </div>
                   <Input
                     type="text"
@@ -322,6 +313,22 @@ export function BudgetView() {
                       </div>
                     ))}
                   </div>
+
+                  {/* 균등 분할 버튼 */}
+                  <button
+                    type="button"
+                    onClick={handleEqualDistribution}
+                    disabled={totalNum <= 0}
+                    className="mt-3 h-11 w-full rounded-2xl border border-[#d1d5db] bg-white text-sm font-medium text-black transition hover:bg-[#e5e5e5]"
+                  >
+                    균등 분할
+                  </button>
+
+                  {hasAnyContribution && !isAllocationValid && (
+                    <p className="mt-2 text-[13px] text-[#da4346]">
+                      멤버별 금액 합계({allocatedSum.toLocaleString("ko-KR")}원)가 총 예산({totalNum.toLocaleString("ko-KR")}원)과 일치해야 합니다.
+                    </p>
+                  )}
                 </section>
 
                 {saveError && (

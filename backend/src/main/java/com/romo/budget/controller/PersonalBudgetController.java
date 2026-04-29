@@ -5,6 +5,7 @@ import com.romo.budget.dto.PersonalBudgetUpdateRequest;
 import com.romo.budget.service.PersonalBudgetService;
 import com.romo.common.dto.ApiResponse;
 import com.romo.common.util.SecurityUtil;
+import com.romo.plan.service.PlanService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -25,12 +26,19 @@ public class PersonalBudgetController {
 
     private final PersonalBudgetService personalBudgetService;
     private final SecurityUtil securityUtil;
+    private final PlanService planService;
 
     @Operation(summary = "개인 예산 조회", description = "현재 사용자의 개인 예산 및 지출 현황을 조회합니다.")
     @GetMapping
     public ResponseEntity<ApiResponse<PersonalBudgetResponse>> getPersonalBudget(
             Authentication authentication,
-            @PathVariable Long planId) {
+            @PathVariable Long planId,
+            @RequestParam(required = false) String inviteToken) {
+
+        if (inviteToken != null && !inviteToken.isBlank()) {
+            planService.validateInviteTokenAccess(planId, inviteToken);
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "åª›ì’–ì”¤ ?ë‰ê¶› è­°ê³ ì‰¶åª›Â€ ?ê¾¨ì¦º?ì„ë¿€?ë“¬ë•²??", null));
+        }
 
         Long userId = securityUtil.getCurrentUserId(authentication);
         PersonalBudgetResponse response = personalBudgetService.getPersonalBudgetResponse(userId, planId);

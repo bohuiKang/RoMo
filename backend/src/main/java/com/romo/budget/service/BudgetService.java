@@ -231,7 +231,21 @@ public class BudgetService {
         // 2. 조회 권한 검증 (Owner 또는 ACTIVE 멤버)
         // - 조회는 플랜이 CLOSED(종료) 상태여도 항상 가능해야 함
         validatePlanAccessForRead(plan, userId);
+        return buildBudgetResponse(planId, userId);
+    }
 
+    public BudgetResponse getBudgetByInviteToken(Long planId, String inviteToken) {
+        Plan plan = planRepository.findByInviteToken(inviteToken)
+                .orElseThrow(() -> new CustomException(ErrorCode.INVALID_INVITE_LINK));
+
+        if (!plan.getId().equals(planId) || !plan.isPublicEditAllowed()) {
+            throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+        }
+
+        return buildBudgetResponse(planId, null);
+    }
+
+    private BudgetResponse buildBudgetResponse(Long planId, Long userId) {
         // 3. 유효한 공동 지출액 계산 (expenseType == SHARED, deletedAt IS NULL 기준)
         BigDecimal totalSpent = expenseRepository.sumAmountInKrwByPlanIdAndType(planId, Expense.ExpenseType.SHARED);
 
@@ -252,7 +266,9 @@ public class BudgetService {
         }
 
         // 5. 정책을 내장한 정적 팩터리 메서드로 생성
-        PersonalBudgetResponse personalBudgetResponse = personalBudgetService.getPersonalBudgetResponse(userId, planId);
+        PersonalBudgetResponse personalBudgetResponse = userId != null
+                ? personalBudgetService.getPersonalBudgetResponse(userId, planId)
+                : null;
         return BudgetResponse.of(totalBudget, totalSpent, contributions, personalBudgetResponse);
     }
 

@@ -3,7 +3,7 @@ import { ExpenseDetailView } from "@/view/ExpenseDetailView";
 
 export default function ExpenseDetailPage() {
   return (
-    <AuthGuard>
+    <AuthGuard allowGuestWithInviteToken>
       <ExpenseDetailView />
     </AuthGuard>
   );

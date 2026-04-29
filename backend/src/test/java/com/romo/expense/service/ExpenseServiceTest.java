@@ -47,6 +47,7 @@ class ExpenseServiceTest {
             null,
             null,
             null,
+            null,
             null
     );
 
@@ -79,6 +80,7 @@ class ExpenseServiceTest {
                 null,
                 memberRepository,
                 userRepository,
+                null,
                 null,
                 null,
                 null,
@@ -115,6 +117,7 @@ class ExpenseServiceTest {
                 null,
                 memberRepository,
                 userRepository,
+                null,
                 null,
                 null,
                 null,

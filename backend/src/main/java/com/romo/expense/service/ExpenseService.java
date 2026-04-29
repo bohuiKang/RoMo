@@ -35,6 +35,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -63,7 +65,8 @@ public class ExpenseService {
     private final MemberRepository memberRepository;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
-    private final ReceiptStorageService receiptStorageService;
+    private final ExpenseReceiptFinalizeService expenseReceiptFinalizeService;
+    private final ExpensePostCommitTaskExecutor postCommitTaskExecutor;
     private final ExpenseOcrRepository expenseOcrRepository;
     private final com.romo.user.service.ProfileImageService profileImageService;
 
@@ -202,8 +205,13 @@ public class ExpenseService {
         recalculateParticipantAmountsIfNeeded(expense);
 
         Expense savedExpense = expenseRepository.save(expense);
-        finalizeReceiptIfNeeded(savedExpense, userId);
-        sendExpenseNotifications(savedExpense, userId, creator.getUsername());
+        scheduleReceiptFinalizeAfterCommit(
+                savedExpense.getId(),
+                savedExpense.getReceiptUrl(),
+                userId,
+                savedExpense.getPlan().getId()
+        );
+        scheduleExpenseNotificationsAfterCommit(savedExpense, userId, creator.getUsername());
         log.info("[지출 생성] 수동 지출 생성 완료: ID={}, 생성자={}", savedExpense.getId(), creator.getUsername());
 
         return convertToResponse(savedExpense);
@@ -231,13 +239,7 @@ public class ExpenseService {
             throw new CustomException(ErrorCode.EXPENSE_VERSION_CONFLICT);
         }
 
-        // 영수증 URL이 temp 영역이면 final 영역으로 옮기고 URL도 업데이트
-        String receiptUrl = finalizeReceiptUrlIfNeeded(
-                request.getReceiptUrl(),
-                userId,
-                expense.getPlan().getId(),
-                expense.getId()
-        );
+        String receiptUrl = request.getReceiptUrl();
 
         expense.update(
                 request.getTitle(),
@@ -282,6 +284,12 @@ public class ExpenseService {
         recalculateParticipantAmountsIfNeeded(expense);
 
         Expense savedExpense = expenseRepository.saveAndFlush(expense);
+        scheduleReceiptFinalizeAfterCommit(
+                savedExpense.getId(),
+                savedExpense.getReceiptUrl(),
+                userId,
+                savedExpense.getPlan().getId()
+        );
         log.info("[지출 수정] 지출 정보 수정 완료: ID={}, 수정자={}", id, userId);
         return convertToResponse(savedExpense);
     }
@@ -769,7 +777,32 @@ public class ExpenseService {
      * [지출 포함 알림 전송]
      * 작성자를 제외한 지출 결제자/참여자에게 지출 포함 알림을 전송합니다.
      */
-    private void sendExpenseNotifications(Expense expense, Long actorUserId, String actorName) {
+    private void scheduleExpenseNotificationsAfterCommit(Expense expense, Long actorUserId, String actorName) {
+        Long expenseId = expense.getId();
+        String expenseTitle = expense.getTitle();
+        List<Long> targetUserIds = getExpenseNotificationTargetUserIds(expense, actorUserId);
+
+        if (targetUserIds.isEmpty()) {
+            return;
+        }
+
+        Runnable sendTask = () -> postCommitTaskExecutor.execute(
+                () -> sendExpenseNotifications(targetUserIds, expenseId, expenseTitle, actorName)
+        );
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            sendTask.run();
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                sendTask.run();
+            }
+        });
+    }
+
+    private List<Long> getExpenseNotificationTargetUserIds(Expense expense, Long actorUserId) {
         Set<Long> memberIds = Stream.concat(
                         expense.getPayers().stream().map(ExpensePayer::getMemberId),
                         expense.getParticipants().stream().map(ExpenseParticipant::getMemberId))
@@ -777,17 +810,53 @@ public class ExpenseService {
                 .filter(id -> !PUBLIC_FUNDS_ID.equals(id))
                 .collect(Collectors.toSet());
 
-        memberRepository.findAllById(memberIds).stream()
+        return memberRepository.findAllById(memberIds).stream()
                 .map(Member::getUserId)
                 .filter(Objects::nonNull)
                 .filter(targetUserId -> !Objects.equals(targetUserId, actorUserId))
                 .distinct()
-                .forEach(targetUserId -> notificationService.createExpenseNotification(
+                .toList();
+    }
+
+    private void sendExpenseNotifications(List<Long> targetUserIds, Long expenseId, String expenseTitle, String actorName) {
+        targetUserIds.forEach(targetUserId -> {
+            try {
+                notificationService.createExpenseNotification(
                         targetUserId,
-                        expense.getId(),
-                        expense.getTitle(),
+                        expenseId,
+                        expenseTitle,
                         actorName
-                ));
+                );
+            } catch (Exception e) {
+                log.warn("[지출 알림] 알림 생성 실패: userId={}, expenseId={}", targetUserId, expenseId, e);
+            }
+        });
+    }
+
+    private void scheduleReceiptFinalizeAfterCommit(Long expenseId, String receiptUrl, Long userId, Long planId) {
+        if (receiptUrl == null || receiptUrl.isBlank()) {
+            return;
+        }
+
+        Runnable finalizeTask = () -> {
+            try {
+                expenseReceiptFinalizeService.submitFinalizeReceipt(expenseId, receiptUrl, userId, planId);
+            } catch (Exception e) {
+                log.warn("[지출 영수증] 영수증 final 이동 실패: expenseId={}", expenseId, e);
+            }
+        };
+
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            finalizeTask.run();
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                finalizeTask.run();
+            }
+        });
     }
 
     private void validateExpenseNotSettled(Expense expense) {
@@ -966,21 +1035,4 @@ public class ExpenseService {
         return getMemberUserMap(memberIds);
     }
 
-    /**
-     * [영수증 이미지 저장 확정]
-     * temp 영역의 영수증 이미지를 final 영역으로 옮긴 뒤 DB에는 final URL만 남긴다.
-     */
-    private void finalizeReceiptIfNeeded(Expense expense, Long userId) {
-        String finalReceiptUrl = finalizeReceiptUrlIfNeeded(
-                expense.getReceiptUrl(),
-                userId,
-                expense.getPlan().getId(),
-                expense.getId()
-        );
-        expense.setReceiptUrl(finalReceiptUrl);
-    }
-
-    private String finalizeReceiptUrlIfNeeded(String receiptUrl, Long userId, Long planId, Long expenseId) {
-        return receiptStorageService.finalizeReceiptUrl(receiptUrl, userId, planId, expenseId);
-    }
 }

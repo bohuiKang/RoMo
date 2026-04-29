@@ -157,7 +157,7 @@ EOF
                         echo "[Deploy] current active=${CURRENT_ACTIVE}, target=${INACTIVE_BACKEND}"
 
                         echo "[Deploy] recreate target backend and shared services"
-                        docker compose -f docker-compose.deploy.yml up -d --build frontend ai "${INACTIVE_BACKEND}"
+                        docker compose -f docker-compose.deploy.yml up -d --build frontend ai ai-worker ocr-consumer "${INACTIVE_BACKEND}"
 
                         echo "[Deploy] wait for ${INACTIVE_BACKEND} health"
                         BACKEND_URL="http://${INACTIVE_BACKEND}:8080/actuator/health"

@@ -31,7 +31,7 @@ proxy_pass $backend_upstream;
 4. `DOCKER_BUILDKIT=1`, `COMPOSE_DOCKER_CLI_BUILD=1` 환경에서 Docker Compose build가 BuildKit 경로를 사용하도록 설정
 5. `infra/nginx/deploy.conf.d/active-backend.inc` 에서 현재 active backend를 읽음
 6. 현재 active가 `backend-blue`면 target은 `backend-green`, 반대도 동일하게 계산
-7. `docker compose -f docker-compose.deploy.yml up -d --build frontend ai "${INACTIVE_BACKEND}"` 실행
+7. `docker compose -f docker-compose.deploy.yml up -d --build frontend ai ai-worker ocr-consumer "${INACTIVE_BACKEND}"` 실행
 8. target backend에 대해 `http://<inactive>:8080/actuator/health` 헬스체크 수행
 9. 헬스체크가 성공하면 `active-backend.inc`를 target backend 기준으로 갱신
 10. `docker exec nginx nginx -t` 로 설정 검증

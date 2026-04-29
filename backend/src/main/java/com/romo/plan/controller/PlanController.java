@@ -80,7 +80,13 @@ public class PlanController {
     @GetMapping("/{planId}")
     public ResponseEntity<ApiResponse<PlanDetailResponse>> getPlanDetail(
             Authentication authentication
-          , @PathVariable Long planId) {
+          , @PathVariable Long planId
+          , @RequestParam(required = false) String inviteToken) {
+
+        if (inviteToken != null && !inviteToken.isBlank()) {
+            PlanDetailResponse response = planService.getPlanDetailByInviteToken(planId, inviteToken);
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "?ëš®ì˜– ?ê³¸ê½­ ?ëº£ë‚«ç‘œ?è­°ê³ ì‰¶?ë‰ë’¿?ëˆë–Ž.", response));
+        }
 
         Long userId = getUserId(authentication);
         PlanDetailResponse response = planService.getPlanDetail(userId, planId);

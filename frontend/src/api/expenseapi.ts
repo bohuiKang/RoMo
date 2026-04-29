@@ -74,6 +74,15 @@ export const expenseApi = {
   }
 };
 
+function withInviteToken(path: string, inviteToken?: string | null) {
+  if (!inviteToken) {
+    return path;
+  }
+
+  const separator = path.includes("?") ? "&" : "?";
+  return `${path}${separator}inviteToken=${encodeURIComponent(inviteToken)}`;
+}
+
 // 지출 생성 (named export - ExpenseCreateView에서 사용)
 export function createExpense(request: ExpenseCreateRequest): Promise<ExpenseResponse> {
   return apiRequest<ExpenseResponse>("/api/expense", {
@@ -82,8 +91,11 @@ export function createExpense(request: ExpenseCreateRequest): Promise<ExpenseRes
   });
 }
 
-export function getExpenseDetail(expenseId: number): Promise<ExpenseResponse> {
-  return apiRequest<ExpenseResponse>(`/api/expense/${expenseId}`);
+export function getExpenseDetail(
+  expenseId: number,
+  inviteToken?: string | null,
+): Promise<ExpenseResponse> {
+  return apiRequest<ExpenseResponse>(withInviteToken(`/api/expense/${expenseId}`, inviteToken));
 }
 
 export function updateExpense(

@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -132,7 +133,13 @@ public class ExpenseController {
     @GetMapping("/plan/{planId}")
     public ResponseEntity<ApiResponse<List<ExpenseResponse>>> getExpensesByPlan(
             Authentication authentication,
-            @PathVariable Long planId) {
+            @PathVariable Long planId,
+            @RequestParam(required = false) String inviteToken) {
+
+        if (inviteToken != null && !inviteToken.isBlank()) {
+            List<ExpenseResponse> responses = expenseService.getExpensesByPlan(planId, inviteToken);
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "è­°ê³ ì‰¶ ?ê¾¨ì¦º", responses));
+        }
 
         Long userId = securityUtil.getCurrentUserId(authentication);
         List<ExpenseResponse> responses = expenseService.getExpensesByPlan(planId, userId);
@@ -150,7 +157,13 @@ public class ExpenseController {
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<ExpenseResponse>> getExpenseDetail(
             Authentication authentication,
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            @RequestParam(required = false) String inviteToken) {
+
+        if (inviteToken != null && !inviteToken.isBlank()) {
+            ExpenseResponse response = expenseService.getExpenseDetail(id, inviteToken);
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "è­°ê³ ì‰¶ ?ê¾¨ì¦º", response));
+        }
 
         Long userId = securityUtil.getCurrentUserId(authentication);
         ExpenseResponse response = expenseService.getExpenseDetail(id, userId);

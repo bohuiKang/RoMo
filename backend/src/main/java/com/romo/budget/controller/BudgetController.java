@@ -64,7 +64,13 @@ public class BudgetController {
     @GetMapping
     public ResponseEntity<ApiResponse<BudgetResponse>> getBudget(
             Authentication authentication,
-            @PathVariable Long planId) {
+            @PathVariable Long planId,
+            @RequestParam(required = false) String inviteToken) {
+
+        if (inviteToken != null && !inviteToken.isBlank()) {
+            BudgetResponse response = budgetService.getBudgetByInviteToken(planId, inviteToken);
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "?ë‰ê¶› è­°ê³ ì‰¶åª›Â€ ?ê¾¨ì¦º?ì„ë¿€?ë“¬ë•²??", response));
+        }
 
         Long userId = getUserId(authentication);
         BudgetResponse response = budgetService.getBudget(userId, planId);

@@ -185,6 +185,22 @@ public class PlanService {
      * @param planId 수정할 플랜 ID
      * @param request 플랜 수정 요청 데이터
      */
+    public PlanDetailResponse getPlanDetailByInviteToken(Long planId, String inviteToken) {
+        Plan plan = validateInviteTokenAccess(planId, inviteToken);
+        return PlanDetailResponse.from(plan, planThumbnailService.getPresignedUrl(plan.getThumbnail()));
+    }
+
+    public Plan validateInviteTokenAccess(Long planId, String inviteToken) {
+        Plan plan = planRepository.findByInviteToken(inviteToken)
+                .orElseThrow(() -> new CustomException(ErrorCode.INVALID_INVITE_LINK));
+
+        if (!plan.getId().equals(planId) || !plan.isPublicEditAllowed()) {
+            throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+        }
+
+        return plan;
+    }
+
     @Transactional
     public void updatePlan(Long userId, Long planId, PlanUpdateRequest request) {
         Plan plan = planRepository.findByIdAndOwnerId(planId, userId)

@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Info, Receipt } from "lucide-react";
 import { getExpenseDetail, updateExpense } from "@/api/expenseapi";
-import { getPlanDetail } from "@/api/planapi";
+import { getPlanDetail, getPlanMembers } from "@/api/planapi";
 import type { PlanDetailResponse } from "@/types/plan";
 import { toExpenseUpdateRequest } from "@/api/expense.mapper";
-import { getPlanMembers } from "@/api/memberapi";
 import { CategorySelector, type ExpenseCategoryUiValue } from "@/components/expense/CategorySelector";
 import { ExpenseItemEditor } from "@/components/expense/ExpenseItemEditor";
 import { ParticipantSelector } from "@/components/expense/ParticipantSelector";
@@ -52,8 +51,11 @@ function toDateTimeLocalInputValue(value?: string | null): string {
 export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailViewProps) {
   const router = useRouter();
   const params = useParams<{ planId: string; expenseId: string }>();
+  const searchParams = useSearchParams();
   const planId = Number(Array.isArray(params.planId) ? params.planId[0] : params.planId);
   const expenseId = Number(Array.isArray(params.expenseId) ? params.expenseId[0] : params.expenseId);
+  const inviteToken = searchParams.get("inviteToken");
+  const isGuestView = Boolean(inviteToken);
 
   const [members, setMembers] = useState<ExpenseMemberOption[]>([]);
   const [plan, setPlan] = useState<PlanDetailResponse | null>(null);
@@ -89,8 +91,8 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       if (!Number.isFinite(planId) || planId <= 0) return;
       try {
         const [memberRes, planRes] = await Promise.all([
-          getPlanMembers(planId),
-          getPlanDetail(planId)
+          getPlanMembers(planId, inviteToken),
+          getPlanDetail(planId, inviteToken)
         ]);
         setMembers(memberRes.map((member) => ({
           memberId: member.memberId,
@@ -105,12 +107,12 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       }
     };
     void loadPlan();
-  }, [planId]);
+  }, [inviteToken, planId]);
 
   useEffect(() => {
     const load = async () => {
       try {
-        const response = await getExpenseDetail(expenseId);
+        const response = await getExpenseDetail(expenseId, inviteToken);
         const nextItems: ExpenseItemFormDto[] = response.items.map((item) => {
           const amounts: Record<number, string> = {};
           let memberIds: number[];
@@ -165,7 +167,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       }
     };
     if (Number.isFinite(expenseId) && expenseId > 0) void load();
-  }, [expenseId, planId]);
+  }, [expenseId, inviteToken, planId]);
 
   const resolvedMembers = useMemo(() => {
     if (members.length > 0) return members;
@@ -185,7 +187,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const payerTotal = form?.payers.reduce((sum, p) => sum + p.amount, 0) ?? 0;
   const participantTotal = form?.participants.reduce((sum, p) => sum + p.amount, 0) ?? 0;
   const itemTotal = form?.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0) ?? 0;
-  const readOnly = !isEditMode;
+  const readOnly = !isEditMode || isGuestView;
 
   const updateDistribution = (
     nextTotalAmount: string,
@@ -631,6 +633,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         </div>
       </main>
 
+      {!isGuestView && (
       <div className="fixed bottom-0 left-0 right-0 border-t border-[#e5e7eb] bg-white px-5 pb-8 pt-3">
         <div className="mx-auto w-full max-w-[var(--app-max-width)] flex flex-col gap-3">
           {errorMessage && <p className="text-center text-xs text-[#fb2c36] font-medium">{errorMessage}</p>}
@@ -661,6 +664,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           </div>
         </div>
       </div>
+      )}
     </AppShell>
   );
 }

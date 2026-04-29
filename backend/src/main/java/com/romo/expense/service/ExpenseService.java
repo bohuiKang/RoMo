@@ -302,7 +302,15 @@ public class ExpenseService {
      */
     public List<ExpenseResponse> getExpensesByPlan(Long planId, Long userId) {
         validatePlanAccess(planId, userId);
+        return getExpenseResponsesByPlanId(planId);
+    }
 
+    public List<ExpenseResponse> getExpensesByPlan(Long planId, String inviteToken) {
+        validateInviteTokenAccess(planId, inviteToken);
+        return getExpenseResponsesByPlanId(planId);
+    }
+
+    private List<ExpenseResponse> getExpenseResponsesByPlanId(Long planId) {
         // 1. 해당 플랜의 모든 지출 조회
         List<Expense> expenses = expenseRepository.findByPlanIdOrderByDisplayOrderAscExpenseDateDesc(planId);
         if (expenses.isEmpty()) return List.of();
@@ -342,6 +350,14 @@ public class ExpenseService {
         Expense expense = expenseRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("지출 정보를 찾을 수 없습니다."));
         validatePlanAccess(expense.getPlan().getId(), userId);
+
+        return convertToResponse(expense);
+    }
+
+    public ExpenseResponse getExpenseDetail(Long id, String inviteToken) {
+        Expense expense = expenseRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("지출 정보를 찾을 수 없습니다."));
+        validateInviteTokenAccess(expense.getPlan().getId(), inviteToken);
 
         return convertToResponse(expense);
     }
@@ -665,6 +681,17 @@ public class ExpenseService {
         if (!isOwner && !isActiveMember) {
             throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
         }
+    }
+
+    private Plan validateInviteTokenAccess(Long planId, String inviteToken) {
+        Plan plan = planRepository.findByInviteToken(inviteToken)
+                .orElseThrow(() -> new CustomException(ErrorCode.INVALID_INVITE_LINK));
+
+        if (!plan.getId().equals(planId) || !plan.isPublicEditAllowed()) {
+            throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+        }
+
+        return plan;
     }
 
     private Long getCurrentMemberId(Long planId, Long userId) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { DollarSign, Menu, Plus, Share2, TrendingUp, UserRoundPlus } from "lucide-react";
 
 import {
@@ -316,12 +316,24 @@ function buildMemberStats(
     });
 }
 
-function ExpenseCard({ item, planId }: { item: ExpenseCardItem; planId: number }) {
+function ExpenseCard({
+  item,
+  planId,
+  inviteToken,
+}: {
+  item: ExpenseCardItem;
+  planId: number;
+  inviteToken?: string | null;
+}) {
   const router = useRouter();
+  const detailPath = inviteToken
+    ? `/plans/${planId}/expenses/${item.id}?inviteToken=${encodeURIComponent(inviteToken)}`
+    : `/plans/${planId}/expenses/${item.id}`;
+
   return (
     <Card
       className="flex max-w-full cursor-pointer flex-col gap-3 rounded-[16px] border-none px-5 py-5 shadow-none transition-colors hover:bg-[#f9fafb] active:bg-[#f3f4f6]"
-      onClick={() => router.push(`/plans/${planId}/expenses/${item.id}`)}
+      onClick={() => router.push(detailPath)}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -373,7 +385,9 @@ function ExpenseCard({ item, planId }: { item: ExpenseCardItem; planId: number }
 export function PlanDetailView() {
   const router = useRouter();
   const params = useParams<{ planId: string }>();
+  const searchParams = useSearchParams();
   const planId = Number(params.planId);
+  const inviteToken = searchParams.get("inviteToken");
 
   const [activeTab, setActiveTab] = useState<TabType>("expense");
   const [memberSheetOpen, setMemberSheetOpen] = useState(false);
@@ -383,6 +397,7 @@ export function PlanDetailView() {
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW_STATE);
 
   const { user } = useAuthStore();
+  const isGuestView = Boolean(inviteToken && !user);
   /**
    * [보안 리뷰 대응]
    * 현재 UserProfile에 고유 ID가 없어 username으로 본인 여부를 식별합니다.
@@ -417,11 +432,11 @@ export function PlanDetailView() {
     async function loadPlanDetail() {
       const [planRes, budgetRes, personalRes, membersRes, expensesRes] =
         await Promise.allSettled([
-          getPlanDetail(planId),
-          getPlanBudget(planId),
-          getPersonalBudget(planId),
-          getPlanMembers(planId),
-          getPlanExpenses(planId),
+          getPlanDetail(planId, inviteToken),
+          getPlanBudget(planId, inviteToken),
+          getPersonalBudget(planId, inviteToken),
+          getPlanMembers(planId, inviteToken),
+          getPlanExpenses(planId, inviteToken),
         ]);
 
       if (cancelled) {
@@ -469,7 +484,7 @@ export function PlanDetailView() {
     return () => {
       cancelled = true;
     };
-  }, [isInvalidId, planId, retryCount, user]);
+  }, [inviteToken, isInvalidId, planId, retryCount, user]);
 
   useEffect(() => {
     function handleBudgetSaved(e: Event) {
@@ -487,7 +502,7 @@ export function PlanDetailView() {
       <AppShell className="bg-[#f9fafb]">
         <DetailHeader
           title={data?.plan?.title ?? ""}
-          right={<>
+          right={!isGuestView ? <>
             <button
               type="button"
               aria-label="공유하기"
@@ -499,7 +514,7 @@ export function PlanDetailView() {
             <button type="button" aria-label="메뉴" onClick={() => setMenuSheetOpen(true)} className="flex items-center">
               <Menu className="size-[25px]" strokeWidth={2} />
             </button>
-          </>}
+          </> : null}
         />
 
         <main className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 pb-6 pt-2">
@@ -595,6 +610,7 @@ export function PlanDetailView() {
                     ))}
                   </div>
 
+                  {!isGuestView && (
                   <button
                     type="button"
                     aria-label="멤버 관리"
@@ -606,9 +622,11 @@ export function PlanDetailView() {
                       strokeWidth={1.8}
                     />
                   </button>
+                  )}
                 </div>
               </div>
 
+              {!isGuestView && (
               <Button
                 fullWidth
                 className="h-14 rounded-[16px] bg-[#55d2c3] text-[16px] font-medium text-white shadow-[0px_1px_3px_0px_rgba(0,0,0,0.1),0px_1px_2px_0px_rgba(0,0,0,0.1)] hover:brightness-95"
@@ -617,6 +635,7 @@ export function PlanDetailView() {
               >
                 기록 추가
               </Button>
+              )}
 
               <div className="flex flex-col gap-6">
                 <div className="flex items-center rounded-[16px] bg-[#f3f4f6] p-1">
@@ -668,7 +687,12 @@ export function PlanDetailView() {
 
                           <div className="flex flex-col gap-3">
                             {group.items.map((item) => (
-                              <ExpenseCard key={item.id} item={item} planId={planId} />
+                              <ExpenseCard
+                                key={item.id}
+                                item={item}
+                                planId={planId}
+                                inviteToken={inviteToken}
+                              />
                             ))}
                           </div>
                         </div>

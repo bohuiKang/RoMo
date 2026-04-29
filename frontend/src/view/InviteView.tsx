@@ -103,6 +103,14 @@ export function InviteView() {
     router.push(`/login?next=${encodeURIComponent(nextPath)}`);
   };
 
+  const handlePreviewPlan = () => {
+    if (!preview) {
+      return;
+    }
+
+    router.push(`/plans/${preview.planId}?inviteToken=${encodeURIComponent(token)}`);
+  };
+
   const handleJoin = async (tempMemberId?: number) => {
     if (!preview) {
       return;
@@ -225,7 +233,7 @@ export function InviteView() {
               <Button fullWidth onClick={handleMoveToLogin}>
                 로그인하고 참여하기
               </Button>
-              <Button fullWidth variant="outline" onClick={handleBack}>
+              <Button fullWidth variant="outline" onClick={handlePreviewPlan}>
                 구경만 하고 돌아가기
               </Button>
             </div>

@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -57,7 +58,13 @@ public class MemberController {
     @GetMapping("/{planId}/members")
     public ResponseEntity<ApiResponse<List<MemberResponse>>> getMembers(
             Authentication authentication,
-            @PathVariable Long planId) {
+            @PathVariable Long planId,
+            @RequestParam(required = false) String inviteToken) {
+
+        if (inviteToken != null && !inviteToken.isBlank()) {
+            List<MemberResponse> response = memberService.getMembersByInviteToken(planId, inviteToken);
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "ï§Žã…»ì¾­ ï§â‘¸ì¤‰ è­°ê³ ì‰¶ ?ê¾¨ì¦º", response));
+        }
 
         Long userId = getUserId(authentication);
         List<MemberResponse> response = memberService.getMembers(userId, planId);

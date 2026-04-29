@@ -22,6 +22,15 @@ export type TempMemberUpdateRequest = {
   displayName: string;
 };
 
+function withInviteToken(path: string, inviteToken?: string | null) {
+  if (!inviteToken) {
+    return path;
+  }
+
+  const separator = path.includes("?") ? "&" : "?";
+  return `${path}${separator}inviteToken=${encodeURIComponent(inviteToken)}`;
+}
+
 /**
  * 로그인한 사용자의 플랜 목록을 조회합니다.
  */
@@ -66,24 +75,24 @@ export async function getPlanCards(): Promise<PlanCardModel[]> {
  * 특정 플랜의 상세 정보를 조회합니다.
  */
 
-export function getPlanDetail(planId: number) {
-  return apiRequest<PlanDetailResponse>(`/api/plans/${planId}`);
+export function getPlanDetail(planId: number, inviteToken?: string | null) {
+  return apiRequest<PlanDetailResponse>(withInviteToken(`/api/plans/${planId}`, inviteToken));
 }
 
-export function getPlanBudget(planId: number) {
-  return apiRequest<PlanBudgetResponse>(`/api/plans/${planId}/budget`);
+export function getPlanBudget(planId: number, inviteToken?: string | null) {
+  return apiRequest<PlanBudgetResponse>(withInviteToken(`/api/plans/${planId}/budget`, inviteToken));
 }
 
-export function getPersonalBudget(planId: number) {
-  return apiRequest<PersonalBudgetResponse>(`/api/plans/${planId}/budget/personal`);
+export function getPersonalBudget(planId: number, inviteToken?: string | null) {
+  return apiRequest<PersonalBudgetResponse>(withInviteToken(`/api/plans/${planId}/budget/personal`, inviteToken));
 }
 
-export function getPlanMembers(planId: number) {
-  return apiRequest<PlanMemberResponse[]>(`/api/plans/${planId}/members`);
+export function getPlanMembers(planId: number, inviteToken?: string | null) {
+  return apiRequest<PlanMemberResponse[]>(withInviteToken(`/api/plans/${planId}/members`, inviteToken));
 }
 
-export function getPlanExpenses(planId: number) {
-  return apiRequest<ExpenseResponse[]>(`/api/expense/plan/${planId}`);
+export function getPlanExpenses(planId: number, inviteToken?: string | null) {
+  return apiRequest<ExpenseResponse[]>(withInviteToken(`/api/expense/plan/${planId}`, inviteToken));
 }
 
 export function createPlanBudget(planId: number, body: BudgetCreateRequest) {

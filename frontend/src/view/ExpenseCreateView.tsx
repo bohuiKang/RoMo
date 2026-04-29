@@ -524,6 +524,21 @@ export function ExpenseCreateView() {
   };
 
   useEffect(() => {
+    if (receiptAnalyzeStep !== "waiting-result") return;
+
+    const timerId = window.setTimeout(() => {
+      setReceiptAnalyzeStep("error");
+      setReceiptUploadError("영수증 분석에 시간이 너무 오래 걸립니다. 다시 시도해 주세요.");
+      setCurrentOcrJobId(null);
+      ocrSubscriptionRef.current?.close();
+      ocrSubscriptionRef.current = null;
+      removePendingOcrJob(safePlanId);
+    }, 60_000);
+
+    return () => window.clearTimeout(timerId);
+  }, [receiptAnalyzeStep, safePlanId]);
+
+  useEffect(() => {
     const isMeOnly =
       currentMemberId !== null &&
       selectedPayerIds.length === 1 &&
@@ -694,7 +709,7 @@ export function ExpenseCreateView() {
   };
 
   const handleCloseReceiptPreview = () => {
-    if (receiptAnalyzeStep === "uploading" || receiptAnalyzeStep === "requesting-ocr") {
+    if (receiptAnalyzeStep === "uploading" || receiptAnalyzeStep === "requesting-ocr" || receiptAnalyzeStep === "waiting-result") {
       return;
     }
     setIsReceiptPreviewOpen(false);

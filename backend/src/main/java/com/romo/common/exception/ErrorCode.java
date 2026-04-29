@@ -47,6 +47,7 @@ public enum ErrorCode {
 
     // Validation
     INVALID_INPUT_VALUE(400, "입력값이 올바르지 않습니다."),
+    FILE_SIZE_EXCEEDED(413, "파일 업로드 용량이 초과되었습니다."),
 
     // Server
     INTERNAL_SERVER_ERROR(500, "서버 내부 오류가 발생했습니다.");

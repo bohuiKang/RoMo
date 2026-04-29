@@ -42,7 +42,7 @@ const STEP_COPY: Record<
   },
   "waiting-result": {
     title: "영수증을 읽고 있어요",
-    description: "읽어낸 내용을 확인할 수 있도록 준비 중이에요.",
+    description: "분석이 완료될 때까지 잠시 기다려 주세요.",
   },
   review: {
     title: "OCR 결과를 확인해 주세요",
@@ -82,7 +82,7 @@ export function ReceiptPhotoPreviewDialog({
   }, [previewUrl]);
 
   const copy = STEP_COPY[step];
-  const isBusy = step === "uploading" || step === "requesting-ocr";
+  const isBusy = step === "uploading" || step === "requesting-ocr" || step === "waiting-result";
   const canReselect = step === "preview" || step === "error";
   const canConfirm = (step === "preview" || step === "error") && !!file;
 

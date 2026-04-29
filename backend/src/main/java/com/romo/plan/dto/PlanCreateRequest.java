@@ -27,7 +27,7 @@ public class PlanCreateRequest {
     @Schema(description = "썸네일 URL", example = "https://example.com/image.jpg")
     private String thumbnail;
 
-    @Schema(description = "플랜 타입 (TRAVEL, DAY_PROMISE, MEETING)", example = "TRAVEL")
+    @Schema(description = "플랜 타입 (TRAVEL, DAY_PROMISE, MEETING, OTHER)", example = "TRAVEL")
     @NotNull(message = "플랜 타입은 필수 입력값입니다.")
     private PlanType type;
 

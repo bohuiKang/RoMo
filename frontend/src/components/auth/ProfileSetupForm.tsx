@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera } from "lucide-react";
 import { getMyProfile, onboardUser, uploadProfileImage } from "@/api/userapi";
@@ -10,6 +10,7 @@ import { AuthSelect } from "@/components/auth/AuthSelect";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils/cn";
+import { validateImageFile, compressImage } from "@/lib/utils/imageUtils";
 import type { UserProfile } from "@/types/user";
 
 const USERNAME_MAX_LENGTH = 20;
@@ -57,6 +58,7 @@ export function ProfileSetupForm() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const compressionSeqRef = useRef(0);
 
   useEffect(() => {
     let isMounted = true;
@@ -137,20 +139,35 @@ export function ProfileSetupForm() {
 
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file) {
-      setErrorMessage(null);
-      setIsSubmitting(true);
-      try {
-        const result = await uploadProfileImage(file);
-        // ApiResponse의 data 필드에 URL이 담겨 옵니다.
-        const imageUrl = typeof result === "string" ? result : (result as { data: string }).data;
-        setCurrentImageUrl(imageUrl);
-      } catch (error) {
-        setErrorMessage("이미지 업로드에 실패했습니다.");
-        console.error(error);
-      } finally {
-        setIsSubmitting(false);
-      }
+    if (!file) return;
+
+    setErrorMessage(null);
+
+    const validation = await validateImageFile(file);
+    if (!validation.valid) {
+      setErrorMessage(validation.error ?? "올바르지 않은 파일입니다.");
+      return;
+    }
+
+    const seq = ++compressionSeqRef.current;
+    setIsSubmitting(true);
+    let fileToUpload = file;
+    try {
+      fileToUpload = await compressImage(file);
+    } catch {
+      // 압축 실패 시 원본 사용
+    }
+    try {
+      if (seq !== compressionSeqRef.current) return;
+      const result = await uploadProfileImage(fileToUpload);
+      const imageUrl = typeof result === "string" ? result : (result as { data: string }).data;
+      setCurrentImageUrl(imageUrl);
+    } catch (error) {
+      if (seq !== compressionSeqRef.current) return;
+      setErrorMessage("이미지 업로드에 실패했습니다.");
+      console.error(error);
+    } finally {
+      if (seq === compressionSeqRef.current) setIsSubmitting(false);
     }
   };
 

@@ -1069,7 +1069,7 @@
             "lineWidth": 2,
             "showPoints": "never"
           },
-          "unit": "bytes"
+          "unit": "Bps"
         },
         "overrides": []
       },
@@ -1102,13 +1102,24 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "container_fs_usage_bytes{job=\"cadvisor\", image!=\"\", name=~\"nginx|frontend|backend-blue|backend-green|ai|deploy-redis|n8n|jenkins|prometheus|grafana|redis-exporter|node-exporter|cadvisor\"}",
-          "legendFormat": "{{name}}",
+          "expr": "sum by (name) (rate(container_fs_reads_bytes_total{job=\"cadvisor\", name=~\"nginx|frontend|backend-blue|backend-green|ai|deploy-redis|n8n|jenkins|prometheus|grafana|redis-exporter|node-exporter|cadvisor\"}[5m]))",
+          "legendFormat": "{{name}} read",
           "range": true,
           "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (name) (rate(container_fs_writes_bytes_total{job=\"cadvisor\", name=~\"nginx|frontend|backend-blue|backend-green|ai|deploy-redis|n8n|jenkins|prometheus|grafana|redis-exporter|node-exporter|cadvisor\"}[5m]))",
+          "legendFormat": "{{name}} write",
+          "range": true,
+          "refId": "B"
         }
       ],
-      "title": "Service Container Filesystem Usage",
+      "title": "Service Container Filesystem I/O",
       "type": "timeseries"
     }
   ],

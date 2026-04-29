@@ -550,7 +550,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           <section className="flex flex-col gap-2 rounded-2xl bg-white p-4 border border-[#e5e7eb]">
             <div className="flex items-center justify-between">
               <div className="flex flex-col">
-                <p className="text-sm font-medium text-[#364153]">나만 보기</p>
+                <p className="text-sm font-medium text-[#364153]">개인 지출액으로 포함</p>
                 {!(selectedPayerIds.length === 1 && selectedPayerIds[0] === defaultMeId && selectedParticipantIds.length === 1 && selectedParticipantIds[0] === defaultMeId) && (
                   <p className="text-[10px] text-[#9aa1ae]">결제자/참여자가 나일 때만 가능합니다.</p>
                 )}
@@ -560,7 +560,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 disabled={readOnly || !(selectedPayerIds.length === 1 && selectedPayerIds[0] === defaultMeId && selectedParticipantIds.length === 1 && selectedParticipantIds[0] === defaultMeId)}
                 onClick={togglePrivateView}
                 className={`flex h-7 w-12 items-center rounded-full p-1 transition disabled:opacity-30 ${isPrivateView ? "bg-[#55d2c3]" : "bg-[#d1d5db]"}`}
-                aria-label="나만 보기"
+                aria-label="개인 지출액으로 포함"
               >
                 <span className={`size-5 rounded-full bg-white transition ${isPrivateView ? "translate-x-5" : "translate-x-0"}`} />
               </button>

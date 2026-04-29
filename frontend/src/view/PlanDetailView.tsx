@@ -559,44 +559,68 @@ export function PlanDetailView() {
               )}
 
               {!loading && (
-                <div className="flex flex-col gap-1.5">
-                  <p className="text-[14px] leading-5 text-[#6a7282]">
-                    {data?.plan?.sharedBudgetEnabled ? "공금" : "총 지출"}
-                  </p>
-                  <p className="text-[0px] font-bold leading-none text-[#101828]">
-                    <span className="text-[36px] leading-10">
-                      {data?.plan?.sharedBudgetEnabled
-                        ? (data.publicBudget?.totalSpent ?? 0).toLocaleString()
-                        : (data?.totalExpensesSpent ?? 0).toLocaleString()}
-                    </span>
+                <div className="flex flex-col gap-3 px-3">
+                  {/* 총 지출액 - 공금 유무 무관하게 항상 표시 */}
+                  <div className="flex flex-col gap-1">
+                    <p className="text-[14px] leading-5 text-[#6a7282]">총 지출액</p>
+                    <p className="text-[26px] font-bold leading-tight text-[#101828]">
+                      {(data?.totalExpensesSpent ?? 0).toLocaleString()}
+                    </p>
+                  </div>
 
-                    {data?.plan?.sharedBudgetEnabled && data.publicBudget?.totalBudget != null && (
-                      <span className="text-[16px] font-semibold leading-10 text-[#6a7282]">
-                        /{data.publicBudget.totalBudget.toLocaleString()}
-                      </span>
+                  {/* 하단 서브 정보 행 */}
+                  <div className="flex items-start gap-3">
+                    {data?.plan?.sharedBudgetEnabled ? (
+                      <>
+                        {/* 공금 있는 경우: 공동 예산 지출액 + 개인 지출액 */}
+                        <div className="flex flex-1 flex-col gap-1">
+                          <p className="text-[14px] leading-5 text-[#6a7282]">공동 예산 지출액</p>
+                          <p className="text-[0px] font-bold leading-none text-[#101828]">
+                            <span className="text-[22px] leading-tight">
+                              {(data.publicBudget?.totalSpent ?? 0).toLocaleString()}
+                            </span>
+                            {data.publicBudget?.totalBudget != null && (
+                              <span className="text-[13px] font-semibold text-[#6a7282]">
+                                /{data.publicBudget.totalBudget.toLocaleString()}
+                              </span>
+                            )}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-1 flex-col gap-1">
+                          <p className="text-[14px] leading-5 text-[#6a7282]">개인 지출액</p>
+                          <p className="text-[0px] font-bold leading-none text-[#101828]">
+                            <span className="text-[22px] leading-tight">
+                              {(data?.personalBudget?.totalSpent ?? 0).toLocaleString()}
+                            </span>
+                            {data?.personalBudget?.budgetAmount != null && (
+                              <span className="text-[13px] font-semibold text-[#6a7282]">
+                                /{data.personalBudget.budgetAmount.toLocaleString()}
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                      </>
+                    ) : (
+                      /* 공금 없는 경우: 개인 지출만 */
+                      <div className="flex flex-col gap-1">
+                        <p className="text-[14px] leading-5 text-[#6a7282]">개인 지출</p>
+                        <p className="text-[0px] font-bold leading-none text-[#101828]">
+                          <span className="text-[22px] leading-tight">
+                            {(data?.personalBudget?.totalSpent ?? 0).toLocaleString()}
+                          </span>
+                          {data?.personalBudget?.budgetAmount != null && (
+                            <span className="text-[13px] font-semibold text-[#6a7282]">
+                              /{data.personalBudget.budgetAmount.toLocaleString()}
+                            </span>
+                          )}
+                        </p>
+                      </div>
                     )}
-                  </p>
+                  </div>
                 </div>
               )}
 
-              {!loading && (
-                <div className="flex flex-col gap-1.5">
-                  <p className="text-[14px] leading-5 text-[#6a7282]">
-                    개인 지출
-                  </p>
-                  <p className="text-[0px] font-bold leading-none text-[#101828]">
-                    <span className="text-[36px] leading-10">
-                      {(data?.personalBudget?.totalSpent ?? 0).toLocaleString()}
-                    </span>
-
-                    {data?.personalBudget?.budgetAmount != null && (
-                      <span className="text-[16px] font-semibold leading-10 text-[#6a7282]">
-                        /{data.personalBudget.budgetAmount.toLocaleString()}
-                      </span>
-                    )}
-                  </p>
-                </div>
-              )}
 
               <div className="flex items-center justify-between">
                 <span className="text-[14px] font-semibold leading-5 text-[#364153]">

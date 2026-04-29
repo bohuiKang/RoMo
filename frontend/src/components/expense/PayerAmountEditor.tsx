@@ -60,7 +60,7 @@ export function PayerAmountEditor({
                   inputMode="numeric"
                   readOnly={readOnly}
                   value={formatAmountInput(amounts[memberId] ?? "")}
-                  onChange={(event) => onChangeAmount(memberId, onlyDigits(event.target.value))}
+                  onChange={(event) => onChangeAmount(memberId, onlyDigits(event.target.value).replace(/^0+/, ""))}
                   placeholder="0"
                   className="h-10 w-32 rounded-xl border border-[#e5e7eb] bg-white px-3 text-right text-sm text-[#101828] outline-none focus:border-[#55d2c3] transition-colors"
                 />

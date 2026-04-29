@@ -512,7 +512,7 @@ export function ExpenseCreateView() {
   };
 
   const handleTotalAmountChange = (value: string) => {
-    const nextAmount = onlyDigits(value);
+    const nextAmount = onlyDigits(value).replace(/^0+/, "");
     if (parseAmountInput(nextAmount) > 0) setFieldErrors((prev) => ({ ...prev, totalAmount: undefined }));
     updateDistribution(nextAmount, selectedPayerIds, selectedParticipantIds, payerAmounts);
   };

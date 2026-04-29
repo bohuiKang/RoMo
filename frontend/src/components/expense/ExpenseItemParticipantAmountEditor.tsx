@@ -53,7 +53,7 @@ export function ExpenseItemParticipantAmountEditor({
                 inputMode="numeric"
                 readOnly={readOnly}
                 value={formatAmountInput(amounts[memberId] ?? "")}
-                onChange={(event) => onChangeAmount(memberId, onlyDigits(event.target.value))}
+                onChange={(event) => onChangeAmount(memberId, onlyDigits(event.target.value).replace(/^0+/, ""))}
                 className="h-8 w-24 rounded-[10px] bg-white px-2 text-right text-sm text-[#364153] outline-none"
               />
             </div>

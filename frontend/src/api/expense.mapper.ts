@@ -87,6 +87,20 @@ function validateExpenseForm(form: ExpenseFormState) {
           throw new Error("세부내역 수량은 1 이상이어야 합니다.");
         }
       }
+
+      if (item.isParticipantAmountOpen && item.participantAmounts) {
+        let itemParticipantTotal = 0;
+        for (const amountStr of Object.values(item.participantAmounts)) {
+          const amount = parseAmountInput(amountStr);
+          if (amount <= 0) {
+            throw new Error(`세부내역 '${item.itemName}'의 세부 분담 금액은 0보다 커야 합니다.`);
+          }
+          itemParticipantTotal += amount;
+        }
+        if (itemParticipantTotal !== itemTotalPrice) {
+          throw new Error(`세부내역 '${item.itemName}'의 세부 분담 합계가 항목 금액과 일치하지 않습니다.`);
+        }
+      }
     }
 
     if (itemTotal !== totalAmount) {

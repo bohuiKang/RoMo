@@ -148,7 +148,7 @@ export function ExpenseItemEditor({
                     type="text"
                     inputMode="numeric"
                     value={formatAmountInput(item.totalPrice)}
-                    onChange={(event) => onChangeItem(index, "totalPrice", onlyDigits(event.target.value))}
+                    onChange={(event) => onChangeItem(index, "totalPrice", onlyDigits(event.target.value).replace(/^0+/, ""))}
                     placeholder="예: 28,000"
                     className="h-10 w-full rounded-[14px] bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
                     readOnly={readOnly}

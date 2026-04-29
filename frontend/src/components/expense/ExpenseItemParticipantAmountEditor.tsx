@@ -1,5 +1,5 @@
 import type { ExpenseMemberOption } from "@/components/expense/PayerSelector";
-import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
+import { formatAmountInput, onlyDigits, stripLeadingZeros } from "@/lib/numberFormat";
 
 type ExpenseItemParticipantAmountEditorProps = {
   itemPrice: string;
@@ -53,7 +53,7 @@ export function ExpenseItemParticipantAmountEditor({
                 inputMode="numeric"
                 readOnly={readOnly}
                 value={formatAmountInput(amounts[memberId] ?? "")}
-                onChange={(event) => onChangeAmount(memberId, onlyDigits(event.target.value).replace(/^0+/, ""))}
+                onChange={(event) => onChangeAmount(memberId, stripLeadingZeros(onlyDigits(event.target.value)))}
                 className="h-8 w-24 rounded-[10px] bg-white px-2 text-right text-sm text-[#364153] outline-none"
               />
             </div>

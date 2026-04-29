@@ -1,5 +1,5 @@
 import type { ExpenseMemberOption } from "@/components/expense/PayerSelector";
-import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
+import { formatAmountInput, onlyDigits, stripLeadingZeros } from "@/lib/numberFormat";
 import { SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
 
 type PayerAmountEditorProps = {
@@ -60,7 +60,7 @@ export function PayerAmountEditor({
                   inputMode="numeric"
                   readOnly={readOnly}
                   value={formatAmountInput(amounts[memberId] ?? "")}
-                  onChange={(event) => onChangeAmount(memberId, onlyDigits(event.target.value).replace(/^0+/, ""))}
+                  onChange={(event) => onChangeAmount(memberId, stripLeadingZeros(onlyDigits(event.target.value)))}
                   placeholder="0"
                   className="h-10 w-32 rounded-xl border border-[#e5e7eb] bg-white px-3 text-right text-sm text-[#101828] outline-none focus:border-[#55d2c3] transition-colors"
                 />

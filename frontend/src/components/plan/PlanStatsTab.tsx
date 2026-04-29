@@ -2,6 +2,15 @@
 
 import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
 import { Card } from "@/components/ui/Card";
+import { SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
+
+/**
+ * MemberStatItem.id는 string 타입입니다.
+ * buildMemberStats에서 String(memberId) 변환으로 저장되므로
+ * 공금(-1)은 "-1" 문자열로 저장됩니다. 비교 시 혼동을 막기 위해
+ * 숫자 상수에서 파생한 문자열 상수를 사용합니다.
+ */
+const SHARED_BUDGET_STAT_ID = String(SHARED_BUDGET_MEMBER_ID);
 
 // ─── 타입 ─────────────────────────────────────────────────────────────────────
 // API 연동 시 서버 응답 스키마에 맞춰 교체
@@ -171,7 +180,8 @@ type PlanStatsTabProps = {
  * 카테고리별 지출(도넛 차트)과 멤버별 지출(바 차트 + 리스트)을 표시합니다.
  */
 export function PlanStatsTab({ categoryStats, memberStats, sharedBudgetAmount = 0 }: PlanStatsTabProps) {
-  const filteredMemberStats = memberStats.filter(s => s.id !== "-1");
+  // MemberStatItem.id는 string이므로 숫자 상수에서 파생한 문자열 상수로 비교합니다.
+  const filteredMemberStats = memberStats.filter(s => s.id !== SHARED_BUDGET_STAT_ID);
 
   return (
     <div className="flex flex-col gap-4">

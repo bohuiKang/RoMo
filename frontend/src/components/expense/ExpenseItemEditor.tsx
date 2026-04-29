@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Info, Pencil, X } from "lucide-react";
 import { ExpenseItemParticipantAmountEditor } from "@/components/expense/ExpenseItemParticipantAmountEditor";
 import type { ExpenseMemberOption } from "@/components/expense/PayerSelector";
-import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
+import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
 import type { ExpenseItemFormDto } from "@/types/expense";
 
 type ExpenseItemEditorProps = {
@@ -148,7 +148,7 @@ export function ExpenseItemEditor({
                     type="text"
                     inputMode="numeric"
                     value={formatAmountInput(item.totalPrice)}
-                    onChange={(event) => onChangeItem(index, "totalPrice", onlyDigits(event.target.value).replace(/^0+/, ""))}
+                    onChange={(event) => onChangeItem(index, "totalPrice", stripLeadingZeros(onlyDigits(event.target.value)))}
                     placeholder="예: 28,000"
                     className="h-10 w-full rounded-[14px] bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
                     readOnly={readOnly}

@@ -16,7 +16,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
-import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
+import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
 import { mockExpenseMembers } from "@/mocks/expense.mock";
 import type { ExpenseFormState, ExpenseItemFormDto, ExpenseParticipantDto, ExpensePayerDto } from "@/types/expense";
 import { SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
@@ -400,7 +400,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               inputMode="numeric" 
               value={formatAmountInput(form.totalAmount)} 
               readOnly={readOnly}
-              onChange={(e) => updateDistribution(onlyDigits(e.target.value).replace(/^0+/, ""), selectedPayerIds, selectedParticipantIds)} 
+              onChange={(e) => updateDistribution(stripLeadingZeros(onlyDigits(e.target.value)), selectedPayerIds, selectedParticipantIds)} 
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none" 
             />
           </section>
@@ -610,7 +610,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               value={formatAmountInput(String(form.totalDiscountAmount || ""))} 
               readOnly={readOnly}
               placeholder="할인 전 전체 금액 (원)"
-              onChange={(e) => updateForm((prev) => ({ ...prev, totalDiscountAmount: Number(onlyDigits(e.target.value).replace(/^0+/, "") || "0") }))} 
+              onChange={(e) => updateForm((prev) => ({ ...prev, totalDiscountAmount: Number(stripLeadingZeros(onlyDigits(e.target.value)) || "0") }))} 
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]" 
             />
           </section>

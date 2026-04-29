@@ -92,11 +92,14 @@ function validateExpenseForm(form: ExpenseFormState) {
         let itemParticipantTotal = 0;
         for (const amountStr of Object.values(item.participantAmounts)) {
           const amount = parseAmountInput(amountStr);
+          // 세부 분담 금액 0은 의도적으로 허용하지 않습니다.
+          // 입력 UI에서도 선행 0 제거로 0원 입력이 차단되어 있습니다.
           if (amount <= 0) {
             throw new Error(`세부내역 '${item.itemName}'의 세부 분담 금액은 0보다 커야 합니다.`);
           }
           itemParticipantTotal += amount;
         }
+        // KRW는 소수점 없는 정수 단위이므로 엄격 일치(===) 비교가 안전합니다.
         if (itemParticipantTotal !== itemTotalPrice) {
           throw new Error(`세부내역 '${item.itemName}'의 세부 분담 합계가 항목 금액과 일치하지 않습니다.`);
         }

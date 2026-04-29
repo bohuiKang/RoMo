@@ -144,9 +144,9 @@ export function LoginView() {
           </div>
 
           <div className="flex flex-col gap-3">
-            <SocialLoginButton provider="naver" />
+            {/* <SocialLoginButton provider="naver" /> */}
             <SocialLoginButton provider="kakao" />
-            <SocialLoginButton provider="google" />
+            {/* <SocialLoginButton provider="google" /> */}
           </div>
 
           <p className="px-[18px] text-center text-sm leading-[22.75px] text-[#6a7282]">

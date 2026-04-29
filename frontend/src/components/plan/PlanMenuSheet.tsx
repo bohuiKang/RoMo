@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { X, Users, Calculator, Wallet, Settings, LogOut } from "lucide-react";
+import { X, Users, Calculator, Wallet, Settings, LogOut, PiggyBank } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { leavePlan } from "@/api/memberapi";
 import { cn } from "@/lib/utils/cn";
@@ -173,6 +173,19 @@ export function PlanMenuSheet({
               </button>
             )}
 
+            {/* 개인 예산 전용 설정 페이지로 이동 */}
+            <button
+              type="button"
+              onClick={() => {
+                router.push(`/plans/${planId}/budget/personal`);
+                onClose();
+              }}
+              className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
+            >
+              <PiggyBank className="size-[18px] text-[#101828]" strokeWidth={2} />
+              <span className="text-[16px] font-medium leading-[24px] text-[#101828]">개인 예산 설정</span>
+            </button>
+
             {isOwner && (
               <button
                 type="button"
@@ -247,3 +260,4 @@ export function PlanMenuSheet({
     </>
   );
 }
+

@@ -12,6 +12,7 @@ import type {
   ExpenseResponse,
   BudgetCreateRequest,
   BudgetUpdateRequest,
+  PersonalBudgetUpdateRequest,
 } from "@/types/plan";
 
 export type TempMemberCreateRequest = {
@@ -106,8 +107,19 @@ export function getPersonalBudget(planId: number, inviteToken?: string | null) {
   return apiRequest<PersonalBudgetResponse>(withInviteToken(`/api/plans/${planId}/budget/personal`, inviteToken));
 }
 
+
+// 개인 예산 등록/수정 공통 저장 API
+export function updatePersonalBudget(planId: number, body: PersonalBudgetUpdateRequest) {
+  return apiRequest<PersonalBudgetResponse>(`/api/plans/${planId}/budget/personal`, {
+    method: "PUT",
+    body,
+  });
+}
+
+
 export function getPlanMembers(planId: number, inviteToken?: string | null) {
   return apiRequest<PlanMemberResponse[]>(withInviteToken(`/api/plans/${planId}/members`, inviteToken));
+
 }
 
 export function getPlanExpenses(planId: number, inviteToken?: string | null) {
@@ -216,3 +228,4 @@ export function deleteTempMember(planId: number, memberId: number) {
     method: "DELETE",
   });
 }
+

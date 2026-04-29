@@ -2,6 +2,18 @@ export function onlyDigits(value: string): string {
   return value.replace(/\D/g, "");
 }
 
+/**
+ * 숫자 문자열의 선행 0을 제거합니다.
+ * 0원 입력을 원천 차단하기 위해 금액 입력 필드 onChange에서 사용합니다.
+ *
+ * - "0" → "" (필드가 비워지며, placeholder로 안내)
+ * - "01234" → "1234" (비정상 선행 0 제거)
+ * - "" → "" (완전히 지운 경우 그대로 유지 — parseAmountInput("")은 0 반환)
+ */
+export function stripLeadingZeros(value: string): string {
+  return value.replace(/^0+/, "");
+}
+
 export function formatAmountInput(value: string): string {
   const digits = onlyDigits(value);
   if (!digits) {

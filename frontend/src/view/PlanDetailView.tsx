@@ -72,6 +72,8 @@ type FetchedData = {
   expenseGroups: ExpenseGroup[];
   categoryStats: CategoryStat[];
   memberStats: MemberStatItem[];
+  /** 공금(-1)이 결제한 지출 합산액 */
+  sharedBudgetAmount: number;
   /** 공금이 없는 경우 총 지출 대신 표시할 expenses 합산값 */
   totalExpensesSpent: number;
 };
@@ -300,6 +302,8 @@ function buildMemberStats(
 
   for (const expense of expenses) {
     for (const payer of expense.payers) {
+      // 공금(-1)은 멤버별 지출 통계에서 제외합니다.
+      if (payer.memberId === -1) continue;
       amountByMember.set(
         payer.memberId,
         (amountByMember.get(payer.memberId) ?? 0) + payer.amount,
@@ -496,6 +500,10 @@ export function PlanDetailView() {
           expenseGroups: groupExpensesByDate(expensesData, memberMap),
           categoryStats: buildCategoryStats(expensesData),
           memberStats: buildMemberStats(expensesData, memberMap),
+          sharedBudgetAmount: expensesData.reduce((sum, expense) => {
+            const sharedPayer = expense.payers.find(p => p.memberId === -1);
+            return sum + (sharedPayer?.amount ?? 0);
+          }, 0),
           totalExpensesSpent,
         },
       });
@@ -760,6 +768,7 @@ export function PlanDetailView() {
                   <PlanStatsTab
                     categoryStats={data?.categoryStats ?? []}
                     memberStats={data?.memberStats ?? []}
+                    sharedBudgetAmount={data?.sharedBudgetAmount ?? 0}
                   />
                 )}
               </div>

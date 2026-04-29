@@ -3,14 +3,13 @@ package com.romo.expense.service;
 import com.romo.expense.dto.OcrWebhookEvent;
 import com.romo.expense.dto.OcrWebhookRequest;
 import com.romo.expense.entity.ExpenseOcr;
+import com.romo.expense.event.OcrWebhookSsePublishEvent;
 import com.romo.expense.repository.ExpenseOcrRepository;
-import com.romo.notification.service.NotificationSseService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 @Slf4j
@@ -19,8 +18,7 @@ import org.springframework.util.StringUtils;
 public class OcrWebhookService {
 
     private final ExpenseOcrRepository expenseOcrRepository;
-    private final NotificationSseService notificationSseService;
-    private final ExpensePostCommitTaskExecutor postCommitTaskExecutor;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public OcrWebhookEvent handleWebhook(OcrWebhookRequest request) {
@@ -53,29 +51,10 @@ public class OcrWebhookService {
                 .message(success ? "OCR analysis completed." : "OCR analysis failed.")
                 .build();
 
-        Long requesterId = ocr.getRequesterId();
-        scheduleOcrWebhookEventAfterCommit(requesterId, event);
-        log.info("[OCR-WEBHOOK] OCR result received. jobId={}, userId={}, success={}",
-                request.getJobId(), requesterId, success);
+        eventPublisher.publishEvent(new OcrWebhookSsePublishEvent(ocr.getRequesterId(), event));
+        log.info("[OCR-WEBHOOK] OCR result received and event published. jobId={}, userId={}, success={}",
+                request.getJobId(), ocr.getRequesterId(), success);
 
         return event;
-    }
-
-    private void scheduleOcrWebhookEventAfterCommit(Long userId, OcrWebhookEvent event) {
-        Runnable sendTask = () -> postCommitTaskExecutor.execute(
-                () -> notificationSseService.sendOcrWebhookEvent(userId, event)
-        );
-
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            sendTask.run();
-            return;
-        }
-
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                sendTask.run();
-            }
-        });
     }
 }

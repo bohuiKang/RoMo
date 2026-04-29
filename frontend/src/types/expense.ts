@@ -353,3 +353,5 @@ export interface ExpenseFormState {
   participants: ExpenseParticipantDto[];
   items: ExpenseItemFormDto[];
 }
+
+export const SHARED_BUDGET_MEMBER_ID = -1;

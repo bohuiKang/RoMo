@@ -43,7 +43,7 @@
 | 분류 | 지표 |
 | --- | --- |
 | 서버 리소스 | CPU 사용률, 메모리 사용률 |
-| 디스크 | 디스크 사용량, 디스크 I/O |
+| 디스크 | 디스크 사용량, 디스크 I/O, 컨테이너 파일시스템 I/O |
 | 네트워크 | 네트워크 송수신량 |
 | 컨테이너 리소스 | 컨테이너별 CPU 사용률, 컨테이너별 메모리 사용률 |
 | 컨테이너 상태 | 컨테이너 재시작 횟수, 컨테이너 상태 |
@@ -78,6 +78,10 @@
 현재 프로젝트에서는 `node_exporter`로 서버 리소스를 확인하고, `cAdvisor`로 Docker 컨테이너 리소스를 확인한다.
 
 단, 로컬 Docker Desktop 또는 WSL 환경에서는 cAdvisor가 컨테이너 이름이나 Docker Compose 서비스 라벨을 제대로 노출하지 않고 `id` 라벨만 노출할 수 있다. 이 경우 컨테이너별 패널이 `No data`로 보일 수 있으며, 운영 EC2 Docker 환경에서 Docker 메타데이터 라벨 노출 여부를 다시 확인해야 한다.
+
+운영 EC2에서도 Docker Engine 버전과 cAdvisor 이미지의 Docker client API 버전이 맞지 않으면 같은 증상이 발생할 수 있다. cAdvisor 타깃이 `UP`이어도 Docker factory 등록이 실패하면 컨테이너별 `name`, `image`, Docker Compose 라벨이 누락되므로, cAdvisor 로그에서 Docker factory 등록 성공 여부를 확인한다.
+
+서비스 컨테이너의 파일시스템 사용량은 cAdvisor 버전과 런타임 환경에 따라 컨테이너별 라벨이 붙지 않을 수 있다. 현재 인프라 대시보드는 컨테이너별 파일시스템 사용량 대신, 컨테이너별 파일시스템 read/write 처리량을 `container_fs_reads_bytes_total`, `container_fs_writes_bytes_total` 기준으로 확인한다.
 
 ## 2. 애플리케이션 계층
 

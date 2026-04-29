@@ -16,6 +16,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.stream.Collectors;
 
@@ -150,6 +151,19 @@ public class GlobalExceptionHandler {
                 ex.getReason() != null ? ex.getReason() : "요청 처리 중 오류가 발생했습니다.");
 
         return ResponseEntity.status(ex.getStatusCode()).body(response);
+    }
+
+    /**
+     * 파일 업로드 용량 초과 에러 (MaxUploadSizeExceededException)
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<?>> handleMaxUploadSizeExceededException(
+            MaxUploadSizeExceededException ex,
+            HttpServletRequest request) {
+        log.warn("[User: {}] File Size Exceeded: {}", getCurrentUserId(), ex.getMessage());
+
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(ApiResponse.error(ErrorCode.FILE_SIZE_EXCEEDED.getStatus(), ErrorCode.FILE_SIZE_EXCEEDED.getMessage()));
     }
 
     // 그 외 모든 에러 (500 터질 때만 Sentry로 캡처)

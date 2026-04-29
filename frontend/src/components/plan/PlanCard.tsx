@@ -7,7 +7,7 @@ import type { PlanCardModel } from "@/types/plan";
 // 플랜에 썸네일 이미지가 없을 때 사용할 기본 이미지 경로입니다.
 // 현재 public/images/plans/sample-trip.jpg 파일이 없다면 이미지가 깨질 수 있습니다.
 // 나중에 실제 백엔드에서 thumbnail URL을 받으면 이 값은 fallback 용도로만 사용됩니다.
-const DEFAULT_PLAN_THUMBNAIL = "/images/plans/sample-trip.jpg";
+const DEFAULT_PLAN_THUMBNAIL = "/images/default-plan.svg";
 
 /**
  * "2026-12-10" 형식의 날짜 문자열을

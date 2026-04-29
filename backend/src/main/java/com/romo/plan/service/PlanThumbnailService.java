@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 public class PlanThumbnailService {
 
     private static final String THUMBNAIL_PREFIX = "plans/thumbnails/";
+    private static final String PUBLIC_IMAGE_PREFIX = "/images/";
     private static final long MAX_FILE_SIZE = 5L * 1024L * 1024L;
     private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
             "image/jpeg",
@@ -89,6 +90,10 @@ public class PlanThumbnailService {
         }
 
         // 이미 전체 URL 형태라면 Key만 추출 (하위 호환성)
+        if (isPublicAssetPath(key)) {
+            return key;
+        }
+
         if (key.startsWith("http")) {
             key = extractKey(key);
         }
@@ -109,6 +114,10 @@ public class PlanThumbnailService {
             log.error("[Presigned URL 생성 실패] key={}, error={}", key, e.getMessage());
             return null;
         }
+    }
+
+    private boolean isPublicAssetPath(String key) {
+        return key.startsWith(PUBLIC_IMAGE_PREFIX);
     }
 
     public void deleteThumbnailFromS3(String imageUrl) {

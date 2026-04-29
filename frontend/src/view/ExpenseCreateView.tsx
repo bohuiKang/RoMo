@@ -794,12 +794,17 @@ export function ExpenseCreateView() {
             <input
               value={form.title}
               placeholder="예: 저녁 식사"
+<<<<<<< HEAD
               onChange={(event) => {
                 const next = event.target.value;
                 if (next.trim()) setFieldErrors((prev) => ({ ...prev, title: undefined }));
                 setForm((prev) => ({ ...prev, title: next }));
               }}
               className={`h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182] ${fieldErrors.title ? "ring-2 ring-[#fb2c36]" : ""}`}
+=======
+              onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))}
+              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
+>>>>>>> 844350c4efffe0bbcbb9657ae1ed48b142fc32f2
             />
             {fieldErrors.title ? <p className="text-xs text-[#fb2c36]">제목을 입력해 주세요.</p> : null}
           </section>
@@ -817,7 +822,11 @@ export function ExpenseCreateView() {
               value={formatAmountInput(form.totalAmount)}
               placeholder="예: 40,000"
               onChange={(event) => handleTotalAmountChange(event.target.value)}
+<<<<<<< HEAD
               className={`h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182] ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
+=======
+              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
+>>>>>>> 844350c4efffe0bbcbb9657ae1ed48b142fc32f2
             />
             {fieldErrors.totalAmount ? <p className="text-xs text-[#fb2c36]">총 금액을 입력해 주세요.</p> : null}
           </section>
@@ -839,7 +848,7 @@ export function ExpenseCreateView() {
                 value={form.locationName}
                 placeholder="예: 명동 성심당"
                 onChange={(event) => setForm((prev) => ({ ...prev, locationName: event.target.value }))}
-                className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+                className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
               />
             </div>
           </section>
@@ -966,7 +975,7 @@ export function ExpenseCreateView() {
               value={formatAmountInput(String(form.totalDiscountAmount || ""))}
               placeholder="할인 전 전체 금액 (원)"
               onChange={(event) => setForm((prev) => ({ ...prev, totalDiscountAmount: Number(onlyDigits(event.target.value) || "0") }))}
-              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
             />
           </section>
 
@@ -976,7 +985,7 @@ export function ExpenseCreateView() {
               value={memo}
               placeholder="메모를 입력하세요"
               onChange={(event) => setMemo(event.target.value)}
-              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
             />
           </section>
 

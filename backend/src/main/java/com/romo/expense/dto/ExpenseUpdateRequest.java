@@ -60,6 +60,8 @@ public class ExpenseUpdateRequest {
     private List<ExpensePayerDto> payers;
 
     @Schema(description = "참여자 정보 리스트 (정산 대상)")
+    @Valid
+    @NotEmpty(message = "사용자는 한 명 이상 필요합니다.")
     private List<ExpenseParticipantDto> participants;
 
     @Schema(description = "OCR 분석 작업 ID (선택)", example = "ocr_2cdbe03e")

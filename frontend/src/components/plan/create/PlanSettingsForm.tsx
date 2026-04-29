@@ -19,8 +19,8 @@ type PlanSettingsFormProps = {
   isBudgetValid: boolean;
   allowPersonalExpense: boolean;
   onAllowPersonalExpenseChange: (checked: boolean) => void;
-  allowMemberEdit: boolean;
-  onAllowMemberEditChange: (checked: boolean) => void;
+  allowLinkAccess: boolean;
+  onAllowLinkAccessChange: (checked: boolean) => void;
 };
 
 export function PlanSettingsForm({
@@ -37,8 +37,8 @@ export function PlanSettingsForm({
   isBudgetValid,
   allowPersonalExpense,
   onAllowPersonalExpenseChange,
-  allowMemberEdit,
-  onAllowMemberEditChange,
+  allowLinkAccess,
+  onAllowLinkAccessChange,
 }: PlanSettingsFormProps) {
   return (
     <Card className="overflow-hidden shadow-none">
@@ -116,10 +116,10 @@ export function PlanSettingsForm({
 
       <div className="border-t border-border">
         <PlanSettingRow
-          title="편집 권한"
-          description="초대받은 사람 수정 가능"
-          checked={allowMemberEdit}
-          onCheckedChange={onAllowMemberEditChange}
+          title="링크 조회/참여 허용"
+          description="링크가 있는 사람이 플랜을 보고 가입할 수 있게 합니다."
+          checked={allowLinkAccess}
+          onCheckedChange={onAllowLinkAccessChange}
         />
       </div>
     </Card>

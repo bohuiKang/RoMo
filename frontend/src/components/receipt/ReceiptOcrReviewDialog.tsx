@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
+import type { ExpenseCategoryUiValue } from "@/components/expense/CategorySelector";
+import { Button } from "@/components/ui/Button";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
 import { cn } from "@/lib/utils/cn";
 import type { ReceiptOcrDraft } from "@/types/expense";
@@ -9,8 +11,12 @@ import type { ReceiptOcrDraft } from "@/types/expense";
 type ReceiptOcrReviewDialogProps = {
   open: boolean;
   draft: ReceiptOcrDraft | null;
+  receiptImageUrl?: string;
+  categoryLabel?: string;
+  categoryValue?: ExpenseCategoryUiValue | "";
   onClose: () => void;
   onConfirm: (draft: ReceiptOcrDraft) => void;
+  onChangeCategory?: (nextCategory: ExpenseCategoryUiValue) => void;
 };
 
 type EditableOcrItem = {
@@ -29,6 +35,16 @@ type EditableOcrDraft = {
   items: EditableOcrItem[];
 };
 
+const CATEGORY_OPTIONS: { value: ExpenseCategoryUiValue; label: string }[] = [
+  { value: "LODGING", label: "숙박" },
+  { value: "AIR", label: "항공" },
+  { value: "TRANSPORT", label: "교통" },
+  { value: "ATTRACTION", label: "관광" },
+  { value: "FOOD", label: "식비" },
+  { value: "SHOPPING", label: "쇼핑" },
+  { value: "OTHER", label: "기타" },
+];
+
 function toEditableDraft(draft: ReceiptOcrDraft): EditableOcrDraft {
   return {
     merchantName: draft.merchantName,
@@ -45,57 +61,123 @@ function toEditableDraft(draft: ReceiptOcrDraft): EditableOcrDraft {
   };
 }
 
+function toReceiptOcrDraft(base: ReceiptOcrDraft, editable: EditableOcrDraft): ReceiptOcrDraft {
+  const nextItems = editable.items.map((item, index) => ({
+    ...base.items[index],
+    itemName: item.itemName.trim() || `품목 ${index + 1}`,
+    quantity: item.quantity ? Math.max(1, Number(item.quantity)) : undefined,
+    totalPrice: parseAmountInput(item.totalPrice),
+  }));
+
+  return {
+    ...base,
+    merchantName: editable.merchantName.trim() || base.merchantName,
+    expenseDate: editable.expenseDate || base.expenseDate,
+    totalAmount: parseAmountInput(editable.totalAmount),
+    totalDiscountAmount: parseAmountInput(editable.totalDiscountAmount),
+    items: nextItems,
+  };
+}
+
+function formatDateTimeText(value: string) {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+function getCategoryLabel(value?: ExpenseCategoryUiValue | "") {
+  return CATEGORY_OPTIONS.find((option) => option.value === value)?.label;
+}
+
 export function ReceiptOcrReviewDialog({
   open,
   draft,
+  receiptImageUrl,
+  categoryLabel,
+  categoryValue,
   onClose,
   onConfirm,
+  onChangeCategory,
 }: ReceiptOcrReviewDialogProps) {
-  const [editable, setEditable] = useState<EditableOcrDraft | null>(() =>
+  const [mode, setMode] = useState<"view" | "edit">("view");
+  const [editableDraft, setEditableDraft] = useState<EditableOcrDraft | null>(() =>
     draft ? toEditableDraft(draft) : null,
+  );
+  const [snapshotDraft, setSnapshotDraft] = useState<EditableOcrDraft | null>(() =>
+    draft ? toEditableDraft(draft) : null,
+  );
+  const [editableCategory, setEditableCategory] = useState<ExpenseCategoryUiValue | "">(
+    categoryValue ?? "",
+  );
+  const [snapshotCategory, setSnapshotCategory] = useState<ExpenseCategoryUiValue | "">(
+    categoryValue ?? "",
   );
 
   useEffect(() => {
-    // draft가 바뀌면 편집 상태를 다시 동기화해 stale 데이터로 확인되는 것을 방지합니다.
+    if (!open) return;
     const nextEditable = draft ? toEditableDraft(draft) : null;
     const timerId = window.setTimeout(() => {
-      setEditable(nextEditable);
+      setMode("view");
+      setEditableDraft(nextEditable);
+      setSnapshotDraft(nextEditable);
+      // 모달을 새로 열 때 외부 지출 폼의 현재 카테고리를 수정용 임시 상태로 동기화합니다.
+      setEditableCategory(categoryValue ?? "");
+      setSnapshotCategory(categoryValue ?? "");
     }, 0);
 
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [draft]);
+  }, [open, draft, categoryValue]);
 
-  const normalizedItems = useMemo(() => editable?.items ?? [], [editable?.items]);
-  const parsedTotalAmount = parseAmountInput(editable?.totalAmount ?? "");
-  const isInvalidTotalAmount = parsedTotalAmount <= 0;
-  const canConfirm = Boolean(draft && editable) && !isInvalidTotalAmount;
+  useEffect(() => {
+    if (!open) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open, onClose]);
+
+  const normalizedItems = useMemo(() => editableDraft?.items ?? [], [editableDraft?.items]);
+  const parsedTotalAmount = parseAmountInput(editableDraft?.totalAmount ?? "");
+  const canConfirm = Boolean(draft && editableDraft) && parsedTotalAmount > 0;
   const shouldShowRecheckNotice = Boolean(
-    editable?.requireRecheck || editable?.warning,
+    editableDraft?.requireRecheck || editableDraft?.warning,
   );
+  const displayCategoryLabel =
+    getCategoryLabel(snapshotCategory) ?? categoryLabel ?? "미선택";
 
   const handleConfirm = () => {
-    // 버튼 비활성화와 별개로 함수 레벨에서도 한 번 더 방어합니다.
-    if (!canConfirm || !draft || !editable) {
+    if (!draft || !editableDraft || !canConfirm) {
       return;
     }
+    onConfirm(toReceiptOcrDraft(draft, editableDraft));
+  };
 
-    const nextItems = editable.items.map((item, index) => ({
-      ...draft.items[index],
-      itemName: item.itemName.trim() || `품목 ${index + 1}`,
-      quantity: item.quantity ? Math.max(1, Number(item.quantity)) : undefined,
-      totalPrice: parseAmountInput(item.totalPrice),
-    }));
+  const handleSaveEdit = () => {
+    setSnapshotDraft(editableDraft);
+    setSnapshotCategory(editableCategory);
+    // 수정 모드에서 저장한 카테고리만 지출 추가 폼의 실제 카테고리 상태에 반영합니다.
+    if (editableCategory) {
+      onChangeCategory?.(editableCategory);
+    }
+    setMode("view");
+  };
 
-    onConfirm({
-      ...draft,
-      merchantName: editable.merchantName.trim() || draft.merchantName,
-      expenseDate: editable.expenseDate || draft.expenseDate,
-      totalAmount: parseAmountInput(editable.totalAmount),
-      totalDiscountAmount: parseAmountInput(editable.totalDiscountAmount),
-      items: nextItems,
-    });
+  const handleCancelEdit = () => {
+    setEditableDraft(snapshotDraft);
+    setEditableCategory(snapshotCategory);
+    setMode("view");
   };
 
   return (
@@ -104,7 +186,7 @@ export function ReceiptOcrReviewDialog({
         type="button"
         aria-label="OCR 결과 확인 모달 닫기"
         className={cn(
-          "fixed inset-0 z-[90] bg-black/45 transition-opacity duration-300",
+          "fixed inset-0 z-[90] bg-black/50 transition-opacity duration-200",
           open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
         )}
         onClick={onClose}
@@ -115,212 +197,266 @@ export function ReceiptOcrReviewDialog({
         aria-modal="true"
         aria-labelledby="receipt-ocr-review-dialog-title"
         className={cn(
-          "fixed bottom-0 left-1/2 z-[91] w-full max-w-[var(--app-max-width)] -translate-x-1/2",
-          "max-h-[88vh] rounded-t-3xl bg-surface px-5 pb-6 pt-4",
-          "shadow-[0_-8px_32px_rgba(0,0,0,0.14)] transition-transform duration-300 ease-out",
-          open ? "translate-y-0" : "translate-y-full",
+          "fixed left-1/2 top-1/2 z-[91]",
+          "w-[calc(100%-40px)] max-w-[347px]",
+          "max-h-[82vh]",
+          "-translate-x-1/2 -translate-y-1/2",
+          "overflow-hidden rounded-[24px] bg-white",
+          "shadow-[0_20px_60px_rgba(0,0,0,0.22)]",
+          "transition-all duration-200",
+          open
+            ? "pointer-events-auto scale-100 opacity-100"
+            : "pointer-events-none scale-95 opacity-0",
         )}
+        onClick={(event) => event.stopPropagation()}
       >
-        <div className="mb-3 flex items-start justify-between gap-3">
-          <div>
-            <h2
-              id="receipt-ocr-review-dialog-title"
-              className="text-[18px] font-bold leading-7 text-foreground"
-            >
-              읽어낸 내용을 확인해 주세요
-            </h2>
-            <p className="mt-1 text-[14px] leading-5 text-muted-foreground">
-              OCR 결과가 다를 수 있어요. 가맹점명, 금액, 날짜를 확인해 주세요.
-            </p>
-          </div>
+        <header className="flex items-center justify-between px-6 pb-4 pt-6">
+          <h2
+            id="receipt-ocr-review-dialog-title"
+            className="text-[20px] font-bold leading-7 text-[#101828]"
+          >
+            영수증 촬영
+          </h2>
           <button
             type="button"
             aria-label="닫기"
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-muted-foreground"
+            className="flex size-9 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282]"
             onClick={onClose}
           >
             <X className="size-5" />
           </button>
-        </div>
+        </header>
 
-        <div className="space-y-3 overflow-y-auto pb-3">
+        <div className="max-h-[calc(82vh-160px)] space-y-4 overflow-y-auto px-6 pb-4">
+          {receiptImageUrl ? (
+            <div className="relative aspect-square w-full overflow-hidden rounded-[24px] bg-[#f3f4f6]">
+              <img
+                src={receiptImageUrl}
+                alt="영수증 이미지"
+                className="h-full w-full object-cover"
+              />
+            </div>
+          ) : (
+            <div className="flex aspect-square w-full items-center justify-center rounded-[24px] bg-[#f3f4f6] text-sm text-muted-foreground">
+              영수증 이미지가 없습니다.
+            </div>
+          )}
+
           {shouldShowRecheckNotice ? (
             <div className="rounded-2xl border border-border bg-surface-subtle p-3">
-              <p className="text-sm font-semibold text-foreground">
-                OCR 결과 확인이 필요해요.
-              </p>
+              <p className="text-sm font-semibold text-foreground">OCR 결과 확인이 필요해요.</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                품목 합계와 총 금액이 다르거나 인식 신뢰도가 낮을 수 있어요. 금액과 날짜를 확인해 주세요.
+                품목 합계와 총 금액이 다르거나 인식 신뢰도가 낮을 수 있어요.
               </p>
             </div>
           ) : null}
 
-          <div className="rounded-2xl border border-border bg-surface-subtle p-3">
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">
-              가맹점명
-            </label>
-            <input
-              value={editable?.merchantName ?? ""}
-              onChange={(event) =>
-                setEditable((prev) =>
-                  prev ? { ...prev, merchantName: event.target.value } : prev,
-                )
-              }
-              className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="rounded-2xl border border-border bg-surface-subtle p-3">
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                결제 일시
-              </label>
-              <input
-                type="datetime-local"
-                value={editable?.expenseDate ?? ""}
-                onChange={(event) =>
-                  setEditable((prev) =>
-                    prev ? { ...prev, expenseDate: event.target.value } : prev,
-                  )
-                }
-                className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none"
-              />
-            </div>
-
-            <div className="rounded-2xl border border-border bg-surface-subtle p-3">
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                총 금액
-              </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={formatAmountInput(editable?.totalAmount ?? "")}
-                onChange={(event) =>
-                  setEditable((prev) =>
-                    prev
-                      ? { ...prev, totalAmount: onlyDigits(event.target.value) }
-                      : prev,
-                  )
-                }
-                className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-border bg-surface-subtle p-3">
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">
-              할인 금액
-            </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={formatAmountInput(editable?.totalDiscountAmount ?? "")}
-              onChange={(event) =>
-                setEditable((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        totalDiscountAmount: onlyDigits(event.target.value),
-                      }
-                    : prev,
-                )
-              }
-              className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none"
-            />
-          </div>
-
-          <div className="rounded-2xl border border-border bg-surface-subtle p-3">
-            <p className="mb-2 text-xs font-medium text-muted-foreground">품목 목록</p>
-            {normalizedItems.length === 0 ? (
-              <p className="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-muted-foreground">
-                인식된 품목이 없어요. 필요하면 직접 추가해 주세요.
-              </p>
-            ) : null}
-            <div className="max-h-[220px] space-y-2 overflow-y-auto pr-1">
-              {normalizedItems.map((item, index) => (
-                <div
-                  key={`${index}-${item.itemName}`}
-                  className="rounded-xl border border-border bg-surface p-3"
-                >
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                    품목명
-                  </label>
-                  <input
-                    value={item.itemName}
-                    onChange={(event) =>
-                      setEditable((prev) => {
-                        if (!prev) {
-                          return prev;
-                        }
-                        const nextItems = [...prev.items];
-                        nextItems[index] = { ...nextItems[index], itemName: event.target.value };
-                        return { ...prev, items: nextItems };
-                      })
-                    }
-                    className="mb-2 h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-foreground outline-none"
-                  />
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      placeholder="수량"
-                      value={item.quantity}
-                      onChange={(event) =>
-                        setEditable((prev) => {
-                          if (!prev) {
-                            return prev;
-                          }
-                          const nextItems = [...prev.items];
-                          nextItems[index] = {
-                            ...nextItems[index],
-                            quantity: onlyDigits(event.target.value),
-                          };
-                          return { ...prev, items: nextItems };
-                        })
-                      }
-                      className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-foreground outline-none"
-                    />
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      placeholder="금액"
-                      value={formatAmountInput(item.totalPrice)}
-                      onChange={(event) =>
-                        setEditable((prev) => {
-                          if (!prev) {
-                            return prev;
-                          }
-                          const nextItems = [...prev.items];
-                          nextItems[index] = {
-                            ...nextItems[index],
-                            totalPrice: onlyDigits(event.target.value),
-                          };
-                          return { ...prev, items: nextItems };
-                        })
-                      }
-                      className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-foreground outline-none"
-                    />
-                  </div>
+          {mode === "view" ? (
+            <>
+              <div className="space-y-2 text-sm text-[#364153]">
+                <div className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2">
+                  <span className="text-[#6a7282]">카테고리</span>
+                  <span className="font-medium text-[#101828]">{displayCategoryLabel}</span>
                 </div>
-              ))}
+                <div className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2">
+                  <span className="text-[#6a7282]">총 금액</span>
+                  <span className="font-medium text-[#101828]">
+                    {formatAmountInput(editableDraft?.totalAmount ?? "0")}원
+                  </span>
+                </div>
+                <div className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2">
+                  <span className="text-[#6a7282]">날짜/시간</span>
+                  <span className="font-medium text-[#101828]">
+                    {formatDateTimeText(editableDraft?.expenseDate ?? "")}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2">
+                  <span className="text-[#6a7282]">장소</span>
+                  <span className="font-medium text-[#101828]">{editableDraft?.merchantName || "-"}</span>
+                </div>
+              </div>
+
+              <div className="h-px bg-[#f3f4f6]" />
+
+              <div className="space-y-2">
+                <p className="text-sm font-semibold text-[#101828]">품목 리스트</p>
+                {normalizedItems.length === 0 ? (
+                  <p className="rounded-xl bg-[#f9fafb] px-3 py-2 text-xs text-muted-foreground">
+                    인식된 품목이 없습니다.
+                  </p>
+                ) : (
+                  normalizedItems.map((item, index) => (
+                    <div
+                      key={`${index}-${item.itemName}`}
+                      className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2 text-sm"
+                    >
+                      <span className="text-[#364153]">{item.itemName || `품목 ${index + 1}`}</span>
+                      <span className="font-medium text-[#101828]">
+                        {formatAmountInput(item.totalPrice)}원
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-border bg-surface-subtle p-3">
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">카테고리</label>
+                <select
+                  value={editableCategory}
+                  onChange={(event) =>
+                    setEditableCategory(event.target.value as ExpenseCategoryUiValue)
+                  }
+                  className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none"
+                >
+                  <option value="" disabled>
+                    카테고리 선택
+                  </option>
+                  {CATEGORY_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-surface-subtle p-3">
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">총 금액</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={formatAmountInput(editableDraft?.totalAmount ?? "")}
+                  onChange={(event) =>
+                    setEditableDraft((prev) =>
+                      prev ? { ...prev, totalAmount: onlyDigits(event.target.value) } : prev,
+                    )
+                  }
+                  className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none"
+                />
+              </div>
+
+              <div className="rounded-2xl border border-border bg-surface-subtle p-3">
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">날짜/시간</label>
+                <input
+                  type="datetime-local"
+                  value={editableDraft?.expenseDate ?? ""}
+                  onChange={(event) =>
+                    setEditableDraft((prev) =>
+                      prev ? { ...prev, expenseDate: event.target.value } : prev,
+                    )
+                  }
+                  className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none"
+                />
+              </div>
+
+              <div className="rounded-2xl border border-border bg-surface-subtle p-3">
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">장소/가맹점명</label>
+                <input
+                  value={editableDraft?.merchantName ?? ""}
+                  onChange={(event) =>
+                    setEditableDraft((prev) =>
+                      prev ? { ...prev, merchantName: event.target.value } : prev,
+                    )
+                  }
+                  className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none"
+                />
+              </div>
+
+              <div className="rounded-2xl border border-border bg-surface-subtle p-3">
+                <p className="mb-2 text-xs font-medium text-muted-foreground">품목 목록</p>
+                {normalizedItems.length === 0 ? (
+                  <p className="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-muted-foreground">
+                    인식된 품목이 없습니다.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {normalizedItems.map((item, index) => (
+                      <div
+                        key={`${index}-${item.itemName}`}
+                        className="rounded-xl border border-border bg-surface p-3"
+                      >
+                        <label className="mb-1 block text-xs font-medium text-muted-foreground">품목명</label>
+                        <input
+                          value={item.itemName}
+                          onChange={(event) =>
+                            setEditableDraft((prev) => {
+                              if (!prev) return prev;
+                              const nextItems = [...prev.items];
+                              nextItems[index] = { ...nextItems[index], itemName: event.target.value };
+                              return { ...prev, items: nextItems };
+                            })
+                          }
+                          className="mb-2 h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-foreground outline-none"
+                        />
+
+                        <label className="mb-1 block text-xs font-medium text-muted-foreground">품목 금액</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={formatAmountInput(item.totalPrice)}
+                          onChange={(event) =>
+                            setEditableDraft((prev) => {
+                              if (!prev) return prev;
+                              const nextItems = [...prev.items];
+                              nextItems[index] = {
+                                ...nextItems[index],
+                                totalPrice: onlyDigits(event.target.value),
+                              };
+                              return { ...prev, items: nextItems };
+                            })
+                          }
+                          className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-foreground outline-none"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
-        {isInvalidTotalAmount ? (
-          <p className="mt-1 text-xs text-[#fb2c36]">
-            총 금액을 입력해야 지출 내역에 반영할 수 있어요.
-          </p>
-        ) : null}
-
-        <button
-          type="button"
-          disabled={!canConfirm}
-          onClick={handleConfirm}
-          className="mt-3 h-12 w-full rounded-2xl bg-primary text-[15px] font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          확인
-        </button>
+        <footer className="border-t border-[#f3f4f6] px-6 pb-6 pt-4">
+          {mode === "view" ? (
+            <div className="grid grid-cols-2 gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-12 rounded-[16px]"
+                onClick={() => setMode("edit")}
+              >
+                수정하기
+              </Button>
+              <Button
+                type="button"
+                className="h-12 rounded-[16px]"
+                disabled={!canConfirm}
+                onClick={handleConfirm}
+              >
+                확인
+              </Button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-12 rounded-[16px]"
+                onClick={handleCancelEdit}
+              >
+                취소
+              </Button>
+              <Button
+                type="button"
+                className="h-12 rounded-[16px]"
+                onClick={handleSaveEdit}
+              >
+                저장
+              </Button>
+            </div>
+          )}
+        </footer>
       </section>
     </>
   );

@@ -169,7 +169,8 @@ export function ExpenseCreateView() {
   const [isOcrReviewOpen, setIsOcrReviewOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<{ totalAmount?: boolean; payers?: boolean; participants?: boolean }>({});
+  const [fieldErrors, setFieldErrors] = useState<{ title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean }>({});
+  const titleSectionRef = useRef<HTMLElement>(null);
   const totalAmountSectionRef = useRef<HTMLElement>(null);
   const payerSectionRef = useRef<HTMLElement>(null);
   const participantSectionRef = useRef<HTMLElement>(null);
@@ -498,7 +499,7 @@ export function ExpenseCreateView() {
 
   const handleTotalAmountChange = (value: string) => {
     const nextAmount = onlyDigits(value);
-    if (nextAmount) setFieldErrors((prev) => ({ ...prev, totalAmount: undefined }));
+    if (parseAmountInput(nextAmount) > 0) setFieldErrors((prev) => ({ ...prev, totalAmount: undefined }));
     updateDistribution(nextAmount, selectedPayerIds, selectedParticipantIds, payerAmounts);
   };
 
@@ -712,14 +713,17 @@ export function ExpenseCreateView() {
       return;
     }
 
-    const errors: { totalAmount?: boolean; payers?: boolean; participants?: boolean } = {};
+    const errors: { title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean } = {};
+    if (!form.title.trim()) errors.title = true;
     if (!form.totalAmount || parseAmountInput(form.totalAmount) <= 0) errors.totalAmount = true;
     if (selectedPayerIds.length === 0) errors.payers = true;
     if (selectedParticipantIds.length === 0) errors.participants = true;
 
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
-      if (errors.totalAmount) {
+      if (errors.title) {
+        titleSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      } else if (errors.totalAmount) {
         totalAmountSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       } else if (errors.payers) {
         payerSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -785,14 +789,19 @@ export function ExpenseCreateView() {
             <CategorySelector value={selectedCategoryUi} onChange={handleCategoryChange} />
           </section>
 
-          <section className="flex flex-col gap-2">
+          <section ref={titleSectionRef} className="flex flex-col gap-2">
             <p className="text-sm font-medium text-[#364153]">제목 <span className="text-[#fb2c36]">*</span></p>
             <input
               value={form.title}
               placeholder="예: 저녁 식사"
-              onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))}
-              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+              onChange={(event) => {
+                const next = event.target.value;
+                if (next.trim()) setFieldErrors((prev) => ({ ...prev, title: undefined }));
+                setForm((prev) => ({ ...prev, title: next }));
+              }}
+              className={`h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182] ${fieldErrors.title ? "ring-2 ring-[#fb2c36]" : ""}`}
             />
+            {fieldErrors.title ? <p className="text-xs text-[#fb2c36]">제목을 입력해 주세요.</p> : null}
           </section>
 
           <section ref={totalAmountSectionRef} className="flex flex-col gap-2">
@@ -838,7 +847,7 @@ export function ExpenseCreateView() {
           <section ref={payerSectionRef} className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <h2 className="text-[20px] font-bold text-[#101828]">
-                결제한 사람 <span className="text-sm font-medium text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
+                결제한 사람 <span className="text-[#fb2c36]">*</span> <span className="text-sm font-medium text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
               </h2>
               {selectedPayerIds.length > 1 && (
                 <button
@@ -892,7 +901,7 @@ export function ExpenseCreateView() {
 
           <section ref={participantSectionRef} className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-[20px] font-bold text-[#101828]">함께한 사람</h2>
+              <h2 className="text-[20px] font-bold text-[#101828]">함께한 사람 <span className="text-[#fb2c36]">*</span></h2>
               <p className="text-sm text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
             </div>
             {membersLoading ? (

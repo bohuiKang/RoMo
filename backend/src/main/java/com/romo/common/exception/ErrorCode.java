@@ -51,6 +51,10 @@ public enum ErrorCode {
     // Auth
     UNAUTHORIZED(401, "로그인이 필요한 서비스입니다."),
 
+    // Inquiry
+    INQUIRY_NOT_FOUND(404, "해당 문의를 찾을 수 없습니다."),
+    ADMIN_ACCESS_DENIED(403, "관리자 권한이 없습니다."),
+
     // Server
     INTERNAL_SERVER_ERROR(500, "서버 내부 오류가 발생했습니다.");
 

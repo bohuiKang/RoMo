@@ -1,6 +1,8 @@
 package com.romo.inquiry.service;
 
 import com.romo.auth.service.MailService;
+import com.romo.common.exception.CustomException;
+import com.romo.common.exception.ErrorCode;
 import com.romo.common.dto.PageResponse;
 import com.romo.common.util.SecurityUtil;
 import com.romo.inquiry.dto.InquiryAnswerRequest;
@@ -98,7 +100,7 @@ public class InquiryService {
     public PageResponse<InquiryListResponse> getMyInquiries(Authentication authentication, Pageable pageable) {
         Long userId = securityUtil.getCurrentUserId(authentication);
         if (userId == null) {
-            throw new RuntimeException("로그인이 필요한 서비스입니다.");
+            throw new CustomException(ErrorCode.UNAUTHORIZED);
         }
 
         Page<Inquiry> inquiries = inquiryRepository.findByUserId(userId, pageable);
@@ -120,7 +122,7 @@ public class InquiryService {
      */
     public InquiryResponse getInquiryById(Authentication authentication, Long id) {
         Inquiry inquiry = inquiryRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("해당 문의를 찾을 수 없습니다."));
+                .orElseThrow(() -> new CustomException(ErrorCode.INQUIRY_NOT_FOUND));
         
         //비공개 글일 경우 본인이나 관리자만 조회 가능
         if (!inquiry.isPublic()) {
@@ -128,7 +130,7 @@ public class InquiryService {
             boolean isAdmin = securityUtil.isAdmin(authentication);
 
             if (!isAdmin && (currentUserId == null || !currentUserId.equals(inquiry.getUserId()))) {
-                throw new RuntimeException("비공개 문의사항은 작성자만 조회할 수 있습니다.");
+                throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
             }
         }
         
@@ -145,10 +147,10 @@ public class InquiryService {
     @Transactional
     public void updateInquiry(Authentication authentication, Long id, InquiryRequest request) {
         Inquiry inquiry = inquiryRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("해당 문의를 찾을 수 없습니다."));
+                .orElseThrow(() -> new CustomException(ErrorCode.INQUIRY_NOT_FOUND));
 
         if (inquiry.getStatus() == Inquiry.Status.ANSWERED) {
-            throw new RuntimeException("이미 답변이 완료된 문의는 수정할 수 없습니다.");
+            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE); // "이미 답변이 완료된 문의는 수정할 수 없습니다."
         }
 
         securityUtil.checkOwnership(authentication, inquiry.getUserId());
@@ -164,7 +166,7 @@ public class InquiryService {
     @Transactional
     public void deleteInquiry(Authentication authentication, Long id) {
         Inquiry inquiry = inquiryRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("해당 문의를 찾을 수 없습니다."));
+                .orElseThrow(() -> new CustomException(ErrorCode.INQUIRY_NOT_FOUND));
 
         securityUtil.checkOwnership(authentication, inquiry.getUserId());
         
@@ -207,11 +209,11 @@ public class InquiryService {
     @Transactional
     public void createAnswer(Authentication authentication, Long id, InquiryAnswerRequest request) {
         if (!securityUtil.isAdmin(authentication)) {
-            throw new RuntimeException("관리자 권한이 없습니다.");
+            throw new CustomException(ErrorCode.ADMIN_ACCESS_DENIED);
         }
         
         Inquiry inquiry = inquiryRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("해당 문의를 찾을 수 없습니다."));
+                .orElseThrow(() -> new CustomException(ErrorCode.INQUIRY_NOT_FOUND));
 
         Long adminId = securityUtil.getCurrentUserId(authentication);
 
@@ -241,14 +243,14 @@ public class InquiryService {
     @Transactional
     public void updateAnswer(Authentication authentication, Long id, InquiryAnswerRequest request) {
         if (!securityUtil.isAdmin(authentication)) {
-            throw new RuntimeException("관리자 권한이 없습니다.");
+            throw new CustomException(ErrorCode.ADMIN_ACCESS_DENIED);
         }
 
         Inquiry inquiry = inquiryRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("해당 문의를 찾을 수 없습니다."));
+                .orElseThrow(() -> new CustomException(ErrorCode.INQUIRY_NOT_FOUND));
 
         if (inquiry.getStatus() != Inquiry.Status.ANSWERED) {
-            throw new RuntimeException("답변이 아직 등록되지 않은 문의입니다.");
+            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE); // "답변이 아직 등록되지 않은 문의입니다."
         }
 
         Long adminId = securityUtil.getCurrentUserId(authentication);
@@ -277,7 +279,7 @@ public class InquiryService {
     @Transactional
     public void deleteAnswer(Authentication authentication, Long id) {
         Inquiry inquiry = inquiryRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("해당 문의를 찾을 수 없습니다."));
+                .orElseThrow(() -> new CustomException(ErrorCode.INQUIRY_NOT_FOUND));
         
         inquiry.clearAnswer();
         log.info("[답변 삭제] 문의 답변 삭제 완료: {}", id);

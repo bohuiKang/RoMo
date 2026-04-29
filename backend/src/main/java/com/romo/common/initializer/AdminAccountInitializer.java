@@ -31,6 +31,12 @@ public class AdminAccountInitializer implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        // 0. 설정값 유효성 검증
+        if (adminEmail == null || adminEmail.isBlank() || adminPassword == null || adminPassword.isBlank()) {
+            log.warn("[AdminInitializer] 관리자 계정 초기 설정(이메일/비밀번호)이 누락되었습니다. 계정 생성을 건너뜁니다.");
+            return;
+        }
+
         // 1. 이메일 기준으로 해당 관리자 계정이 있는지 확인
         if (userRepository.findByEmail(adminEmail).isPresent()) {
             log.debug("[AdminInitializer] 관리자 계정이 이미 존재합니다.");
@@ -38,19 +44,25 @@ public class AdminAccountInitializer implements ApplicationRunner {
         }
 
         // 2. 계정이 없으면 새로 생성
-        log.info("[AdminInitializer] 시스템 관리자 계정이 존재하지 않아 신규 생성을 시작합니다.");
+        log.info("[AdminInitializer] 시스템 관리자 계정이 존재하지 않아 신규 생성을 시작합니다. (Email: {})", adminEmail);
         
-        User admin = User.builder()
-                .email(adminEmail)
-                .password(passwordEncoder.encode(adminPassword))
-                .username(adminUsername)
-                .role(User.Role.ROLE_ADMIN)
-                .provider(User.SocialProvider.LOCAL)
-                .build();
-        
-        admin.completeOnboarding(); // 관리자는 최초 가입 시 온보딩 완료 처리
-        userRepository.save(admin);
-        
-        log.info("[AdminInitializer] 시스템 관리자 계정 생성이 완료되었습니다.");
+        try {
+            User admin = User.builder()
+                    .email(adminEmail)
+                    .password(passwordEncoder.encode(adminPassword))
+                    .username(adminUsername != null && !adminUsername.isBlank() ? adminUsername : "System Admin")
+                    .role(User.Role.ROLE_ADMIN)
+                    .provider(User.SocialProvider.LOCAL)
+                    .build();
+            
+            admin.completeOnboarding(); // 관리자는 최초 가입 시 온보딩 완료 처리
+            userRepository.save(admin);
+            log.info("[AdminInitializer] 시스템 관리자 계정 생성이 완료되었습니다.");
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            // 다중 인스턴스 환경에서 동시에 생성 시도 시 한 쪽에서 발생할 수 있음
+            log.info("[AdminInitializer] 관리자 계정이 다른 인스턴스에 의해 이미 생성되었습니다.");
+        } catch (Exception e) {
+            log.error("[AdminInitializer] 관리자 계정 생성 중 예상치 못한 오류가 발생했습니다.", e);
+        }
     }
 }

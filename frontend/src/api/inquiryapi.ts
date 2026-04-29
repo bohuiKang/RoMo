@@ -40,7 +40,7 @@ export function createInquiry(data: InquiryRequest) {
 }
 
 export function getMyInquiries(page: number = 0, size: number = 10) {
-  return apiRequest<PageResponse<InquiryListItem>>(`/api/inquiry?page=${page}&size=${size}`);
+  return apiRequest<PageResponse<InquiryListItem>>(`/api/inquiry/me?page=${page}&size=${size}`);
 }
 
 export function getInquiryDetail(id: number) {

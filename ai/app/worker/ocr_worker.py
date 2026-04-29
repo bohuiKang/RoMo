@@ -30,6 +30,7 @@ async def process_ocr(ctx: dict, job_id: str, image: bytes, user_id: Optional[in
             user_id=user_id,
             success=True,
             raw_text=json.dumps(result_payload, ensure_ascii=False),
+            category=result.category,
             ocr_engine=result.ocr_engine,
             ocr_confidence=result.ocr_confidence,
             model_used=result.ocr_model,

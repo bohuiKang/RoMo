@@ -261,6 +261,9 @@ export function ExpenseCreateView() {
     try {
       const draft = mapOcrEventToReceiptDraft(event, receiptUrl);
       setOcrDraft(draft);
+      if (draft.category) {
+        setSelectedCategoryUi(draft.category);
+      }
       setReceiptAnalyzeStep("review");
       setIsReceiptPreviewOpen(false);
       setIsOcrReviewOpen(true);
@@ -497,7 +500,7 @@ export function ExpenseCreateView() {
       })),
       payers: nextPayers,
       participants: nextParticipants,
-      category: prev.category || "OTHER",
+      category: (draft.category ?? prev.category) || "OTHER",
     }));
 
     removePendingOcrJob(safePlanId);

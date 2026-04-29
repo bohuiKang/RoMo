@@ -449,6 +449,7 @@ export function mapOcrEventToReceiptDraft(
     totalAmount,
     totalDiscountAmount,
     receiptUrl,
+    category: event.category ?? undefined,
     items,
     raw,
     warning,

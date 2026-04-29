@@ -86,20 +86,14 @@ export function AccountSettingsView() {
         await updateMyUsername(username);
       }
 
-      await onboardUser({
+      const updatedUser = await onboardUser({
         username,
         profileImageUrl,
         bankName: bankName || undefined,
         accountNumber: accountNumber || undefined,
       });
 
-      setUser({
-        ...user,
-        username,
-        profileImageUrl: profileImageUrl || null,
-        bankName: bankName || null,
-        accountNumber: accountNumber || null,
-      });
+      setUser(updatedUser);
 
       alert("정보가 수정되었습니다.");
       router.back();

@@ -165,7 +165,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "(redis_memory_used_bytes{job=\"redis\"} / redis_memory_max_bytes{job=\"redis\"}) and redis_memory_max_bytes{job=\"redis\"} > 0",
+          "expr": "((redis_memory_used_bytes{job=\"redis\"} / redis_memory_max_bytes{job=\"redis\"}) and redis_memory_max_bytes{job=\"redis\"} > 0) or (redis_memory_used_bytes{job=\"redis\"} * 0)",
           "legendFormat": "memory usage",
           "range": true,
           "refId": "A"

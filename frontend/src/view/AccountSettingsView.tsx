@@ -1,17 +1,19 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, Camera, CreditCard, Lock, UserX, ClipboardList, User as UserIcon } from "lucide-react";
 
 import { AppShell } from "@/components/layout/AppShell";
 import { useAuthStore } from "@/stores/auth.store";
-import { updateMyUsername, onboardUser, uploadProfileImage } from "@/api/userapi";
+import { updateMyUsername, onboardUser, uploadProfileImage, deleteMyAccount } from "@/api/userapi";
+import { logout } from "@/api/authapi";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthSelect } from "@/components/auth/AuthSelect";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { cn } from "@/lib/utils/cn";
 import { validateImageFile, compressImageWithFallback } from "@/lib/utils/imageUtils";
 
@@ -33,7 +35,16 @@ export function AccountSettingsView() {
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
+  const [showWithdrawalDialog, setShowWithdrawalDialog] = useState(false);
+  const [isWithdrawing, setIsWithdrawing] = useState(false);
   const compressionSeqRef = useRef(0);
+  const blobUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
+    };
+  }, []);
 
   if (isLoading) {
     return (
@@ -61,6 +72,9 @@ export function AccountSettingsView() {
 
     const seq = ++compressionSeqRef.current;
     const localUrl = URL.createObjectURL(file);
+    const previousBlobUrl = blobUrlRef.current;
+    const previousPreviewUrl = previewUrl;
+    blobUrlRef.current = localUrl;
     setPreviewUrl(localUrl);
     setIsUploading(true);
     try {
@@ -68,12 +82,15 @@ export function AccountSettingsView() {
       if (seq !== compressionSeqRef.current) return;
       const uploadedValue = await uploadProfileImage(fileToUpload);
       if (seq !== compressionSeqRef.current) return;
+      if (previousBlobUrl) URL.revokeObjectURL(previousBlobUrl);
       setProfileImageUrl(uploadedValue);
     } catch (error) {
       if (seq !== compressionSeqRef.current) return;
+      URL.revokeObjectURL(localUrl);
+      blobUrlRef.current = previousBlobUrl;
       console.error(error);
       setImageError(error instanceof Error ? error.message : "이미지 업로드 중 오류가 발생했습니다.");
-      setPreviewUrl(profileImageUrl);
+      setPreviewUrl(previousPreviewUrl);
     } finally {
       if (seq === compressionSeqRef.current) setIsUploading(false);
     }
@@ -106,13 +123,38 @@ export function AccountSettingsView() {
   };
 
   const handleWithdrawal = () => {
-    if (confirm("정말로 탈퇴하시겠습니까? 모든 데이터가 삭제됩니다.")) {
-      alert("탈퇴 처리는 준비 중입니다.");
+    setShowWithdrawalDialog(true);
+  };
+
+  const handleWithdrawalConfirm = async () => {
+    if (isWithdrawing) return;
+    try {
+      setIsWithdrawing(true);
+      await deleteMyAccount();
+      await logout().catch(() => {});
+      setUser(null);
+      router.push("/login");
+    } catch (error) {
+      console.error(error);
+      alert("탈퇴 처리 중 오류가 발생했습니다. 다시 시도해 주세요.");
+      setShowWithdrawalDialog(false);
+    } finally {
+      setIsWithdrawing(false);
     }
   };
 
   return (
     <AppShell className="bg-background">
+      <ConfirmDialog
+        open={showWithdrawalDialog}
+        title="정말 탈퇴하시겠어요?"
+        description={"탈퇴하면 모든 데이터가 영구 삭제되며\n복구할 수 없습니다."}
+        confirmLabel={isWithdrawing ? "처리 중..." : "탈퇴하기"}
+        cancelLabel="취소"
+        confirmVariant="danger"
+        onConfirm={handleWithdrawalConfirm}
+        onCancel={() => { if (!isWithdrawing) setShowWithdrawalDialog(false); }}
+      />
       {/* 상단 네비게이션 */}
       <header className="flex h-[65px] shrink-0 items-center px-5">
         <button onClick={() => router.back()} className="flex size-8 items-center justify-center text-[#364153]">
@@ -157,6 +199,10 @@ export function AccountSettingsView() {
           <button
             type="button"
             onClick={() => {
+              if (blobUrlRef.current) {
+                URL.revokeObjectURL(blobUrlRef.current);
+                blobUrlRef.current = null;
+              }
               setProfileImageUrl("");
               setPreviewUrl("");
             }}

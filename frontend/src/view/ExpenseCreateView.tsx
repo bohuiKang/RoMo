@@ -33,6 +33,8 @@ import { Button } from "@/components/ui/Button";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
 import { createInitialExpenseForm } from "@/mocks/expense.mock";
 import { useAuthStore } from "@/stores/auth.store";
+import { validateImageFile } from "@/lib/utils/imageUtils";
+
 import type {
   ExpenseCategory,
   ExpenseFormState,
@@ -578,10 +580,8 @@ export function ExpenseCreateView() {
     }));
   };
 
-  const handleReceiptFileSelected = (file: File | null) => {
+  const handleReceiptFileSelected = async (file: File | null) => {
     removePendingOcrJob(safePlanId);
-    setReceiptFileName(file?.name ?? null);
-    setSelectedReceiptFile(file);
     setReceiptUploadError(null);
     setReceiptUploadResult(null);
     setOcrDraft(null);
@@ -598,10 +598,24 @@ export function ExpenseCreateView() {
       ocrImageUrl: undefined,
     }));
 
-    if (file) {
-      setReceiptAnalyzeStep("preview");
-      setIsReceiptPreviewOpen(true);
+    if (!file) {
+      setReceiptFileName(null);
+      setSelectedReceiptFile(null);
+      return;
     }
+
+    const validation = await validateImageFile(file);
+    if (!validation.valid) {
+      setReceiptFileName(null);
+      setSelectedReceiptFile(null);
+      setReceiptUploadError(validation.error ?? "올바르지 않은 파일입니다.");
+      return;
+    }
+
+    setReceiptFileName(file.name);
+    setSelectedReceiptFile(file);
+    setReceiptAnalyzeStep("preview");
+    setIsReceiptPreviewOpen(true);
   };
 
   const handleAnalyzeReceipt = async () => {
@@ -737,6 +751,9 @@ export function ExpenseCreateView() {
             onFileSelected={handleReceiptFileSelected}
             openRequestKey={receiptScanOpenRequestKey}
           />
+          {receiptUploadError && !isReceiptPreviewOpen ? (
+            <p className="text-sm text-[#fb2c36]">{receiptUploadError}</p>
+          ) : null}
           {hasUploadedReceipt ? (
             <p className="px-1 text-xs text-muted-foreground">영수증 업로드 및 OCR 분석 요청이 완료되었습니다.</p>
           ) : null}

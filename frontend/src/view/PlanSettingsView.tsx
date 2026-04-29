@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Camera } from "lucide-react";
 
 import { getPlanDetail, updatePlan, deletePlan, uploadPlanThumbnail } from "@/api/planapi";
+import { validateImageFile, compressImageWithFallback } from "@/lib/utils/imageUtils";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { PlanBasicInfoForm } from "@/components/plan/create/PlanBasicInfoForm";
@@ -23,6 +24,8 @@ export function PlanSettingsView() {
 
   const [thumbnail, setThumbnail] = useState<string | null>(null);
   const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
+  const [thumbnailError, setThumbnailError] = useState<string | null>(null);
+  const compressionSeqRef = useRef(0);
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -56,12 +59,29 @@ export function PlanSettingsView() {
     fileInputRef.current?.click();
   }
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
-    setThumbnailFile(file);
-    setThumbnail(URL.createObjectURL(file));
     e.target.value = "";
+    if (!file) return;
+
+    setThumbnailError(null);
+
+    const validation = await validateImageFile(file);
+    if (!validation.valid) {
+      setThumbnailError(validation.error ?? "올바르지 않은 파일입니다.");
+      return;
+    }
+
+    const seq = ++compressionSeqRef.current;
+    try {
+      const fileToUse = await compressImageWithFallback(file);
+      if (seq !== compressionSeqRef.current) return;
+      setThumbnailFile(fileToUse);
+      setThumbnail(URL.createObjectURL(fileToUse));
+    } catch (err) {
+      if (seq !== compressionSeqRef.current) return;
+      setThumbnailError(err instanceof Error ? err.message : "이미지 처리 중 오류가 발생했습니다.");
+    }
   }
 
   async function handleSave() {
@@ -138,6 +158,7 @@ export function PlanSettingsView() {
                 className="hidden"
                 onChange={handleFileChange}
               />
+              {thumbnailError ? <p className="text-sm text-[#fb2c36]">{thumbnailError}</p> : null}
 
               <PlanBasicInfoForm
                 name={name}

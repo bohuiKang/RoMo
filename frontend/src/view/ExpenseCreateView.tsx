@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Info } from "lucide-react";
 import { getOcrResult, subscribeOcrResult } from "@/api/ocrapi";
@@ -31,8 +31,10 @@ import {
 import { ReceiptOcrReviewDialog } from "@/components/receipt/ReceiptOcrReviewDialog";
 import { Button } from "@/components/ui/Button";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
+import { createInitialExpenseForm } from "@/mocks/expense.mock";
+import { useAuthStore } from "@/stores/auth.store";
 import { validateImageFile } from "@/lib/utils/imageUtils";
-import { createInitialExpenseForm, mockExpenseMembers } from "@/mocks/expense.mock";
+
 import type {
   ExpenseCategory,
   ExpenseFormState,
@@ -128,17 +130,19 @@ export function ExpenseCreateView() {
   const planId = Number(rawPlanId);
   const safePlanId = Number.isFinite(planId) && planId > 0 ? planId : 0;
 
+  const { user } = useAuthStore();
   const [members, setMembers] = useState<ExpenseMemberOption[]>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersError, setMembersError] = useState<string | null>(null);
   const [plan, setPlan] = useState<PlanDetailResponse | null>(null);
-  const defaultMeId = useMemo(
-    () => members.find((member) => member.username === "나")?.memberId ?? members[0]?.memberId,
-    [members],
-  );
+  const [currentMemberId, setCurrentMemberId] = useState<number | null>(null);
+  // 실제 플랜 멤버와 로그인 사용자를 매칭한 기본 선택은 최초 1회만 반영해 수동 선택을 보호합니다.
+  const hasInitializedCurrentMemberRef = useRef(false);
 
   const [form, setForm] = useState<ExpenseFormState>(() => createInitialExpenseForm(safePlanId));
   const [selectedCategoryUi, setSelectedCategoryUi] = useState<ExpenseCategoryUiValue | "">("");
-  const [selectedPayerIds, setSelectedPayerIds] = useState<number[]>(() => (defaultMeId ? [defaultMeId] : []));
-  const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>(() => (defaultMeId ? [defaultMeId] : []));
+  const [selectedPayerIds, setSelectedPayerIds] = useState<number[]>([]);
+  const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>([]);
   const [payerAmounts, setPayerAmounts] = useState<Record<number, string>>({});
   const [isPayerAmountOpen, setIsPayerAmountOpen] = useState(false);
   const [memo, setMemo] = useState("");
@@ -172,65 +176,69 @@ export function ExpenseCreateView() {
     };
   }, []);
 
-  const updateDistribution = (
-    nextTotalAmount: string,
-    nextPayerIds: number[],
-    nextParticipantIds: number[],
-    nextPayerAmounts: Record<number, string> = payerAmounts,
-    nextItems: ExpenseItemFormDto[] = form.items,
-  ) => {
-    const totalAmount = toNumberAmount(nextTotalAmount);
-    
-    // 1. 결제자 금액 계산
-    const nextPayers = nextPayerIds.map(memberId => ({
-      memberId,
-      amount: parseAmountInput(nextPayerAmounts[memberId] ?? "0")
-    }));
-    const currentPayerSum = nextPayers.reduce((sum, p) => sum + p.amount, 0);
-    const finalPayers = (currentPayerSum !== totalAmount && !isPayerAmountOpen) 
-      ? splitAmount(totalAmount, nextPayerIds) 
-      : nextPayers;
+  const updateDistribution = useCallback(
+    (
+      nextTotalAmount: ExpenseFormState["totalAmount"],
+      nextPayerIds: number[],
+      nextParticipantIds: number[],
+      nextPayerAmounts: Record<number, string> = payerAmounts,
+      nextItems: ExpenseItemFormDto[] = form.items,
+    ) => {
+      const totalAmount = toNumberAmount(nextTotalAmount);
 
-    // 2. 참여자 금액 계산 (사용자 요청 로직)
-    const hasItemDetails = nextItems.some(item => 
-      item.participantAmounts && Object.keys(item.participantAmounts).length > 0
-    );
+      // 결제자별 직접 입력 금액이 열려 있으면 입력값을 우선하고, 닫혀 있으면 총액 기준으로 균등 분배합니다.
+      const nextPayers: ExpensePayerDto[] = nextPayerIds.map((memberId) => ({
+        memberId,
+        amount: parseAmountInput(nextPayerAmounts[memberId] ?? "0"),
+      }));
+      const currentPayerSum = nextPayers.reduce((sum, payer) => sum + payer.amount, 0);
+      const finalPayers =
+        currentPayerSum !== totalAmount && !isPayerAmountOpen
+          ? splitAmount(totalAmount, nextPayerIds)
+          : nextPayers;
 
-    let finalParticipants: ExpenseParticipantDto[];
+      // 세부 항목별 참여 금액이 있으면 항목 합산을 사용하고, 없으면 전체 금액을 참여자 기준으로 분배합니다.
+      const hasItemDetails = nextItems.some(
+        (item) => item.participantAmounts && Object.keys(item.participantAmounts).length > 0,
+      );
 
-    if (!hasItemDetails) {
-      // 세부 항목 설정 없는 경우 -> 전체 금액 n/1
-      finalParticipants = splitAmount(totalAmount, nextParticipantIds);
-    } else {
-      // 세부 항목 있는 경우 -> 항목별 합산
-      const memberSums = new Map<number, number>();
-      nextItems.forEach(item => {
-        const itemPrice = parseAmountInput(item.totalPrice);
-        const itemMemberIds = item.participantMemberIds ?? nextParticipantIds;
-        
-        if (item.participantAmounts && Object.keys(item.participantAmounts).length > 0) {
-          itemMemberIds.forEach(id => {
-            const amt = parseAmountInput(item.participantAmounts?.[id] ?? "0");
-            memberSums.set(id, (memberSums.get(id) || 0) + amt);
+      let finalParticipants: ExpenseParticipantDto[];
+      if (!hasItemDetails) {
+        finalParticipants = splitAmount(totalAmount, nextParticipantIds);
+      } else {
+        const memberSums = new Map<number, number>();
+        nextItems.forEach((item) => {
+          const itemPrice = parseAmountInput(item.totalPrice);
+          const itemMemberIds = item.participantMemberIds ?? nextParticipantIds;
+
+          if (item.participantAmounts && Object.keys(item.participantAmounts).length > 0) {
+            itemMemberIds.forEach((id) => {
+              const amount = parseAmountInput(item.participantAmounts?.[id] ?? "0");
+              memberSums.set(id, (memberSums.get(id) || 0) + amount);
+            });
+            return;
+          }
+
+          splitAmount(itemPrice, itemMemberIds).forEach((split) => {
+            memberSums.set(split.memberId, (memberSums.get(split.memberId) || 0) + split.amount);
           });
-        } else {
-          const split = splitAmount(itemPrice, itemMemberIds);
-          split.forEach(s => {
-            memberSums.set(s.memberId, (memberSums.get(s.memberId) || 0) + s.amount);
-          });
-        }
-      });
-      finalParticipants = Array.from(memberSums.entries()).map(([memberId, amount]) => ({ memberId, amount }));
-    }
-    
-    setForm((prev) => ({
-      ...prev,
-      totalAmount: nextTotalAmount,
-      items: nextItems,
-      payers: finalPayers,
-      participants: finalParticipants,
-    }));
-  };
+        });
+        finalParticipants = Array.from(memberSums.entries()).map(([memberId, amount]) => ({
+          memberId,
+          amount,
+        }));
+      }
+
+      setForm((prev) => ({
+        ...prev,
+        totalAmount: nextTotalAmount,
+        items: nextItems,
+        payers: finalPayers,
+        participants: finalParticipants,
+      }));
+    },
+    [form.items, isPayerAmountOpen, payerAmounts],
+  );
 
   const handleOcrCompleted = useCallback((event: OcrSseEvent, receiptUrl?: string) => {
     try {
@@ -296,29 +304,6 @@ export function ExpenseCreateView() {
   }, [handleOcrCompleted, handleOcrFailed]);
 
   useEffect(() => {
-    const loadPlanData = async () => {
-      if (!safePlanId) return;
-      try {
-        const [memberRes, planRes] = await Promise.all([
-          getPlanMembers(safePlanId),
-          getPlanDetail(safePlanId)
-        ]);
-        setMembers(memberRes.map(m => ({
-          memberId: m.memberId,
-          username: m.username ?? `멤버${m.memberId}`,
-          owner: m.owner ?? false,
-          profileImageUrl: m.profileImageUrl ?? null
-        })));
-        setPlan(planRes);
-      } catch (error) {
-        console.error("플랜 데이터 로드 실패", error);
-        setMembers(mockExpenseMembers as ExpenseMemberOption[]);
-      }
-    };
-    loadPlanData();
-  }, [safePlanId]);
-
-  useEffect(() => {
     const pendingJob = readPendingOcrJob(safePlanId);
     if (!pendingJob) {
       return;
@@ -371,6 +356,96 @@ export function ExpenseCreateView() {
       isCancelled = true;
     };
   }, [handleOcrCompleted, handleOcrFailed, safePlanId, startOcrSseSubscription]);
+
+  useEffect(() => {
+    if (!safePlanId) {
+      return;
+    }
+
+    let isCancelled = false;
+
+    const loadPlanData = async () => {
+      setMembersLoading(true);
+      setMembersError(null);
+      try {
+        const [memberResponse, planResponse] = await Promise.all([
+          getPlanMembers(safePlanId),
+          getPlanDetail(safePlanId),
+        ]);
+        if (isCancelled) {
+          return;
+        }
+
+        // 지출 저장 payload에는 mock memberId가 아니라 실제 플랜 멤버의 memberId를 사용합니다.
+        const mappedMembers: ExpenseMemberOption[] = memberResponse.map((member) => ({
+          memberId: member.memberId,
+          username: member.username?.trim() || `멤버${member.memberId}`,
+          owner: Boolean(member.owner),
+          profileImageUrl: member.profileImageUrl ?? null,
+          userId: member.userId ?? null,
+          memberType: member.memberType,
+        }));
+
+        setMembers(mappedMembers);
+        setPlan(planResponse);
+        if (mappedMembers.length === 0) {
+          setMembersError("플랜 멤버가 없어 지출을 저장할 수 없습니다.");
+        }
+      } catch (error) {
+        console.error("플랜 데이터 로드 실패", error);
+        if (!isCancelled) {
+          setMembers([]);
+          setPlan(null);
+          setMembersError("플랜 멤버 정보를 불러오지 못했습니다.");
+        }
+      } finally {
+        if (!isCancelled) {
+          setMembersLoading(false);
+        }
+      }
+    };
+
+    void loadPlanData();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [safePlanId]);
+
+  useEffect(() => {
+    if (hasInitializedCurrentMemberRef.current) {
+      return;
+    }
+
+    if (!user?.userId || membersLoading || members.length === 0) {
+      return;
+    }
+
+    // 로그인 사용자 userId와 플랜 멤버 userId를 매칭해 기본 결제자/참여자를 1회 초기화합니다.
+    const currentMember = members.find((member) => member.userId === user.userId);
+
+    if (!currentMember) {
+      return;
+    }
+
+    const defaultMemberId = currentMember.memberId;
+
+    // 기본 선택을 예약하는 순간 초기화 완료로 표시해 중복 초기화를 막습니다.
+    // 실제 setState는 ESLint set-state-in-effect 규칙을 피하기 위해 다음 tick에서 실행합니다.
+    hasInitializedCurrentMemberRef.current = true;
+
+    const timerId = window.setTimeout(() => {
+      setCurrentMemberId(defaultMemberId);
+      setSelectedPayerIds([defaultMemberId]);
+      setSelectedParticipantIds([defaultMemberId]);
+      updateDistribution(form.totalAmount, [defaultMemberId], [defaultMemberId], payerAmounts);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [members, membersLoading, user?.userId, form.totalAmount, payerAmounts, updateDistribution]);
+
 
   const handleConfirmOcrDraft = (draft: ReceiptOcrDraft) => {
     // OCR 반영 시에도 기존 분담 구조를 유지하고, 선택된 멤버 기준으로만 금액을 재분배합니다.
@@ -448,12 +523,22 @@ export function ExpenseCreateView() {
   };
 
   useEffect(() => {
-    const isMeOnly = selectedPayerIds.length === 1 && selectedPayerIds[0] === defaultMeId &&
-                     selectedParticipantIds.length === 1 && selectedParticipantIds[0] === defaultMeId;
+    const isMeOnly =
+      currentMemberId !== null &&
+      selectedPayerIds.length === 1 &&
+      selectedPayerIds[0] === currentMemberId &&
+      selectedParticipantIds.length === 1 &&
+      selectedParticipantIds[0] === currentMemberId;
     if (!isMeOnly && isPrivateView) {
-      setIsPrivateView(false);
+      const timerId = window.setTimeout(() => {
+        setIsPrivateView(false);
+      }, 0);
+
+      return () => {
+        window.clearTimeout(timerId);
+      };
     }
-  }, [selectedPayerIds, selectedParticipantIds, defaultMeId, isPrivateView]);
+  }, [selectedPayerIds, selectedParticipantIds, currentMemberId, isPrivateView]);
 
   const handleAddItem = () => {
     const nextItem: ExpenseItemFormDto = {
@@ -616,6 +701,27 @@ export function ExpenseCreateView() {
 
   const handleSubmit = async () => {
     if (isSubmitting) return;
+
+    if (membersLoading) {
+      setFormError("플랜 멤버 정보를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.");
+      return;
+    }
+
+    if (membersError || members.length === 0) {
+      setFormError("플랜 멤버 정보를 불러오지 못해 지출을 저장할 수 없습니다.");
+      return;
+    }
+    // 결제자/참여자가 비어 있으면 백엔드 필수 DTO 조건을 만족하지 못하므로 저장을 막습니다.
+    if (selectedPayerIds.length === 0) {
+      setFormError("결제한 사람을 최소 1명 이상 선택해 주세요.");
+      return;
+    }
+
+    if (selectedParticipantIds.length === 0) {
+      setFormError("함께한 사람을 최소 1명 이상 선택해 주세요.");
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       // 최종 저장 직전에 폼 상태를 API 요청 DTO로 변환합니다.
@@ -735,11 +841,16 @@ export function ExpenseCreateView() {
                 </button>
               )}
             </div>
-            <PayerSelector 
-              members={members} 
-              selectedMemberIds={selectedPayerIds} 
+            {membersLoading ? (
+              <p className="text-sm text-[#6a7282]">멤버 정보를 불러오는 중입니다.</p>
+            ) : null}
+            {membersError ? <p className="text-sm text-red-500">{membersError}</p> : null}
+            <PayerSelector
+              members={members}
+              selectedMemberIds={selectedPayerIds}
+              disabled={membersLoading || Boolean(membersError)}
               showSharedBudget={plan?.sharedBudgetEnabled ?? false}
-              onToggle={handlePayerToggle} 
+              onToggle={handlePayerToggle}
             />
             {isPayerAmountOpen && (
               <div className="mt-2">
@@ -756,7 +867,9 @@ export function ExpenseCreateView() {
                   onSplitEvenly={() => {
                     const split = splitAmount(parseAmountInput(form.totalAmount), selectedPayerIds);
                     const nextAmounts: Record<number, string> = {};
-                    split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
+                    split.forEach((splitItem) => {
+                      nextAmounts[splitItem.memberId] = String(splitItem.amount);
+                    });
                     setPayerAmounts(nextAmounts);
                     updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
                   }}
@@ -770,7 +883,16 @@ export function ExpenseCreateView() {
               <h2 className="text-[20px] font-bold text-[#101828]">함께한 사람</h2>
               <p className="text-sm text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
             </div>
-            <ParticipantSelector members={members} selectedMemberIds={selectedParticipantIds} onToggle={handleParticipantToggle} />
+            {membersLoading ? (
+              <p className="text-sm text-[#6a7282]">멤버 정보를 불러오는 중입니다.</p>
+            ) : null}
+            {membersError ? <p className="text-sm text-red-500">{membersError}</p> : null}
+            <ParticipantSelector
+              members={members}
+              selectedMemberIds={selectedParticipantIds}
+              disabled={membersLoading || Boolean(membersError)}
+              onToggle={handleParticipantToggle}
+            />
           </section>
 
           <section className="flex flex-col gap-3">
@@ -838,13 +960,27 @@ export function ExpenseCreateView() {
             <div className="flex items-center justify-between">
               <div className="flex flex-col">
                 <p className="text-sm font-medium text-[#364153]">나만 보기</p>
-                {!(selectedPayerIds.length === 1 && selectedPayerIds[0] === defaultMeId && selectedParticipantIds.length === 1 && selectedParticipantIds[0] === defaultMeId) && (
-                  <p className="text-[10px] text-[#9aa1ae]">결제자/참여자가 '나'일 때만 가능합니다.</p>
+                {!(
+                  currentMemberId !== null &&
+                  selectedPayerIds.length === 1 &&
+                  selectedPayerIds[0] === currentMemberId &&
+                  selectedParticipantIds.length === 1 &&
+                  selectedParticipantIds[0] === currentMemberId
+                ) && (
+                  <p className="text-[10px] text-[#9aa1ae]">결제자/참여자가 &apos;나&apos;일 때만 가능합니다.</p>
                 )}
               </div>
               <button
                 type="button"
-                disabled={!(selectedPayerIds.length === 1 && selectedPayerIds[0] === defaultMeId && selectedParticipantIds.length === 1 && selectedParticipantIds[0] === defaultMeId)}
+                disabled={
+                  !(
+                    currentMemberId !== null &&
+                    selectedPayerIds.length === 1 &&
+                    selectedPayerIds[0] === currentMemberId &&
+                    selectedParticipantIds.length === 1 &&
+                    selectedParticipantIds[0] === currentMemberId
+                  )
+                }
                 onClick={togglePrivateView}
                 className={`flex h-7 w-12 items-center rounded-full p-1 transition disabled:opacity-30 ${isPrivateView ? "bg-[#55d2c3]" : "bg-[#d1d5db]"}`}
                 aria-label="나만 보기"

@@ -104,6 +104,42 @@ class ExpenseServiceTest {
     }
 
     @Test
+    void getAllUsersInPlanIgnoresTempMembersWithoutUserId() {
+        ExpenseService service = new ExpenseService(
+                null,
+                null,
+                memberRepository,
+                userRepository,
+                null,
+                null,
+                null,
+                null
+        );
+        Member realMember = Member.builder()
+                .planId(1L)
+                .userId(10L)
+                .build();
+        ReflectionTestUtils.setField(realMember, "id", 100L);
+
+        Member tempMember = Member.createTemp(1L, "temp");
+        ReflectionTestUtils.setField(tempMember, "id", 200L);
+
+        User user = User.builder()
+                .email("real@romo.com")
+                .username("real")
+                .build();
+        ReflectionTestUtils.setField(user, "id", 10L);
+
+        when(memberRepository.findAllByPlanId(1L)).thenReturn(List.of(realMember, tempMember));
+        when(userRepository.findAllById(Set.of(10L))).thenReturn(List.of(user));
+
+        Map<Long, User> userMap = ReflectionTestUtils.invokeMethod(service, "getAllUsersInPlan", 1L);
+
+        assertThat(userMap).containsEntry(100L, user);
+        assertThat(userMap).doesNotContainKey(200L);
+    }
+
+    @Test
     void recalculateParticipantAmountsIfNeededRejectsMismatchedItemParticipantSum() {
         Expense expense = expense();
         ExpenseItem item = item(expense, "식사", 10000);

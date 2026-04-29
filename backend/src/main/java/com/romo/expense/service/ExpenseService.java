@@ -249,11 +249,16 @@ public class ExpenseService {
 
     private Map<Long, User> getAllUsersInPlan(Long planId) {
         List<Member> members = memberRepository.findAllByPlanId(planId);
-        Set<Long> userIds = members.stream().map(Member::getUserId).collect(Collectors.toSet());
+        Set<Long> userIds = members.stream()
+                .map(Member::getUserId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
         Map<Long, User> users = userRepository.findAllById(userIds).stream()
                 .collect(Collectors.toMap(User::getId, Function.identity()));
         
         return members.stream()
+                .filter(member -> member.getUserId() != null)
+                .filter(member -> users.containsKey(member.getUserId()))
                 .collect(Collectors.toMap(Member::getId, m -> users.get(m.getUserId())));
     }
 

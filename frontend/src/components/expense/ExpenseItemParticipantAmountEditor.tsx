@@ -8,6 +8,7 @@ type ExpenseItemParticipantAmountEditorProps = {
   amounts: Record<number, string>;
   onChangeAmount: (memberId: number, value: string) => void;
   onSplitEvenly: () => void;
+  readOnly?: boolean;
 };
 
 export function ExpenseItemParticipantAmountEditor({
@@ -17,6 +18,7 @@ export function ExpenseItemParticipantAmountEditor({
   amounts,
   onChangeAmount,
   onSplitEvenly,
+  readOnly = false,
 }: ExpenseItemParticipantAmountEditorProps) {
   const itemTotal = parseAmountInput(itemPrice);
   const assignedTotal = selectedMemberIds.reduce(
@@ -49,6 +51,7 @@ export function ExpenseItemParticipantAmountEditor({
               <input
                 type="text"
                 inputMode="numeric"
+                readOnly={readOnly}
                 value={formatAmountInput(amounts[memberId] ?? "")}
                 onChange={(event) => onChangeAmount(memberId, onlyDigits(event.target.value))}
                 className="h-8 w-24 rounded-[10px] bg-white px-2 text-right text-sm text-[#364153] outline-none"
@@ -59,8 +62,9 @@ export function ExpenseItemParticipantAmountEditor({
       </div>
       <button
         type="button"
+        disabled={readOnly}
         onClick={onSplitEvenly}
-        className="mt-3 h-[30px] w-full rounded border border-[#d1d5dc] bg-white text-xs font-medium text-[#364153]"
+        className={`mt-3 h-[30px] w-full rounded border border-[#d1d5dc] bg-white text-xs font-medium text-[#364153] ${readOnly ? "hidden" : ""}`}
       >
         균등 분할
       </button>

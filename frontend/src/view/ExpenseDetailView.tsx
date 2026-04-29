@@ -19,8 +19,7 @@ import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
 import { mockExpenseMembers } from "@/mocks/expense.mock";
-import type { ExpenseFormState, ExpenseItemFormDto, ExpensePayerDto, ExpenseParticipantDto } from "@/types/expense";
-import { cn } from "@/lib/utils/cn";
+import type { ExpenseFormState, ExpenseItemFormDto, ExpenseParticipantDto } from "@/types/expense";
 
 type ExpenseDetailViewProps = {
   initialEditMode?: boolean;
@@ -259,6 +258,79 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     }).sort((a, b) => b.balance - a.balance);
   }, [form, resolvedMembers]);
 
+  const payerBreakdown = useMemo(() => {
+    if (!form) return [];
+    return form.payers
+      .map((payer) => {
+        const member = resolvedMembers.find((m) => m.memberId === payer.memberId);
+        return {
+          memberId: payer.memberId,
+          username: member?.username ?? "알 수 없음",
+          profileImageUrl: member?.profileImageUrl ?? null,
+          amount: payer.amount,
+        };
+      })
+      .filter((item) => item.amount > 0)
+      .sort((a, b) => b.amount - a.amount);
+  }, [form, resolvedMembers]);
+
+  const participantBreakdown = useMemo(() => {
+    if (!form) return [];
+    return form.participants
+      .map((participant) => {
+        const member = resolvedMembers.find((m) => m.memberId === participant.memberId);
+        return {
+          memberId: participant.memberId,
+          username: member?.username ?? "알 수 없음",
+          profileImageUrl: member?.profileImageUrl ?? null,
+          amount: participant.amount,
+        };
+      })
+      .filter((item) => item.amount > 0)
+      .sort((a, b) => b.amount - a.amount);
+  }, [form, resolvedMembers]);
+
+  const expenseTransfers = useMemo(() => {
+    const creditors = settlementSummary
+      .filter((item) => item.balance > 0)
+      .map((item) => ({ ...item, remaining: item.balance }));
+    const debtors = settlementSummary
+      .filter((item) => item.balance < 0)
+      .map((item) => ({ ...item, remaining: Math.abs(item.balance) }));
+    const transfers: Array<{
+      fromMemberId: number;
+      fromUsername: string;
+      toMemberId: number;
+      toUsername: string;
+      amount: number;
+    }> = [];
+
+    let debtorIndex = 0;
+    let creditorIndex = 0;
+    while (debtorIndex < debtors.length && creditorIndex < creditors.length) {
+      const debtor = debtors[debtorIndex];
+      const creditor = creditors[creditorIndex];
+      const amount = Math.min(debtor.remaining, creditor.remaining);
+
+      if (amount > 0) {
+        transfers.push({
+          fromMemberId: debtor.memberId,
+          fromUsername: debtor.username,
+          toMemberId: creditor.memberId,
+          toUsername: creditor.username,
+          amount,
+        });
+      }
+
+      debtor.remaining -= amount;
+      creditor.remaining -= amount;
+      if (debtor.remaining === 0) debtorIndex += 1;
+      if (creditor.remaining === 0) creditorIndex += 1;
+    }
+
+    return transfers;
+  }, [settlementSummary]);
+
   if (!form) {
     return (
       <AppShell className="bg-[#f9fafb]">
@@ -480,7 +552,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               <div className="flex flex-col">
                 <p className="text-sm font-medium text-[#364153]">나만 보기</p>
                 {!(selectedPayerIds.length === 1 && selectedPayerIds[0] === defaultMeId && selectedParticipantIds.length === 1 && selectedParticipantIds[0] === defaultMeId) && (
-                  <p className="text-[10px] text-[#9aa1ae]">결제자/참여자가 '나'일 때만 가능합니다.</p>
+                  <p className="text-[10px] text-[#9aa1ae]">결제자/참여자가 나일 때만 가능합니다.</p>
                 )}
               </div>
               <button
@@ -496,25 +568,63 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           </section>
 
           {!isEditMode && (
-            <section className="flex flex-col gap-4 mt-2">
+            <section className="mt-2 flex flex-col gap-4">
               <h2 className="text-[20px] font-bold text-[#101828]">정산 요약</h2>
-              <div className="rounded-2xl bg-white p-5 border border-[#e5e7eb] flex flex-col gap-4">
-                {settlementSummary.map((item) => (
-                  <div key={item.memberId} className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <Avatar imageUrl={item.profileImageUrl ?? undefined} name={item.username} className="size-8" />
-                      <div>
-                        <p className="text-sm font-bold text-[#364153]">{item.username}</p>
-                        <p className="text-[10px] text-[#9aa1ae]">결제 {item.paid.toLocaleString()}원 · 부담 {item.owed.toLocaleString()}원</p>
+              <div className="flex flex-col gap-5 rounded-2xl border border-[#e5e7eb] bg-white p-5">
+                <div className="flex flex-col gap-3">
+                  <p className="text-[13px] font-bold uppercase tracking-wide text-[#99a1af]">결제자</p>
+                  {payerBreakdown.map((payer) => (
+                    <div key={`payer-${payer.memberId}`} className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Avatar imageUrl={payer.profileImageUrl ?? undefined} name={payer.username} className="size-8" />
+                        <p className="truncate text-sm font-bold text-[#364153]">{payer.username}</p>
                       </div>
+                      <p className="shrink-0 text-sm font-black text-[#101828]">{payer.amount.toLocaleString()}원</p>
                     </div>
-                    <div className="text-right">
-                      <p className={cn("text-sm font-black", item.balance > 0 ? "text-[#55d2c3]" : item.balance < 0 ? "text-[#fb2c36]" : "text-[#9aa1ae]")}>
-                        {item.balance > 0 ? "+" : ""}{item.balance.toLocaleString()}원
-                      </p>
+                  ))}
+                </div>
+
+                <div className="h-px bg-[#f3f4f6]" />
+
+                <div className="flex flex-col gap-3">
+                  <p className="text-[13px] font-bold uppercase tracking-wide text-[#99a1af]">사용자</p>
+                  {participantBreakdown.map((participant) => (
+                    <div key={`participant-${participant.memberId}`} className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Avatar imageUrl={participant.profileImageUrl ?? undefined} name={participant.username} className="size-8" />
+                        <p className="truncate text-sm font-bold text-[#364153]">{participant.username}</p>
+                      </div>
+                      <p className="shrink-0 text-sm font-black text-[#101828]">{participant.amount.toLocaleString()}원</p>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
+
+                <div className="h-px bg-[#f3f4f6]" />
+
+                <div className="flex flex-col gap-3">
+                  <p className="text-[13px] font-bold uppercase tracking-wide text-[#99a1af]">보낼 돈</p>
+                  {expenseTransfers.length > 0 ? (
+                    expenseTransfers.map((transfer, index) => (
+                      <div
+                        key={`${transfer.fromMemberId}-${transfer.toMemberId}-${index}`}
+                        className="flex items-center justify-between gap-3 rounded-2xl bg-[#f9fafb] px-4 py-3"
+                      >
+                        <div className="flex min-w-0 items-center gap-2 text-sm font-bold text-[#344054]">
+                          <span className="truncate">{transfer.fromUsername}</span>
+                          <span className="text-[#99a1af]">&gt;</span>
+                          <span className="truncate">{transfer.toUsername}</span>
+                        </div>
+                        <span className="shrink-0 text-sm font-black text-[#55d2c3]">
+                          {transfer.amount.toLocaleString()}원
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="rounded-2xl bg-[#f9fafb] px-4 py-3 text-center text-sm font-semibold text-[#6a7282]">
+                      이 지출은 따로 보낼 돈이 없어요.
+                    </div>
+                  )}
+                </div>
               </div>
             </section>
           )}

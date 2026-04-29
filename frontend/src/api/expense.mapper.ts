@@ -69,6 +69,7 @@ function validateExpenseForm(form: ExpenseFormState) {
   }
 
   if (form.items.length > 0) {
+    let itemTotal = 0;
     for (const item of form.items) {
       if (!item.itemName.trim()) {
         throw new Error("세부내역 항목명을 입력해주세요.");
@@ -78,6 +79,7 @@ function validateExpenseForm(form: ExpenseFormState) {
       if (!Number.isFinite(itemTotalPrice) || itemTotalPrice <= 0) {
         throw new Error("세부내역 금액은 0보다 크게 입력해주세요.");
       }
+      itemTotal += itemTotalPrice;
 
       if (item.quantity !== undefined) {
         const quantity = Number(item.quantity);
@@ -85,6 +87,10 @@ function validateExpenseForm(form: ExpenseFormState) {
           throw new Error("세부내역 수량은 1 이상이어야 합니다.");
         }
       }
+    }
+
+    if (itemTotal !== totalAmount) {
+      throw new Error("세부 내역의 총합이 총 금액과 일치하지 않습니다.");
     }
   }
 }

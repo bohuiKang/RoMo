@@ -93,6 +93,17 @@ pipeline {
                 sh '''
                     set -e
                     docker build -t ai-ci-check ./ai
+                    docker run --rm ai-ci-check python -m compileall -q app
+                    docker run --rm ai-ci-check python - <<'PY'
+from app.main import app as fastapi_app
+from app.worker.settings import WorkerSettings
+import app.worker.ocr_consumer
+
+routes = {route.path for route in fastapi_app.routes}
+assert "/ocr/health" in routes
+assert WorkerSettings.functions
+print("AI smoke check passed")
+PY
                 '''
             }
         }
@@ -157,7 +168,7 @@ EOF
                         echo "[Deploy] current active=${CURRENT_ACTIVE}, target=${INACTIVE_BACKEND}"
 
                         echo "[Deploy] recreate target backend and shared services"
-                        docker compose -f docker-compose.deploy.yml up -d --build frontend ai "${INACTIVE_BACKEND}"
+                        docker compose -f docker-compose.deploy.yml up -d --build frontend ai ai-worker ocr-consumer "${INACTIVE_BACKEND}"
 
                         echo "[Deploy] wait for ${INACTIVE_BACKEND} health"
                         BACKEND_URL="http://${INACTIVE_BACKEND}:8080/actuator/health"

@@ -72,6 +72,8 @@ type FetchedData = {
   expenseGroups: ExpenseGroup[];
   categoryStats: CategoryStat[];
   memberStats: MemberStatItem[];
+  /** 공금이 없는 경우 총 지출 대신 표시할 expenses 합산값 */
+  totalExpensesSpent: number;
 };
 
 type ViewState = {
@@ -146,7 +148,21 @@ function toDateKey(isoDate: string): string {
   if (!isoDate || isoDate.length < 10) {
     return "unknown";
   }
-  return isoDate.slice(0, 10);
+
+  const date = new Date(isoDate);
+
+  if (Number.isNaN(date.getTime())) {
+    return "unknown";
+  }
+
+  // formatDateLabel과 동일하게 로컬 시간 기준으로 날짜 키를 생성합니다.
+  // toISOString()은 UTC 기준이므로 한국(KST, UTC+9)에서 자정 근처 지출이
+  // 전날 날짜로 묶이는 timezone 불일치 문제가 발생합니다.
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+
+  return `${y}-${m}-${d}`;
 }
 
 function formatAmount(amount: number, currency: string): string {
@@ -461,6 +477,11 @@ export function PlanDetailView() {
 
       const memberMap = buildMemberMap(membersData);
 
+      const totalExpensesSpent = expensesData.reduce(
+        (sum, expense) => sum + expense.convertedAmount,
+        0,
+      );
+
       setViewState({
         status: "success",
         forPlanId: planId,
@@ -475,6 +496,7 @@ export function PlanDetailView() {
           expenseGroups: groupExpensesByDate(expensesData, memberMap),
           categoryStats: buildCategoryStats(expensesData),
           memberStats: buildMemberStats(expensesData, memberMap),
+          totalExpensesSpent,
         },
       });
     }
@@ -561,42 +583,68 @@ export function PlanDetailView() {
               )}
 
               {!loading && (
-                <div className="flex flex-col gap-1.5">
-                  <p className="text-[14px] leading-5 text-[#6a7282]">
-                    공금
-                  </p>
-                  <p className="text-[0px] font-bold leading-none text-[#101828]">
-                    <span className="text-[36px] leading-10">
-                      {(data?.publicBudget?.totalSpent ?? 0).toLocaleString()}
-                    </span>
+                <div className="flex flex-col gap-3 px-3">
+                  {/* 총 지출액 - 공금 유무 무관하게 항상 표시 */}
+                  <div className="flex flex-col gap-1">
+                    <p className="text-[14px] leading-5 text-[#6a7282]">총 지출액</p>
+                    <p className="text-[26px] font-bold leading-tight text-[#101828]">
+                      {(data?.totalExpensesSpent ?? 0).toLocaleString()}
+                    </p>
+                  </div>
 
-                    {data?.publicBudget?.totalBudget != null && (
-                      <span className="text-[16px] font-semibold leading-10 text-[#6a7282]">
-                        /{data.publicBudget.totalBudget.toLocaleString()}
-                      </span>
+                  {/* 하단 서브 정보 행 */}
+                  <div className="flex items-start gap-3">
+                    {data?.plan?.sharedBudgetEnabled ? (
+                      <>
+                        {/* 공금 있는 경우: 공동 예산 지출액 + 개인 지출액 */}
+                        <div className="flex flex-1 flex-col gap-1">
+                          <p className="text-[14px] leading-5 text-[#6a7282]">공동 예산 지출액</p>
+                          <p className="text-[0px] font-bold leading-none text-[#101828]">
+                            <span className="text-[22px] leading-tight">
+                              {(data.publicBudget?.totalSpent ?? 0).toLocaleString()}
+                            </span>
+                            {data.publicBudget?.totalBudget != null && (
+                              <span className="text-[13px] font-semibold text-[#6a7282]">
+                                /{data.publicBudget.totalBudget.toLocaleString()}
+                              </span>
+                            )}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-1 flex-col gap-1">
+                          <p className="text-[14px] leading-5 text-[#6a7282]">개인 지출액</p>
+                          <p className="text-[0px] font-bold leading-none text-[#101828]">
+                            <span className="text-[22px] leading-tight">
+                              {(data?.personalBudget?.totalSpent ?? 0).toLocaleString()}
+                            </span>
+                            {data?.personalBudget?.budgetAmount != null && (
+                              <span className="text-[13px] font-semibold text-[#6a7282]">
+                                /{data.personalBudget.budgetAmount.toLocaleString()}
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                      </>
+                    ) : (
+                      /* 공금 없는 경우: 개인 지출만 */
+                      <div className="flex flex-col gap-1">
+                        <p className="text-[14px] leading-5 text-[#6a7282]">개인 지출</p>
+                        <p className="text-[0px] font-bold leading-none text-[#101828]">
+                          <span className="text-[22px] leading-tight">
+                            {(data?.personalBudget?.totalSpent ?? 0).toLocaleString()}
+                          </span>
+                          {data?.personalBudget?.budgetAmount != null && (
+                            <span className="text-[13px] font-semibold text-[#6a7282]">
+                              /{data.personalBudget.budgetAmount.toLocaleString()}
+                            </span>
+                          )}
+                        </p>
+                      </div>
                     )}
-                  </p>
+                  </div>
                 </div>
               )}
 
-              {!loading && (
-                <div className="flex flex-col gap-1.5">
-                  <p className="text-[14px] leading-5 text-[#6a7282]">
-                    개인 지출
-                  </p>
-                  <p className="text-[0px] font-bold leading-none text-[#101828]">
-                    <span className="text-[36px] leading-10">
-                      {(data?.personalBudget?.totalSpent ?? 0).toLocaleString()}
-                    </span>
-
-                    {data?.personalBudget?.budgetAmount != null && (
-                      <span className="text-[16px] font-semibold leading-10 text-[#6a7282]">
-                        /{data.personalBudget.budgetAmount.toLocaleString()}
-                      </span>
-                    )}
-                  </p>
-                </div>
-              )}
 
               <div className="flex items-center justify-between">
                 <span className="text-[14px] font-semibold leading-5 text-[#364153]">
@@ -773,7 +821,7 @@ export function PlanDetailView() {
         open={menuSheetOpen}
         onClose={() => setMenuSheetOpen(false)}
         isOwner={isCurrentUserOwner}
-        sharedBudgetEnabled={data?.publicBudget?.totalBudget != null}
+        sharedBudgetEnabled={data?.plan?.sharedBudgetEnabled ?? false}
         inviteToken={inviteToken}
       />
     </>

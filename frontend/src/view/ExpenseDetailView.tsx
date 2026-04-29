@@ -72,6 +72,15 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showDiscountTooltip, setShowDiscountTooltip] = useState(false);
   const [showPrivateTooltip, setShowPrivateTooltip] = useState(false);
+  const handleBackToPlanDetail = () => {
+    // 비회원(초대 링크) 진입은 브라우저 히스토리 복귀를 우선합니다.
+    if (inviteToken) {
+      router.back();
+      return;
+    }
+    // 멤버 진입은 플랜 상세로 고정 복귀합니다.
+    router.push(`/plans/${planId}`);
+  };
 
   const defaultMeId = useMemo(
     () => members.find((member) => member.username === "나")?.memberId ?? members[0]?.memberId,
@@ -340,7 +349,11 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   if (!form) {
     return (
       <AppShell className="bg-[#f9fafb]">
-        <DetailHeader title="지출 상세" className="h-[61px] border-b border-[#e5e7eb] bg-white" />
+        <DetailHeader
+          title="지출 상세"
+          className="h-[61px] border-b border-[#e5e7eb] bg-white"
+          onBack={handleBackToPlanDetail}
+        />
         <main className="flex items-center justify-center h-full">
           <p className="text-sm text-[#6a7282]">{errorMessage ?? "정보를 불러오는 중입니다..."}</p>
         </main>
@@ -355,7 +368,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       <DetailHeader
         title={isEditMode ? "지출 수정" : "지출 상세"}
         className="h-[61px] border-b border-[#e5e7eb] bg-white"
-        onBack={() => router.back()}
+        onBack={handleBackToPlanDetail}
       />
       <main className="flex-1 overflow-y-auto px-5 py-8">
         <div className="mx-auto flex w-full max-w-[var(--app-max-width)] flex-col gap-8 pb-32">

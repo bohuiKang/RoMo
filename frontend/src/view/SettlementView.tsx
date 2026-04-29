@@ -40,6 +40,15 @@ export function SettlementView() {
   const [previewData, setPreviewData] = useState<ExpenseSettlementPreviewResponse | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
+  const handleBackToPlanDetail = () => {
+    // 비회원(초대 링크) 진입은 브라우저 히스토리 복귀를 우선합니다.
+    if (inviteToken) {
+      router.back();
+      return;
+    }
+    // 멤버 진입은 플랜 상세로 고정 복귀합니다.
+    router.push(`/plans/${planId}`);
+  };
 
   const fetchData = useCallback(async () => {
     try {
@@ -132,7 +141,7 @@ export function SettlementView() {
   if (isLoading) {
     return (
       <AppShell className="bg-[#f9fafb]">
-        <DetailHeader title="정산하기" onBack={() => router.back()} />
+        <DetailHeader title="정산하기" onBack={handleBackToPlanDetail} />
         <div className="flex h-full items-center justify-center">
           <p className="text-gray-500">정산 내역을 불러오는 중...</p>
         </div>
@@ -142,7 +151,7 @@ export function SettlementView() {
 
   return (
     <AppShell className="bg-[#f9fafb]">
-      <DetailHeader title="정산하기" onBack={() => router.back()} />
+      <DetailHeader title="정산하기" onBack={handleBackToPlanDetail} />
       
       <main className="flex-1 overflow-y-auto pb-32">
         {/* 1. 총 미정산 금액 헤더 - 프리미엄 스타일 */}

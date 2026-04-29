@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { ApiError } from "@/api/client";
 import { Check } from "lucide-react";
 import {
@@ -73,6 +73,7 @@ function ContributionBar({
 }
 
 export function BudgetView() {
+  const router = useRouter();
   const params = useParams<{ planId: string }>();
   const rawPlanId = Array.isArray(params.planId) ? params.planId[0] : params.planId;
   const planId = Number(rawPlanId);
@@ -89,6 +90,10 @@ export function BudgetView() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [savedToastOpen, setSavedToastOpen] = useState(false);
+  const handleBackToPlanDetail = () => {
+    // 플랜 메뉴 하위 화면은 플랜 상세로 고정 복귀합니다.
+    router.push(`/plans/${planId}`);
+  };
 
   const memberColors = useMemo(() => shuffled(PASTEL_COLORS), []);
 
@@ -228,7 +233,7 @@ export function BudgetView() {
 
   return (
     <AppShell className="bg-[#f9fafb]">
-      <DetailHeader title={planTitle} />
+      <DetailHeader title={planTitle} onBack={handleBackToPlanDetail} />
 
       <div className="flex flex-1 flex-col overflow-hidden">
         <div className="flex-1 overflow-y-auto">

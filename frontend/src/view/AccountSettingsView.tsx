@@ -115,7 +115,13 @@ export function AccountSettingsView() {
     <AppShell className="bg-background">
       {/* 상단 네비게이션 */}
       <header className="flex h-[65px] shrink-0 items-center px-5">
-        <button onClick={() => router.back()} className="flex size-8 items-center justify-center text-[#364153]">
+        <button
+          onClick={() => {
+            // 마이페이지 하위 화면은 히스토리 대신 /me로 고정 복귀합니다.
+            router.push("/me");
+          }}
+          className="flex size-8 items-center justify-center text-[#364153]"
+        >
           <ChevronLeft className="size-6" />
         </button>
       </header>

@@ -43,7 +43,13 @@ export function InquiryListView() {
   return (
     <AppShell className="bg-[#f9fafb]">
       <header className="flex h-16 items-center border-b border-[#f3f4f6] bg-white px-5">
-        <button onClick={() => router.back()} className="p-1">
+        <button
+          onClick={() => {
+            // 마이페이지 하위 화면은 히스토리 대신 /me로 고정 복귀합니다.
+            router.push("/me");
+          }}
+          className="p-1"
+        >
           <ChevronLeft className="size-6 text-[#101828]" />
         </button>
         <h1 className="ml-2 text-[18px] font-bold text-[#101828]">문의 내역</h1>

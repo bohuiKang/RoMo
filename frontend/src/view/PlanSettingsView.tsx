@@ -15,6 +15,10 @@ export function PlanSettingsView() {
   const router = useRouter();
   const params = useParams<{ planId: string }>();
   const planId = Number(params.planId);
+  const handleBackToPlanDetail = () => {
+    // 플랜 메뉴 하위 화면은 플랜 상세로 고정 복귀합니다.
+    router.push(`/plans/${planId}`);
+  };
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -102,7 +106,8 @@ export function PlanSettingsView() {
         isPersonalBudgetEnabled: cachedPlan?.personalBudgetEnabled,
         isPublicEditAllowed: cachedPlan?.publicEditAllowed,
       });
-      router.back();
+      // 저장 후에도 플랜 상세로 복귀해 흐름을 고정합니다.
+      router.push(`/plans/${planId}`);
     } finally {
       setSaving(false);
     }
@@ -120,7 +125,7 @@ export function PlanSettingsView() {
   return (
     <>
       <AppShell>
-        <DetailHeader title="설정" />
+        <DetailHeader title="설정" onBack={handleBackToPlanDetail} />
 
         <main className="flex flex-1 flex-col px-5 pb-8 pt-2">
           {loading ? (

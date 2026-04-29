@@ -145,7 +145,7 @@ function formatDateLabel(isoDate: string): string {
 }
 
 function toDateKey(isoDate: string): string {
-  if (!isoDate) {
+  if (!isoDate || isoDate.length < 10) {
     return "unknown";
   }
 

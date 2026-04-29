@@ -115,7 +115,7 @@ export function toExpenseCreateRequest(
     currency: form.currency,
     exchangeRate: form.exchangeRate,
     expenseType: form.expenseType,
-    expenseDate: new Date(form.expenseDate).toISOString(),
+    expenseDate: form.expenseDate.length === 16 ? form.expenseDate + ":00" : form.expenseDate,
 
     receiptUrl: form.receiptUrl,
     locationName: form.locationName.trim() || undefined,
@@ -154,7 +154,7 @@ export function toExpenseUpdateRequest(
     category: form.category as ExpenseUpdateRequest["category"],
     totalAmount: parseAmountInput(form.totalAmount),
     totalDiscountAmount: form.totalDiscountAmount,
-    expenseDate: new Date(form.expenseDate).toISOString(),
+    expenseDate: form.expenseDate.length === 16 ? form.expenseDate + ":00" : form.expenseDate,
     receiptUrl: form.receiptUrl,
     payers: form.payers,
     participants: form.participants,

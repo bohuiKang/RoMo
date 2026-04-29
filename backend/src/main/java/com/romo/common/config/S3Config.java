@@ -1,5 +1,7 @@
 package com.romo.common.config;
 
+import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,6 +17,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 /**
  * S3 연동 설정
  */
+@Slf4j
 @Configuration
 public class S3Config {
 
@@ -24,8 +27,17 @@ public class S3Config {
     @Value("${AWS_ACCESS_KEY:}")
     private String accessKeyId;
 
-    @Value("${AWS_SECRET_ACCESS_KEY:}")
+    @Value("${AWS_SECRET_ACCESS_KEY:${AWS_SECRET_KEY:}}")
     private String secretAccessKey;
+
+    @PostConstruct
+    public void validateConfig() {
+        if (!StringUtils.hasText(accessKeyId) || !StringUtils.hasText(secretAccessKey)) {
+            log.error("AWS 자격 증명 설정이 누락되었습니다! AWS_ACCESS_KEY 및 AWS_SECRET_ACCESS_KEY를 확인하세요.");
+            throw new IllegalStateException("AWS Credentials must be configured");
+        }
+        log.info("AWS S3 설정 로드 완료 (Region: {})", region);
+    }
 
     @Bean
     public S3Client s3Client() {

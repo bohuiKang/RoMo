@@ -48,7 +48,7 @@ container_label_com_docker_compose_service
 | Host Load Average | `node_load1`, `node_load5`, `node_load15` | 운영 서버 load average를 표시합니다. |
 | Host Disk Read/Write Throughput | `node_disk_read_bytes_total`, `node_disk_written_bytes_total` | 운영 서버 디스크 읽기/쓰기 처리량을 표시합니다. |
 | Host File Descriptor Usage | `node_filefd_allocated`, `node_filefd_maximum` | 운영 서버 파일 디스크립터 사용률을 표시합니다. |
-| Service Container Filesystem Usage | `container_fs_usage_bytes` | 주요 서비스 컨테이너의 파일시스템 사용량을 표시합니다. |
+| Service Container Filesystem I/O | `container_fs_reads_bytes_total`, `container_fs_writes_bytes_total` | 주요 서비스 컨테이너의 파일시스템 읽기/쓰기 처리량을 표시합니다. |
 
 ### 지표 의미
 
@@ -145,17 +145,20 @@ container_label_com_docker_compose_service
    - 확인 포인트: 파일 또는 네트워크 소켓 사용량이 한계에 가까워지는지 확인합니다.
    - 이상 징후: 사용률이 높으면 커넥션 누수, 파일 핸들 누수, 과도한 동시 연결을 의심할 수 있습니다.
 
-16. Service Container Filesystem Usage
+16. Service Container Filesystem I/O
 
-   - 의미: 주요 서비스 컨테이너의 파일시스템 사용량을 나타냅니다.
-   - 확인 포인트: 컨테이너별 로그, 임시 파일, 캐시 파일이 쌓이는지 확인합니다.
+   - 의미: 주요 서비스 컨테이너의 파일시스템 읽기/쓰기 처리량을 나타냅니다.
+   - 확인 포인트: 컨테이너별 디스크 read/write가 평소보다 급증하는지 확인합니다.
    - 전제: cAdvisor 지표에 컨테이너 이름 또는 Docker Compose 서비스 라벨이 있어야 합니다.
-   - 이상 징후: 특정 컨테이너 파일시스템 사용량이 계속 증가하면 로그 적재, 임시 파일 미삭제, 대량 파일 처리 문제를 의심할 수 있습니다.
+   - 참고: 현재 cAdvisor 출력에서 `container_fs_usage_bytes`는 컨테이너별 `name`/`image` 라벨 없이 호스트 파일시스템 기준으로만 노출될 수 있어, 서비스 컨테이너 패널에는 `container_fs_reads_bytes_total`, `container_fs_writes_bytes_total`의 rate를 사용합니다.
+   - 이상 징후: 특정 컨테이너 파일시스템 I/O가 급증하면 로그 폭증, Prometheus TSDB 쓰기 증가, 대량 파일 처리, 임시 파일 생성 작업을 의심할 수 있습니다.
 
 ### 참고
 
 `node_exporter`는 운영 서버 자체의 리소스를 확인하기 위한 exporter입니다.
 
 `cAdvisor`는 Docker 컨테이너별 리소스를 확인하기 위한 exporter입니다.
+
+운영 Docker 버전과 cAdvisor 내부 Docker client API 버전이 맞지 않으면 Docker factory 등록이 실패해 컨테이너 이름, 이미지, Docker Compose 라벨이 누락될 수 있습니다. 이 경우 `up{job="cadvisor"}`는 `1`이어도 서비스 컨테이너 패널은 `No data`로 보일 수 있으므로 cAdvisor 로그에서 `Registration of the docker container factory successfully` 여부를 함께 확인합니다.
 
 인프라 계층 대시보드는 장애 원인이 서버 리소스 부족인지, 특정 컨테이너의 리소스 과사용인지 구분하는 데 사용합니다.

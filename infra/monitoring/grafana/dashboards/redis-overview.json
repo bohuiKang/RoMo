@@ -66,10 +66,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 5,
-        "w": 6,
         "x": 0,
-        "y": 0
+        "y": 0,
+        "w": 6,
+        "h": 5
       },
       "id": 1,
       "options": {
@@ -136,10 +136,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 5,
-        "w": 6,
         "x": 6,
-        "y": 0
+        "y": 0,
+        "w": 6,
+        "h": 5
       },
       "id": 2,
       "options": {
@@ -165,7 +165,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "(redis_memory_used_bytes{job=\"redis\"} / redis_memory_max_bytes{job=\"redis\"}) and redis_memory_max_bytes{job=\"redis\"} > 0",
+          "expr": "((redis_memory_used_bytes{job=\"redis\"} / redis_memory_max_bytes{job=\"redis\"}) and redis_memory_max_bytes{job=\"redis\"} > 0) or (redis_memory_used_bytes{job=\"redis\"} * 0)",
           "legendFormat": "memory usage",
           "range": true,
           "refId": "A"
@@ -195,10 +195,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 0
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 5
       },
       "id": 3,
       "options": {
@@ -263,10 +263,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
+        "x": 12,
+        "y": 5,
         "w": 12,
-        "x": 0,
-        "y": 5
+        "h": 8
       },
       "id": 4,
       "options": {
@@ -331,10 +331,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
+        "x": 0,
+        "y": 5,
         "w": 12,
-        "x": 12,
-        "y": 8
+        "h": 8
       },
       "id": 5,
       "options": {
@@ -400,10 +400,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 5,
+        "x": 12,
+        "y": 0,
         "w": 6,
-        "x": 0,
-        "y": 13
+        "h": 5
       },
       "id": 6,
       "options": {
@@ -459,10 +459,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 18,
-        "x": 6,
-        "y": 16
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 8
       },
       "id": 7,
       "options": {
@@ -528,10 +528,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
+        "x": 12,
+        "y": 13,
         "w": 12,
-        "x": 0,
-        "y": 18
+        "h": 8
       },
       "id": 8,
       "options": {

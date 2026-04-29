@@ -170,6 +170,11 @@ export function ExpenseCreateView() {
   const [isOcrReviewOpen, setIsOcrReviewOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{ title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean }>({});
+  const titleSectionRef = useRef<HTMLElement>(null);
+  const totalAmountSectionRef = useRef<HTMLElement>(null);
+  const payerSectionRef = useRef<HTMLElement>(null);
+  const participantSectionRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     return () => {
@@ -495,6 +500,7 @@ export function ExpenseCreateView() {
 
   const handleTotalAmountChange = (value: string) => {
     const nextAmount = onlyDigits(value);
+    if (parseAmountInput(nextAmount) > 0) setFieldErrors((prev) => ({ ...prev, totalAmount: undefined }));
     updateDistribution(nextAmount, selectedPayerIds, selectedParticipantIds, payerAmounts);
   };
 
@@ -503,23 +509,18 @@ export function ExpenseCreateView() {
       ? selectedPayerIds.filter((id) => id !== memberId)
       : [...selectedPayerIds, memberId];
 
-    // 결제자를 선택하면 함께한 사람에도 자동 포함합니다.
-    const nextParticipants = selectedParticipantIds.includes(memberId)
-      ? selectedParticipantIds
-      : [...selectedParticipantIds, memberId];
-
     setSelectedPayerIds(nextSelectedIds);
-    setSelectedParticipantIds(nextParticipants);
-    updateDistribution(form.totalAmount, nextSelectedIds, nextParticipants, payerAmounts);
+    if (nextSelectedIds.length > 0) setFieldErrors((prev) => ({ ...prev, payers: undefined }));
+    updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, payerAmounts);
   };
 
   const handleParticipantToggle = (memberId: number) => {
-    // 함께한 사람 선택 해제는 결제자 선택 상태와 분리해 처리합니다.
     const nextSelectedIds = selectedParticipantIds.includes(memberId)
       ? selectedParticipantIds.filter((id) => id !== memberId)
       : [...selectedParticipantIds, memberId];
 
     setSelectedParticipantIds(nextSelectedIds);
+    if (nextSelectedIds.length > 0) setFieldErrors((prev) => ({ ...prev, participants: undefined }));
     updateDistribution(form.totalAmount, selectedPayerIds, nextSelectedIds);
   };
 
@@ -694,22 +695,33 @@ export function ExpenseCreateView() {
       setFormError("플랜 멤버 정보를 불러오지 못해 지출을 저장할 수 없습니다.");
       return;
     }
-    // 결제자/참여자가 비어 있으면 백엔드 필수 DTO 조건을 만족하지 못하므로 저장을 막습니다.
-    if (selectedPayerIds.length === 0) {
-      setFormError("결제한 사람을 최소 1명 이상 선택해 주세요.");
+
+    const errors: { title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean } = {};
+    if (!form.title.trim()) errors.title = true;
+    if (!form.totalAmount || parseAmountInput(form.totalAmount) <= 0) errors.totalAmount = true;
+    if (selectedPayerIds.length === 0) errors.payers = true;
+    if (selectedParticipantIds.length === 0) errors.participants = true;
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      if (errors.title) {
+        titleSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      } else if (errors.totalAmount) {
+        totalAmountSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      } else if (errors.payers) {
+        payerSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      } else if (errors.participants) {
+        participantSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
       return;
     }
 
-    if (selectedParticipantIds.length === 0) {
-      setFormError("함께한 사람을 최소 1명 이상 선택해 주세요.");
-      return;
-    }
+    setFieldErrors({});
 
     try {
       setIsSubmitting(true);
-      // 최종 저장 직전에 폼 상태를 API 요청 DTO로 변환합니다.
-      // 실제 payload 필드 정합성은 toExpenseCreateRequest에서 검증/매핑합니다.
-      const requestBody = toExpenseCreateRequest(form);
+      const finalForm = { ...form, category: (form.category || "OTHER") as ExpenseCategory };
+      const requestBody = toExpenseCreateRequest(finalForm);
       const response = await createExpense(requestBody);
       console.log("ExpenseCreateResponse", response);
       setFormError(null);
@@ -759,23 +771,28 @@ export function ExpenseCreateView() {
           ) : null}
 
           <section className="flex flex-col gap-3">
-            <p className="text-sm font-medium text-[#364153]">카테고리 <span className="text-[#fb2c36]">*</span></p>
+            <p className="text-sm font-medium text-[#364153]">카테고리</p>
             <CategorySelector value={selectedCategoryUi} onChange={handleCategoryChange} />
           </section>
 
-          <section className="flex flex-col gap-2">
-            <p className="text-sm font-medium text-[#364153]">제목</p>
+          <section ref={titleSectionRef} className="flex flex-col gap-2">
+            <p className="text-sm font-medium text-[#364153]">제목 <span className="text-[#fb2c36]">*</span></p>
             <input
               value={form.title}
               placeholder="예: 저녁 식사"
-              onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))}
-              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
+              onChange={(event) => {
+                const next = event.target.value;
+                if (next.trim()) setFieldErrors((prev) => ({ ...prev, title: undefined }));
+                setForm((prev) => ({ ...prev, title: next }));
+              }}
+              className={`h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8] ${fieldErrors.title ? "ring-2 ring-[#fb2c36]" : ""}`}
             />
+            {fieldErrors.title ? <p className="text-xs text-[#fb2c36]">제목을 입력해 주세요.</p> : null}
           </section>
 
-          <section className="flex flex-col gap-2">
+          <section ref={totalAmountSectionRef} className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-[#364153]">총 금액</p>
+              <p className="text-sm font-medium text-[#364153]">총 금액 <span className="text-[#fb2c36]">*</span></p>
               {originalTotalAmount ? (
                 <p className="text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()})</p>
               ) : null}
@@ -784,10 +801,11 @@ export function ExpenseCreateView() {
               type="text"
               inputMode="numeric"
               value={formatAmountInput(form.totalAmount)}
-              placeholder="40,000"
+              placeholder="예: 40,000"
               onChange={(event) => handleTotalAmountChange(event.target.value)}
-              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
+              className={`h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8] ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
             />
+            {fieldErrors.totalAmount ? <p className="text-xs text-[#fb2c36]">총 금액을 입력해 주세요.</p> : null}
           </section>
 
           <section className="grid grid-cols-2 gap-4">
@@ -812,10 +830,10 @@ export function ExpenseCreateView() {
             </div>
           </section>
 
-          <section className="flex flex-col gap-3">
+          <section ref={payerSectionRef} className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <h2 className="text-[20px] font-bold text-[#101828]">
-                결제한 사람 <span className="text-sm font-medium text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
+                결제한 사람 <span className="text-[#fb2c36]">*</span> <span className="text-sm font-medium text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
               </h2>
               {selectedPayerIds.length > 1 && (
                 <button
@@ -831,13 +849,16 @@ export function ExpenseCreateView() {
               <p className="text-sm text-[#6a7282]">멤버 정보를 불러오는 중입니다.</p>
             ) : null}
             {membersError ? <p className="text-sm text-red-500">{membersError}</p> : null}
-            <PayerSelector
-              members={members}
-              selectedMemberIds={selectedPayerIds}
-              disabled={membersLoading || Boolean(membersError)}
-              showSharedBudget={plan?.sharedBudgetEnabled ?? false}
-              onToggle={handlePayerToggle}
-            />
+            <div className={fieldErrors.payers ? "rounded-2xl outline outline-2 outline-[#fb2c36] p-2" : ""}>
+              <PayerSelector
+                members={members}
+                selectedMemberIds={selectedPayerIds}
+                disabled={membersLoading || Boolean(membersError)}
+                showSharedBudget={plan?.sharedBudgetEnabled ?? false}
+                onToggle={handlePayerToggle}
+              />
+            </div>
+            {fieldErrors.payers ? <p className="text-xs text-[#fb2c36]">결제한 사람을 최소 1명 이상 선택해 주세요.</p> : null}
             {isPayerAmountOpen && (
               <div className="mt-2">
                 <PayerAmountEditor
@@ -864,21 +885,24 @@ export function ExpenseCreateView() {
             )}
           </section>
 
-          <section className="flex flex-col gap-3">
+          <section ref={participantSectionRef} className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-[20px] font-bold text-[#101828]">함께한 사람</h2>
+              <h2 className="text-[20px] font-bold text-[#101828]">함께한 사람 <span className="text-[#fb2c36]">*</span></h2>
               <p className="text-sm text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
             </div>
             {membersLoading ? (
               <p className="text-sm text-[#6a7282]">멤버 정보를 불러오는 중입니다.</p>
             ) : null}
             {membersError ? <p className="text-sm text-red-500">{membersError}</p> : null}
-            <ParticipantSelector
-              members={members}
-              selectedMemberIds={selectedParticipantIds}
-              disabled={membersLoading || Boolean(membersError)}
-              onToggle={handleParticipantToggle}
-            />
+            <div className={fieldErrors.participants ? "rounded-2xl outline outline-2 outline-[#fb2c36] p-2" : ""}>
+              <ParticipantSelector
+                members={members}
+                selectedMemberIds={selectedParticipantIds}
+                disabled={membersLoading || Boolean(membersError)}
+                onToggle={handleParticipantToggle}
+              />
+            </div>
+            {fieldErrors.participants ? <p className="text-xs text-[#fb2c36]">함께한 사람을 최소 1명 이상 선택해 주세요.</p> : null}
           </section>
 
           <section className="flex flex-col gap-3">

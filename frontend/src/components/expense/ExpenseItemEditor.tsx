@@ -91,12 +91,15 @@ export function ExpenseItemEditor({
                 <div className="flex min-w-0 items-center gap-2">
                   {item.isEditingMeta && !readOnly ? (
                     <>
-                      <input
-                        value={item.itemName}
-                        onChange={(event) => onChangeItem(index, "itemName", event.target.value)}
-                        placeholder="항목명"
-                        className="h-8 w-[120px] rounded-[10px] bg-[#f3f3f5] px-2 text-sm text-[#364153] outline-none"
-                      />
+                      <div className="flex flex-col gap-0.5">
+                        <p className="text-[10px] font-medium text-[#364153]">항목명 <span className="text-[#fb2c36]">*</span></p>
+                        <input
+                          value={item.itemName}
+                          onChange={(event) => onChangeItem(index, "itemName", event.target.value)}
+                          placeholder="예: 삼겹살"
+                          className="h-8 w-[120px] rounded-[10px] bg-[#f3f3f5] px-2 text-sm text-[#364153] outline-none"
+                        />
+                      </div>
                       <span className="text-sm text-[#6a7282]">x</span>
                       <input
                         type="number"
@@ -138,21 +141,24 @@ export function ExpenseItemEditor({
                 </button>
               </div>
 
-              <div className="flex items-center justify-between gap-3">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={formatAmountInput(item.totalPrice)}
-                  onChange={(event) => onChangeItem(index, "totalPrice", onlyDigits(event.target.value))}
-                  placeholder="28,000"
-                  className="h-10 w-full rounded-[14px] bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
-                  readOnly={readOnly}
-                />
-                {originalItemAmount ? (
-                  <span className="whitespace-nowrap text-xs text-[#364153]">
-                    (원래 가격: {originalItemAmount.toLocaleString()})
-                  </span>
-                ) : null}
+              <div className="flex flex-col gap-1">
+                {!readOnly && <p className="text-[10px] font-medium text-[#364153]">금액 <span className="text-[#fb2c36]">*</span></p>}
+                <div className="flex items-center justify-between gap-3">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={formatAmountInput(item.totalPrice)}
+                    onChange={(event) => onChangeItem(index, "totalPrice", onlyDigits(event.target.value))}
+                    placeholder="예: 28,000"
+                    className="h-10 w-full rounded-[14px] bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
+                    readOnly={readOnly}
+                  />
+                  {originalItemAmount ? (
+                    <span className="whitespace-nowrap text-xs text-[#364153]">
+                      (원래 가격: {originalItemAmount.toLocaleString()})
+                    </span>
+                  ) : null}
+                </div>
               </div>
 
               <div className="flex items-center justify-between">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getOcrResult, subscribeOcrResult } from "@/api/ocrapi";
 import {
@@ -25,8 +25,10 @@ import {
 } from "@/components/receipt/ReceiptPhotoPreviewDialog";
 import { ReceiptOcrReviewDialog } from "@/components/receipt/ReceiptOcrReviewDialog";
 import { Button } from "@/components/ui/Button";
+import { getPlanMembers } from "@/api/memberapi";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
-import { createInitialExpenseForm, mockExpenseMembers } from "@/mocks/expense.mock";
+import { createInitialExpenseForm } from "@/mocks/expense.mock";
+import { useAuthStore } from "@/stores/auth.store";
 import type {
   ExpenseCategory,
   ExpenseFormState,
@@ -122,17 +124,17 @@ export function ExpenseCreateView() {
   const planId = Number(rawPlanId);
   const safePlanId = Number.isFinite(planId) && planId > 0 ? planId : 0;
 
-  const members = useMemo(() => mockExpenseMembers as ExpenseMemberOption[], []);
-  const defaultMeId = useMemo(
-    () => members.find((member) => member.username === "나")?.memberId ?? members[0]?.memberId,
-    [members],
-  );
+  const { user } = useAuthStore();
+  const [members, setMembers] = useState<ExpenseMemberOption[]>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersError, setMembersError] = useState<string | null>(null);
+  // 실제 플랜 멤버와 로그인 사용자를 매칭한 기본 선택은 최초 1회만 반영해 수동 선택을 보호합니다.
+  const hasInitializedCurrentMemberRef = useRef(false);
 
   const [form, setForm] = useState<ExpenseFormState>(() => createInitialExpenseForm(safePlanId));
   const [selectedCategoryUi, setSelectedCategoryUi] = useState<ExpenseCategoryUiValue | "">("");
-  // 현재 사용자와 플랜 멤버를 매칭할 API가 아직 없어서 mock 기준 "나"를 기본 선택합니다.
-  const [selectedPayerIds, setSelectedPayerIds] = useState<number[]>(() => (defaultMeId ? [defaultMeId] : []));
-  const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>(() => (defaultMeId ? [defaultMeId] : []));
+  const [selectedPayerIds, setSelectedPayerIds] = useState<number[]>([]);
+  const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>([]);
   const [memo, setMemo] = useState("");
   const [isPrivateView, setIsPrivateView] = useState(false);
   const [receiptFileName, setReceiptFileName] = useState<string | null>(null);
@@ -288,6 +290,82 @@ export function ExpenseCreateView() {
       isCancelled = true;
     };
   }, [handleOcrCompleted, handleOcrFailed, safePlanId, startOcrSseSubscription]);
+
+  useEffect(() => {
+    if (!safePlanId) {
+      return;
+    }
+
+    let isCancelled = false;
+
+    const loadPlanMembers = async () => {
+      setMembersLoading(true);
+      setMembersError(null);
+      try {
+        const response = await getPlanMembers(safePlanId);
+        if (isCancelled) {
+          return;
+        }
+
+        const mappedMembers: ExpenseMemberOption[] = response.map((member) => ({
+          memberId: member.memberId,
+          username: member.username?.trim() || `멤버${member.memberId}`,
+          owner: Boolean(member.owner),
+          profileImageUrl: member.profileImageUrl ?? null,
+          userId: member.userId ?? null,
+          memberType: member.memberType,
+        }));
+
+        setMembers(mappedMembers);
+        if (mappedMembers.length === 0) {
+          setMembersError("플랜 멤버가 없어 지출을 저장할 수 없습니다.");
+        }
+      } catch (error) {
+        console.error("플랜 멤버 조회 실패", error);
+        if (!isCancelled) {
+          setMembers([]);
+          setMembersError("플랜 멤버 정보를 불러오지 못했습니다.");
+        }
+      } finally {
+        if (!isCancelled) {
+          setMembersLoading(false);
+        }
+      }
+    };
+
+    void loadPlanMembers();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [safePlanId]);
+
+  useEffect(() => {
+    if (hasInitializedCurrentMemberRef.current) {
+      return;
+    }
+    if (!user || membersLoading || members.length === 0) {
+      return;
+    }
+
+    // 로그인 사용자 userId와 플랜 멤버 userId를 매칭해 기본 결제자/참여자를 1회 초기화합니다.
+    const currentMember = members.find((member) => member.userId === user.userId);
+    if (!currentMember) {
+      return;
+    }
+
+    const defaultMemberId = currentMember.memberId;
+    const timerId = window.setTimeout(() => {
+      setSelectedPayerIds([defaultMemberId]);
+      setSelectedParticipantIds([defaultMemberId]);
+      updateDistribution(form.totalAmount, [defaultMemberId], [defaultMemberId]);
+      hasInitializedCurrentMemberRef.current = true;
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [members, membersLoading, user, form.totalAmount]);
 
   const handleConfirmOcrDraft = (draft: ReceiptOcrDraft) => {
     // OCR 반영 시에도 기존 분담 구조를 유지하고, 선택된 멤버 기준으로만 금액을 재분배합니다.
@@ -516,6 +594,16 @@ export function ExpenseCreateView() {
 
   const handleSubmit = async () => {
     if (isSubmitting) return;
+
+    if (membersLoading) {
+      setFormError("플랜 멤버 정보를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.");
+      return;
+    }
+
+    if (membersError || members.length === 0) {
+      setFormError("플랜 멤버 정보를 불러오지 못해 지출을 저장할 수 없습니다.");
+      return;
+    }
     try {
       setIsSubmitting(true);
       // 최종 저장 직전에 폼 상태를 API 요청 DTO로 변환합니다.
@@ -622,7 +710,16 @@ export function ExpenseCreateView() {
               <h2 className="text-[20px] font-bold text-[#101828]">결제한 사람</h2>
               <p className="text-sm text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
             </div>
-            <PayerSelector members={members} selectedMemberIds={selectedPayerIds} onToggle={handlePayerToggle} />
+            {membersLoading ? (
+              <p className="text-sm text-[#6a7282]">멤버 정보를 불러오는 중입니다.</p>
+            ) : null}
+            {membersError ? <p className="text-sm text-red-500">{membersError}</p> : null}
+            <PayerSelector
+              members={members}
+              selectedMemberIds={selectedPayerIds}
+              disabled={membersLoading || Boolean(membersError)}
+              onToggle={handlePayerToggle}
+            />
           </section>
 
           <section className="flex flex-col gap-3">
@@ -630,7 +727,16 @@ export function ExpenseCreateView() {
               <h2 className="text-[20px] font-bold text-[#101828]">함께한 사람</h2>
               <p className="text-sm text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
             </div>
-            <ParticipantSelector members={members} selectedMemberIds={selectedParticipantIds} onToggle={handleParticipantToggle} />
+            {membersLoading ? (
+              <p className="text-sm text-[#6a7282]">멤버 정보를 불러오는 중입니다.</p>
+            ) : null}
+            {membersError ? <p className="text-sm text-red-500">{membersError}</p> : null}
+            <ParticipantSelector
+              members={members}
+              selectedMemberIds={selectedParticipantIds}
+              disabled={membersLoading || Boolean(membersError)}
+              onToggle={handleParticipantToggle}
+            />
           </section>
 
           <section className="flex flex-col gap-3">

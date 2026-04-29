@@ -3,6 +3,8 @@ export type ExpenseMemberOption = {
   username: string;
   owner: boolean;
   profileImageUrl: string | null;
+  userId?: number | null;
+  memberType?: string;
 };
 
 type PayerSelectorProps = {

@@ -711,6 +711,17 @@ export function ExpenseCreateView() {
       setFormError("플랜 멤버 정보를 불러오지 못해 지출을 저장할 수 없습니다.");
       return;
     }
+    // 결제자/참여자가 비어 있으면 백엔드 필수 DTO 조건을 만족하지 못하므로 저장을 막습니다.
+    if (selectedPayerIds.length === 0) {
+      setFormError("결제한 사람을 최소 1명 이상 선택해 주세요.");
+      return;
+    }
+
+    if (selectedParticipantIds.length === 0) {
+      setFormError("함께한 사람을 최소 1명 이상 선택해 주세요.");
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       // 최종 저장 직전에 폼 상태를 API 요청 DTO로 변환합니다.

@@ -30,9 +30,11 @@ export function PersonalBudgetView() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [isEnabled, setIsEnabled] = useState(false);
   const [budgetInput, setBudgetInput] = useState("");
+  const [initialBudgetInput, setInitialBudgetInput] = useState("");
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [personalBudget, setPersonalBudget] = useState<PersonalBudgetResponse | null>(null);
+  const [savedToastOpen, setSavedToastOpen] = useState(false);
 
   useEffect(() => {
     if (!isValidPlanId) return;
@@ -49,7 +51,9 @@ export function PersonalBudgetView() {
         const hasBudget = response?.budgetAmount != null;
         setIsEnabled(hasBudget);
         setConfirmOpen(!hasBudget);
-        setBudgetInput(hasBudget ? String(response.budgetAmount) : "");
+        const loadedBudgetInput = hasBudget ? String(response.budgetAmount) : "";
+        setBudgetInput(loadedBudgetInput);
+        setInitialBudgetInput(loadedBudgetInput);
         setState("ready");
       } catch {
         if (cancelled) return;
@@ -65,6 +69,13 @@ export function PersonalBudgetView() {
 
   const budgetAmount = parseAmountInput(budgetInput);
   const usageRate = clampPercent(personalBudget?.usageRate ?? null);
+  const hasChanges = budgetInput !== initialBudgetInput;
+
+  useEffect(() => {
+    if (!savedToastOpen) return;
+    const timer = window.setTimeout(() => setSavedToastOpen(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [savedToastOpen]);
 
   async function handleSave() {
     // 비활성/0원 저장을 막아 서버 검증 전에 UX 레벨에서 1차 차단합니다.
@@ -86,7 +97,10 @@ export function PersonalBudgetView() {
       });
       // 저장 직후 화면 수치와 상위 화면 요약이 즉시 갱신되도록 이벤트를 발행합니다.
       setPersonalBudget(updated);
-      setBudgetInput(String(updated.budgetAmount ?? budgetAmount));
+      const updatedBudgetInput = String(updated.budgetAmount ?? budgetAmount);
+      setBudgetInput(updatedBudgetInput);
+      setInitialBudgetInput(updatedBudgetInput);
+      setSavedToastOpen(true);
       window.dispatchEvent(new CustomEvent("plan-budget-saved", { detail: { planId } }));
     } catch (error) {
       const message = error instanceof Error ? error.message : "개인 예산 저장에 실패했습니다.";
@@ -167,11 +181,11 @@ export function PersonalBudgetView() {
                 <button
                   type="button"
                   onClick={handleSave}
-                  disabled={saving || !isEnabled}
+                  disabled={saving || !isEnabled || !hasChanges}
                   className="flex h-14 w-full items-center justify-center gap-2 rounded-[16px] bg-[#55d2c3] text-[16px] font-semibold text-white transition hover:brightness-95 disabled:opacity-50"
                 >
                   <Check className="size-5" strokeWidth={2.5} />
-                  {saving ? "저장 중..." : "저장하기"}
+                  {saving ? "저장 중..." : initialBudgetInput ? "변경사항 저장" : "등록하기"}
                 </button>
               </div>
             </div>
@@ -195,6 +209,12 @@ export function PersonalBudgetView() {
           setConfirmOpen(false);
         }}
       />
+
+      {savedToastOpen && (
+        <div className="pointer-events-none fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-[12px] bg-[#101828] px-4 py-2 text-[13px] font-medium text-white shadow-lg">
+          저장되었습니다.
+        </div>
+      )}
     </>
   );
 }

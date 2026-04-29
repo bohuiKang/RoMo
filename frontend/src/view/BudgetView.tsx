@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { Check } from "lucide-react";
 import {
   createPlanBudget,
@@ -72,7 +72,6 @@ function ContributionBar({
 }
 
 export function BudgetView() {
-  const router = useRouter();
   const params = useParams<{ planId: string }>();
   const rawPlanId = Array.isArray(params.planId) ? params.planId[0] : params.planId;
   const planId = Number(rawPlanId);
@@ -84,8 +83,11 @@ export function BudgetView() {
   const [totalBudget, setTotalBudget] = useState("");
   const [members, setMembers] = useState<PlanMember[]>([]);
   const [memberBudgets, setMemberBudgets] = useState<Record<string, string>>({});
+  const [initialTotalBudget, setInitialTotalBudget] = useState("");
+  const [initialMemberBudgets, setInitialMemberBudgets] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [savedToastOpen, setSavedToastOpen] = useState(false);
 
   const memberColors = useMemo(() => shuffled(PASTEL_COLORS), []);
 
@@ -140,6 +142,8 @@ export function BudgetView() {
         }
 
         setMemberBudgets(initialBudgets);
+        setInitialTotalBudget(budget?.totalBudget != null ? String(budget.totalBudget) : "");
+        setInitialMemberBudgets(initialBudgets);
         setStatus("ready");
       } catch {
         if (!cancelled) setStatus("error");
@@ -159,6 +163,17 @@ export function BudgetView() {
   );
   const hasAnyContribution = allocatedSum > 0;
   const isAllocationValid = !hasAnyContribution || allocatedSum === totalNum;
+  const hasBudgetChanged = totalBudget !== initialTotalBudget;
+  const hasContributionChanged = members.some(
+    (member) => (memberBudgets[member.id] ?? "") !== (initialMemberBudgets[member.id] ?? ""),
+  );
+  const hasChanges = hasBudgetChanged || hasContributionChanged;
+
+  useEffect(() => {
+    if (!savedToastOpen) return;
+    const timer = window.setTimeout(() => setSavedToastOpen(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [savedToastOpen]);
 
   function handleEqualDistribution() {
     if (totalNum <= 0 || members.length === 0) return;
@@ -199,8 +214,11 @@ export function BudgetView() {
         await updatePlanBudget(planId, { budgetAmount: totalNum, contributions });
       }
 
+      setIsCreateMode(false);
+      setInitialTotalBudget(String(totalNum));
+      setInitialMemberBudgets({ ...memberBudgets });
+      setSavedToastOpen(true);
       window.dispatchEvent(new CustomEvent("plan-budget-saved", { detail: { planId } }));
-      router.back();
     } catch {
       setSaveError("저장에 실패했습니다. 다시 시도해주세요.");
     } finally {
@@ -337,14 +355,20 @@ export function BudgetView() {
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving || status !== "ready"}
+            disabled={saving || status !== "ready" || !hasChanges}
             className="flex h-14 w-full items-center justify-center gap-2 rounded-[16px] bg-[#55d2c3] text-[16px] font-semibold text-white transition hover:brightness-95 disabled:opacity-50"
           >
             <Check className="size-5" strokeWidth={2.5} />
-            저장하기
+            {saving ? "저장 중..." : isCreateMode ? "등록하기" : "변경사항 저장"}
           </button>
         </div>
       </div>
+
+      {savedToastOpen && (
+        <div className="pointer-events-none fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-[12px] bg-[#101828] px-4 py-2 text-[13px] font-medium text-white shadow-lg">
+          저장되었습니다.
+        </div>
+      )}
     </AppShell>
   );
 }

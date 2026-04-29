@@ -730,7 +730,10 @@ export function ExpenseCreateView() {
       const response = await createExpense(requestBody);
       console.log("ExpenseCreateResponse", response);
       setFormError(null);
-      router.push(`/plans/${form.planId}`);
+      router.back();
+      // setTimeout을 통해 뒤로 가기가 완료된 후 새 데이터를 불러올 수 있도록 페이지를 새로고침(또는 포커스 유도)할 수 있으나,
+      // 일반적으로 Next.js App Router에서는 router.refresh()를 조합하면 도움이 됩니다.
+      router.refresh();
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "지출 저장에 실패했습니다.");
     } finally {

@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.*;
 /**
  * 예산 관리 컨트롤러
  */
-@Tag(name = "Budget", description = "예산 관리 API (TRAVEL 플랜 전용)")
+@Tag(name = "Budget", description = "예산 관리 API")
 @RestController
 @RequestMapping("/api/plans/{planId}/budget")
 @RequiredArgsConstructor
@@ -41,7 +41,7 @@ public class BudgetController {
     }
 
     @Operation(summary = "예산 등록", description = "특정 플랜에 새로운 예산을 최초 등록합니다. " +
-            "**[권한: Owner] [플랜타입: TRAVEL]** " +
+            "**[권한: Owner]** " +
             "이미 예산이 등록된 경우 409 에러가 발생하며, 수정은 PATCH를 사용해야 합니다.")
     @PostMapping
     public ResponseEntity<ApiResponse<Void>> createBudget(
@@ -79,8 +79,8 @@ public class BudgetController {
     }
 
     @Operation(summary = "예산 수정", description = "기존 예산 금액을 새로운 금액으로 덮어씁니다(Overwrite). " +
-            "**[권한: Owner] [플랜타입: TRAVEL]** " +
-            "등록된 예산이 없는 경우 404 에러가 발생합니다.")
+            "**[권한: Owner]** " +
+            "등록된 예산이 없는 경우 404 에러가 발생.")
     @PatchMapping
     public ResponseEntity<ApiResponse<Void>> updateBudget(
             Authentication authentication,

@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { ChevronLeft, Plus, MessageCircle, Clock, CheckCircle2, ChevronRight } from "lucide-react";
 
 import { AppShell } from "@/components/layout/AppShell";
-import { getMyInquiries, type InquiryListItem } from "@/api/inquiryapi";
+import { getMyInquiries, type InquiryListItem, type InquiryDetail } from "@/api/inquiryapi";
 import { cn } from "@/lib/utils/cn";
 export function InquiryListView() {
   const router = useRouter();
   const [inquiries, setInquiries] = useState<InquiryListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedInquiry, setSelectedInquiry] = useState<any | null>(null);
+  const [selectedInquiry, setSelectedInquiry] = useState<InquiryDetail | null>(null);
   const [isDetailLoading, setIsDetailLoading] = useState(false);
 
   useEffect(() => {

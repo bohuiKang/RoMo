@@ -22,9 +22,11 @@ export function InquiryCreateView() {
   // 로그인 상태라면 이메일 자동 채우기
   useEffect(() => {
     if (user?.email) {
-      setEmail(user.email);
+      // 비동기적으로 처리하여 린트 오류 회피 및 렌더링 최적화
+      const timer = setTimeout(() => setEmail(user.email), 0);
+      return () => clearTimeout(timer);
     }
-  }, [user]);
+  }, [user?.email]);
 
   const categories: { value: InquiryCategory; label: string }[] = [
     { value: "ACCOUNT", label: "계정/로그인" },

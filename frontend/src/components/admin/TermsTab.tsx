@@ -34,23 +34,16 @@ export function TermsTab({ setError, setNotice }: TermsTabProps) {
   const [termForm, setTermForm] = useState<AdminTermPayload>(emptyTermForm);
   const [isBusy, setIsBusy] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
-
-  const runAction = async (action: () => Promise<void>) => {
-    setError(null);
-    setNotice(null);
-    setIsBusy(true);
-    try {
-      await action();
-    } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "작업에 실패했습니다.");
-    } finally {
-      setIsBusy(false);
-    }
-  };
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
 
   const loadTerms = async () => {
-    const response = await getAdminTerms();
-    setTerms(response);
+    try {
+      const response = await getAdminTerms();
+      setTerms(response);
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "약관 데이터를 불러오지 못했습니다.");
+    }
   };
 
   useEffect(() => {
@@ -72,6 +65,19 @@ export function TermsTab({ setError, setNotice }: TermsTabProps) {
       cancelled = true;
     };
   }, [setError]);
+
+  const runAction = async (action: () => Promise<void>) => {
+    setError(null);
+    setNotice(null);
+    setIsBusy(true);
+    try {
+      await action();
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "작업에 실패했습니다.");
+    } finally {
+      setIsBusy(false);
+    }
+  };
 
   const beginEditTerm = (term: AdminTerm) => {
     setEditingTermId(term.id);
@@ -97,68 +103,6 @@ export function TermsTab({ setError, setNotice }: TermsTabProps) {
     setTermForm(emptyTermForm);
   };
 
-  if (isFormOpen) {
-    return (
-      <section className="space-y-4">
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={closeForm} className="h-8 w-8 p-0">
-            <ChevronLeft size={20} />
-          </Button>
-          <h2 className="text-lg font-bold text-[#101828]">{editingTermId ? "약관 수정" : "약관 추가"}</h2>
-        </div>
-        <Card className="p-4 space-y-3">
-          <Input value={termForm.title} onChange={(e) => setTermForm((p) => ({ ...p, title: e.target.value }))} placeholder="약관 제목" />
-          <Input value={termForm.version} onChange={(e) => setTermForm((p) => ({ ...p, version: e.target.value }))} placeholder="버전 (예: v1.0)" />
-          <textarea
-            value={termForm.content}
-            onChange={(e) => setTermForm((p) => ({ ...p, content: e.target.value }))}
-            className="min-h-40 w-full rounded-[var(--radius-md)] border border-border bg-background px-4 py-3 text-sm outline-none resize-none focus:border-primary"
-            placeholder="약관 본문 내용을 입력하세요"
-          />
-          <div className="flex items-center justify-between py-1 px-1">
-            <span className="text-sm font-medium text-[#344054]">필수 동의 약관</span>
-            <Switch
-              checked={termForm.isRequired}
-              onCheckedChange={(checked: boolean) => setTermForm((p) => ({ ...p, isRequired: checked }))}
-            />
-          </div>
-          <div className="flex items-center justify-between py-1 px-1">
-            <span className="text-sm font-medium text-[#344054]">활성 상태 (가입 시 노출)</span>
-            <Switch
-              checked={termForm.isActive}
-              onCheckedChange={(checked: boolean) => setTermForm((p) => ({ ...p, isActive: checked }))}
-            />
-          </div>
-        </Card>
-        <div className="flex gap-2 pt-2">
-          <Button
-            type="button"
-            className="flex-1"
-            disabled={isBusy}
-            onClick={() =>
-              void runAction(async () => {
-                if (editingTermId) {
-                  await updateAdminTerm(editingTermId, termForm);
-                  setNotice("약관을 수정했습니다.");
-                } else {
-                  await createAdminTerm(termForm);
-                  setNotice("약관을 추가했습니다.");
-                }
-                closeForm();
-                await loadTerms();
-              })
-            }
-          >
-            {editingTermId ? "수정 완료" : "추가 완료"}
-          </Button>
-        </div>
-      </section>
-    );
-  }
-
-  const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
-
   const filteredTerms = terms.filter(term => {
     const matchesSearch = term.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
                          term.content.toLowerCase().includes(searchTerm.toLowerCase());
@@ -182,7 +126,7 @@ export function TermsTab({ setError, setNotice }: TermsTabProps) {
         </div>
 
         <Card className="border-[#f3f4f6] bg-white p-6 shadow-sm ring-1 ring-black/5 space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-5">
             <div className="space-y-2">
               <label className="text-[13px] font-bold text-[#344054] ml-1">약관 제목</label>
               <Input 
@@ -213,7 +157,7 @@ export function TermsTab({ setError, setNotice }: TermsTabProps) {
             />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 pt-2">
+          <div className="flex flex-col gap-3 pt-2">
             <div className="flex items-center justify-between rounded-[14px] bg-[#f9fafb] p-4 border border-[#f3f4f6]">
               <div>
                 <p className="text-[14px] font-bold text-[#101828]">필수 여부</p>
@@ -275,8 +219,8 @@ export function TermsTab({ setError, setNotice }: TermsTabProps) {
     <section className="space-y-6">
       <div className="space-y-4">
         {/* 검색 및 추가 버튼 */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
+        <div className="flex w-full items-center gap-3">
+          <div className="relative flex-1 min-w-0">
             <Input
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -290,7 +234,7 @@ export function TermsTab({ setError, setNotice }: TermsTabProps) {
           </div>
           <Button 
             type="button" 
-            className="h-12 rounded-[16px] px-6 font-bold shadow-md shadow-primary/10 transition-all hover:scale-[1.02]" 
+            className="h-12 shrink-0 rounded-[16px] px-5 font-bold shadow-md shadow-primary/10 transition-all hover:scale-[1.02]" 
             onClick={beginAddTerm}
           >
             새 약관 추가
@@ -307,7 +251,7 @@ export function TermsTab({ setError, setNotice }: TermsTabProps) {
             <button
               key={tab.value}
               type="button"
-              onClick={() => setStatusFilter(tab.value as any)}
+              onClick={() => setStatusFilter(tab.value as "ALL" | "ACTIVE" | "INACTIVE")}
               className={cn(
                 "flex items-center justify-center rounded-[12px] py-2.5 text-[14px] font-bold transition-all",
                 statusFilter === tab.value

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera } from "lucide-react";
 import { getMyProfile, onboardUser, uploadProfileImage } from "@/api/userapi";
@@ -9,7 +9,6 @@ import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthSelect } from "@/components/auth/AuthSelect";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
-import { cn } from "@/lib/utils/cn";
 import { validateImageFile, compressImageWithFallback } from "@/lib/utils/imageUtils";
 import type { UserProfile } from "@/types/user";
 
@@ -54,7 +53,10 @@ export function ProfileSetupForm() {
   const [username, setUsername] = useState("");
   const [bankName, setBankName] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
-  const [currentImageUrl, setCurrentImageUrl] = useState<string | null>(null);
+  // 백엔드 전송용 (S3 key 또는 초기 프로필 URL)
+  const [currentImageKey, setCurrentImageKey] = useState<string | null>(null);
+  // Avatar 표시용 (blob URL 또는 presigned URL)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -74,7 +76,8 @@ export function ProfileSetupForm() {
         setUsername(resolveInitialUsername(nextProfile));
         setBankName(nextProfile.bankName ?? "");
         setAccountNumber(nextProfile.accountNumber ?? "");
-        setCurrentImageUrl(nextProfile.profileImageUrl ?? null);
+        setCurrentImageKey(nextProfile.profileImageUrl ?? null);
+        setPreviewUrl(nextProfile.profileImageUrl ?? null);
       } catch (error) {
         if (isMounted) {
           setErrorMessage(error instanceof Error ? error.message : "프로필을 불러오지 못했습니다.");
@@ -93,8 +96,6 @@ export function ProfileSetupForm() {
     };
   }, []);
 
-  const socialImageUrl = profile?.profileImageUrl ?? null;
-  const canUseSocialImage = Boolean(socialImageUrl);
   const trimmedUsername = username.trim();
   const isUsernameValid =
     trimmedUsername.length > 0 && trimmedUsername.length <= USERNAME_MAX_LENGTH;
@@ -125,7 +126,7 @@ export function ProfileSetupForm() {
     try {
       await onboardUser({
         username: trimmedUsername,
-        profileImageUrl: currentImageUrl,
+        profileImageUrl: currentImageKey,
         bankName: trimmedBankName || undefined,
         accountNumber: trimmedAccountNumber || undefined,
       });
@@ -150,16 +151,21 @@ export function ProfileSetupForm() {
     }
 
     const seq = ++compressionSeqRef.current;
+    // 업로드 완료 전에도 즉시 미리보기
+    const localUrl = URL.createObjectURL(file);
+    const previousPreviewUrl = previewUrl;
+    setPreviewUrl(localUrl);
     setIsSubmitting(true);
     try {
       const fileToUpload = await compressImageWithFallback(file);
       if (seq !== compressionSeqRef.current) return;
-      const result = await uploadProfileImage(fileToUpload);
-      const imageUrl = typeof result === "string" ? result : (result as { data: string }).data;
-      setCurrentImageUrl(imageUrl);
+      const key = await uploadProfileImage(fileToUpload);
+      if (seq !== compressionSeqRef.current) return;
+      setCurrentImageKey(typeof key === "string" ? key : (key as { data: string }).data);
     } catch (error) {
       if (seq !== compressionSeqRef.current) return;
       setErrorMessage(error instanceof Error ? error.message : "이미지 업로드에 실패했습니다.");
+      setPreviewUrl(previousPreviewUrl);
       console.error(error);
     } finally {
       if (seq === compressionSeqRef.current) setIsSubmitting(false);
@@ -183,7 +189,7 @@ export function ProfileSetupForm() {
         <div className="relative">
           <Avatar
             name={trimmedUsername || profile.email}
-            imageUrl={currentImageUrl ?? undefined}
+            imageUrl={previewUrl ?? undefined}
             size="lg"
             className="size-32 text-4xl shadow-sm"
           />
@@ -201,19 +207,19 @@ export function ProfileSetupForm() {
             />
           </label>
         </div>
-        
+
         <div className="mt-4 flex gap-3">
           <button
             type="button"
-            onClick={() => setCurrentImageUrl(null)}
+            onClick={() => { setCurrentImageKey(null); setPreviewUrl(null); }}
             className="text-xs text-[#6a7282] underline underline-offset-4 hover:text-[#364153]"
           >
             기본 이미지로 변경
           </button>
-          {profile.profileImageUrl && currentImageUrl !== profile.profileImageUrl && (
+          {profile.profileImageUrl && currentImageKey !== profile.profileImageUrl && (
             <button
               type="button"
-              onClick={() => setCurrentImageUrl(profile.profileImageUrl)}
+              onClick={() => { setCurrentImageKey(profile.profileImageUrl); setPreviewUrl(profile.profileImageUrl); }}
               className="text-xs text-primary underline underline-offset-4"
             >
               소셜 사진으로 복구

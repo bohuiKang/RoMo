@@ -33,7 +33,10 @@ export function ReceiptScanButton({
   const [isMobile, setIsMobile] = useState(false);
 
   useEffect(() => {
-    setIsMobile(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+    setIsMobile(
+      /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        (/Mac/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1),
+    );
   }, []);
 
   // 카메라 촬영용 input입니다.
@@ -60,30 +63,13 @@ export function ReceiptScanButton({
   };
 
   const handleOpenCamera = () => {
-    const isMobileDevice =
-      typeof window !== "undefined" &&
-      /Android|iPhone|iPad|iPod/i.test(window.navigator.userAgent);
-
-    // 모바일 브라우저에서는 기존 file input + capture 방식으로 카메라 앱 실행을 유도합니다.
-    if (isMobileDevice) {
+    if (isMobile) {
+      // 모바일/태블릿에서는 capture="environment"로 카메라 앱 실행을 유도합니다.
       cameraInputRef.current?.click();
       return;
     }
 
-    const canUseWebcam =
-      typeof navigator !== "undefined" &&
-      typeof navigator.mediaDevices?.getUserMedia === "function";
-
-    // 데스크톱 브라우저에서는 추후 getUserMedia 기반 웹캠 모달을 연결할 수 있습니다.
-    if (canUseWebcam) {
-      // TODO: 추후 데스크톱 웹캠 촬영 모달을 열도록 연결합니다.
-      // 예: setWebcamCaptureOpen(true);
-      // 현재 작업 범위에서는 웹캠 모달을 구현하지 않으므로 기존 input fallback을 사용합니다.
-      cameraInputRef.current?.click();
-      return;
-    }
-
-    // getUserMedia를 지원하지 않는 환경에서는 기존 file input 방식으로 fallback 처리합니다.
+    // TODO: 추후 데스크톱 웹캠 촬영 모달을 열도록 연결합니다.
     cameraInputRef.current?.click();
   };
 

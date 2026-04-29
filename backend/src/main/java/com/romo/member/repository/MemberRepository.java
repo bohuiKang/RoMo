@@ -4,6 +4,7 @@ import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -35,6 +36,15 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     boolean existsByPlanIdAndUserIdAndStatus(Long planId, Long userId, MemberStatus status);
 
     long countByPlanIdAndStatus(Long planId, MemberStatus status);
+
+    @Query("""
+            select m.planId, count(m)
+            from Member m
+            where m.planId in :planIds
+              and m.status = com.romo.member.entity.MemberStatus.ACTIVE
+            group by m.planId
+            """)
+    List<Object[]> countActiveMembersByPlanIds(@Param("planIds") List<Long> planIds);
 
     void deleteByPlanId(Long planId);
 

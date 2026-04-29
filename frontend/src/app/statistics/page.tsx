@@ -1,10 +1,10 @@
 import { AuthGuard } from "@/components/auth/AuthGuard";
-import { PlaceholderPage } from "@/components/common/PlaceholderPage";
+import { StatisticsView } from "@/view/StatisticsView";
 
 export default function StatisticsPage() {
   return (
     <AuthGuard>
-      <PlaceholderPage title="통계" />
+      <StatisticsView />
     </AuthGuard>
   );
 }

@@ -1,8 +1,8 @@
 export type StatisticsCategory = {
   category: string | null;
   categoryDisplayName: string;
-  amount: number;
-  percentage: number;
+  amount: number | string;
+  percentage: number | string;
 };
 
 export type StatisticsPlan = {
@@ -11,11 +11,11 @@ export type StatisticsPlan = {
   type: string | null;
   memberCount: number;
   status: string | null;
-  amount: number;
+  amount: number | string;
 };
 
 export type OverallStatisticsResponse = {
-  totalSpentAmount: number;
+  totalSpentAmount: number | string;
   totalPlanCount: number;
   completedPlanCount: number;
   activePlanCount: number;

@@ -25,10 +25,19 @@ function formatWon(value: number) {
 }
 
 function toNumber(value: unknown) {
-  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : 0;
+  }
+
+  if (typeof value === "string") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  return 0;
 }
 
-function sortByAmountDesc<T extends { amount: number }>(items: T[]) {
+function sortByAmountDesc<T extends { amount: unknown }>(items: T[]) {
   return [...items].sort((a, b) => toNumber(b.amount) - toNumber(a.amount));
 }
 

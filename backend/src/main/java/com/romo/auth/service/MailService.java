@@ -25,7 +25,7 @@ public class MailService {
     /**
      * [회원가입 인증 코드 메일 발송]
      */
-    @Async
+    @Async("taskExecutor")
     public void sendVerificationCode(String to, String code) {
         processAndSendCodeMail(to, "[RoMo] 회원가입 인증 코드", "회원가입 인증 코드",
                 "RoMo에 오신 것을 환영합니다!<br>아래 인증 코드를 입력하여 회원가입을 완료해 주세요.", code);
@@ -34,7 +34,7 @@ public class MailService {
     /**
      * [비밀번호 재설정 인증 코드 메일 발송]
      */
-    @Async
+    @Async("taskExecutor")
     public void sendResetCode(String to, String code) {
         processAndSendCodeMail(to, "[RoMo] 비밀번호 재설정 인증 코드", "비밀번호 재설정",
                 "비밀번호 재설정을 위한 인증 코드입니다.", code);
@@ -43,7 +43,7 @@ public class MailService {
     /**
      * [임시 비밀번호 메일 발송]
      */
-    @Async
+    @Async("taskExecutor")
     public void sendTemporaryPassword(String to, String tempPassword) {
         processAndSendCodeMail(to, "[RoMo] 임시 비밀번호 발급 안내", "임시 비밀번호 발급",
                 "비밀번호가 초기화되었습니다.<br>아래 임시 비밀번호로 로그인하신 후, 반드시 비밀번호를 변경해 주세요.", tempPassword);
@@ -65,7 +65,7 @@ public class MailService {
     /**
      * [문의 답변 알림 메일 발송]
      */
-    @Async
+    @Async("taskExecutor")
     public void sendInquiryAnswerNotification(String to, String question, String answer) {
         String subject = "[RoMo] 문의하신 내용에 대한 답변이 등록되었습니다.";
 

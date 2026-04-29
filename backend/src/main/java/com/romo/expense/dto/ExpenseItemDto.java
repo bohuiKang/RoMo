@@ -1,6 +1,7 @@
 package com.romo.expense.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -42,5 +43,6 @@ public class ExpenseItemDto {
     private BigDecimal unitPrice;
 
     @Schema(description = "항목별 참여자 및 분담 금액 리스트")
+    @Valid
     private java.util.List<ItemParticipantDto> participants;
 }

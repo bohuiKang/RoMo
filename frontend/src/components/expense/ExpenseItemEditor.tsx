@@ -1,4 +1,5 @@
-import { Pencil, X } from "lucide-react";
+import { useState } from "react";
+import { Info, Pencil, X } from "lucide-react";
 import { ExpenseItemParticipantAmountEditor } from "@/components/expense/ExpenseItemParticipantAmountEditor";
 import type { ExpenseMemberOption } from "@/components/expense/PayerSelector";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
@@ -35,6 +36,9 @@ export function ExpenseItemEditor({
   onRemoveItem,
   onChangeItem,
 }: ExpenseItemEditorProps) {
+  const [hoveredDiscountInfoIndex, setHoveredDiscountInfoIndex] = useState<number | null>(null);
+  const [pinnedDiscountInfoIndex, setPinnedDiscountInfoIndex] = useState<number | null>(null);
+
   const toggleItemParticipant = (item: ExpenseItemFormDto, index: number, memberId: number) => {
     if (readOnly) {
       return;
@@ -141,7 +145,7 @@ export function ExpenseItemEditor({
                   value={formatAmountInput(item.totalPrice)}
                   onChange={(event) => onChangeItem(index, "totalPrice", onlyDigits(event.target.value))}
                   placeholder="28,000"
-                  className="h-10 w-full rounded-[14px] bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+                  className="h-10 w-full rounded-[14px] bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
                   readOnly={readOnly}
                 />
                 {originalItemAmount ? (
@@ -197,11 +201,37 @@ export function ExpenseItemEditor({
                     onChangeItem(index, "participantAmounts", nextAmounts);
                   }}
                   onSplitEvenly={() => splitItemAmountEvenly(item, index)}
+                  readOnly={readOnly}
                 />
               ) : null}
 
               <div className="flex flex-col gap-2">
-                <p className="text-sm font-medium text-[#364153]">할인 금액</p>
+                <div className="flex items-center gap-1">
+                  <p className="text-sm font-medium text-[#364153]">항목 할인 금액</p>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onMouseEnter={() => setHoveredDiscountInfoIndex(index)}
+                      onMouseLeave={() => setHoveredDiscountInfoIndex(null)}
+                      onClick={() =>
+                        setPinnedDiscountInfoIndex((current) => (current === index ? null : index))
+                      }
+                      className="flex items-center text-[#9aa1ae]"
+                      aria-label="항목 할인 금액 안내"
+                    >
+                      <Info className="size-3.5" />
+                    </button>
+                    {(hoveredDiscountInfoIndex === index || pinnedDiscountInfoIndex === index) && (
+                      <div className="absolute left-0 top-6 z-10 w-64 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
+                        <p className="mb-1 font-bold">항목 할인은 이렇게 계산돼요</p>
+                        <p className="leading-relaxed opacity-90">
+                          위 항목 금액은 실제 결제된 할인 후 금액으로 입력하고, 할인 금액은 할인 전 원래 항목 금액을 보여주기 위해 사용돼요.
+                        </p>
+                        <div className="absolute -top-1 left-1.5 size-2 rotate-45 bg-[#364153]" />
+                      </div>
+                    )}
+                  </div>
+                </div>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -213,7 +243,7 @@ export function ExpenseItemEditor({
                       Number(onlyDigits(event.target.value) || "0"),
                     )
                   }
-                  className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+                  className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
                   readOnly={readOnly}
                 />
               </div>

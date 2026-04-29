@@ -6,5 +6,6 @@ package com.romo.plan.entity;
 public enum PlanType {
     TRAVEL,       // 여행
     DAY_PROMISE,  // 당일 약속
-    MEETING       // 모임
+    MEETING,      // 모임
+    OTHER         // 기타
 }

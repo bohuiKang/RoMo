@@ -4,7 +4,7 @@ export const mockPlans: PlanSummaryResponse[] = [
   {
     planId: 1,
     title: "우당탕탕 바보들의 바보여행",
-    thumbnail: "/images/plans/sample-trip.jpg",
+    thumbnail: "/images/default-plan.svg",
     type: "TRAVEL",
     totalBudget: 3000000,
     totalSpent: 1840200,
@@ -15,7 +15,7 @@ export const mockPlans: PlanSummaryResponse[] = [
   {
     planId: 2,
     title: "결혼하면 배신, 벌금 1조",
-    thumbnail: "/images/plans/sample-group.jpg",
+    thumbnail: "/images/default-plan.svg",
     type: "DAY_PROMISE",
     totalBudget: undefined,
     totalSpent: 240200,
@@ -26,7 +26,7 @@ export const mockPlans: PlanSummaryResponse[] = [
   {
     planId: 3,
     title: "우아하고 품격있는 공주들의 파티",
-    thumbnail: "/images/plans/sample-party.jpg",
+    thumbnail: "/images/default-plan.svg",
     type: "MEETING",
     totalBudget: 1000000,
     totalSpent: 200,

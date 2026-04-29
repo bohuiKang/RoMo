@@ -783,7 +783,7 @@ export function ExpenseCreateView() {
               value={form.title}
               placeholder="예: 저녁 식사"
               onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))}
-              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
             />
           </section>
 
@@ -800,7 +800,7 @@ export function ExpenseCreateView() {
               value={formatAmountInput(form.totalAmount)}
               placeholder="40,000"
               onChange={(event) => handleTotalAmountChange(event.target.value)}
-              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
             />
           </section>
 
@@ -821,7 +821,7 @@ export function ExpenseCreateView() {
                 value={form.locationName}
                 placeholder="예: 명동 성심당"
                 onChange={(event) => setForm((prev) => ({ ...prev, locationName: event.target.value }))}
-                className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+                className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
               />
             </div>
           </section>
@@ -942,7 +942,7 @@ export function ExpenseCreateView() {
               value={formatAmountInput(String(form.totalDiscountAmount || ""))}
               placeholder="할인 전 전체 금액 (원)"
               onChange={(event) => setForm((prev) => ({ ...prev, totalDiscountAmount: Number(onlyDigits(event.target.value) || "0") }))}
-              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
             />
           </section>
 
@@ -952,7 +952,7 @@ export function ExpenseCreateView() {
               value={memo}
               placeholder="메모를 입력하세요"
               onChange={(event) => setMemo(event.target.value)}
-              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
             />
           </section>
 

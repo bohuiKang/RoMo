@@ -64,7 +64,7 @@ export function PlanCreateView() {
     [OWNER_ID]: "",
   });
   const [allowPersonalExpense, setAllowPersonalExpense] = useState(true);
-  const [allowLinkAccess, setAllowLinkAccess] = useState(false);
+  const [allowLinkAccess, setAllowLinkAccess] = useState(true);
 
   // ── 멤버 관련 핸들러 ──────────────────────────────
 

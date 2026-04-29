@@ -157,22 +157,25 @@ export function ExpenseCreateView() {
     };
   }, []);
 
-  const updateDistribution = (
-    nextTotalAmount: ExpenseFormState["totalAmount"],
-    nextPayerIds: number[],
-    nextParticipantIds: number[],
-  ) => {
-    // 총 금액 변경 시 결제한 사람/함께한 사람 분담 금액을 동일한 규칙으로 다시 계산합니다.
-    const totalAmount = toNumberAmount(nextTotalAmount);
-    const nextPayers: ExpensePayerDto[] = splitAmount(totalAmount, nextPayerIds);
-    const nextParticipants: ExpenseParticipantDto[] = splitAmount(totalAmount, nextParticipantIds);
-    setForm((prev) => ({
-      ...prev,
-      totalAmount: nextTotalAmount,
-      payers: nextPayers,
-      participants: nextParticipants,
-    }));
-  };
+  const updateDistribution = useCallback(
+    (
+      nextTotalAmount: ExpenseFormState["totalAmount"],
+      nextPayerIds: number[],
+      nextParticipantIds: number[],
+    ) => {
+      // 총 금액 변경 시 결제한 사람/함께한 사람 분담 금액을 동일한 규칙으로 다시 계산합니다.
+      const totalAmount = toNumberAmount(nextTotalAmount);
+      const nextPayers: ExpensePayerDto[] = splitAmount(totalAmount, nextPayerIds);
+      const nextParticipants: ExpenseParticipantDto[] = splitAmount(totalAmount, nextParticipantIds);
+      setForm((prev) => ({
+        ...prev,
+        totalAmount: nextTotalAmount,
+        payers: nextPayers,
+        participants: nextParticipants,
+      }));
+    },
+    [],
+  );
 
   const handleOcrCompleted = useCallback((event: OcrSseEvent, receiptUrl?: string) => {
     try {
@@ -344,28 +347,35 @@ export function ExpenseCreateView() {
     if (hasInitializedCurrentMemberRef.current) {
       return;
     }
-    if (!user || membersLoading || members.length === 0) {
+
+    if (!user?.userId || membersLoading || members.length === 0) {
       return;
     }
 
     // 로그인 사용자 userId와 플랜 멤버 userId를 매칭해 기본 결제자/참여자를 1회 초기화합니다.
     const currentMember = members.find((member) => member.userId === user.userId);
+
     if (!currentMember) {
       return;
     }
 
     const defaultMemberId = currentMember.memberId;
+
+    // 기본 선택을 예약하는 순간 초기화 완료로 표시해 중복 초기화를 막습니다.
+    // 실제 setState는 ESLint set-state-in-effect 규칙을 피하기 위해 다음 tick에서 실행합니다.
+    hasInitializedCurrentMemberRef.current = true;
+
     const timerId = window.setTimeout(() => {
       setSelectedPayerIds([defaultMemberId]);
       setSelectedParticipantIds([defaultMemberId]);
       updateDistribution(form.totalAmount, [defaultMemberId], [defaultMemberId]);
-      hasInitializedCurrentMemberRef.current = true;
     }, 0);
 
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [members, membersLoading, user, form.totalAmount]);
+  }, [members, membersLoading, user?.userId, form.totalAmount, updateDistribution]);
+
 
   const handleConfirmOcrDraft = (draft: ReceiptOcrDraft) => {
     // OCR 반영 시에도 기존 분담 구조를 유지하고, 선택된 멤버 기준으로만 금액을 재분배합니다.

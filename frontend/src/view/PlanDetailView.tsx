@@ -419,9 +419,9 @@ export function PlanDetailView() {
   const { user } = useAuthStore();
   const isGuestView = Boolean(inviteToken && !user);
   const handleBackFromPlanDetail = () => {
-    // 비회원(초대 링크) 진입은 브라우저 히스토리 복귀를 우선합니다.
+    // 비회원(초대 링크) 진입은 초대 페이지로 명시 복귀해 흐름을 고정합니다.
     if (inviteToken) {
-      router.back();
+      router.push(`/invite/${inviteToken}`);
       return;
     }
     // 일반 진입은 플랜 목록으로 고정 복귀합니다.

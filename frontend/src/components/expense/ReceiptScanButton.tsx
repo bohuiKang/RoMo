@@ -117,9 +117,7 @@ export function ReceiptScanButton({
       </button>
 
       <p className="px-1 text-xs text-muted-foreground">
-        {fileName
-          ? `선택된 파일: ${fileName}`
-          : "영수증을 찍으면 항목이 자동으로 채워져요."}
+        영수증을 찍으면 항목이 자동으로 채워져요.
       </p>
 
       {/* 딤 영역입니다.

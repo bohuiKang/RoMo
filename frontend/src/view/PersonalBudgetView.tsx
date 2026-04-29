@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 
 import { getPersonalBudget, updatePersonalBudget } from "@/api/planapi";
@@ -21,6 +21,7 @@ function clampPercent(value: number | null | undefined) {
 }
 
 export function PersonalBudgetView() {
+  const router = useRouter();
   const params = useParams<{ planId: string }>();
   const rawPlanId = Array.isArray(params.planId) ? params.planId[0] : params.planId;
   const planId = Number(rawPlanId);
@@ -196,7 +197,7 @@ export function PersonalBudgetView() {
       <ConfirmDialog
         open={confirmOpen}
         title="개인 예산을 등록하시겠습니까?"
-        description="확인을 누르면 개인 예산 설정이 활성화되고, 지금 바로 예산을 등록할 수 있습니다."
+        description={`확인을 누르면 \n지금 바로 예산을 등록할 수 있습니다.\n단 등록후에는 취소가 불가합니다.`}
         confirmLabel="확인"
         confirmVariant="primary"
         cancelLabel="취소"
@@ -207,6 +208,7 @@ export function PersonalBudgetView() {
         onCancel={() => {
           setIsEnabled(false);
           setConfirmOpen(false);
+          router.push(`/plans/${planId}`);
         }}
       />
 

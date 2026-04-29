@@ -19,7 +19,6 @@ import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
 import com.romo.plan.entity.Plan;
 import com.romo.plan.entity.PlanStatus;
-import com.romo.plan.entity.PlanType;
 import com.romo.plan.repository.PlanRepository;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.repository.ExpenseRepository;
@@ -38,7 +37,7 @@ import java.util.stream.Collectors;
 
 /**
  * 예산 도메인 비즈니스 로직 담당 서비스
- * - 정책: TRAVEL 전용, Owner 등록/수정 권한, CLOSED 상태 수정 불가
+ * - 정책: 모든 플랜 타입 지원, Owner 등록/수정 권한, CLOSED 상태 수정 불가
  * - 예외는 공통 CustomException + ErrorCode 체계를 사용합니다.
  */
 @Slf4j
@@ -63,8 +62,7 @@ public class BudgetService {
         // 1. 플랜 조회 및 Owner 권한 검증
         Plan plan = findPlanAndValidateOwnership(userId, planId);
 
-        // 2. 상태 및 타입 검증 (TRAVEL 타입 확인, CLOSED 상태 방어)
-        validatePlanType(plan);
+        // 2. 상태 검증 (CLOSED 상태 방어)
         validatePlanStatusForUpdate(plan);
 
         // 3. 플랜당 예산 레코드 최대 1건 정책 검증
@@ -171,8 +169,7 @@ public class BudgetService {
         // 1. 플랜 조회 및 Owner 권한 검증
         Plan plan = findPlanAndValidateOwnership(userId, planId);
 
-        // 2. 상태 및 타입 검증 (TRAVEL 타입 확인, CLOSED 상태 방어)
-        validatePlanType(plan);
+        // 2. 상태 검증 (CLOSED 상태 방어)
         validatePlanStatusForUpdate(plan);
 
         // 3. 기존 예산 레코드 조회
@@ -301,11 +298,6 @@ public class BudgetService {
         return plan;
     }
 
-    private void validatePlanType(Plan plan) {
-        if (plan.getType() != PlanType.TRAVEL) {
-            throw new CustomException(ErrorCode.INVALID_PLAN_TYPE_FOR_BUDGET);
-        }
-    }
 
     private void validatePlanStatusForUpdate(Plan plan) {
         if (plan.getStatus() == PlanStatus.CLOSED) {

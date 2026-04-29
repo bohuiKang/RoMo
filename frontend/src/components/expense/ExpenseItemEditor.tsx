@@ -82,7 +82,7 @@ export function ExpenseItemEditor({
         const selectedMemberIds = item.participantMemberIds ?? defaultParticipantIds;
         const discountAmount = Number(item.discountAmount ?? 0);
         const itemAmount = parseAmountInput(item.totalPrice);
-        // 할인 금액은 '실결제 금액'에 더해 원래 금액을 안내하는 표시용 보정값입니다.
+        // 할인 금액은 실제 할인받은 금액이며, 원래 금액 표시에만 더해서 보여줍니다.
         const originalItemAmount = discountAmount > 0 ? itemAmount + discountAmount : null;
         return (
           <div key={`expense-item-${index}`} className="rounded-2xl border border-[#e5e7eb] bg-white p-4">
@@ -231,7 +231,7 @@ export function ExpenseItemEditor({
                       <div className="absolute left-0 top-6 z-10 w-64 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
                         <p className="mb-1 font-bold">항목 할인은 이렇게 계산돼요</p>
                         <p className="leading-relaxed opacity-90">
-                          위 항목 금액은 실제 결제된 할인 후 금액으로 입력하고, 할인 금액은 할인 전 원래 항목 금액을 보여주기 위해 사용돼요.
+                          위 항목 금액에는 할인 후 실제 사용한 금액을, 여기에는 할인받은 금액만 입력해 주세요.
                         </p>
                         <div className="absolute -top-1 left-1.5 size-2 rotate-45 bg-[#364153]" />
                       </div>

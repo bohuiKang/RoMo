@@ -1,6 +1,7 @@
 package com.romo.expense.dto;
 
 import com.romo.expense.entity.ExpenseOcr;
+import com.romo.expense.entity.Expense;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -25,6 +26,9 @@ public class OcrResultResponse {
     @Schema(description = "Extracted OCR result or error payload as JSON text")
     private String rawText;
 
+    @Schema(description = "Detected expense category", example = "FOOD")
+    private Expense.ExpenseCategory category;
+
     @Schema(description = "OCR engine name", example = "GEMINI_VISION")
     private String ocrEngine;
 
@@ -43,6 +47,7 @@ public class OcrResultResponse {
                 .status(resolveStatus(ocr))
                 .success(ocr.getSuccess())
                 .rawText(ocr.getRawText())
+                .category(ocr.getCategory())
                 .ocrEngine(ocr.getOcrEngine())
                 .ocrConfidence(ocr.getOcrConfidence())
                 .modelUsed(ocr.getModelUsed())

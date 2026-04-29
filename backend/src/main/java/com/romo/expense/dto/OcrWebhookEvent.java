@@ -1,5 +1,6 @@
 package com.romo.expense.dto;
 
+import com.romo.expense.entity.Expense;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -10,6 +11,7 @@ public class OcrWebhookEvent {
     private boolean success;
     private String status;
     private String rawText;
+    private Expense.ExpenseCategory category;
     private String ocrEngine;
     private Double ocrConfidence;
     private String modelUsed;

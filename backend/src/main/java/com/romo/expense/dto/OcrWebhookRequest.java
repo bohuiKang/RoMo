@@ -17,6 +17,9 @@ public class OcrWebhookRequest {
     @Schema(description = "Extracted OCR result or error payload as JSON text", example = "{\"totalAmount\": 15000}")
     private String rawText;
 
+    @Schema(description = "Detected expense category", example = "FOOD")
+    private String category;
+
     @Schema(description = "OCR engine name", example = "GEMINI_VISION")
     private String ocrEngine;
 

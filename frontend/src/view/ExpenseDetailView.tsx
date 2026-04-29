@@ -471,7 +471,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               readOnly={readOnly}
               placeholder="할인 전 전체 금액 (원)"
               onChange={(e) => updateForm(prev => ({ ...prev, totalDiscountAmount: Number(onlyDigits(e.target.value) || "0") }))}
-              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
             />
           </section>
 

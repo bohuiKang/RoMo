@@ -89,6 +89,10 @@ public class PlanThumbnailService {
         }
 
         // 이미 전체 URL 형태라면 Key만 추출 (하위 호환성)
+        if (isPublicAssetPath(key)) {
+            return key;
+        }
+
         if (key.startsWith("http")) {
             key = extractKey(key);
         }
@@ -109,6 +113,10 @@ public class PlanThumbnailService {
             log.error("[Presigned URL 생성 실패] key={}, error={}", key, e.getMessage());
             return null;
         }
+    }
+
+    private boolean isPublicAssetPath(String key) {
+        return key.startsWith("/");
     }
 
     public void deleteThumbnailFromS3(String imageUrl) {

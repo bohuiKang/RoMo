@@ -43,6 +43,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -629,7 +630,8 @@ public class ExpenseService {
 
         memberRepository.findAllById(memberIds).stream()
                 .map(Member::getUserId)
-                .filter(targetUserId -> !targetUserId.equals(actorUserId))
+                .filter(Objects::nonNull)
+                .filter(targetUserId -> !Objects.equals(targetUserId, actorUserId))
                 .distinct()
                 .forEach(targetUserId -> notificationService.createExpenseNotification(
                         targetUserId,
@@ -773,16 +775,19 @@ public class ExpenseService {
     private Map<Long, User> getMemberUserMap(Set<Long> memberIds) {
         List<Member> members = memberRepository.findAllById(memberIds);
         Map<Long, Long> memberUserMap = members.stream()
+                .filter(member -> member.getUserId() != null)
                 .collect(Collectors.toMap(Member::getId, Member::getUserId));
 
         Set<Long> userIds = members.stream()
                 .map(Member::getUserId)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
         Map<Long, User> usersById = userRepository.findAllById(userIds).stream()
                 .collect(Collectors.toMap(User::getId, Function.identity()));
 
         return memberUserMap.entrySet().stream()
+                .filter(entry -> usersById.containsKey(entry.getValue()))
                 .collect(Collectors.toMap(Map.Entry::getKey, entry -> usersById.get(entry.getValue())));
     }
 

@@ -95,4 +95,12 @@ class PlanThumbnailServiceTest {
         assertThat(result).isEqualTo(mockUrl.toString());
         verify(s3Presigner).presignGetObject(any(software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest.class));
     }
+
+    @Test
+    void getPresignedUrlReturnsPublicAssetPathAsIs() {
+        String result = planThumbnailService.getPresignedUrl("/images/default-plan.svg");
+
+        assertThat(result).isEqualTo("/images/default-plan.svg");
+        verify(s3Presigner, never()).presignGetObject(any(software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest.class));
+    }
 }

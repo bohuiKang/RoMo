@@ -141,7 +141,7 @@ export function ExpenseItemEditor({
                   value={formatAmountInput(item.totalPrice)}
                   onChange={(event) => onChangeItem(index, "totalPrice", onlyDigits(event.target.value))}
                   placeholder="28,000"
-                  className="h-10 w-full rounded-[14px] bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+                  className="h-10 w-full rounded-[14px] bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
                   readOnly={readOnly}
                 />
                 {originalItemAmount ? (
@@ -213,7 +213,7 @@ export function ExpenseItemEditor({
                       Number(onlyDigits(event.target.value) || "0"),
                     )
                   }
-                  className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#717182]"
+                  className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
                   readOnly={readOnly}
                 />
               </div>

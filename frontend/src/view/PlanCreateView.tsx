@@ -182,7 +182,7 @@ export function PlanCreateView() {
         body: {
           plan: {
             title: name,
-            thumbnail: "/images/default-plan.svg",
+            thumbnail: null,
             type: PLAN_TYPE_MAP[planType!],
             totalBudget: useSharedFund ? totalBudgetNum || null : null,
             planStart: startDate || null,

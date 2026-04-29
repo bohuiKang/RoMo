@@ -75,6 +75,7 @@ public class ExpenseService {
 
     private void validateExpenseAmountConsistency(
             BigDecimal totalAmount,
+            BigDecimal totalDiscountAmount,
             List<ExpenseItemDto> items,
             List<ExpensePayerDto> payers,
             List<ExpenseParticipantDto> participants
@@ -85,7 +86,8 @@ public class ExpenseService {
 
         if (items != null && !items.isEmpty()) {
             BigDecimal itemTotal = sumAmounts(items, ExpenseItemDto::getTotalPrice);
-            validateAmountEquals(itemTotal, totalAmount, "항목 합계가 지출 총액과 일치하지 않습니다.");
+            BigDecimal expectedItemTotal = totalAmount.add(normalizeAmount(totalDiscountAmount));
+            validateAmountEquals(itemTotal, expectedItemTotal, "항목 합계가 지출 총액과 일치하지 않습니다.");
             validateItemParticipantAmounts(items);
         }
 
@@ -120,6 +122,10 @@ public class ExpenseService {
                 .map(amountExtractor)
                 .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private BigDecimal normalizeAmount(BigDecimal amount) {
+        return amount == null ? BigDecimal.ZERO : amount;
     }
 
     private void validateAmountEquals(BigDecimal actual, BigDecimal expected, String message) {
@@ -165,6 +171,7 @@ public class ExpenseService {
 
         validateExpenseAmountConsistency(
                 request.getTotalAmount(),
+                request.getTotalDiscountAmount(),
                 request.getItems(),
                 request.getPayers(),
                 request.getParticipants()
@@ -273,6 +280,7 @@ public class ExpenseService {
 
         validateExpenseAmountConsistency(
                 request.getTotalAmount(),
+                request.getTotalDiscountAmount(),
                 request.getItems(),
                 request.getPayers(),
                 request.getParticipants()

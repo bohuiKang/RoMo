@@ -190,6 +190,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const payerTotal = form?.payers.reduce((sum, p) => sum + p.amount, 0) ?? 0;
   const participantTotal = form?.participants.reduce((sum, p) => sum + p.amount, 0) ?? 0;
   const itemTotal = form?.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0) ?? 0;
+  const expectedItemTotal = totalAmountValue + Number(form?.totalDiscountAmount ?? 0);
   const readOnly = !isEditMode || isGuestView;
 
   const updateDistribution = (
@@ -535,7 +536,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
           <section className="flex flex-col gap-3">
             <h2 className="text-[20px] font-bold text-[#101828]">
-              세부 내역 <span className="text-sm font-medium text-[#6a7282]">{itemTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
+              세부 내역 <span className="text-sm font-medium text-[#6a7282]">{itemTotal.toLocaleString()}원 / {expectedItemTotal.toLocaleString()}원</span>
             </h2>
             <ExpenseItemEditor
               items={form.items}
@@ -597,7 +598,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                   <div className="absolute left-0 top-6 z-10 w-64 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
                     <p className="font-bold mb-1">전체 할인을 진행하셨나요?</p>
                     <p className="leading-relaxed opacity-90">
-                      상단 [총 금액] 필드에는 할인 후 실제 결제한 금액을, 이곳에는 할인 전 원래 전체 금액을 적어주세요.
+                      상단 [총 금액] 필드에는 할인 후 실제 결제한 금액을, 이곳에는 전체에서 할인받은 금액만 입력해 주세요.
                     </p>
                     <div className="absolute -top-1 left-1.5 size-2 rotate-45 bg-[#364153]" />
                   </div>
@@ -609,7 +610,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               inputMode="numeric" 
               value={formatAmountInput(String(form.totalDiscountAmount || ""))} 
               readOnly={readOnly}
-              placeholder="할인 전 전체 금액 (원)"
+              placeholder="할인받은 금액 (원)"
               onChange={(e) => updateForm((prev) => ({ ...prev, totalDiscountAmount: Number(stripLeadingZeros(onlyDigits(e.target.value)) || "0") }))} 
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]" 
             />

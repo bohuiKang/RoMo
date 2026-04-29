@@ -106,7 +106,8 @@ function validateExpenseForm(form: ExpenseFormState) {
       }
     }
 
-    if (itemTotal !== totalAmount) {
+    const expectedItemTotal = totalAmount + Number(form.totalDiscountAmount ?? 0);
+    if (itemTotal !== expectedItemTotal) {
       throw new Error("세부 내역의 총합이 총 금액과 일치하지 않습니다.");
     }
   }
@@ -375,12 +376,13 @@ function mapRawItemToDraftItem(
   // AI 스키마에서 quantity는 required지만, 프론트는 안전하게 1로 보정합니다.
   const quantity = toNumber(item.quantity, 1);
 
-  // AI 스키마에서 price는 "단가"가 아니라 "해당 품목의 총액"입니다.
+  // AI price is the item's gross total before item-level discount.
   const fallbackTotal = toNumber(item.unitPrice, 0) * quantity;
-  const totalPrice = toNumber(item.totalPrice ?? item.price ?? item.amount, fallbackTotal);
-  const unitPrice =
-    quantity > 0 && totalPrice > 0 ? Math.round(totalPrice / quantity) : undefined;
+  const grossTotalPrice = toNumber(item.totalPrice ?? item.price ?? item.amount, fallbackTotal);
   const discountAmount = toNumber(item.discountAmount ?? item.discount, 0);
+  const totalPrice = Math.max(0, grossTotalPrice - discountAmount);
+  const unitPrice =
+    quantity > 0 && grossTotalPrice > 0 ? Math.round(grossTotalPrice / quantity) : undefined;
 
   return {
     itemName,
@@ -423,7 +425,7 @@ export function mapOcrEventToReceiptDraft(
     Number.NaN,
   );
   const fallbackExpectedTotal = items.reduce(
-    (sum, item) => sum + (item.totalPrice - (item.discountAmount ?? 0)),
+    (sum, item) => sum + item.totalPrice,
     0,
   ) - totalDiscountAmount;
   const totalAmount = Number.isFinite(totalAmountFromRaw)

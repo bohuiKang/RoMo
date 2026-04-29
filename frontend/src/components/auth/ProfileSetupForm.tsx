@@ -10,7 +10,7 @@ import { AuthSelect } from "@/components/auth/AuthSelect";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils/cn";
-import { validateImageFile, compressImage } from "@/lib/utils/imageUtils";
+import { validateImageFile, compressImageWithFallback } from "@/lib/utils/imageUtils";
 import type { UserProfile } from "@/types/user";
 
 const USERNAME_MAX_LENGTH = 20;
@@ -151,20 +151,15 @@ export function ProfileSetupForm() {
 
     const seq = ++compressionSeqRef.current;
     setIsSubmitting(true);
-    let fileToUpload = file;
     try {
-      fileToUpload = await compressImage(file);
-    } catch {
-      // 압축 실패 시 원본 사용
-    }
-    try {
+      const fileToUpload = await compressImageWithFallback(file);
       if (seq !== compressionSeqRef.current) return;
       const result = await uploadProfileImage(fileToUpload);
       const imageUrl = typeof result === "string" ? result : (result as { data: string }).data;
       setCurrentImageUrl(imageUrl);
     } catch (error) {
       if (seq !== compressionSeqRef.current) return;
-      setErrorMessage("이미지 업로드에 실패했습니다.");
+      setErrorMessage(error instanceof Error ? error.message : "이미지 업로드에 실패했습니다.");
       console.error(error);
     } finally {
       if (seq === compressionSeqRef.current) setIsSubmitting(false);

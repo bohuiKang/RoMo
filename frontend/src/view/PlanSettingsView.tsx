@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Camera } from "lucide-react";
 
 import { getPlanDetail, updatePlan, deletePlan, uploadPlanThumbnail } from "@/api/planapi";
-import { validateImageFile, compressImage } from "@/lib/utils/imageUtils";
+import { validateImageFile, compressImageWithFallback } from "@/lib/utils/imageUtils";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { PlanBasicInfoForm } from "@/components/plan/create/PlanBasicInfoForm";
@@ -73,16 +73,15 @@ export function PlanSettingsView() {
     }
 
     const seq = ++compressionSeqRef.current;
-    let fileToUse = file;
     try {
-      fileToUse = await compressImage(file);
+      const fileToUse = await compressImageWithFallback(file);
+      if (seq !== compressionSeqRef.current) return;
+      setThumbnailFile(fileToUse);
+      setThumbnail(URL.createObjectURL(fileToUse));
     } catch (err) {
-      console.error("[compressImage 실패]", err);
-      // 압축 실패 시 원본 사용
+      if (seq !== compressionSeqRef.current) return;
+      setThumbnailError(err instanceof Error ? err.message : "이미지 처리 중 오류가 발생했습니다.");
     }
-    if (seq !== compressionSeqRef.current) return;
-    setThumbnailFile(fileToUse);
-    setThumbnail(URL.createObjectURL(fileToUse));
   }
 
   async function handleSave() {

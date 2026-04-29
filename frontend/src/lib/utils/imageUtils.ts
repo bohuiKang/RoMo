@@ -49,6 +49,8 @@ export async function validateImageFile(file: File): Promise<{ valid: boolean; e
   return { valid: true };
 }
 
+const TARGET_SIZE_BYTES = 1 * 1024 * 1024; // 1MB
+
 export async function compressImage(file: File): Promise<File> {
   const compressed = await imageCompression(file, {
     maxSizeMB: 1,
@@ -57,4 +59,21 @@ export async function compressImage(file: File): Promise<File> {
     preserveExif: false,
   });
   return new File([compressed], file.name, { type: compressed.type });
+}
+
+/**
+ * 압축 시도 후 실패 시:
+ * - 원본이 1MB 이하면 원본 반환
+ * - 원본이 1MB 초과면 에러 throw (업로드 차단)
+ */
+export async function compressImageWithFallback(file: File): Promise<File> {
+  try {
+    return await compressImage(file);
+  } catch (err) {
+    console.error("[compressImage 실패]", err);
+    if (file.size <= TARGET_SIZE_BYTES) {
+      return file;
+    }
+    throw new Error("이미지를 압축할 수 없습니다. 1MB 이하의 이미지를 선택해주세요.");
+  }
 }

@@ -1,4 +1,8 @@
+"use client";
+
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 import { legalDocuments, type LegalDocumentKind } from "@/lib/legalDocuments";
 
 type LegalDocumentPageProps = {
@@ -6,15 +10,21 @@ type LegalDocumentPageProps = {
 };
 
 export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
+  const router = useRouter();
   const document = legalDocuments[kind];
 
   return (
     <main className="min-h-dvh bg-[#f9fafb] px-5 py-8 text-[#101828]">
       <article className="mx-auto flex w-full max-w-3xl flex-col gap-6">
         <header className="flex flex-col gap-4 border-b border-[#e5e7eb] pb-6">
-          <Link href="/" className="text-sm font-bold text-primary">
-            RoMo
-          </Link>
+          <button
+            type="button"
+            onClick={() => router.back()}
+            className="flex w-fit items-center gap-1.5 text-sm font-bold text-primary"
+          >
+            <ArrowLeft className="size-4" />
+            뒤로가기
+          </button>
           <div className="flex flex-col gap-2">
             <h1 className="text-3xl font-black leading-tight">
               {document.title}
@@ -25,13 +35,13 @@ export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
           </div>
           <nav className="flex flex-wrap gap-2 text-sm font-bold">
             <Link
-              href="/terms/service"
+              href="https://zeromemo.site/terms/service"
               className="rounded-full border border-[#d1d5dc] bg-white px-4 py-2 text-[#101828]"
             >
               서비스 이용약관
             </Link>
             <Link
-              href="/terms/privacy"
+              href="https://zeromemo.site/terms/privacy"
               className="rounded-full border border-[#d1d5dc] bg-white px-4 py-2 text-[#101828]"
             >
               개인정보 처리방침

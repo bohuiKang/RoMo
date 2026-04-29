@@ -58,7 +58,16 @@ public class MemberService {
         Plan plan = planService.getPlan(planId);
         validateActiveMemberOrOwner(plan, currentUserId);
 
-        return memberRepository.findActiveMembersWithUsersByPlanId(planId).stream()
+        return getMemberResponses(plan);
+    }
+
+    public List<MemberResponse> getMembersByInviteToken(Long planId, String inviteToken) {
+        Plan plan = planService.validateInviteTokenAccess(planId, inviteToken);
+        return getMemberResponses(plan);
+    }
+
+    private List<MemberResponse> getMemberResponses(Plan plan) {
+        return memberRepository.findActiveMembersWithUsersByPlanId(plan.getId()).stream()
                 .map(row -> {
                     Member m = (Member) row[0];
                     User u = (User) row[1];

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Users, Shield, Copy, Check, Info } from "lucide-react";
 
-import { getPlanDetail, getPlanMembers, transferPlanOwner, updatePlan } from "@/api/planapi";
+import { getPlanDetail, getPlanMembers, transferPlanOwner, updatePlanPublicEditAllowed } from "@/api/planapi";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
@@ -162,13 +162,7 @@ export function MemberRoleView() {
         plan: prev.plan ? { ...prev.plan, publicEditAllowed: newValue } : null
       }));
 
-      await updatePlan(planId, {
-        title: viewState.plan.title,
-        thumbnail: viewState.plan.thumbnail,
-        planStart: viewState.plan.planStart?.toString() || null,
-        planEnd: viewState.plan.planEnd?.toString() || null,
-        isPublicEditAllowed: newValue,
-      });
+      await updatePlanPublicEditAllowed(planId, newValue);
 
     } catch (error) {
       console.error(error);

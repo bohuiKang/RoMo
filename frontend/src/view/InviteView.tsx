@@ -85,18 +85,30 @@ export function InviteView() {
   );
 
   const handleBack = () => {
-    if (typeof window !== "undefined" && window.history.length > 1) {
+    const referrer = document.referrer;
+    const hasSameOriginReferrer =
+      referrer && new URL(referrer).origin === window.location.origin;
+
+    if (hasSameOriginReferrer && !new URL(referrer).pathname.startsWith("/invite/")) {
       router.back();
       return;
     }
 
-    router.push("/");
+    router.push(user ? "/plans" : "/login");
   };
 
   const handleMoveToLogin = () => {
     const nextPath = `/invite/${token}`;
     setPostLoginRedirectPath(nextPath);
     router.push(`/login?next=${encodeURIComponent(nextPath)}`);
+  };
+
+  const handlePreviewPlan = () => {
+    if (!preview) {
+      return;
+    }
+
+    router.push(`/plans/${preview.planId}?inviteToken=${encodeURIComponent(token)}`);
   };
 
   const handleJoin = async (tempMemberId?: number) => {
@@ -221,7 +233,7 @@ export function InviteView() {
               <Button fullWidth onClick={handleMoveToLogin}>
                 로그인하고 참여하기
               </Button>
-              <Button fullWidth variant="outline" onClick={handleBack}>
+              <Button fullWidth variant="outline" onClick={handlePreviewPlan}>
                 구경만 하고 돌아가기
               </Button>
             </div>

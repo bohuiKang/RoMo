@@ -29,6 +29,7 @@ public interface PlanRepository extends JpaRepository<Plan, Long> {
                  and m.userId = :userId
                  and m.status = com.romo.member.entity.MemberStatus.ACTIVE
            )
+        order by p.updatedAt desc
         """)
     List<Plan> findAllAccessibleByUserId(@Param("userId") Long userId);
 

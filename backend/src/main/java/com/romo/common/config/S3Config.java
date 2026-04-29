@@ -24,7 +24,7 @@ public class S3Config {
     @Value("${AWS_ACCESS_KEY:}")
     private String accessKeyId;
 
-    @Value("${AWS_SECRET_ACCESS_KEY:}")
+    @Value("${AWS_SECRET_ACCESS_KEY:${AWS_SECRET_KEY:}}")
     private String secretAccessKey;
 
     @Bean

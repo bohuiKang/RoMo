@@ -604,14 +604,14 @@ public class ExpenseService {
     }
 
     /**
-     * [품목별 참여자 금액 기반 정산 금액 재계산]
+     * [항목별 참여자 금액 기반 정산 금액 재계산]
      *
-     * 품목별 참여자 금액이 설정된 경우:
-     * 1. 각 품목의 참여자 금액 합이 품목 금액과 일치하는지 검증한다.
-     * 2. 참여자 금액이 없는 품목은 기본 참여자 목록으로 균등 분할한다.
+     * 항목별 참여자 금액이 설정된 경우:
+     * 1. 각 항목의 참여자 금액 합이 항목 금액과 일치하는지 검증한다.
+     * 2. 참여자 금액이 없는 항목은 기본 참여자 목록으로 균등 분할한다.
      * 3. 멤버별 합산 결과로 expense_participants 금액을 다시 만든다.
      *
-     * 품목별 참여자가 하나라도 있으면 나머지 품목들에 대해서도 규칙을 따른다.
+     * 항목별 참여자가 하나라도 있으면 나머지 항목들에 대해서도 규칙을 따른다.
      */
     private void recalculateParticipantAmountsIfNeeded(Expense expense) {
         List<ExpenseItem> items = expense.getItems();
@@ -632,7 +632,7 @@ public class ExpenseService {
 
                 if (participantSum.compareTo(item.getTotalPrice()) != 0) {
                     throw new IllegalArgumentException(
-                            String.format("품목 '%s'의 참여자 금액 합(%s)이 품목 금액(%s)과 일치하지 않습니다.",
+                            String.format("항목 '%s'의 참여자 금액 합(%s)이 항목 금액(%s)과 일치하지 않습니다.",
                                     item.getItemName(), participantSum, item.getTotalPrice()));
                 }
 
@@ -663,7 +663,7 @@ public class ExpenseService {
                         .amount(amount)
                         .build()));
 
-        log.info("[정산 금액 재계산] 품목별 참여자 금액 기준으로 expense_participants 재구성 완료");
+        log.info("[정산 금액 재계산] 항목별 참여자 금액 기준으로 expense_participants 재구성 완료");
     }
 
     private List<Long> resolveFallbackParticipantIds(Expense expense, List<ExpenseItem> items) {

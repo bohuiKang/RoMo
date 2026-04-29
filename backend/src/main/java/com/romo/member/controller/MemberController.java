@@ -44,7 +44,7 @@ public class MemberController {
     private Long getUserId(Authentication authentication) {
         Long userId = securityUtil.getCurrentUserId(authentication);
         if (userId == null) {
-            throw new CustomException(ErrorCode.USER_NOT_FOUND);
+            throw new CustomException(ErrorCode.UNAUTHORIZED);
         }
         return userId;
     }
@@ -63,7 +63,7 @@ public class MemberController {
 
         if (inviteToken != null && !inviteToken.isBlank()) {
             List<MemberResponse> response = memberService.getMembersByInviteToken(planId, inviteToken);
-            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "ï§Žã…»ì¾­ ï§â‘¸ì¤‰ è­°ê³ ì‰¶ ?ê¾¨ì¦º", response));
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "멤버 목록 조회가 완료되었습니다.", response));
         }
 
         Long userId = getUserId(authentication);

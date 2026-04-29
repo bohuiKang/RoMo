@@ -247,20 +247,13 @@ public class ExpenseController {
      * @param authentication 인증 객체
      * @param planId 플랜 ID
      * @param request 정산 완료 처리 대상 일자 요청 데이터
-     * @param inviteToken 초대 토큰 (선택)
      */
     @Operation(summary = "정산 완료 처리", description = "선택한 일자의 미정산 공동 지출을 정산 완료 처리합니다.")
     @PatchMapping("/plan/{planId}/settlement/complete")
     public ResponseEntity<ApiResponse<ExpenseSettlementCompleteResponse>> completeSettlement(
             Authentication authentication,
             @PathVariable Long planId,
-            @Valid @RequestBody ExpenseSettlementRequest request,
-            @RequestParam(required = false) String inviteToken) {
-
-        if (inviteToken != null && !inviteToken.isBlank()) {
-            ExpenseSettlementCompleteResponse response = expenseService.completeSettlement(planId, request, inviteToken);
-            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 완료 처리 완료", response));
-        }
+            @Valid @RequestBody ExpenseSettlementRequest request) {
 
         Long userId = securityUtil.getCurrentUserId(authentication);
         ExpenseSettlementCompleteResponse response = expenseService.completeSettlement(planId, request, userId);

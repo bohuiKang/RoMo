@@ -35,7 +35,7 @@ public class BudgetController {
     private Long getUserId(Authentication authentication) {
         Long userId = securityUtil.getCurrentUserId(authentication);
         if (userId == null) {
-            throw new CustomException(ErrorCode.USER_NOT_FOUND);
+            throw new CustomException(ErrorCode.UNAUTHORIZED);
         }
         return userId;
     }
@@ -69,7 +69,7 @@ public class BudgetController {
 
         if (inviteToken != null && !inviteToken.isBlank()) {
             BudgetResponse response = budgetService.getBudgetByInviteToken(planId, inviteToken);
-            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "?ë‰ê¶› è­°ê³ ì‰¶åª›Â€ ?ê¾¨ì¦º?ì„ë¿€?ë“¬ë•²??", response));
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "예산 조회가 완료되었습니다.", response));
         }
 
         Long userId = getUserId(authentication);

@@ -444,11 +444,6 @@ public class ExpenseService {
         return completeSettlementInternal(planId, request);
     }
 
-    @Transactional
-    public ExpenseSettlementCompleteResponse completeSettlement(Long planId, ExpenseSettlementRequest request, String inviteToken) {
-        validateInviteTokenAccess(planId, inviteToken);
-        return completeSettlementInternal(planId, request);
-    }
 
     private ExpenseSettlementCompleteResponse completeSettlementInternal(Long planId, ExpenseSettlementRequest request) {
         List<Expense> targetExpenses = getUnsettledSharedExpensesByDates(planId, request.getExpenseDates());
@@ -750,6 +745,7 @@ public class ExpenseService {
 
     private void validateActiveMemberIds(Long planId, Set<Long> memberIds) {
         Set<Long> realMemberIds = memberIds.stream()
+                .filter(Objects::nonNull)
                 .filter(id -> !PUBLIC_FUNDS_ID.equals(id))
                 .collect(Collectors.toSet());
 
@@ -777,6 +773,7 @@ public class ExpenseService {
         Set<Long> memberIds = Stream.concat(
                         expense.getPayers().stream().map(ExpensePayer::getMemberId),
                         expense.getParticipants().stream().map(ExpenseParticipant::getMemberId))
+                .filter(Objects::nonNull)
                 .filter(id -> !PUBLIC_FUNDS_ID.equals(id))
                 .collect(Collectors.toSet());
 

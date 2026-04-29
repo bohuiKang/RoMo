@@ -35,7 +35,7 @@ public class PlanController {
     private Long getUserId(Authentication authentication) {
         Long userId = securityUtil.getCurrentUserId(authentication);
         if (userId == null) {
-            throw new CustomException(ErrorCode.USER_NOT_FOUND);
+            throw new CustomException(ErrorCode.UNAUTHORIZED);
         }
         return userId;
     }
@@ -85,7 +85,7 @@ public class PlanController {
 
         if (inviteToken != null && !inviteToken.isBlank()) {
             PlanDetailResponse response = planService.getPlanDetailByInviteToken(planId, inviteToken);
-            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "?ëš®ì˜– ?ê³¸ê½­ ?ëº£ë‚«ç‘œ?è­°ê³ ì‰¶?ë‰ë’¿?ëˆë–Ž.", response));
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 정보를 조회했습니다.", response));
         }
 
         Long userId = getUserId(authentication);

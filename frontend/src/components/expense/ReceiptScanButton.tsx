@@ -1,6 +1,6 @@
 "use client";
 
-import { type ChangeEvent, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { Camera, ImageIcon, X } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 
@@ -30,6 +30,15 @@ export function ReceiptScanButton({
     openRequestKey > 0 && openRequestKey > handledOpenRequestKey;
   const isSheetOpen = isSheetOpenByUser || isOpenByExternalRequest;
 
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    setIsMobile(
+      /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        (/Mac/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1),
+    );
+  }, []);
+
   // 카메라 촬영용 input입니다.
   // 모바일에서는 capture="environment"를 통해 후면 카메라 실행을 유도합니다.
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -54,30 +63,13 @@ export function ReceiptScanButton({
   };
 
   const handleOpenCamera = () => {
-    const isMobileDevice =
-      typeof window !== "undefined" &&
-      /Android|iPhone|iPad|iPod/i.test(window.navigator.userAgent);
-
-    // 모바일 브라우저에서는 기존 file input + capture 방식으로 카메라 앱 실행을 유도합니다.
-    if (isMobileDevice) {
+    if (isMobile) {
+      // 모바일/태블릿에서는 capture="environment"로 카메라 앱 실행을 유도합니다.
       cameraInputRef.current?.click();
       return;
     }
 
-    const canUseWebcam =
-      typeof navigator !== "undefined" &&
-      typeof navigator.mediaDevices?.getUserMedia === "function";
-
-    // 데스크톱 브라우저에서는 추후 getUserMedia 기반 웹캠 모달을 연결할 수 있습니다.
-    if (canUseWebcam) {
-      // TODO: 추후 데스크톱 웹캠 촬영 모달을 열도록 연결합니다.
-      // 예: setWebcamCaptureOpen(true);
-      // 현재 작업 범위에서는 웹캠 모달을 구현하지 않으므로 기존 input fallback을 사용합니다.
-      cameraInputRef.current?.click();
-      return;
-    }
-
-    // getUserMedia를 지원하지 않는 환경에서는 기존 file input 방식으로 fallback 처리합니다.
+    // TODO: 추후 데스크톱 웹캠 촬영 모달을 열도록 연결합니다.
     cameraInputRef.current?.click();
   };
 
@@ -167,8 +159,16 @@ export function ReceiptScanButton({
             >
               영수증을 어떻게 등록할까요?
             </h2>
-            <p className="mt-1 text-[14px] leading-5 text-muted-foreground">
-              지금 바로 촬영하거나 저장된 사진을 불러올 수 있어요.
+            <p className="mt-1 text-[14px] leading-5 text-muted-foreground whitespace-pre-wrap break-keep">
+              {isMobile
+                ? "지금 바로 촬영하거나 저장된 사진을 불러올 수 있어요."
+                : (
+                  <>
+                    웹에서는 저장된 사진을 불러올 수 있어요.{"\n"}
+                    <span className="inline-block whitespace-nowrap">모바일로 접속하시면 지금 바로 영수증을 찍어서 올릴 수 있어요! 📸</span>
+                  </>
+                  )
+              }
             </p>
           </div>
 
@@ -183,14 +183,16 @@ export function ReceiptScanButton({
         </div>
 
         <div className="mt-5 flex flex-col gap-3">
-          <button
-            type="button"
-            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-[15px] font-semibold text-primary-foreground shadow-[var(--shadow-button)] transition hover:brightness-95 active:scale-[0.98]"
-            onClick={handleOpenCamera}
-          >
-            <Camera className="size-5" />
-            카메라로 촬영
-          </button>
+          {isMobile && (
+            <button
+              type="button"
+              className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-[15px] font-semibold text-primary-foreground shadow-[var(--shadow-button)] transition hover:brightness-95 active:scale-[0.98]"
+              onClick={handleOpenCamera}
+            >
+              <Camera className="size-5" />
+              카메라로 촬영
+            </button>
+          )}
 
           <button
             type="button"

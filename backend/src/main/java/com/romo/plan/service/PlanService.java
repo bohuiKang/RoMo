@@ -225,15 +225,8 @@ public class PlanService {
     public void deletePlan(Long userId, Long planId) {
         Plan plan = planRepository.findByIdAndOwnerId(planId, userId)
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
-        long activeMemberCount = memberRepository.countByPlanIdAndStatus(planId, MemberStatus.ACTIVE);
-        if (activeMemberCount >= 2) {
-            throw new CustomException(ErrorCode.OWNER_LEAVE_NOT_ALLOWED);
-        }
+        
         memberRepository.deleteByPlanId(planId);
-
-        // TODO: 향후 멤버 기능 도입 시, '나 외의 다른 멤버'가 존재하는지 확인하는 로직 추가 필요
-        // - 멤버가 1명 이상 있을 경우 바로 삭제 불가 (권한 위임 또는 멤버 정리 선행 필수)
-
         planRepository.delete(plan);
         log.info("[플랜 삭제] 완료 (UserId: {}, PlanId: {})", userId, planId);
     }

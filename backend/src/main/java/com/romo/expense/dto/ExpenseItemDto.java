@@ -40,4 +40,7 @@ public class ExpenseItemDto {
     @PositiveOrZero(message = "항목 단가는 0 이상이어야 합니다.")
     @Schema(description = "항목 단가", example = "15980")
     private BigDecimal unitPrice;
+
+    @Schema(description = "항목별 참여자 및 분담 금액 리스트")
+    private java.util.List<ItemParticipantDto> participants;
 }

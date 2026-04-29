@@ -1,0 +1,80 @@
+import type { ExpenseMemberOption } from "@/components/expense/PayerSelector";
+import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
+
+type PayerAmountEditorProps = {
+  totalAmount: string;
+  selectedMemberIds: number[];
+  members: ExpenseMemberOption[];
+  amounts: Record<number, string>;
+  onChangeAmount: (memberId: number, value: string) => void;
+  onSplitEvenly: () => void;
+  readOnly?: boolean;
+};
+
+export function PayerAmountEditor({
+  totalAmount,
+  selectedMemberIds,
+  members,
+  amounts,
+  onChangeAmount,
+  onSplitEvenly,
+  readOnly = false,
+}: PayerAmountEditorProps) {
+  const targetTotal = parseAmountInput(totalAmount);
+  const assignedTotal = selectedMemberIds.reduce(
+    (sum, memberId) => sum + parseAmountInput(amounts[memberId] ?? ""),
+    0,
+  );
+
+  const isComplete = assignedTotal === targetTotal;
+
+  return (
+    <div className="rounded-[20px] bg-[#f9fafb] p-4 border border-[#e5e7eb]">
+      <div className="mb-4 flex items-center justify-between text-sm">
+        <p className="font-semibold text-[#101828]">결제자별 금액</p>
+        <p className={`font-medium ${isComplete ? "text-[#55d2c3]" : "text-[#fb2c36]"}`}>
+          {assignedTotal.toLocaleString()}원 / {targetTotal.toLocaleString()}원
+        </p>
+      </div>
+      
+      <div className="flex flex-col gap-3">
+        {selectedMemberIds.map((memberId) => {
+          const member = members.find((option) => option.memberId === memberId);
+          if (!member) return null;
+          
+          return (
+            <div key={memberId} className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-8 items-center justify-center rounded-full bg-[#eefaf8] text-[#55d2c3] font-bold text-xs">
+                  {member.username.slice(0, 1)}
+                </div>
+                <span className="text-sm font-medium text-[#364153]">{member.username}</span>
+              </div>
+              <div className="relative">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  readOnly={readOnly}
+                  value={formatAmountInput(amounts[memberId] ?? "")}
+                  onChange={(event) => onChangeAmount(memberId, onlyDigits(event.target.value))}
+                  placeholder="0"
+                  className="h-10 w-32 rounded-xl border border-[#e5e7eb] bg-white px-3 text-right text-sm text-[#101828] outline-none focus:border-[#55d2c3] transition-colors"
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      
+      {!readOnly && (
+        <button
+          type="button"
+          onClick={onSplitEvenly}
+          className="mt-4 h-10 w-full rounded-xl border border-[#e5e7eb] bg-white text-sm font-medium text-[#364153] active:bg-[#f3f4f6] transition-colors"
+        >
+          균등 분할
+        </button>
+      )}
+    </div>
+  );
+}

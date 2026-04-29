@@ -69,6 +69,7 @@ function validateExpenseForm(form: ExpenseFormState) {
   }
 
   if (form.items.length > 0) {
+    let itemTotal = 0;
     for (const item of form.items) {
       if (!item.itemName.trim()) {
         throw new Error("세부내역 항목명을 입력해주세요.");
@@ -78,6 +79,7 @@ function validateExpenseForm(form: ExpenseFormState) {
       if (!Number.isFinite(itemTotalPrice) || itemTotalPrice <= 0) {
         throw new Error("세부내역 금액은 0보다 크게 입력해주세요.");
       }
+      itemTotal += itemTotalPrice;
 
       if (item.quantity !== undefined) {
         const quantity = Number(item.quantity);
@@ -85,6 +87,10 @@ function validateExpenseForm(form: ExpenseFormState) {
           throw new Error("세부내역 수량은 1 이상이어야 합니다.");
         }
       }
+    }
+
+    if (itemTotal !== totalAmount) {
+      throw new Error("세부 내역의 총합이 총 금액과 일치하지 않습니다.");
     }
   }
 }
@@ -126,6 +132,7 @@ export function toExpenseCreateRequest(
       quantity: item.quantity === undefined ? undefined : Number(item.quantity),
       discountAmount: item.discountAmount,
       unitPrice: item.unitPrice,
+      participants: mapItemParticipants(item),
     })),
     ocrJobId: form.ocrJobId,
   };
@@ -157,9 +164,37 @@ export function toExpenseUpdateRequest(
       quantity: item.quantity === undefined ? undefined : Number(item.quantity),
       discountAmount: item.discountAmount,
       unitPrice: item.unitPrice,
+      participants: mapItemParticipants(item),
     })),
     ocrJobId: form.ocrJobId,
   };
+}
+
+function mapItemParticipants(item: ExpenseFormState["items"][number]) {
+  const participantMemberIds = item.participantMemberIds ?? [];
+
+  if (participantMemberIds.length === 0) {
+    return undefined;
+  }
+
+  const participants = participantMemberIds
+    .map((memberId) => {
+      const rawAmount = item.participantAmounts?.[memberId];
+      const trimmedAmount =
+        typeof rawAmount === "string" ? rawAmount.trim() : "";
+
+      if (!trimmedAmount) {
+        return null;
+      }
+
+      return {
+        memberId,
+        amount: Number(trimmedAmount),
+      };
+    })
+    .filter((participant): participant is { memberId: number; amount: number } => participant !== null);
+
+  return participants.length > 0 ? participants : undefined;
 }
 
 function toNumber(value: unknown, fallback = 0): number {

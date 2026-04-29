@@ -83,6 +83,10 @@ type ViewState = {
 
 type TabType = "expense" | "stats";
 
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
 // ─── 상수 ─────────────────────────────────────────────────────────────────────
 
 const AVATAR_VARIANTS: AvatarVariant[] = [
@@ -319,9 +323,13 @@ function buildMemberStats(
     });
 }
 
-function ExpenseCard({ item }: { item: ExpenseCardItem }) {
+function ExpenseCard({ item, planId }: { item: ExpenseCardItem; planId: number }) {
+  const router = useRouter();
   return (
-    <Card className="flex max-w-full flex-col gap-3 rounded-[16px] border-none px-5 py-5 shadow-none">
+    <Card
+      className="flex max-w-full cursor-pointer flex-col gap-3 rounded-[16px] border-none px-5 py-5 shadow-none transition-colors hover:bg-[#f9fafb] active:bg-[#f3f4f6]"
+      onClick={() => router.push(`/plans/${planId}/expenses/${item.id}`)}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-[18px] font-semibold leading-7 text-[#101828]">
@@ -667,7 +675,7 @@ export function PlanDetailView() {
 
                           <div className="flex flex-col gap-3">
                             {group.items.map((item) => (
-                              <ExpenseCard key={item.id} item={item} />
+                              <ExpenseCard key={item.id} item={item} planId={planId} />
                             ))}
                           </div>
                         </div>
@@ -701,8 +709,8 @@ export function PlanDetailView() {
             const result = await createTempMember(planId, { displayName: memberName });
             setRetryCount((c) => c + 1);
             return { id: String(result.memberId) };
-          } catch (error: any) {
-            alert(error.message || "멤버 추가에 실패했습니다.");
+          } catch (error: unknown) {
+            alert(getErrorMessage(error, "멤버 추가에 실패했습니다."));
             throw error;
           }
         }}
@@ -710,8 +718,8 @@ export function PlanDetailView() {
           try {
             await deleteTempMember(planId, Number(memberId));
             setRetryCount((c) => c + 1);
-          } catch (error: any) {
-            alert(error.message || "멤버 삭제에 실패했습니다.");
+          } catch (error: unknown) {
+            alert(getErrorMessage(error, "멤버 삭제에 실패했습니다."));
             throw error;
           }
         }}
@@ -719,8 +727,8 @@ export function PlanDetailView() {
           try {
             await updateTempMember(planId, Number(memberId), { displayName: newName });
             setRetryCount((c) => c + 1);
-          } catch (error: any) {
-            alert(error.message || "멤버 이름 수정에 실패했습니다.");
+          } catch (error: unknown) {
+            alert(getErrorMessage(error, "멤버 이름 수정에 실패했습니다."));
             throw error;
           }
         }}

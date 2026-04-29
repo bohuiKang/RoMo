@@ -112,7 +112,12 @@ export function InquiryCreateView() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="답변을 받으실 이메일을 입력해 주세요"
-              className="mt-2 w-full border-b border-[#f3f4f6] py-3 text-[16px] outline-none focus:border-[#101828] transition-all"
+              maxLength={255}
+              readOnly={!!user}
+              className={cn(
+                "mt-2 w-full border-b border-[#f3f4f6] py-3 text-[16px] outline-none transition-all",
+                user ? "text-[#99a1af] cursor-not-allowed" : "focus:border-[#101828]"
+              )}
             />
             {user && (
               <p className="mt-1 text-[12px] text-[#6a7282]">
@@ -129,6 +134,7 @@ export function InquiryCreateView() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="제목을 입력해 주세요"
+              maxLength={255}
               className="mt-2 w-full border-b border-[#f3f4f6] py-3 text-[16px] outline-none focus:border-[#101828] transition-all"
             />
           </div>
@@ -140,6 +146,7 @@ export function InquiryCreateView() {
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder="문의하실 내용을 상세히 적어주세요. 담당자가 확인 후 답변해 드립니다."
+              maxLength={5000}
               className="mt-3 h-[250px] w-full rounded-[20px] bg-[#f9fafb] p-5 text-[16px] leading-6 outline-none focus:ring-1 focus:ring-[#101828] transition-all resize-none"
             />
           </div>
@@ -157,7 +164,7 @@ export function InquiryCreateView() {
         <button
           onClick={handleSubmit}
           disabled={isSubmitting}
-          className="flex w-full items-center justify-center gap-2 rounded-[20px] bg-[#007aff] py-4 text-white transition active:scale-[0.98] shadow-md shadow-blue-500/20 disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-2 rounded-[20px] bg-primary py-4 text-white transition active:scale-[0.98] shadow-md shadow-blue-500/20 disabled:opacity-50"
         >
           {isSubmitting ? (
             <span className="text-[16px] font-bold">등록 중...</span>

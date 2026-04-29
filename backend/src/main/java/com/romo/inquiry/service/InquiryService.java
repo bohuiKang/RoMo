@@ -221,8 +221,11 @@ public class InquiryService {
         if (inquiry.getEmail() != null && !inquiry.getEmail().isBlank()) {
             mailService.sendInquiryAnswerNotification(inquiry.getEmail(), inquiry.getContent(), request.getAnswer());
         }
-        if (!inquiry.getUserId().equals(adminId)) {
-            notificationService.createInquiryAnswerNotification(inquiry.getUserId(), inquiry.getId(), inquiry.getTitle());
+        // 회원이 작성한 문의인 경우 내역 알림 생성
+        if (inquiry.getUserId() != null) {
+            if (!inquiry.getUserId().equals(adminId)) {
+                notificationService.createInquiryAnswerNotification(inquiry.getUserId(), inquiry.getId(), inquiry.getTitle());
+            }
         }
         
         log.info("[답변 등록] 문의 답변 완료: {}", id);
@@ -257,8 +260,11 @@ public class InquiryService {
         if (inquiry.getEmail() != null && !inquiry.getEmail().isBlank()) {
             mailService.sendInquiryAnswerNotification(inquiry.getEmail(), inquiry.getContent(), request.getAnswer());
         }
-        if (!inquiry.getUserId().equals(adminId)) {
-            notificationService.createInquiryAnswerNotification(inquiry.getUserId(), inquiry.getId(), inquiry.getTitle());
+        // 답변 수정 시에도 회원이면 알림 생성
+        if (inquiry.getUserId() != null) {
+            if (!inquiry.getUserId().equals(adminId)) {
+                notificationService.createInquiryAnswerNotification(inquiry.getUserId(), inquiry.getId(), inquiry.getTitle());
+            }
         }
 
         log.info("[답변 수정] 문의 답변 수정 완료: {}", id);

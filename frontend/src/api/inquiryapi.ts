@@ -13,7 +13,7 @@ export type InquiryListItem = {
   id: number;
   title: string;
   category: InquiryCategory;
-  isAnswered: boolean;
+  status: "WAITING" | "ANSWERED";
   createdAt: string;
 };
 
@@ -22,7 +22,7 @@ export type InquiryDetail = {
   title: string;
   content: string;
   category: InquiryCategory;
-  isAnswered: boolean;
+  status: "WAITING" | "ANSWERED";
   answer?: string;
   createdAt: string;
   answeredAt?: string;

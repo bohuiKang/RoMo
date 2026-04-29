@@ -46,18 +46,37 @@ export async function getPlanCards(): Promise<PlanCardModel[]> {
 
   return Promise.all(
     plans.map(async (plan) => {
-      try {
-        const members = await getPlanMembersById(plan.planId);
-        return toPlanCardModel(plan, members);
-      } catch (error) {
+      // 멤버 조회와 지출 조회를 병렬로 수행합니다.
+      const [membersResult, expensesResult] = await Promise.allSettled([
+        getPlanMembersById(plan.planId),
+        getPlanExpenses(plan.planId),
+      ]);
+
+      if (membersResult.status === "rejected") {
         console.error(
           `[plans] 플랜 멤버 목록 조회 실패: planId=${plan.planId}`,
-          error,
+          membersResult.reason,
         );
-
-        // 멤버 조회가 실패해도 전체 플랜 목록은 유지하고, 해당 플랜만 fallback 처리합니다.
-        return toPlanCardModel(plan, []);
       }
+
+      const members = membersResult.status === "fulfilled" ? membersResult.value : [];
+
+      // expenses 합산으로 totalSpent를 계산합니다.
+      // 백엔드 plan.totalSpent가 0으로 내려오는 경우를 보완합니다.
+      let totalSpent = plan.totalSpent ?? 0;
+      if (expensesResult.status === "fulfilled" && expensesResult.value.length > 0) {
+        totalSpent = expensesResult.value.reduce(
+          (sum, expense) => sum + expense.convertedAmount,
+          0,
+        );
+      } else if (expensesResult.status === "rejected") {
+        console.error(
+          `[plans] 플랜 지출 목록 조회 실패: planId=${plan.planId}`,
+          expensesResult.reason,
+        );
+      }
+
+      return toPlanCardModel({ ...plan, totalSpent }, members);
     }),
   );
 }

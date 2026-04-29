@@ -148,6 +148,7 @@ export function ExpenseCreateView() {
   const [memo, setMemo] = useState("");
   const [isPrivateView, setIsPrivateView] = useState(false);
   const [showDiscountTooltip, setShowDiscountTooltip] = useState(false);
+  const [showPrivateTooltip, setShowPrivateTooltip] = useState(false);
 
   const togglePrivateView = () => {
     setIsPrivateView((prev) => {
@@ -538,24 +539,6 @@ export function ExpenseCreateView() {
     return () => window.clearTimeout(timerId);
   }, [receiptAnalyzeStep, safePlanId]);
 
-  useEffect(() => {
-    const isMeOnly =
-      currentMemberId !== null &&
-      selectedPayerIds.length === 1 &&
-      selectedPayerIds[0] === currentMemberId &&
-      selectedParticipantIds.length === 1 &&
-      selectedParticipantIds[0] === currentMemberId;
-    if (!isMeOnly && isPrivateView) {
-      const timerId = window.setTimeout(() => {
-        setIsPrivateView(false);
-      }, 0);
-
-      return () => {
-        window.clearTimeout(timerId);
-      };
-    }
-  }, [selectedPayerIds, selectedParticipantIds, currentMemberId, isPrivateView]);
-
   const handleAddItem = () => {
     const nextItem: ExpenseItemFormDto = {
       itemName: "",
@@ -757,7 +740,8 @@ export function ExpenseCreateView() {
       const response = await createExpense(requestBody);
       console.log("ExpenseCreateResponse", response);
       setFormError(null);
-      router.push(`/plans/${form.planId}`);
+      router.back();
+      router.refresh();
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "지출 저장에 실패했습니다.");
     } finally {
@@ -998,31 +982,34 @@ export function ExpenseCreateView() {
           <section className="flex flex-col gap-2 rounded-2xl bg-white p-4 border border-[#e5e7eb]">
             <div className="flex items-center justify-between">
               <div className="flex flex-col">
-                <p className="text-sm font-medium text-[#364153]">나만 보기</p>
-                {!(
-                  currentMemberId !== null &&
-                  selectedPayerIds.length === 1 &&
-                  selectedPayerIds[0] === currentMemberId &&
-                  selectedParticipantIds.length === 1 &&
-                  selectedParticipantIds[0] === currentMemberId
-                ) && (
-                  <p className="text-[10px] text-[#9aa1ae]">결제자/참여자가 &apos;나&apos;일 때만 가능합니다.</p>
-                )}
+                <div className="flex items-center gap-1">
+                  <p className="text-sm font-medium text-[#364153]">개인 지출액으로 포함</p>
+                  <div className="relative flex items-center">
+                    <button
+                      type="button"
+                      onMouseEnter={() => setShowPrivateTooltip(true)}
+                      onMouseLeave={() => setShowPrivateTooltip(false)}
+                      onClick={() => setShowPrivateTooltip(!showPrivateTooltip)}
+                      className="flex items-center text-[#9aa1ae]"
+                    >
+                      <Info className="size-3.5" />
+                    </button>
+                    {showPrivateTooltip && (
+                      <div className="absolute left-0 bottom-6 z-10 w-48 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
+                        <p className="leading-relaxed opacity-90">
+                          이 지출은 다른 플랜 멤버들에게 보이지 않고 개인 지출로만 기록됩니다.
+                        </p>
+                        <div className="absolute -bottom-1 left-1.5 size-2 rotate-45 bg-[#364153]" />
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
               <button
                 type="button"
-                disabled={
-                  !(
-                    currentMemberId !== null &&
-                    selectedPayerIds.length === 1 &&
-                    selectedPayerIds[0] === currentMemberId &&
-                    selectedParticipantIds.length === 1 &&
-                    selectedParticipantIds[0] === currentMemberId
-                  )
-                }
                 onClick={togglePrivateView}
-                className={`flex h-7 w-12 items-center rounded-full p-1 transition disabled:opacity-30 ${isPrivateView ? "bg-[#55d2c3]" : "bg-[#d1d5db]"}`}
-                aria-label="나만 보기"
+                className={`flex h-7 w-12 items-center rounded-full p-1 transition ${isPrivateView ? "bg-[#55d2c3]" : "bg-[#d1d5db]"}`}
+                aria-label="개인 지출액으로 포함"
               >
                 <span className={`size-5 rounded-full bg-white transition ${isPrivateView ? "translate-x-5" : "translate-x-0"}`} />
               </button>

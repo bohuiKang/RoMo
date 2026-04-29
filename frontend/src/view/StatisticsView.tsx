@@ -12,12 +12,12 @@ import type {
 } from "@/types/statistics";
 
 const CATEGORY_COLORS = [
-  "#5fd0c0",
-  "#f27b7b",
-  "#9b6b72",
-  "#f3c95f",
-  "#7aa7df",
-  "#a98de8",
+  "#61cfc2",
+  "#f47676",
+  "#a05a63",
+  "#f2c94c",
+  "#6fa8dc",
+  "#9b8ae8",
 ];
 
 function formatWon(value: number) {
@@ -43,7 +43,7 @@ function getPlanStatusLabel(status: string | null) {
   return status === "CLOSED" ? "완료" : "진행 중";
 }
 
-function buildDonutGradient(categories: StatisticsCategory[]) {
+function getDonutGradient(categories: StatisticsCategory[]) {
   let cursor = 0;
   const segments = categories.map((category, index) => {
     const percentage = Math.max(toNumber(category.percentage), 0);
@@ -63,87 +63,165 @@ function buildDonutGradient(categories: StatisticsCategory[]) {
   return `conic-gradient(${segments.join(", ")})`;
 }
 
-function CategoryDonut({ categories }: { categories: StatisticsCategory[] }) {
+function OverviewCard({ statistics }: { statistics: OverallStatisticsResponse }) {
+  return (
+    <section className="rounded-[20px]  bg-white px-5 py-5 shadow-[0_8px_24px_rgba(16,24,40,0.04)]">
+      <p className="text-[13px] font-medium leading-5 text-[#6a7282]">
+        총 누적 지출
+      </p>
+      <p className="mt-1.5 text-[32px] font-bold leading-10 text-[#101828]">
+        {formatWon(toNumber(statistics.totalSpentAmount))}
+      </p>
+
+      <dl className="mt-5 grid grid-cols-3 rounded-[16px] bg-[#f8fafb] px-4 py-3">
+        <div>
+          <dt className="text-[11px] leading-4 text-[#8a93a3]">전체 방</dt>
+          <dd className="mt-1 text-[17px] font-bold leading-6 text-[#101828]">
+            {statistics.totalPlanCount}개
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[11px] leading-4 text-[#8a93a3]">진행 중</dt>
+          <dd className="mt-1 text-[17px] font-bold leading-6 text-primary">
+            {statistics.activePlanCount}개
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[11px] leading-4 text-[#8a93a3]">완료</dt>
+          <dd className="mt-1 text-[17px] font-bold leading-6 text-[#101828]">
+            {statistics.completedPlanCount}개
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+function CategorySection({
+  categories,
+  totalAmount,
+}: {
+  categories: StatisticsCategory[];
+  totalAmount: number;
+}) {
   const topCategory = categories[0];
 
   return (
-    <div className="mt-5 flex items-center gap-6">
-      <div
-        aria-hidden="true"
-        className="relative size-[132px] shrink-0 rounded-full"
-        style={{ background: buildDonutGradient(categories) }}
-      >
-        <div className="absolute inset-[18px] rounded-full bg-background" />
+    <section className="rounded-[20px]  bg-white px-5 py-5 shadow-[0_8px_24px_rgba(16,24,40,0.04)]">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-[17px] font-bold leading-7 text-[#101828]">
+          카테고리별 지출
+        </h2>
+        <p className="shrink-0 text-[12px] leading-4 text-[#8a93a3]">
+          {categories.length}개 항목
+        </p>
       </div>
 
-      <div className="min-w-0 flex-1">
-        <p className="text-[13px] leading-5 text-[#6a7282]">가장 큰 지출</p>
-        <p className="mt-1 truncate text-[18px] font-bold leading-7 text-[#101828]">
-          {topCategory.categoryDisplayName}
+      {categories.length > 0 && topCategory ? (
+        <>
+          <div className="mt-5 flex items-center gap-5">
+            <div
+              aria-hidden="true"
+              className="relative size-[128px] shrink-0 rounded-full"
+              style={{ background: getDonutGradient(categories) }}
+            >
+              <div className="absolute inset-[18px] flex flex-col items-center justify-center rounded-full bg-white">
+                <span className="text-[11px] leading-4 text-[#8a93a3]">전체</span>
+                <span className="mt-0.5 text-[13px] font-bold leading-5 text-[#101828]">
+                  {formatWon(totalAmount)}
+                </span>
+              </div>
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <p className="text-[12px] leading-4 text-[#8a93a3]">최다 지출</p>
+              <p className="mt-1 truncate text-[18px] font-bold leading-7 text-[#101828]">
+                {topCategory.categoryDisplayName}
+              </p>
+              <p className="mt-1 text-[13px] leading-5 text-[#6a7282]">
+                {toNumber(topCategory.percentage).toFixed(1)}% · {formatWon(toNumber(topCategory.amount))}
+              </p>
+            </div>
+          </div>
+
+          <ul className="mt-5 divide-y divide-border">
+            {categories.map((category, index) => (
+              <li
+                key={category.category ?? category.categoryDisplayName}
+                className="flex items-center justify-between gap-4 py-3"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="size-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: CATEGORY_COLORS[index % CATEGORY_COLORS.length] }}
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-[14px] font-semibold leading-5 text-[#101828]">
+                      {category.categoryDisplayName}
+                    </p>
+                    <p className="mt-0.5 text-[12px] leading-4 text-[#8a93a3]">
+                      {toNumber(category.percentage).toFixed(1)}%
+                    </p>
+                  </div>
+                </div>
+                <p className="shrink-0 text-[14px] font-bold leading-5 text-[#101828]">
+                  {formatWon(toNumber(category.amount))}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="mt-4 text-sm text-[#6a7282]">
+          아직 집계할 지출이 없습니다.
         </p>
-        <p className="mt-1 text-[13px] leading-5 text-[#8a93a3]">
-          {toNumber(topCategory.percentage).toFixed(1)}% · {formatWon(toNumber(topCategory.amount))}
-        </p>
-      </div>
-    </div>
+      )}
+    </section>
   );
 }
 
-function CategoryItem({
-  category,
-  index,
-}: {
-  category: StatisticsCategory;
-  index: number;
-}) {
-  const amount = toNumber(category.amount);
-  const percentage = toNumber(category.percentage);
-  const color = CATEGORY_COLORS[index % CATEGORY_COLORS.length];
-
+function PlanSection({ plans }: { plans: StatisticsPlan[] }) {
   return (
-    <li className="flex items-center justify-between gap-4 py-3.5">
-      <div className="flex min-w-0 items-center gap-3">
-        <span
-          aria-hidden="true"
-          className="size-2.5 shrink-0 rounded-full"
-          style={{ backgroundColor: color }}
-        />
-        <div className="min-w-0">
-          <p className="truncate text-[14px] font-semibold leading-5 text-[#101828]">
-            {category.categoryDisplayName}
-          </p>
-          <p className="mt-0.5 text-[12px] leading-4 text-[#8a93a3]">
-            {percentage.toFixed(1)}%
-          </p>
-        </div>
-      </div>
-
-      <p className="shrink-0 text-[14px] font-bold leading-5 text-[#101828]">
-        {formatWon(amount)}
-      </p>
-    </li>
-  );
-}
-
-function PlanItem({ plan }: { plan: StatisticsPlan }) {
-  return (
-    <li className="flex items-start justify-between gap-4 py-4">
-      <div className="min-w-0">
-        <p className="truncate text-[15px] font-semibold leading-6 text-[#101828]">
-          {plan.title}
-        </p>
-        <p className="mt-1 truncate text-[12px] leading-4 text-[#8a93a3]">
-          {getPlanTypeLabel(plan.type)} · 멤버 {plan.memberCount}명 · {getPlanStatusLabel(plan.status)}
+    <section>
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-[17px] font-bold leading-7 text-[#101828]">
+          플랜별 지출
+        </h2>
+        <p className="shrink-0 text-[12px] leading-4 text-[#8a93a3]">
+          내 사용액 기준
         </p>
       </div>
 
-      <div className="shrink-0 text-right">
-        <p className="text-[15px] font-bold leading-6 text-[#101828]">
-          {formatWon(toNumber(plan.amount))}
+      {plans.length > 0 ? (
+        <ul className="mt-3 flex flex-col gap-2.5">
+          {plans.map((plan) => (
+            <li
+              key={plan.planId}
+              className="rounded-[16px] bg-white px-4 py-3.5 shadow-[0_4px_14px_rgba(16,24,40,0.03)]"
+            >
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="truncate text-[14px] font-semibold leading-5 text-[#101828]">
+                    {plan.title}
+                  </p>
+                  <p className="mt-1 truncate text-[11px] leading-4 text-[#8a93a3]">
+                    {getPlanTypeLabel(plan.type)} · 멤버 {plan.memberCount}명 · {getPlanStatusLabel(plan.status)}
+                  </p>
+                </div>
+                <p className="shrink-0 text-[14px] font-bold leading-5 text-[#101828]">
+                  {formatWon(toNumber(plan.amount))}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-4 text-sm text-[#6a7282]">
+          참여한 플랜의 지출이 없습니다.
         </p>
-        <p className="mt-1 text-[12px] leading-4 text-[#8a93a3]">내 사용액</p>
-      </div>
-    </li>
+      )}
+    </section>
   );
 }
 
@@ -190,13 +268,13 @@ export function StatisticsView() {
   );
 
   return (
-    <AppShell className="bg-background">
+    <AppShell className="bg-[#f9fafb]">
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-[21px] pb-9 pt-8">
         <header>
-          <h1 className="text-[30px] font-bold leading-9 tracking-normal text-[#101828]">
+          <h1 className="text-[29px] font-bold leading-9 tracking-normal text-[#101828]">
             전체 통계
           </h1>
-          <p className="mt-2 text-[15px] leading-6 text-[#6a7282]">
+          <p className="mt-2 text-[14px] leading-6 text-[#6a7282]">
             전체 플랜 기준 사용 금액
           </p>
         </header>
@@ -214,79 +292,13 @@ export function StatisticsView() {
         ) : null}
 
         {!isLoading && !errorMessage && statistics ? (
-          <div className="mt-8 flex flex-col gap-8">
-            <section className="rounded-[22px] border border-[#eef0f3] bg-white px-6 py-6 shadow-sm">
-              <p className="text-[14px] font-medium leading-5 text-[#6a7282]">
-                총 누적 지출
-              </p>
-              <p className="mt-3 text-[34px] font-bold leading-10 tracking-normal text-[#101828]">
-                {formatWon(toNumber(statistics.totalSpentAmount))}
-              </p>
-
-              <dl className="mt-6 grid grid-cols-3 gap-4">
-                <div>
-                  <dt className="text-[12px] leading-4 text-[#6a7282]">전체 방</dt>
-                  <dd className="mt-1 text-[18px] font-bold leading-6 text-[#101828]">
-                    {statistics.totalPlanCount}개
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[12px] leading-4 text-[#6a7282]">진행 중</dt>
-                  <dd className="mt-1 text-[18px] font-bold leading-6 text-primary">
-                    {statistics.activePlanCount}개
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[12px] leading-4 text-[#6a7282]">완료</dt>
-                  <dd className="mt-1 text-[18px] font-bold leading-6 text-[#101828]">
-                    {statistics.completedPlanCount}개
-                  </dd>
-                </div>
-              </dl>
-            </section>
-
-            <section>
-              <h2 className="text-[17px] font-bold leading-7 text-[#101828]">
-                카테고리별 지출
-              </h2>
-
-              {categories.length > 0 ? (
-                <>
-                  <CategoryDonut categories={categories} />
-                  <ul className="mt-5 divide-y divide-border">
-                    {categories.map((category, index) => (
-                      <CategoryItem
-                        key={category.category ?? category.categoryDisplayName}
-                        category={category}
-                        index={index}
-                      />
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <p className="mt-4 text-sm text-[#6a7282]">
-                  아직 집계할 지출이 없습니다.
-                </p>
-              )}
-            </section>
-
-            <section>
-              <h2 className="text-[17px] font-bold leading-7 text-[#101828]">
-                플랜별 지출
-              </h2>
-
-              {plans.length > 0 ? (
-                <ul className="mt-2 divide-y divide-border">
-                  {plans.map((plan) => (
-                    <PlanItem key={plan.planId} plan={plan} />
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-4 text-sm text-[#6a7282]">
-                  참여한 플랜의 지출이 없습니다.
-                </p>
-              )}
-            </section>
+          <div className="mt-7 flex flex-col gap-5">
+            <OverviewCard statistics={statistics} />
+            <CategorySection
+              categories={categories}
+              totalAmount={toNumber(statistics.totalSpentAmount)}
+            />
+            <PlanSection plans={plans} />
           </div>
         ) : null}
       </main>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, useMemo } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Button } from "@/components/ui/Button";
@@ -26,7 +26,9 @@ import { cn } from "@/lib/utils/cn";
 export function SettlementView() {
   const router = useRouter();
   const params = useParams();
+  const searchParams = useSearchParams();
   const planId = Number(params.planId);
+  const inviteToken = searchParams.get("inviteToken");
   const { user } = useAuthStore();
 
   const [summaries, setSummaries] = useState<ExpenseSettlementDateSummary[]>([]);
@@ -42,7 +44,7 @@ export function SettlementView() {
   const fetchData = useCallback(async () => {
     try {
       setIsLoading(true);
-      const data = await expenseApi.getSettlementDateSummaries(planId);
+      const data = await expenseApi.getSettlementDateSummaries(planId, inviteToken);
       setSummaries(data);
       
       // 초기에는 미정산된 날짜들을 모두 자동 선택해 줍니다.
@@ -55,7 +57,7 @@ export function SettlementView() {
     } finally {
       setIsLoading(false);
     }
-  }, [planId]);
+  }, [planId, inviteToken]);
 
   useEffect(() => {
     if (planId) {
@@ -96,7 +98,7 @@ export function SettlementView() {
     try {
       setIsCalculating(true);
       const datesArray = Array.from(selectedDates);
-      const data = await expenseApi.calculateSettlement(planId, datesArray);
+      const data = await expenseApi.calculateSettlement(planId, datesArray, inviteToken);
       setPreviewData(data);
       setIsPreviewModalOpen(true);
     } catch (error) {
@@ -112,7 +114,7 @@ export function SettlementView() {
     try {
       setIsCompleting(true);
       const datesArray = Array.from(selectedDates);
-      await expenseApi.completeSettlement(planId, datesArray);
+      await expenseApi.completeSettlement(planId, datesArray, inviteToken);
       
       // 완료 후 리스트 새로고침
       await fetchData();
@@ -424,16 +426,30 @@ export function SettlementView() {
                     onClick={() => setIsPreviewModalOpen(false)}
                     disabled={isCompleting}
                   >
-                    나중에
+                    닫기
                   </Button>
-                  <Button 
-                    className="flex-[2] h-14 rounded-[16px] text-[15px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
-                    onClick={handleComplete}
-                    disabled={isCompleting}
-                  >
-                    {isCompleting ? "완료 중..." : "정산 완료"}
-                  </Button>
+                  {user ? (
+                    <Button 
+                      className="flex-[2] h-14 rounded-[16px] text-[15px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
+                      onClick={handleComplete}
+                      disabled={isCompleting}
+                    >
+                      {isCompleting ? "완료 중..." : "정산 완료"}
+                    </Button>
+                  ) : (
+                    <Button 
+                      className="flex-[2] h-14 rounded-[16px] text-[15px] font-semibold bg-gray-200 text-gray-500 cursor-not-allowed"
+                      onClick={() => alert("정산 완료는 로그인 후 이용 가능합니다.")}
+                    >
+                      로그인 후 완료 가능
+                    </Button>
+                  )}
                 </div>
+                {!user && (
+                  <p className="text-[12px] text-center text-[#99a1af] mt-1 font-medium">
+                    결과 조회만 가능하며, 상태 변경은 로그인이 필요합니다.
+                  </p>
+                )}
               </div>
             </div>
           </div>

@@ -72,6 +72,10 @@ public class SecurityConfig {
 
             // 요청 권한 설정
             .authorizeHttpRequests(auth -> auth
+                // 0. 정산 관련 (게스트는 조회 및 계산 미리보기만 가능)
+                .requestMatchers(HttpMethod.GET, "/api/expense/plan/*/settlement/dates").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/expense/plan/*/settlement/calculate").permitAll()
+
                 // 1. 인증 없이 접근 가능한 정적 리소스
                 .requestMatchers("/", "/index.html", "/signup-test.html", "/expense-test.html", "/static/**", "/css/**", "/js/**", "/images/**", "/favicon.ico").permitAll()
                 

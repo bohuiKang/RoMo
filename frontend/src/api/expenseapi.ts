@@ -53,21 +53,21 @@ export interface ExpenseSettlementCompleteResponse {
 
 export const expenseApi = {
   // 1. 정산 일자별 완료/미정산 요약 조회
-  getSettlementDateSummaries: async (planId: number) => {
-    return apiRequest<ExpenseSettlementDateSummary[]>(`/api/expense/plan/${planId}/settlement/dates`);
+  getSettlementDateSummaries: async (planId: number, inviteToken?: string | null) => {
+    return apiRequest<ExpenseSettlementDateSummary[]>(withInviteToken(`/api/expense/plan/${planId}/settlement/dates`, inviteToken));
   },
 
   // 2. 정산 계산 미리보기 (누가 누구에게 얼마를 보내야 하는지)
-  calculateSettlement: async (planId: number, expenseDates: string[]) => {
-    return apiRequest<ExpenseSettlementPreviewResponse>(`/api/expense/plan/${planId}/settlement/calculate`, {
+  calculateSettlement: async (planId: number, expenseDates: string[], inviteToken?: string | null) => {
+    return apiRequest<ExpenseSettlementPreviewResponse>(withInviteToken(`/api/expense/plan/${planId}/settlement/calculate`, inviteToken), {
       method: "POST",
       body: { expenseDates }
     });
   },
 
   // 3. 정산 완료 처리
-  completeSettlement: async (planId: number, expenseDates: string[]) => {
-    return apiRequest<ExpenseSettlementCompleteResponse>(`/api/expense/plan/${planId}/settlement/complete`, {
+  completeSettlement: async (planId: number, expenseDates: string[], inviteToken?: string | null) => {
+    return apiRequest<ExpenseSettlementCompleteResponse>(withInviteToken(`/api/expense/plan/${planId}/settlement/complete`, inviteToken), {
       method: "PATCH",
       body: { expenseDates }
     });

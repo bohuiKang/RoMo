@@ -3,7 +3,7 @@ import { SettlementView } from "@/view/SettlementView";
 
 export default function SettlementPage() {
   return (
-    <AuthGuard>
+    <AuthGuard allowGuestWithInviteToken>
       <SettlementView />
     </AuthGuard>
   );

@@ -502,19 +502,28 @@ export function PlanDetailView() {
       <AppShell className="bg-[#f9fafb]">
         <DetailHeader
           title={data?.plan?.title ?? ""}
-          right={!isGuestView ? <>
-            <button
-              type="button"
-              aria-label="공유하기"
-              onClick={() => setShareSheetOpen(true)}
-              className="flex items-center"
-            >
-              <Share2 className="size-[22px]" strokeWidth={2} />
-            </button>
-            <button type="button" aria-label="메뉴" onClick={() => setMenuSheetOpen(true)} className="flex items-center">
-              <Menu className="size-[25px]" strokeWidth={2} />
-            </button>
-          </> : null}
+          right={
+            <div className="flex items-center gap-4">
+              {!isGuestView && (
+                <button
+                  type="button"
+                  aria-label="공유하기"
+                  onClick={() => setShareSheetOpen(true)}
+                  className="flex items-center"
+                >
+                  <Share2 className="size-[22px]" strokeWidth={2} />
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label="메뉴"
+                onClick={() => setMenuSheetOpen(true)}
+                className="flex items-center"
+              >
+                <Menu className="size-[25px]" strokeWidth={2} />
+              </button>
+            </div>
+          }
         />
 
         <main className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 pb-6 pt-2">
@@ -765,6 +774,7 @@ export function PlanDetailView() {
         onClose={() => setMenuSheetOpen(false)}
         isOwner={isCurrentUserOwner}
         sharedBudgetEnabled={data?.publicBudget?.totalBudget != null}
+        inviteToken={inviteToken}
       />
     </>
   );

@@ -138,7 +138,7 @@ public class ExpenseController {
 
         if (inviteToken != null && !inviteToken.isBlank()) {
             List<ExpenseResponse> responses = expenseService.getExpensesByPlan(planId, inviteToken);
-            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "è­°ê³ ì‰¶ ?ê¾¨ì¦º", responses));
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "조회 완료", responses));
         }
 
         Long userId = securityUtil.getCurrentUserId(authentication);
@@ -162,7 +162,7 @@ public class ExpenseController {
 
         if (inviteToken != null && !inviteToken.isBlank()) {
             ExpenseResponse response = expenseService.getExpenseDetail(id, inviteToken);
-            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "è­°ê³ ì‰¶ ?ê¾¨ì¦º", response));
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "조회 완료", response));
         }
 
         Long userId = securityUtil.getCurrentUserId(authentication);
@@ -194,12 +194,19 @@ public class ExpenseController {
      * 공동 지출을 일자별로 묶어 정산 완료/미정산 상태를 함께 조회
      * @param authentication 인증 객체
      * @param planId 플랜 ID
+     * @param inviteToken 초대 토큰 (선택)
      */
     @Operation(summary = "정산 일자별 조회", description = "공동 지출을 일자별로 묶어 정산 완료/미정산 상태를 함께 조회합니다.")
     @GetMapping("/plan/{planId}/settlement/dates")
     public ResponseEntity<ApiResponse<List<ExpenseSettlementDateSummaryResponse>>> getSettlementDateSummaries(
             Authentication authentication,
-            @PathVariable Long planId) {
+            @PathVariable Long planId,
+            @RequestParam(required = false) String inviteToken) {
+
+        if (inviteToken != null && !inviteToken.isBlank()) {
+            List<ExpenseSettlementDateSummaryResponse> response = expenseService.getSettlementDateSummaries(planId, inviteToken);
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 일자별 조회 완료", response));
+        }
 
         Long userId = securityUtil.getCurrentUserId(authentication);
         List<ExpenseSettlementDateSummaryResponse> response = expenseService.getSettlementDateSummaries(planId, userId);
@@ -213,13 +220,20 @@ public class ExpenseController {
      * @param authentication 인증 객체
      * @param planId 플랜 ID
      * @param request 정산 대상 일자 요청 데이터
+     * @param inviteToken 초대 토큰 (선택)
      */
     @Operation(summary = "정산 계산 미리보기", description = "선택한 일자의 미정산 공동 지출을 기준으로 정산 결과를 계산합니다.")
     @PostMapping("/plan/{planId}/settlement/calculate")
     public ResponseEntity<ApiResponse<ExpenseSettlementPreviewResponse>> calculateSettlement(
             Authentication authentication,
             @PathVariable Long planId,
-            @Valid @RequestBody ExpenseSettlementRequest request) {
+            @Valid @RequestBody ExpenseSettlementRequest request,
+            @RequestParam(required = false) String inviteToken) {
+
+        if (inviteToken != null && !inviteToken.isBlank()) {
+            ExpenseSettlementPreviewResponse response = expenseService.calculateSettlement(planId, request, inviteToken);
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 계산 완료", response));
+        }
 
         Long userId = securityUtil.getCurrentUserId(authentication);
         ExpenseSettlementPreviewResponse response = expenseService.calculateSettlement(planId, request, userId);
@@ -233,13 +247,20 @@ public class ExpenseController {
      * @param authentication 인증 객체
      * @param planId 플랜 ID
      * @param request 정산 완료 처리 대상 일자 요청 데이터
+     * @param inviteToken 초대 토큰 (선택)
      */
     @Operation(summary = "정산 완료 처리", description = "선택한 일자의 미정산 공동 지출을 정산 완료 처리합니다.")
     @PatchMapping("/plan/{planId}/settlement/complete")
     public ResponseEntity<ApiResponse<ExpenseSettlementCompleteResponse>> completeSettlement(
             Authentication authentication,
             @PathVariable Long planId,
-            @Valid @RequestBody ExpenseSettlementRequest request) {
+            @Valid @RequestBody ExpenseSettlementRequest request,
+            @RequestParam(required = false) String inviteToken) {
+
+        if (inviteToken != null && !inviteToken.isBlank()) {
+            ExpenseSettlementCompleteResponse response = expenseService.completeSettlement(planId, request, inviteToken);
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 완료 처리 완료", response));
+        }
 
         Long userId = securityUtil.getCurrentUserId(authentication);
         ExpenseSettlementCompleteResponse response = expenseService.completeSettlement(planId, request, userId);

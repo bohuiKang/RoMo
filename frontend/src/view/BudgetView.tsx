@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
+import { ApiError } from "@/api/client";
 import { Check } from "lucide-react";
 import {
   createPlanBudget,
@@ -218,8 +219,8 @@ export function BudgetView() {
       setInitialMemberBudgets({ ...memberBudgets });
       setSavedToastOpen(true);
       window.dispatchEvent(new CustomEvent("plan-budget-saved", { detail: { planId } }));
-    } catch {
-      setSaveError("저장에 실패했습니다. 다시 시도해주세요.");
+    } catch (err) {
+      setSaveError(err instanceof ApiError ? err.message : "저장에 실패했습니다. 다시 시도해주세요.");
     } finally {
       setSaving(false);
     }

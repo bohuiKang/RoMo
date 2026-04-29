@@ -38,15 +38,15 @@ const STEP_COPY: Record<
   },
   "requesting-ocr": {
     title: "영수증 분석을 요청하고 있어요",
-    description: "저장된 사진을 바탕으로 OCR 분석을 시작하는 중이에요.",
+    description: "저장된 사진을 바탕으로 OCR 분석을 시작하는 중이에요.\n페이지를 떠나면 분석 결과를 받지 못해요",
   },
   "waiting-result": {
     title: "영수증을 읽고 있어요",
-    description: "분석이 완료될 때까지 잠시 기다려 주세요.",
+    description: "분석이 완료될 때까지 잠시 기다려 주세요.\n페이지를 떠나면 분석 결과를 받지 못해요",
   },
   review: {
     title: "OCR 결과를 확인해 주세요",
-    description: "읽어낸 값을 확인하고 수정한 뒤 저장해 주세요.",
+    description: "읽어낸 값을 확인하고 수정한 뒤 저장해 주세요.\n페이지를 떠나면 저장되지 않아요",
   },
   error: {
     title: "영수증 분석을 시작하지 못했어요",

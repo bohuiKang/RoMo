@@ -27,6 +27,10 @@ export type InquiryDetail = {
   answeredAt?: string;
 };
 
+type PageResponse<T> = {
+  content: T[];
+};
+
 export function createInquiry(data: InquiryRequest) {
   return apiRequest<void>("/api/inquiry", {
     method: "POST",
@@ -35,7 +39,7 @@ export function createInquiry(data: InquiryRequest) {
 }
 
 export function getMyInquiries(page: number = 0, size: number = 10) {
-  return apiRequest<any>(`/api/inquiry?page=${page}&size=${size}`);
+  return apiRequest<PageResponse<InquiryListItem>>(`/api/inquiry?page=${page}&size=${size}`);
 }
 
 export function getInquiryDetail(id: number) {

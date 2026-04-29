@@ -9,6 +9,7 @@ type PayerSelectorProps = {
   members: ExpenseMemberOption[];
   selectedMemberIds: number[];
   disabled?: boolean;
+  showSharedBudget?: boolean;
   onToggle: (memberId: number) => void;
 };
 
@@ -16,14 +17,16 @@ export function PayerSelector({
   members,
   selectedMemberIds,
   disabled = false,
+  showSharedBudget = false,
   onToggle,
 }: PayerSelectorProps) {
   return (
     <div className="flex flex-wrap gap-2">
-      {/* TODO: 현재 payload는 payer.memberId가 필수라 공금 단독 결제 저장이 불가능해 표시 전용으로 유지합니다. */}
-      <span className="rounded-full bg-[#eef0f3] px-4 py-2 text-sm font-medium leading-5 text-[#9aa1ae]">
-        공금
-      </span>
+      {showSharedBudget && !disabled && (
+        <span className="rounded-full bg-[#eef0f3] px-4 py-2 text-sm font-medium leading-5 text-[#9aa1ae]">
+          공금
+        </span>
+      )}
       {members.map((member) => (
         <button
           key={member.memberId}

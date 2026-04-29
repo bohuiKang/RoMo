@@ -156,12 +156,11 @@ export function ExpenseItemEditor({
                 <button
                   type="button"
                   onClick={() =>
-                    !readOnly && onChangeItem(index, "isParticipantAmountOpen", !item.isParticipantAmountOpen)
+                    onChangeItem(index, "isParticipantAmountOpen", !item.isParticipantAmountOpen)
                   }
                   className="text-xs font-medium text-[#364153]"
-                  disabled={readOnly}
                 >
-                  세부 금액 설정
+                  {item.isParticipantAmountOpen ? "세부 금액 닫기" : "세부 금액 보기"}
                 </button>
               </div>
 

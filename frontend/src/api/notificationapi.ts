@@ -5,6 +5,14 @@ export type NotificationSettings = {
   joinAlert: boolean;
 };
 
+type PageResponse<T> = {
+  content: T[];
+};
+
+export type NotificationItem = {
+  id: number;
+};
+
 export function getNotificationSettings() {
   return apiRequest<NotificationSettings>("/api/notifications/me/settings");
 }
@@ -17,7 +25,7 @@ export function updateNotificationSettings(settings: NotificationSettings) {
 }
 
 export function getMyNotifications(page: number = 0, size: number = 10) {
-  return apiRequest<any>(`/api/notifications/me?page=${page}&size=${size}`);
+  return apiRequest<PageResponse<NotificationItem>>(`/api/notifications/me?page=${page}&size=${size}`);
 }
 
 export function readAllNotifications() {

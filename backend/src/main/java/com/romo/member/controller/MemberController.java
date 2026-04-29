@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -43,7 +44,7 @@ public class MemberController {
     private Long getUserId(Authentication authentication) {
         Long userId = securityUtil.getCurrentUserId(authentication);
         if (userId == null) {
-            throw new CustomException(ErrorCode.USER_NOT_FOUND);
+            throw new CustomException(ErrorCode.UNAUTHORIZED);
         }
         return userId;
     }
@@ -57,7 +58,13 @@ public class MemberController {
     @GetMapping("/{planId}/members")
     public ResponseEntity<ApiResponse<List<MemberResponse>>> getMembers(
             Authentication authentication,
-            @PathVariable Long planId) {
+            @PathVariable Long planId,
+            @RequestParam(required = false) String inviteToken) {
+
+        if (inviteToken != null && !inviteToken.isBlank()) {
+            List<MemberResponse> response = memberService.getMembersByInviteToken(planId, inviteToken);
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "멤버 목록 조회가 완료되었습니다.", response));
+        }
 
         Long userId = getUserId(authentication);
         List<MemberResponse> response = memberService.getMembers(userId, planId);

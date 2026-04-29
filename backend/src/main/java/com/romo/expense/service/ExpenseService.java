@@ -67,6 +67,9 @@ public class ExpenseService {
     private final ExpenseOcrRepository expenseOcrRepository;
     private final com.romo.user.service.ProfileImageService profileImageService;
 
+    private static final Long PUBLIC_FUNDS_ID = -1L;
+    private static final String PUBLIC_FUNDS_NAME = "공금";
+
     private void validateExpenseAmountConsistency(
             BigDecimal totalAmount,
             List<ExpenseItemDto> items,
@@ -302,7 +305,15 @@ public class ExpenseService {
      */
     public List<ExpenseResponse> getExpensesByPlan(Long planId, Long userId) {
         validatePlanAccess(planId, userId);
+        return getExpenseResponsesByPlanId(planId);
+    }
 
+    public List<ExpenseResponse> getExpensesByPlan(Long planId, String inviteToken) {
+        validateInviteTokenAccess(planId, inviteToken);
+        return getExpenseResponsesByPlanId(planId);
+    }
+
+    private List<ExpenseResponse> getExpenseResponsesByPlanId(Long planId) {
         // 1. 해당 플랜의 모든 지출 조회
         List<Expense> expenses = expenseRepository.findByPlanIdOrderByDisplayOrderAscExpenseDateDesc(planId);
         if (expenses.isEmpty()) return List.of();
@@ -346,6 +357,14 @@ public class ExpenseService {
         return convertToResponse(expense);
     }
 
+    public ExpenseResponse getExpenseDetail(Long id, String inviteToken) {
+        Expense expense = expenseRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("지출 정보를 찾을 수 없습니다."));
+        validateInviteTokenAccess(expense.getPlan().getId(), inviteToken);
+
+        return convertToResponse(expense);
+    }
+
     /**
      * [지출 순서 일괄 업데이트]
      * 사용자가 정렬한 순서대로 지출 display order를 갱신한다.
@@ -356,7 +375,15 @@ public class ExpenseService {
      */
     public List<ExpenseSettlementDateSummaryResponse> getSettlementDateSummaries(Long planId, Long userId) {
         validatePlanAccess(planId, userId);
+        return getSettlementDateSummariesInternal(planId);
+    }
 
+    public List<ExpenseSettlementDateSummaryResponse> getSettlementDateSummaries(Long planId, String inviteToken) {
+        validateInviteTokenAccess(planId, inviteToken);
+        return getSettlementDateSummariesInternal(planId);
+    }
+
+    private List<ExpenseSettlementDateSummaryResponse> getSettlementDateSummariesInternal(Long planId) {
         return getSharedExpenses(planId).stream()
                 .collect(Collectors.groupingBy(expense -> expense.getExpenseDate().toLocalDate()))
                 .entrySet().stream()
@@ -390,7 +417,15 @@ public class ExpenseService {
      */
     public ExpenseSettlementPreviewResponse calculateSettlement(Long planId, ExpenseSettlementRequest request, Long userId) {
         validatePlanAccess(planId, userId);
+        return calculateSettlementInternal(planId, request);
+    }
 
+    public ExpenseSettlementPreviewResponse calculateSettlement(Long planId, ExpenseSettlementRequest request, String inviteToken) {
+        validateInviteTokenAccess(planId, inviteToken);
+        return calculateSettlementInternal(planId, request);
+    }
+
+    private ExpenseSettlementPreviewResponse calculateSettlementInternal(Long planId, ExpenseSettlementRequest request) {
         List<Expense> targetExpenses = getUnsettledSharedExpensesByDates(planId, request.getExpenseDates());
         if (targetExpenses.isEmpty()) {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
@@ -406,7 +441,11 @@ public class ExpenseService {
     @Transactional
     public ExpenseSettlementCompleteResponse completeSettlement(Long planId, ExpenseSettlementRequest request, Long userId) {
         validatePlanAccess(planId, userId);
+        return completeSettlementInternal(planId, request);
+    }
 
+
+    private ExpenseSettlementCompleteResponse completeSettlementInternal(Long planId, ExpenseSettlementRequest request) {
         List<Expense> targetExpenses = getUnsettledSharedExpensesByDates(planId, request.getExpenseDates());
         if (targetExpenses.isEmpty()) {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
@@ -486,6 +525,13 @@ public class ExpenseService {
                 .version(expense.getVersion())
                 .payers(expense.getPayers().stream()
                         .map(payer -> {
+                            if (PUBLIC_FUNDS_ID.equals(payer.getMemberId())) {
+                                return ExpensePayerDto.builder()
+                                        .memberId(PUBLIC_FUNDS_ID)
+                                        .nickname(PUBLIC_FUNDS_NAME)
+                                        .amount(payer.getAmount())
+                                        .build();
+                            }
                             User user = userMap.get(payer.getMemberId());
                             return ExpensePayerDto.builder()
                                     .memberId(payer.getMemberId())
@@ -497,6 +543,13 @@ public class ExpenseService {
                         .collect(Collectors.toList()))
                 .participants(expense.getParticipants().stream()
                         .map(participant -> {
+                            if (PUBLIC_FUNDS_ID.equals(participant.getMemberId())) {
+                                return ExpenseParticipantDto.builder()
+                                        .memberId(PUBLIC_FUNDS_ID)
+                                        .nickname(PUBLIC_FUNDS_NAME)
+                                        .amount(participant.getAmount())
+                                        .build();
+                            }
                             User user = userMap.get(participant.getMemberId());
                             return ExpenseParticipantDto.builder()
                                     .memberId(participant.getMemberId())
@@ -667,6 +720,17 @@ public class ExpenseService {
         }
     }
 
+    private Plan validateInviteTokenAccess(Long planId, String inviteToken) {
+        Plan plan = planRepository.findByInviteToken(inviteToken)
+                .orElseThrow(() -> new CustomException(ErrorCode.INVALID_INVITE_LINK));
+
+        if (!plan.getId().equals(planId) || !plan.isPublicEditAllowed()) {
+            throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+        }
+
+        return plan;
+    }
+
     private Long getCurrentMemberId(Long planId, Long userId) {
         return memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)
                 .map(Member::getId)
@@ -680,12 +744,17 @@ public class ExpenseService {
     }
 
     private void validateActiveMemberIds(Long planId, Set<Long> memberIds) {
-        if (memberIds.isEmpty()) {
+        Set<Long> realMemberIds = memberIds.stream()
+                .filter(Objects::nonNull)
+                .filter(id -> !PUBLIC_FUNDS_ID.equals(id))
+                .collect(Collectors.toSet());
+
+        if (realMemberIds.isEmpty()) {
             return;
         }
 
-        List<Member> members = memberRepository.findAllById(memberIds);
-        if (members.size() != memberIds.size()) {
+        List<Member> members = memberRepository.findAllById(realMemberIds);
+        if (members.size() != realMemberIds.size()) {
             throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
         }
 
@@ -704,6 +773,8 @@ public class ExpenseService {
         Set<Long> memberIds = Stream.concat(
                         expense.getPayers().stream().map(ExpensePayer::getMemberId),
                         expense.getParticipants().stream().map(ExpenseParticipant::getMemberId))
+                .filter(Objects::nonNull)
+                .filter(id -> !PUBLIC_FUNDS_ID.equals(id))
                 .collect(Collectors.toSet());
 
         memberRepository.findAllById(memberIds).stream()
@@ -766,8 +837,18 @@ public class ExpenseService {
                 .map(memberId -> {
                     BigDecimal paidAmount = paidAmounts.getOrDefault(memberId, BigDecimal.ZERO);
                     BigDecimal usedAmount = usedAmounts.getOrDefault(memberId, BigDecimal.ZERO);
-                    User user = userMap.get(memberId);
+                    
+                    if (PUBLIC_FUNDS_ID.equals(memberId)) {
+                        return ExpenseSettlementMemberSummaryDto.builder()
+                                .memberId(PUBLIC_FUNDS_ID)
+                                .nickname(PUBLIC_FUNDS_NAME)
+                                .paidAmount(paidAmount)
+                                .usedAmount(usedAmount)
+                                .balanceAmount(paidAmount.subtract(usedAmount))
+                                .build();
+                    }
 
+                    User user = userMap.get(memberId);
                     return ExpenseSettlementMemberSummaryDto.builder()
                             .memberId(memberId)
                             .nickname(user != null ? user.getUsername() : "Unknown user")

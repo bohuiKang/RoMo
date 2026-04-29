@@ -143,17 +143,10 @@ function formatDateLabel(isoDate: string): string {
 }
 
 function toDateKey(isoDate: string): string {
-  if (!isoDate) {
+  if (!isoDate || isoDate.length < 10) {
     return "unknown";
   }
-
-  const date = new Date(isoDate);
-
-  if (Number.isNaN(date.getTime())) {
-    return "unknown";
-  }
-
-  return date.toISOString().slice(0, 10);
+  return isoDate.slice(0, 10);
 }
 
 function formatAmount(amount: number, currency: string): string {

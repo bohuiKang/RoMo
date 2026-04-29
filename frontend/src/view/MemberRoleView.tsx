@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { ChevronLeft, Users, Shield, Copy, Check, Info } from "lucide-react";
+import { useParams } from "next/navigation";
+import { Users, Shield, Copy, Check, Info } from "lucide-react";
 
 import { getPlanDetail, getPlanMembers, transferPlanOwner, updatePlan } from "@/api/planapi";
 import { AppShell } from "@/components/layout/AppShell";
@@ -32,7 +32,6 @@ type ViewState = {
 type Tab = "members" | "permissions";
 
 export function MemberRoleView() {
-  const router = useRouter();
   const params = useParams();
   const planId = Number(params?.planId);
   const { user } = useAuthStore();
@@ -309,9 +308,9 @@ export function MemberRoleView() {
                 <div className="rounded-[24px] border border-[#f3f4f6] bg-white p-6 shadow-sm">
                   <div className="flex items-center justify-between">
                     <div className="flex-1 pr-4">
-                      <h3 className="text-[17px] font-bold text-[#101828]">링크로 편집 허용</h3>
+                      <h3 className="text-[17px] font-bold text-[#101828]">링크로 조회/참여 허용</h3>
                       <p className="mt-1 text-[14px] leading-snug text-[#6a7282]">
-                        링크가 있는 누구나 플랜에 가입하지 않고도 편집할 수 있게 합니다.
+                        링크가 있는 사람이 플랜을 미리 보고 가입할 수 있게 합니다. 편집은 가입한 멤버만 가능합니다.
                       </p>
                     </div>
                     <button

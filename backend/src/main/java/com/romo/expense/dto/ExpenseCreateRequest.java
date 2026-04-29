@@ -2,7 +2,9 @@ package com.romo.expense.dto;
 
 import com.romo.expense.entity.Expense;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import lombok.*;
@@ -67,12 +69,17 @@ public class ExpenseCreateRequest {
     private BigDecimal longitude;
 
     @Schema(description = "결제자 정보 리스트")
+    @Valid
+    @NotEmpty(message = "결제자는 한 명 이상 필요합니다.")
     private List<ExpensePayerDto> payers;
 
     @Schema(description = "참여자 정보 리스트")
+    @Valid
+    @NotEmpty(message = "사용자는 한 명 이상 필요합니다.")
     private List<ExpenseParticipantDto> participants;
 
     @Schema(description = "세부 품목 정보 리스트 (선택)")
+    @Valid
     private List<ExpenseItemDto> items;
 
     @Schema(description = "OCR 분석 작업 ID (선택)", example = "ocr_2cdbe03e")

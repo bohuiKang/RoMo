@@ -67,6 +67,61 @@ public class ExpenseService {
     private final ExpenseOcrRepository expenseOcrRepository;
     private final com.romo.user.service.ProfileImageService profileImageService;
 
+    private void validateExpenseAmountConsistency(
+            BigDecimal totalAmount,
+            List<ExpenseItemDto> items,
+            List<ExpensePayerDto> payers,
+            List<ExpenseParticipantDto> participants
+    ) {
+        if (totalAmount == null) {
+            return;
+        }
+
+        if (items != null && !items.isEmpty()) {
+            BigDecimal itemTotal = sumAmounts(items, ExpenseItemDto::getTotalPrice);
+            validateAmountEquals(itemTotal, totalAmount, "항목 합계가 지출 총액과 일치하지 않습니다.");
+            validateItemParticipantAmounts(items);
+        }
+
+        if (payers != null && !payers.isEmpty()) {
+            BigDecimal payerTotal = sumAmounts(payers, ExpensePayerDto::getAmount);
+            validateAmountEquals(payerTotal, totalAmount, "결제자 금액 합계가 지출 총액과 일치하지 않습니다.");
+        }
+
+        boolean hasItemParticipants = items != null && items.stream()
+                .anyMatch(item -> item.getParticipants() != null && !item.getParticipants().isEmpty());
+        if (!hasItemParticipants && participants != null && !participants.isEmpty()) {
+            BigDecimal participantTotal = sumAmounts(participants, ExpenseParticipantDto::getAmount);
+            validateAmountEquals(participantTotal, totalAmount, "사용자 금액 합계가 지출 총액과 일치하지 않습니다.");
+        }
+    }
+
+    private void validateItemParticipantAmounts(List<ExpenseItemDto> items) {
+        items.stream()
+                .filter(item -> item.getParticipants() != null && !item.getParticipants().isEmpty())
+                .forEach(item -> {
+                    BigDecimal participantTotal = sumAmounts(item.getParticipants(), ItemParticipantDto::getAmount);
+                    validateAmountEquals(
+                            participantTotal,
+                            item.getTotalPrice(),
+                            String.format("항목 '%s'의 사용자별 금액 합계가 항목 금액과 일치하지 않습니다.", item.getItemName())
+                    );
+                });
+    }
+
+    private <T> BigDecimal sumAmounts(List<T> values, Function<T, BigDecimal> amountExtractor) {
+        return values.stream()
+                .map(amountExtractor)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private void validateAmountEquals(BigDecimal actual, BigDecimal expected, String message) {
+        if (actual.compareTo(expected) != 0) {
+            throw new IllegalArgumentException(message);
+        }
+    }
+
     /**
      * [지출 생성]
      */
@@ -101,6 +156,13 @@ public class ExpenseService {
                 throw new IllegalArgumentException("개인 지출은 결제자와 참여자를 모두 본인으로만 설정해야 합니다.");
             }
         }
+
+        validateExpenseAmountConsistency(
+                request.getTotalAmount(),
+                request.getItems(),
+                request.getPayers(),
+                request.getParticipants()
+        );
 
         ExpenseOcr ocr = null;
         if (request.getOcrJobId() != null) {
@@ -203,6 +265,13 @@ public class ExpenseService {
                 throw new IllegalArgumentException("개인 지출은 결제자와 참여자를 모두 본인으로만 설정해야 합니다.");
             }
         }
+
+        validateExpenseAmountConsistency(
+                request.getTotalAmount(),
+                request.getItems(),
+                request.getPayers(),
+                request.getParticipants()
+        );
 
         replaceExpenseItems(expense, request.getItems());
         replaceExpensePayers(expense, request.getPayers());

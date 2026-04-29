@@ -1,5 +1,9 @@
 package com.romo.expense.service;
 
+import com.romo.expense.dto.ExpenseItemDto;
+import com.romo.expense.dto.ExpensePayerDto;
+import com.romo.expense.dto.ExpenseParticipantDto;
+import com.romo.expense.dto.ItemParticipantDto;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseItem;
 import com.romo.expense.entity.ExpenseParticipant;
@@ -21,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.Mockito.when;
@@ -151,6 +156,78 @@ class ExpenseServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void validateExpenseAmountConsistencyRejectsMismatchedItemTotal() {
+        assertThatThrownBy(() -> validateExpenseAmountConsistency(
+                15000,
+                List.of(itemDto("item1", 10000), itemDto("item2", 4000)),
+                List.of(payerDto(1L, 15000)),
+                List.of(participantDto(1L, 15000))
+        )).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("항목 합계");
+    }
+
+    @Test
+    void validateExpenseAmountConsistencyRejectsMismatchedPayerTotal() {
+        assertThatThrownBy(() -> validateExpenseAmountConsistency(
+                15000,
+                List.of(itemDto("item1", 15000)),
+                List.of(payerDto(1L, 10000)),
+                List.of(participantDto(1L, 15000))
+        )).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("결제자 금액 합계");
+    }
+
+    @Test
+    void validateExpenseAmountConsistencyRejectsMismatchedParticipantTotalWhenItemsDoNotHaveParticipants() {
+        assertThatThrownBy(() -> validateExpenseAmountConsistency(
+                15000,
+                List.of(itemDto("item1", 15000)),
+                List.of(payerDto(1L, 15000)),
+                List.of(participantDto(1L, 10000))
+        )).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("사용자 금액 합계");
+    }
+
+    @Test
+    void validateExpenseAmountConsistencyRejectsMismatchedItemParticipantTotal() {
+        ExpenseItemDto item = ExpenseItemDto.builder()
+                .itemName("item1")
+                .totalPrice(BigDecimal.valueOf(15000))
+                .participants(List.of(
+                        itemParticipantDto(1L, 5000),
+                        itemParticipantDto(2L, 5000)
+                ))
+                .build();
+
+        assertThatThrownBy(() -> validateExpenseAmountConsistency(
+                15000,
+                List.of(item),
+                List.of(payerDto(1L, 15000)),
+                List.of(participantDto(1L, 15000))
+        )).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("사용자별 금액 합계");
+    }
+
+    @Test
+    void validateExpenseAmountConsistencyAllowsParticipantTotalToBeRecalculatedFromItems() {
+        ExpenseItemDto item = ExpenseItemDto.builder()
+                .itemName("item1")
+                .totalPrice(BigDecimal.valueOf(15000))
+                .participants(List.of(
+                        itemParticipantDto(1L, 7000),
+                        itemParticipantDto(2L, 8000)
+                ))
+                .build();
+
+        assertThatCode(() -> validateExpenseAmountConsistency(
+                15000,
+                List.of(item),
+                List.of(payerDto(1L, 15000)),
+                List.of(participantDto(1L, 1))
+        )).doesNotThrowAnyException();
+    }
+
     private Expense expense() {
         return Expense.builder()
                 .title("expense")
@@ -176,6 +253,50 @@ class ExpenseServiceTest {
     private ItemParticipant itemParticipant(ExpenseItem item, Long memberId, int amount) {
         return ItemParticipant.builder()
                 .expenseItem(item)
+                .memberId(memberId)
+                .amount(BigDecimal.valueOf(amount))
+                .build();
+    }
+
+    private void validateExpenseAmountConsistency(
+            int totalAmount,
+            List<ExpenseItemDto> items,
+            List<ExpensePayerDto> payers,
+            List<ExpenseParticipantDto> participants
+    ) {
+        ReflectionTestUtils.invokeMethod(
+                expenseService,
+                "validateExpenseAmountConsistency",
+                BigDecimal.valueOf(totalAmount),
+                items,
+                payers,
+                participants
+        );
+    }
+
+    private ExpenseItemDto itemDto(String itemName, int totalPrice) {
+        return ExpenseItemDto.builder()
+                .itemName(itemName)
+                .totalPrice(BigDecimal.valueOf(totalPrice))
+                .build();
+    }
+
+    private ExpensePayerDto payerDto(Long memberId, int amount) {
+        return ExpensePayerDto.builder()
+                .memberId(memberId)
+                .amount(BigDecimal.valueOf(amount))
+                .build();
+    }
+
+    private ExpenseParticipantDto participantDto(Long memberId, int amount) {
+        return ExpenseParticipantDto.builder()
+                .memberId(memberId)
+                .amount(BigDecimal.valueOf(amount))
+                .build();
+    }
+
+    private ItemParticipantDto itemParticipantDto(Long memberId, int amount) {
+        return ItemParticipantDto.builder()
                 .memberId(memberId)
                 .amount(BigDecimal.valueOf(amount))
                 .build();

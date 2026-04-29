@@ -64,7 +64,7 @@ export function PlanCreateView() {
     [OWNER_ID]: "",
   });
   const [allowPersonalExpense, setAllowPersonalExpense] = useState(true);
-  const [allowMemberEdit, setAllowMemberEdit] = useState(false);
+  const [allowLinkAccess, setAllowLinkAccess] = useState(false);
 
   // ── 멤버 관련 핸들러 ──────────────────────────────
 
@@ -189,7 +189,7 @@ export function PlanCreateView() {
             planEnd: endDate || null,
             isSharedBudgetEnabled: useSharedFund,
             isPersonalBudgetEnabled: allowPersonalExpense,
-            isPublicEditAllowed: allowMemberEdit,
+            isPublicEditAllowed: allowLinkAccess,
           },
           ownerAmount: useSharedFund
             ? parseFloat(resolvedBudgets[ownerMember.id]) || null
@@ -271,8 +271,8 @@ export function PlanCreateView() {
           isBudgetValid={isBudgetAllocationValid()}
           allowPersonalExpense={allowPersonalExpense}
           onAllowPersonalExpenseChange={setAllowPersonalExpense}
-          allowMemberEdit={allowMemberEdit}
-          onAllowMemberEditChange={setAllowMemberEdit}
+          allowLinkAccess={allowLinkAccess}
+          onAllowLinkAccessChange={setAllowLinkAccess}
         />
       )}
     </PlanCreateLayout>

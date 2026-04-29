@@ -42,7 +42,11 @@ proxy_pass $backend_upstream;
 
 ## 헬스체크 엔드포인트
 
-현재 health check는 `http://<inactive>:8080/actuator/health` 경로를 사용한다.
+현재 deploy 단계의 health check는 target backend만 확인한다.
+
+- `http://<inactive>:8080/actuator/health` 경로를 사용한다.
+
+`ai`, `ai-worker`, `ocr-consumer`는 backend처럼 blue-green 쌍으로 운영하지 않는 singleton 서비스다. 배포 단계에서는 frontend와 함께 재배포 대상에 포함하되, 트래픽 전환 판단은 target backend health check 기준으로 유지한다.
 
 다만 이 경로는 Spring Boot Actuator dependency를 직접 붙여서 노출한 것이 아니라, 현재 코드 기준으로는 아래 커스텀 컨트롤러가 응답한다.
 

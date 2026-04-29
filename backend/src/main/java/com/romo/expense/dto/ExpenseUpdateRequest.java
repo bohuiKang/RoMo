@@ -43,12 +43,33 @@ public class ExpenseUpdateRequest {
     @Schema(description = "전체 지출 할인 금액", example = "10000")
     private BigDecimal totalDiscountAmount;
 
+    @NotNull(message = "통화단위는 필수입니다.")
+    @Schema(description = "통화단위", example = "KRW")
+    private Expense.Currency currency;
+
+    @NotNull(message = "환율은 필수입니다.")
+    @Schema(description = "환율 (현지통화 -> KRW)", example = "1.0")
+    private BigDecimal exchangeRate;
+
+    @NotNull(message = "지출 유형은 필수입니다.")
+    @Schema(description = "지출 유형", example = "SHARED")
+    private Expense.ExpenseType expenseType;
+
     @NotNull(message = "지출 날짜를 선택해주세요.")
     @Schema(description = "지출 일시")
     private LocalDateTime expenseDate;
 
     @Schema(description = "영수증 이미지 URL")
     private String receiptUrl;
+
+    @Schema(description = "장소 이름/주소")
+    private String locationName;
+
+    @Schema(description = "위도")
+    private BigDecimal latitude;
+
+    @Schema(description = "경도")
+    private BigDecimal longitude;
 
     @Valid
     @Schema(description = "세부 항목 리스트")

@@ -213,6 +213,9 @@ export function ExpenseCreateView() {
     try {
       const draft = mapOcrEventToReceiptDraft(event, receiptUrl);
       setOcrDraft(draft);
+      if (draft.category) {
+        setSelectedCategoryUi(draft.category);
+      }
       setReceiptAnalyzeStep("review");
       setIsReceiptPreviewOpen(false);
       setIsOcrReviewOpen(true);
@@ -378,7 +381,7 @@ export function ExpenseCreateView() {
       })),
       payers: nextPayers,
       participants: nextParticipants,
-      category: prev.category || "OTHER",
+      category: (draft.category ?? prev.category) || "OTHER",
     }));
 
     setOcrDraft(null);
@@ -695,8 +698,9 @@ export function ExpenseCreateView() {
   const payerTotal = form.payers.reduce((sum, payer) => sum + payer.amount, 0);
   const participantTotal = form.participants.reduce((sum, participant) => sum + participant.amount, 0);
   const itemTotal = form.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0);
+  const expectedItemTotal = totalAmountValue + Number(form.totalDiscountAmount ?? 0);
   const hasUploadedReceipt = Boolean(receiptUploadResult?.receiptKey);
-  const shouldShowItemMismatchWarning = form.items.length > 0 && itemTotal !== totalAmountValue;
+  const shouldShowItemMismatchWarning = form.items.length > 0 && itemTotal !== expectedItemTotal;
   const originalTotalAmount =
     form.totalDiscountAmount > 0 ? totalAmountValue + form.totalDiscountAmount : null;
 
@@ -879,7 +883,7 @@ export function ExpenseCreateView() {
 
           <section className="flex flex-col gap-3">
             <h2 className="text-[20px] font-bold text-[#101828]">
-              세부 내역 <span className="text-sm font-medium text-[#6a7282]">{itemTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
+              세부 내역 <span className="text-sm font-medium text-[#6a7282]">{itemTotal.toLocaleString()}원 / {expectedItemTotal.toLocaleString()}원</span>
             </h2>
             {shouldShowItemMismatchWarning ? (
               <p className="text-xs text-[#f79009]">세부 내역 합계와 총 금액이 다릅니다. 저장 전 금액을 다시 확인해 주세요.</p>
@@ -911,7 +915,7 @@ export function ExpenseCreateView() {
                   <div className="absolute left-0 top-6 z-10 w-64 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
                     <p className="font-bold mb-1">전체 할인을 진행하셨나요?</p>
                     <p className="leading-relaxed opacity-90">
-                      상단 [총 금액] 필드에는 할인 후 실제 결제한 금액을, 이곳에는 할인 전 원래 전체 금액을 적어주세요.
+                      상단 [총 금액] 필드에는 할인 후 실제 결제한 금액을, 이곳에는 전체에서 할인받은 금액만 입력해 주세요.
                     </p>
                     <div className="absolute -top-1 left-1.5 size-2 rotate-45 bg-[#364153]" />
                   </div>
@@ -922,7 +926,7 @@ export function ExpenseCreateView() {
               type="text"
               inputMode="numeric"
               value={formatAmountInput(String(form.totalDiscountAmount || ""))}
-              placeholder="할인 전 전체 금액 (원)"
+              placeholder="할인받은 금액 (원)"
               onChange={(event) => setForm((prev) => ({ ...prev, totalDiscountAmount: Number(onlyDigits(event.target.value) || "0") }))}
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
             />

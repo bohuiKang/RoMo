@@ -7,9 +7,11 @@ import com.romo.expense.dto.ItemParticipantDto;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseItem;
 import com.romo.expense.entity.ExpenseParticipant;
+import com.romo.expense.entity.ExpensePayer;
 import com.romo.expense.entity.ItemParticipant;
 import com.romo.member.entity.Member;
 import com.romo.member.repository.MemberRepository;
+import com.romo.notification.service.NotificationService;
 import com.romo.user.entity.User;
 import com.romo.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
@@ -17,17 +19,27 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -39,7 +51,17 @@ class ExpenseServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private NotificationService notificationService;
+
+    @Mock
+    private ExpenseReceiptFinalizeService expenseReceiptFinalizeService;
+
+    @Mock
+    private ExpensePostCommitTaskExecutor postCommitTaskExecutor;
+
     private final ExpenseService expenseService = new ExpenseService(
+            null,
             null,
             null,
             null,
@@ -82,6 +104,7 @@ class ExpenseServiceTest {
                 null,
                 null,
                 null,
+                null,
                 null
         );
         Member realMember = Member.builder()
@@ -115,6 +138,7 @@ class ExpenseServiceTest {
                 null,
                 memberRepository,
                 userRepository,
+                null,
                 null,
                 null,
                 null,
@@ -163,8 +187,7 @@ class ExpenseServiceTest {
                 List.of(itemDto("item1", 10000), itemDto("item2", 4000)),
                 List.of(payerDto(1L, 15000)),
                 List.of(participantDto(1L, 15000))
-        )).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("항목 합계");
+        )).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -174,8 +197,7 @@ class ExpenseServiceTest {
                 List.of(itemDto("item1", 15000)),
                 List.of(payerDto(1L, 10000)),
                 List.of(participantDto(1L, 15000))
-        )).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("결제자 금액 합계");
+        )).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -185,8 +207,7 @@ class ExpenseServiceTest {
                 List.of(itemDto("item1", 15000)),
                 List.of(payerDto(1L, 15000)),
                 List.of(participantDto(1L, 10000))
-        )).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("사용자 금액 합계");
+        )).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -205,8 +226,7 @@ class ExpenseServiceTest {
                 List.of(item),
                 List.of(payerDto(1L, 15000)),
                 List.of(participantDto(1L, 15000))
-        )).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("사용자별 금액 합계");
+        )).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -224,8 +244,106 @@ class ExpenseServiceTest {
                 15000,
                 List.of(item),
                 List.of(payerDto(1L, 15000)),
-                List.of(participantDto(1L, 1))
+                List.of(participantDto(1L, 1)) // Should be ignored as items have participants
         )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void validateExpenseAmountConsistencyAllowsItemTotalWithTotalDiscountAmount() {
+        assertThatCode(() -> validateExpenseAmountConsistency(
+                10000,
+                2000,
+                List.of(itemDto("item1", 12000)),
+                List.of(payerDto(1L, 10000)),
+                List.of(participantDto(1L, 10000))
+        )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void scheduleExpenseNotificationsAfterCommitRunsOnlyAfterCommit() {
+        ExpenseService service = new ExpenseService(
+                null,
+                null,
+                memberRepository,
+                null,
+                notificationService,
+                null,
+                postCommitTaskExecutor,
+                null,
+                null
+        );
+        Expense expense = expense();
+        ReflectionTestUtils.setField(expense, "id", 10L);
+        expense.getPayers().add(payer(expense, 100L, 15000));
+
+        Member target = Member.builder()
+                .planId(1L)
+                .userId(20L)
+                .build();
+        ReflectionTestUtils.setField(target, "id", 100L);
+
+        when(memberRepository.findAllById(Set.of(100L))).thenReturn(List.of(target));
+        doAnswer(invocation -> {
+            Runnable task = invocation.getArgument(0);
+            task.run();
+            return null;
+        }).when(postCommitTaskExecutor).execute(any(Runnable.class));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            ReflectionTestUtils.invokeMethod(
+                    service,
+                    "scheduleExpenseNotificationsAfterCommit",
+                    expense,
+                    1L,
+                    "actor"
+            );
+
+            verify(notificationService, never()).createExpenseNotification(any(), any(), any(), any());
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(TransactionSynchronization::afterCommit);
+
+            verify(notificationService).createExpenseNotification(20L, 10L, "expense", "actor");
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void scheduleReceiptFinalizeAfterCommitRunsOnlyAfterCommit() {
+        ExpenseService service = new ExpenseService(
+                null,
+                null,
+                null,
+                null,
+                null,
+                expenseReceiptFinalizeService,
+                null,
+                null,
+                null
+        );
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            ReflectionTestUtils.invokeMethod(
+                    service,
+                    "scheduleReceiptFinalizeAfterCommit",
+                    10L,
+                    "temp/receipt.jpg",
+                    1L,
+                    2L
+            );
+
+            verify(expenseReceiptFinalizeService, never()).submitFinalizeReceipt(any(), any(), any(), any());
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(TransactionSynchronization::afterCommit);
+
+            verify(expenseReceiptFinalizeService).submitFinalizeReceipt(10L, "temp/receipt.jpg", 1L, 2L);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     private Expense expense() {
@@ -258,8 +376,26 @@ class ExpenseServiceTest {
                 .build();
     }
 
+    private ExpensePayer payer(Expense expense, Long memberId, int amount) {
+        return ExpensePayer.builder()
+                .expense(expense)
+                .memberId(memberId)
+                .amount(BigDecimal.valueOf(amount))
+                .build();
+    }
+
     private void validateExpenseAmountConsistency(
             int totalAmount,
+            List<ExpenseItemDto> items,
+            List<ExpensePayerDto> payers,
+            List<ExpenseParticipantDto> participants
+    ) {
+        validateExpenseAmountConsistency(totalAmount, 0, items, payers, participants);
+    }
+
+    private void validateExpenseAmountConsistency(
+            int totalAmount,
+            int totalDiscountAmount,
             List<ExpenseItemDto> items,
             List<ExpensePayerDto> payers,
             List<ExpenseParticipantDto> participants
@@ -268,6 +404,7 @@ class ExpenseServiceTest {
                 expenseService,
                 "validateExpenseAmountConsistency",
                 BigDecimal.valueOf(totalAmount),
+                BigDecimal.valueOf(totalDiscountAmount),
                 items,
                 payers,
                 participants

@@ -2,17 +2,18 @@ package com.romo.expense.service;
 
 import com.romo.expense.dto.OcrWebhookEvent;
 import com.romo.expense.dto.OcrWebhookRequest;
+import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseOcr;
+import com.romo.expense.event.OcrWebhookSsePublishEvent;
 import com.romo.expense.repository.ExpenseOcrRepository;
-import com.romo.notification.service.NotificationSseService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-import org.springframework.context.ApplicationEventPublisher;
-import com.romo.expense.event.OcrWebhookSsePublishEvent;
+import java.util.Arrays;
 
 @Slf4j
 @Service
@@ -32,13 +33,15 @@ public class OcrWebhookService {
                 .orElseThrow(() -> new IllegalArgumentException("OCR job not found: " + request.getJobId()));
 
         boolean success = Boolean.TRUE.equals(request.getSuccess());
+        Expense.ExpenseCategory category = resolveCategory(request.getCategory());
         ocr.updateResult(
                 request.getOcrEngine(),
                 request.getOcrConfidence(),
                 request.getModelUsed(),
                 request.getElapsedSec(),
                 request.getRawText(),
-                success
+                success,
+                category
         );
 
         OcrWebhookEvent event = OcrWebhookEvent.builder()
@@ -46,6 +49,7 @@ public class OcrWebhookService {
                 .success(success)
                 .status(success ? "DONE" : "FAILED")
                 .rawText(request.getRawText())
+                .category(category)
                 .ocrEngine(request.getOcrEngine())
                 .ocrConfidence(request.getOcrConfidence())
                 .modelUsed(request.getModelUsed())
@@ -58,5 +62,22 @@ public class OcrWebhookService {
                 request.getJobId(), ocr.getRequesterId(), success);
 
         return event;
+    }
+
+    private Expense.ExpenseCategory resolveCategory(String category) {
+        if (!StringUtils.hasText(category)) {
+            return null;
+        }
+
+        String normalized = category.trim();
+        Expense.ExpenseCategory resolved = Arrays.stream(Expense.ExpenseCategory.values())
+                .filter(value -> value.name().equalsIgnoreCase(normalized)
+                        || value.getDisplayName().equalsIgnoreCase(normalized))
+                .findFirst()
+                .orElse(null);
+        if (resolved == null) {
+            log.warn("[OCR-WEBHOOK] Unknown OCR category received: {}", category);
+        }
+        return resolved;
     }
 }

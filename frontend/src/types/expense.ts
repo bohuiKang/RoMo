@@ -205,6 +205,7 @@ export type OcrSseEvent = {
   success: boolean;
   status: "DONE" | "FAILED" | string;
   rawText?: string;
+  category?: ExpenseCategory | null;
   ocrEngine?: string | null;
   ocrConfidence?: number | null;
   modelUsed?: string | null;
@@ -288,6 +289,7 @@ export type ReceiptOcrDraft = {
   totalAmount: number;
   totalDiscountAmount: number;
   receiptUrl?: string;
+  category?: ExpenseCategory;
   items: ReceiptOcrItemDraft[];
   raw: RawOcrPayload;
   warning?: string;

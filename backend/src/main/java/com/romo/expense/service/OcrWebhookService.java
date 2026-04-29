@@ -11,13 +11,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import org.springframework.context.ApplicationEventPublisher;
+import com.romo.expense.event.OcrWebhookSsePublishEvent;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class OcrWebhookService {
 
     private final ExpenseOcrRepository expenseOcrRepository;
-    private final NotificationSseService notificationSseService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public OcrWebhookEvent handleWebhook(OcrWebhookRequest request) {
@@ -50,8 +53,8 @@ public class OcrWebhookService {
                 .message(success ? "OCR analysis completed." : "OCR analysis failed.")
                 .build();
 
-        notificationSseService.sendOcrWebhookEvent(ocr.getRequesterId(), event);
-        log.info("[OCR-WEBHOOK] OCR result received. jobId={}, userId={}, success={}",
+        eventPublisher.publishEvent(new OcrWebhookSsePublishEvent(ocr.getRequesterId(), event));
+        log.info("[OCR-WEBHOOK] OCR result received and event published. jobId={}, userId={}, success={}",
                 request.getJobId(), ocr.getRequesterId(), success);
 
         return event;

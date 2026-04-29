@@ -1,4 +1,4 @@
-
+﻿
 import { apiRequest } from "@/api/client";
 import { getPlanMembers as getPlanMembersById } from "@/api/memberapi";
 import { toPlanCardModel } from "@/api/plan.mapper";
@@ -12,6 +12,7 @@ import type {
   ExpenseResponse,
   BudgetCreateRequest,
   BudgetUpdateRequest,
+  PersonalBudgetUpdateRequest,
 } from "@/types/plan";
 
 export type TempMemberCreateRequest = {
@@ -95,6 +96,14 @@ export function getPlanBudget(planId: number) {
 
 export function getPersonalBudget(planId: number) {
   return apiRequest<PersonalBudgetResponse>(`/api/plans/${planId}/budget/personal`);
+}
+
+// 개인 예산 등록/수정 공통 저장 API
+export function updatePersonalBudget(planId: number, body: PersonalBudgetUpdateRequest) {
+  return apiRequest<PersonalBudgetResponse>(`/api/plans/${planId}/budget/personal`, {
+    method: "PUT",
+    body,
+  });
 }
 
 export function getPlanMembers(planId: number) {
@@ -200,3 +209,4 @@ export function deleteTempMember(planId: number, memberId: number) {
     method: "DELETE",
   });
 }
+

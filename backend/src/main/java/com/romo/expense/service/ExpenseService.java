@@ -259,7 +259,11 @@ public class ExpenseService {
         return members.stream()
                 .filter(member -> member.getUserId() != null)
                 .filter(member -> users.containsKey(member.getUserId()))
-                .collect(Collectors.toMap(Member::getId, m -> users.get(m.getUserId())));
+                .collect(Collectors.toMap(
+                        Member::getId,
+                        m -> users.get(m.getUserId()),
+                        (existing, replacement) -> existing
+                ));
     }
 
     /**
@@ -781,7 +785,11 @@ public class ExpenseService {
         List<Member> members = memberRepository.findAllById(memberIds);
         Map<Long, Long> memberUserMap = members.stream()
                 .filter(member -> member.getUserId() != null)
-                .collect(Collectors.toMap(Member::getId, Member::getUserId));
+                .collect(Collectors.toMap(
+                        Member::getId,
+                        Member::getUserId,
+                        (existing, replacement) -> existing
+                ));
 
         Set<Long> userIds = members.stream()
                 .map(Member::getUserId)
@@ -793,7 +801,11 @@ public class ExpenseService {
 
         return memberUserMap.entrySet().stream()
                 .filter(entry -> usersById.containsKey(entry.getValue()))
-                .collect(Collectors.toMap(Map.Entry::getKey, entry -> usersById.get(entry.getValue())));
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        entry -> usersById.get(entry.getValue()),
+                        (existing, replacement) -> existing
+                ));
     }
 
     private Map<Long, User> getExpenseParticipantUserMap(Expense expense) {

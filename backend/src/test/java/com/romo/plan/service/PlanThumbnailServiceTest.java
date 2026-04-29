@@ -103,4 +103,28 @@ class PlanThumbnailServiceTest {
         assertThat(result).isEqualTo("/images/default-plan.svg");
         verify(s3Presigner, never()).presignGetObject(any(software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest.class));
     }
+
+    @Test
+    void getPresignedUrlReturnsNullForBlankKey() {
+        String result = planThumbnailService.getPresignedUrl(" ");
+
+        assertThat(result).isNull();
+        verify(s3Presigner, never()).presignGetObject(any(software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest.class));
+    }
+
+    @Test
+    void getPresignedUrlDoesNotTreatProtocolRelativeUrlAsPublicAssetPath() {
+        String result = planThumbnailService.getPresignedUrl("//cdn.example.com/default-plan.svg");
+
+        assertThat(result).isNull();
+        verify(s3Presigner).presignGetObject(any(software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest.class));
+    }
+
+    @Test
+    void getPresignedUrlDoesNotTreatRelativeDotPathAsPublicAssetPath() {
+        String result = planThumbnailService.getPresignedUrl("./images/default-plan.svg");
+
+        assertThat(result).isNull();
+        verify(s3Presigner).presignGetObject(any(software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest.class));
+    }
 }

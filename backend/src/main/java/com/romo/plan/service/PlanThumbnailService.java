@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 public class PlanThumbnailService {
 
     private static final String THUMBNAIL_PREFIX = "plans/thumbnails/";
+    private static final String PUBLIC_IMAGE_PREFIX = "/images/";
     private static final long MAX_FILE_SIZE = 5L * 1024L * 1024L;
     private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
             "image/jpeg",
@@ -116,7 +117,7 @@ public class PlanThumbnailService {
     }
 
     private boolean isPublicAssetPath(String key) {
-        return key.startsWith("/");
+        return key.startsWith(PUBLIC_IMAGE_PREFIX);
     }
 
     public void deleteThumbnailFromS3(String imageUrl) {

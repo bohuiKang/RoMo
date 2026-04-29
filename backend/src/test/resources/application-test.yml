@@ -1,0 +1,14 @@
+# 테스트 환경 전용 설정 (application-test.yml)
+# 테스트 시 S3Config의 검증을 통과하기 위한 dummy 값을 설정합니다.
+
+AWS_ACCESS_KEY: test-access-key
+AWS_SECRET_ACCESS_KEY: test-secret-key
+
+aws:
+  region: ap-northeast-2
+  s3:
+    bucket: test-bucket
+
+# 테스트 시 JWT 관련 에러 방지용 dummy secret
+jwt:
+  secret: dummy-secret-key-for-testing-at-least-32-characters-long

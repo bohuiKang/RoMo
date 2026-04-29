@@ -59,6 +59,7 @@ export function PayerAmountEditor({
                   type="text"
                   inputMode="numeric"
                   readOnly={readOnly}
+                  maxLength={12}
                   value={formatAmountInput(amounts[memberId] ?? "")}
                   onChange={(event) => onChangeAmount(memberId, stripLeadingZeros(onlyDigits(event.target.value)))}
                   placeholder="0"

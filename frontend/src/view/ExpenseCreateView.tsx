@@ -741,6 +741,7 @@ export function ExpenseCreateView() {
             <input
               value={form.title}
               placeholder="예: 저녁 식사"
+              maxLength={20}
               onChange={(event) => {
                 const next = event.target.value;
                 if (next.trim()) setFieldErrors((prev) => ({ ...prev, title: undefined }));
@@ -763,6 +764,7 @@ export function ExpenseCreateView() {
               inputMode="numeric"
               value={formatAmountInput(form.totalAmount)}
               placeholder="예: 40,000"
+              maxLength={12}
               onChange={(event) => handleTotalAmountChange(event.target.value)}
               className={`h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8] ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
             />
@@ -785,6 +787,7 @@ export function ExpenseCreateView() {
               <input
                 value={form.locationName}
                 placeholder="예: 명동 성심당"
+                maxLength={50}
                 onChange={(event) => setForm((prev) => ({ ...prev, locationName: event.target.value }))}
                 className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
               />
@@ -927,6 +930,7 @@ export function ExpenseCreateView() {
               inputMode="numeric"
               value={formatAmountInput(String(form.totalDiscountAmount || ""))}
               placeholder="할인받은 금액 (원)"
+              maxLength={12}
               onChange={(event) => setForm((prev) => ({ ...prev, totalDiscountAmount: Number(onlyDigits(event.target.value) || "0") }))}
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
             />
@@ -937,6 +941,7 @@ export function ExpenseCreateView() {
             <input
               value={memo}
               placeholder="메모를 입력하세요"
+              maxLength={100}
               onChange={(event) => setMemo(event.target.value)}
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
             />

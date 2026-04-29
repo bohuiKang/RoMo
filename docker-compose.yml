@@ -41,6 +41,8 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://backend:8080
     container_name: frontend
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
@@ -48,6 +50,8 @@ services:
       NODE_ENV: production
       PORT: 3000
       HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_API_URL: http://backend:8080
+
     healthcheck:
       test:
         [

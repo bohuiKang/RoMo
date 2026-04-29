@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronDown, CircleHelp, Search } from "lucide-react";
 
@@ -27,7 +27,6 @@ const FAQ_CATEGORIES = [
 export function FaqView() {
   const router = useRouter();
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
-  const [filteredFaqs, setFilteredFaqs] = useState<FaqItem[]>([]);
   const [activeCategory, setActiveCategory] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [openId, setOpenId] = useState<number | null>(null);
@@ -37,11 +36,8 @@ export function FaqView() {
     const fetchFaqs = async () => {
       try {
         setIsLoading(true);
-        const response = await apiRequest<{ data: FaqItem[] }>("/api/faq");
-        // ApiResponse 구조에 따라 조정 (data 필드에 리스트가 담겨온다고 가정)
-        const data = Array.isArray(response) ? response : (response as any).data || [];
-        setFaqs(data);
-        setFilteredFaqs(data);
+        const response = await apiRequest<FaqItem[]>("/api/faq");
+        setFaqs(response);
       } catch (error) {
         console.error("FAQ fetch error:", error);
       } finally {
@@ -51,7 +47,7 @@ export function FaqView() {
     fetchFaqs();
   }, []);
 
-  useEffect(() => {
+  const filteredFaqs = useMemo(() => {
     let result = faqs;
     if (activeCategory !== "ALL") {
       result = result.filter((f) => f.category === activeCategory);
@@ -63,7 +59,7 @@ export function FaqView() {
           f.answer.toLowerCase().includes(searchQuery.toLowerCase())
       );
     }
-    setFilteredFaqs(result.sort((a, b) => a.displayOrder - b.displayOrder));
+    return [...result].sort((a, b) => a.displayOrder - b.displayOrder);
   }, [activeCategory, searchQuery, faqs]);
 
   const toggleFaq = (id: number) => {

@@ -78,7 +78,7 @@ export function BudgetView() {
   const planId = Number(rawPlanId);
   const isValidId = Number.isFinite(planId) && planId > 0;
 
-  const [status, setStatus] = useState<ViewStatus>("loading");
+  const [status, setStatus] = useState<ViewStatus>(isValidId ? "loading" : "error");
   const [planTitle, setPlanTitle] = useState("");
   const [isCreateMode, setIsCreateMode] = useState(false);
   const [totalBudget, setTotalBudget] = useState("");
@@ -91,7 +91,6 @@ export function BudgetView() {
 
   useEffect(() => {
     if (!isValidId) {
-      setStatus("error");
       return;
     }
 

@@ -4,13 +4,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, AlertCircle } from "lucide-react";
-import { login } from "@/api/authapi";
+import { getMe, login } from "@/api/authapi";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthPasswordInput } from "@/components/auth/AuthPasswordInput";
 import { SocialLoginButton } from "@/components/auth/SocialLoginButton";
 import { Button } from "@/components/ui/Button";
 import { getPostLoginPath } from "@/lib/auth/getPostLoginPath";
+import { useAuthStore } from "@/stores/auth.store";
 import {
   resolvePostLoginRedirectPath,
   setPostLoginRedirectPath,
@@ -18,6 +19,7 @@ import {
 
 export function LoginView() {
   const router = useRouter();
+  const { setUser } = useAuthStore();
   const searchParams = useSearchParams();
   const errorMsg = searchParams.get("error");
   const nextPath = searchParams.get("next");
@@ -50,6 +52,9 @@ export function LoginView() {
       if (typeof window !== "undefined") {
         window.localStorage.setItem("accessToken", response.accessToken);
       }
+      // 로그인 응답만으로는 사용자 식별 정보가 완전하지 않을 수 있어 /me 결과로 user 상태를 확정합니다.
+      const me = await getMe();
+      setUser(me);
 
       if (nextPath) {
         setPostLoginRedirectPath(nextPath);
@@ -63,6 +68,9 @@ export function LoginView() {
       );
       router.refresh();
     } catch (error) {
+      // 로그인 직후 /me 실패를 포함한 인증 실패 시 토큰과 사용자 상태를 함께 정리합니다.
+      window.localStorage.removeItem("accessToken");
+      setUser(null);
       setLocalError(
         error instanceof Error
           ? error.message

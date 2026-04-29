@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useAuthStore } from "@/stores/auth.store";
 
 type AuthGuardProps = {
   children: React.ReactNode;
@@ -9,17 +10,16 @@ type AuthGuardProps = {
 
 export function AuthGuard({ children }: AuthGuardProps) {
   const router = useRouter();
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+  const { user, isLoading } = useAuthStore();
 
   useEffect(() => {
-    const isAuth = Boolean(window.localStorage.getItem("accessToken"));
-    setIsAuthenticated(isAuth);
-    if (!isAuth) {
+    // AuthProvider의 /me 검증이 완료된 이후 user가 없으면 비로그인으로 확정합니다.
+    if (!isLoading && !user) {
       router.replace("/login");
     }
-  }, [router]);
+  }, [isLoading, user, router]);
 
-  if (isAuthenticated === null) {
+  if (isLoading) {
     return (
       <main className="flex min-h-dvh items-center justify-center bg-background px-6 text-center text-sm text-[#6a7282]">
         로그인 상태 확인 중...
@@ -27,7 +27,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
     );
   }
 
-  if (!isAuthenticated) {
+  if (!user) {
     return null;
   }
 

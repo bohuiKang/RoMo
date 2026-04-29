@@ -41,3 +41,9 @@ export function joinPlanByInvite(request: JoinPlanRequest) {
     body: request,
   });
 }
+
+export function leavePlan(planId: number) {
+  return apiRequest<void>(`/api/plans/${planId}/leave`, {
+    method: "PATCH",
+  });
+}

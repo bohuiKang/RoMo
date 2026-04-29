@@ -35,4 +35,8 @@ public class ExpenseItem {
 
     @Column(name = "total_price", nullable = false, precision = 15, scale = 2)
     private BigDecimal totalPrice;
+
+    @Builder.Default
+    @OneToMany(mappedBy = "expenseItem", cascade = CascadeType.ALL, orphanRemoval = true)
+    private java.util.List<ItemParticipant> participants = new java.util.ArrayList<>();
 }

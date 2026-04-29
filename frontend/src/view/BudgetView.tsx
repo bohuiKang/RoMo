@@ -333,7 +333,7 @@ export function BudgetView() {
         </div>
 
         {/* 저장하기 버튼 */}
-        <div className="shrink-0 border-t border-[#f3f4f6] bg-white px-5 pb-8 pt-4">
+        <div className="px-5 pb-8 pt-4">
           <button
             type="button"
             onClick={handleSave}

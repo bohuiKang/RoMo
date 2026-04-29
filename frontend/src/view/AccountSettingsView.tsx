@@ -23,7 +23,7 @@ const BANKS = [
 
 export function AccountSettingsView() {
   const router = useRouter();
-  const { user, isLoading } = useAuthStore();
+  const { user, isLoading, setUser } = useAuthStore();
 
   const [username, setUsername] = useState(user?.username || "");
   const [bankName, setBankName] = useState(user?.bankName || "");
@@ -85,16 +85,23 @@ export function AccountSettingsView() {
       if (username !== user.username) {
         await updateMyUsername(username);
       }
-      
+
       await onboardUser({
         username,
         profileImageUrl,
         bankName: bankName || undefined,
         accountNumber: accountNumber || undefined,
       });
-      
+
+      setUser({
+        ...user,
+        username,
+        profileImageUrl: profileImageUrl || null,
+        bankName: bankName || null,
+        accountNumber: accountNumber || null,
+      });
+
       alert("정보가 수정되었습니다.");
-      router.refresh();
       router.back();
     } catch (error) {
       console.error(error);

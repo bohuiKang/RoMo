@@ -69,7 +69,7 @@ public class PlanService {
                 .thumbnail(request.getThumbnail())
                 .ownerId(userId)
                 .type(request.getType())
-                .totalBudget(request.getTotalBudget())
+                .totalBudget(request.getTotalBudget()) // TODO: plans.total_budget은 Source of Truth가 아니므로 향후 필드 제거 또는 동기화 로직 검토 필요
                 .planStart(request.getPlanStart())
                 .planEnd(request.getPlanEnd())
                 .isSharedBudgetEnabled(request.getIsSharedBudgetEnabled())
@@ -122,8 +122,8 @@ public class PlanService {
             }
         }
 
-        // 3. 예산 설정 (TRAVEL 타입이고 예산 금액이 있는 경우)
-        if (request.getPlan().getType() == PlanType.TRAVEL && request.getBudgetAmount() != null) {
+        // 3. 예산 설정 (공동 예산 사용 시 예산 금액이 있는 경우)
+        if (Boolean.TRUE.equals(request.getPlan().getIsSharedBudgetEnabled()) && request.getBudgetAmount() != null) {
             BudgetCreateRequest budgetRequest = new BudgetCreateRequest(
                     request.getBudgetAmount(),
                     contributionRequests.isEmpty() ? null : contributionRequests
@@ -362,13 +362,12 @@ public class PlanService {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
 
-        // TRAVEL 타입이 아니거나 공동 예산 기능을 껐다면 예산 총합 검증 패스
-        if (request.getPlan().getType() != PlanType.TRAVEL || 
-            !Boolean.TRUE.equals(request.getPlan().getIsSharedBudgetEnabled())) {
+        // 공동 예산 기능을 껐다면 예산 총합 검증 패스
+        if (!Boolean.TRUE.equals(request.getPlan().getIsSharedBudgetEnabled())) {
             return;
         }
 
-        // 여기까지 왔다면 공동 예산을 사용하는 TRAVEL 플랜임
+        // 여기까지 왔다면 공동 예산을 사용하는 플랜임
         if (request.getBudgetAmount() == null) {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }

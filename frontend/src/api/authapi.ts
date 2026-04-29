@@ -77,3 +77,22 @@ export function resetPassword(request: ResetPasswordRequest) {
 export function getMe() {
   return apiRequest<UserProfile>("/api/users/me");
 }
+
+/**
+ * HttpOnly Cookie 기반 Refresh Token으로 Access Token 재발급을 시도합니다.
+ * 프런트에서는 Refresh Token 값을 직접 읽거나 저장하지 않고, 서버가 쿠키를 통해 검증합니다.
+ */
+export function refreshAccessToken() {
+  return apiRequest<LoginResponse>("/api/auth/refresh", {
+    method: "POST",
+  });
+}
+
+/**
+ * 서버 측 Refresh Token 쿠키를 정리하여 자동 로그인 복구를 막습니다.
+ */
+export function logout() {
+  return apiRequest<void>("/api/auth/logout", {
+    method: "POST",
+  });
+}

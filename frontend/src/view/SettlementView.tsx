@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
@@ -39,7 +39,7 @@ export function SettlementView() {
   const [isCalculating, setIsCalculating] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       setIsLoading(true);
       const data = await expenseApi.getSettlementDateSummaries(planId);
@@ -55,13 +55,15 @@ export function SettlementView() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [planId]);
 
   useEffect(() => {
     if (planId) {
-      fetchData();
+      queueMicrotask(() => {
+        void fetchData();
+      });
     }
-  }, [planId]);
+  }, [planId, fetchData]);
 
   // 로직: 총 미정산 금액
   const totalUnsettledAmount = useMemo(() => {

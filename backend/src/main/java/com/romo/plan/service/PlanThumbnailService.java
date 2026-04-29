@@ -116,6 +116,27 @@ public class PlanThumbnailService {
         }
     }
 
+    public String normalizeStorageValue(String thumbnail, String currentThumbnail) {
+        if (!StringUtils.hasText(thumbnail)) {
+            return null;
+        }
+
+        if (isPublicAssetPath(thumbnail) || thumbnail.startsWith(THUMBNAIL_PREFIX)) {
+            return thumbnail;
+        }
+
+        if (thumbnail.startsWith("http")) {
+            String key = extractKey(thumbnail);
+            if (StringUtils.hasText(key) && key.startsWith(THUMBNAIL_PREFIX)) {
+                return key;
+            }
+
+            return currentThumbnail;
+        }
+
+        return thumbnail;
+    }
+
     private boolean isPublicAssetPath(String key) {
         return key.startsWith(PUBLIC_IMAGE_PREFIX);
     }
@@ -126,7 +147,7 @@ public class PlanThumbnailService {
         }
 
         try {
-            String key = extractKey(imageUrl);
+            String key = imageUrl.startsWith(THUMBNAIL_PREFIX) ? imageUrl : extractKey(imageUrl);
             if (!StringUtils.hasText(key)) {
                 return;
             }
@@ -183,6 +204,10 @@ public class PlanThumbnailService {
     }
 
     private boolean isManagedThumbnailUrl(String imageUrl) {
+        if (imageUrl.startsWith(THUMBNAIL_PREFIX)) {
+            return true;
+        }
+
         try {
             URI uri = URI.create(imageUrl);
             String expectedHost = bucket + ".s3." + region + ".amazonaws.com";

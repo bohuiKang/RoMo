@@ -125,6 +125,13 @@ export function updatePlan(planId: number, body: PlanUpdateRequest) {
   });
 }
 
+export function updatePlanPublicEditAllowed(planId: number, isPublicEditAllowed: boolean) {
+  return apiRequest<void>(`/api/plans/${planId}/public-edit-allowed`, {
+    method: "PATCH",
+    body: { isPublicEditAllowed },
+  });
+}
+
 export function deletePlan(planId: number) {
   return apiRequest<void>(`/api/admin/plans/${planId}`, {
     method: "DELETE",

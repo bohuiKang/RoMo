@@ -1,15 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { SignupForm } from "@/components/auth/SignupForm";
 import { SocialLoginButton } from "@/components/auth/SocialLoginButton";
-import { TermAgreementView } from "@/view/TermAgreementView";
 
 export function SignupView() {
-  const [isTermModalOpen, setIsTermModalOpen] = useState(false);
-
   return (
     <div className="min-h-dvh bg-background text-[#101828]">
       <div className="mx-auto flex min-h-dvh w-full max-w-[var(--app-max-width)] flex-col bg-background">
@@ -45,21 +41,19 @@ export function SignupView() {
 
           <p className="px-[18px] text-center text-sm leading-[22.75px] text-[#6a7282]">
             가입 시{" "}
-            <button
-              type="button"
+            <Link
+              href="https://zeromemo.site/terms/service"
               className="text-primary"
-              onClick={() => setIsTermModalOpen(true)}
             >
               서비스 약관
-            </button>
+            </Link>
             과{" "}
-            <button
-              type="button"
+            <Link
+              href="https://zeromemo.site/terms/privacy"
               className="text-primary"
-              onClick={() => setIsTermModalOpen(true)}
             >
               개인정보 처리방침
-            </button>
+            </Link>
             에 동의하게 됩니다
           </p>
 
@@ -72,10 +66,6 @@ export function SignupView() {
         </main>
       </div>
 
-      <TermAgreementView
-        open={isTermModalOpen}
-        onClose={() => setIsTermModalOpen(false)}
-      />
     </div>
   );
 }

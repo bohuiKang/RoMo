@@ -85,12 +85,16 @@ export function InviteView() {
   );
 
   const handleBack = () => {
-    if (typeof window !== "undefined" && window.history.length > 1) {
+    const referrer = document.referrer;
+    const hasSameOriginReferrer =
+      referrer && new URL(referrer).origin === window.location.origin;
+
+    if (hasSameOriginReferrer && !new URL(referrer).pathname.startsWith("/invite/")) {
       router.back();
       return;
     }
 
-    router.push("/");
+    router.push(user ? "/plans" : "/login");
   };
 
   const handleMoveToLogin = () => {

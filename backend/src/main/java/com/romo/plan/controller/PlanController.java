@@ -6,6 +6,7 @@ import com.romo.common.exception.ErrorCode;
 import com.romo.common.util.SecurityUtil;
 import com.romo.plan.dto.PlanCreateRequest;
 import com.romo.plan.dto.PlanDetailResponse;
+import com.romo.plan.dto.PlanPublicEditAllowedUpdateRequest;
 import com.romo.plan.dto.PlanSummaryResponse;
 import com.romo.plan.dto.PlanUpdateRequest;
 import com.romo.plan.dto.UnifiedPlanCreateRequest;
@@ -118,6 +119,19 @@ public class PlanController {
         planService.updatePlan(userId, planId, request);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜이 수정되었습니다."));
+    }
+
+    @Operation(summary = "링크 접근 권한 수정", description = "플랜의 링크 접근/참여 허용 여부만 수정합니다.")
+    @PatchMapping("/{planId}/public-edit-allowed")
+    public ResponseEntity<ApiResponse<Void>> updatePublicEditAllowed(
+            Authentication authentication
+          , @PathVariable Long planId
+          , @Valid @RequestBody PlanPublicEditAllowedUpdateRequest request) {
+
+        Long userId = getUserId(authentication);
+        planService.updatePublicEditAllowed(userId, planId, request.getIsPublicEditAllowed());
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "Plan public edit allowed updated."));
     }
 
     @Operation(summary = "플랜 삭제", description = "현재 사용자가 소유한 플랜을 삭제합니다.")

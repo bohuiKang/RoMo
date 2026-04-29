@@ -197,14 +197,14 @@ public class PlanService {
         validatePlanDates(plan.getType(), request.getPlanStart(), request.getPlanEnd());
 
         String oldThumbnail = plan.getThumbnail();
-        String newThumbnail = request.getThumbnail();
+        String newThumbnail = planThumbnailService.normalizeStorageValue(request.getThumbnail(), oldThumbnail);
         if (oldThumbnail != null && !oldThumbnail.equals(newThumbnail)) {
             planThumbnailService.deleteThumbnailFromS3(oldThumbnail);
         }
 
         plan.update(
                 request.getTitle(),
-                request.getThumbnail(),
+                newThumbnail,
                 request.getTotalBudget(),
                 request.getPlanStart(),
                 request.getPlanEnd(),
@@ -234,6 +234,17 @@ public class PlanService {
     /**
      * [내부 로직] 플랜 타입별 날짜 유효성 검증
      */
+    @Transactional
+    public void updatePublicEditAllowed(Long userId, Long planId, boolean isPublicEditAllowed) {
+        Plan plan = planRepository.findByIdAndOwnerId(planId, userId)
+                .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+
+        validatePlanStatusForUpdate(plan.getStatus());
+        plan.updatePublicEditAllowed(isPublicEditAllowed);
+
+        log.info("[Plan public edit allowed update] completed (UserId: {}, PlanId: {}, Allowed: {})", userId, planId, isPublicEditAllowed);
+    }
+
     public Plan getPlan(Long planId) {
         return planRepository.findById(planId)
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));

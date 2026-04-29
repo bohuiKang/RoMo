@@ -234,11 +234,16 @@ class PlanServiceTest {
             Long userId = 1L;
             UnifiedPlanCreateRequest request = createUnifiedRequest(PlanType.TRAVEL, true, null);
 
+            // 입력 검증이 DB 접근(save) 전에 수행됨을 보장하지만, 
+            // 혹시 모를 내부 로직 변경에 대비해 기본적인 Mock 인터랙션을 방지하는 것이 안전함.
+            // 여기서는 validateUnifiedPlanRequest가 가장 먼저 실행되므로 stubbing 없이도 현재는 안전함.
+
             // when & then
             assertThatThrownBy(() -> planService.createUnifiedPlan(userId, request))
                     .isInstanceOf(CustomException.class)
                     .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
             
+            verify(planRepository, never()).save(any());
             verify(budgetService, never()).createBudget(anyLong(), anyLong(), any());
         }
     }

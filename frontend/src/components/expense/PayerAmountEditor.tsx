@@ -1,5 +1,5 @@
 import type { ExpenseMemberOption } from "@/components/expense/PayerSelector";
-import { formatAmountInput, onlyDigits, stripLeadingZeros } from "@/lib/numberFormat";
+import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
 import { SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
 
 type PayerAmountEditorProps = {

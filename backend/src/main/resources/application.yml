@@ -23,6 +23,11 @@ spring:
       mode: always
       encoding: UTF-8
 
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
   # 메일 (공통 - 값은 .env에서 주입)
   mail:
     host: ${MAIL_HOST:smtp.gmail.com}

@@ -48,6 +48,16 @@ import type {
 } from "@/types/expense";
 import { resolveOcrJobId } from "@/types/expense";
 
+const CATEGORY_LABEL_BY_VALUE: Record<ExpenseCategoryUiValue, string> = {
+  LODGING: "숙박",
+  AIR: "항공",
+  TRANSPORT: "교통",
+  ATTRACTION: "관광",
+  FOOD: "식비",
+  SHOPPING: "쇼핑",
+  OTHER: "기타",
+};
+
 function splitAmount(totalAmount: number, memberIds: number[]) {
   if (memberIds.length === 0 || totalAmount <= 0) {
     return [];
@@ -750,6 +760,9 @@ export function ExpenseCreateView() {
   };
 
   const totalAmountValue = toNumberAmount(form.totalAmount);
+  const selectedCategoryLabel = selectedCategoryUi
+    ? CATEGORY_LABEL_BY_VALUE[selectedCategoryUi]
+    : "미선택";
   const payerTotal = form.payers.reduce((sum, payer) => sum + payer.amount, 0);
   const participantTotal = form.participants.reduce((sum, participant) => sum + participant.amount, 0);
   const itemTotal = form.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0);
@@ -780,7 +793,9 @@ export function ExpenseCreateView() {
             <p className="px-1 text-xs text-muted-foreground">영수증 업로드 및 OCR 분석 요청이 완료되었습니다.</p>
           ) : null}
           {currentOcrJobId && receiptAnalyzeStep === "waiting-result" ? (
-            <p className="px-1 text-xs text-muted-foreground">OCR 처리 중... (Job ID: {currentOcrJobId})</p>
+            <p className="px-1 text-xs text-muted-foreground">
+              영수증을 읽고 있어요. 잠시만 기다려 주세요.
+            </p>
           ) : null}
 
           <section className="flex flex-col gap-3">
@@ -1051,6 +1066,13 @@ export function ExpenseCreateView() {
         key={ocrDraft?.ocrJobId ?? "empty-ocr-draft"}
         open={isOcrReviewOpen}
         draft={ocrDraft}
+        receiptImageUrl={
+          receiptUploadResult?.ocrImageUrl ??
+          ocrDraft?.receiptUrl ??
+          form.ocrImageUrl ??
+          form.receiptUrl
+        }
+        categoryLabel={selectedCategoryLabel}
         onClose={() => setIsOcrReviewOpen(false)}
         onConfirm={handleConfirmOcrDraft}
       />

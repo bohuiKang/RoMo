@@ -378,8 +378,9 @@ function mapRawItemToDraftItem(
 
   // AI price is the item's gross total before item-level discount.
   const fallbackTotal = toNumber(item.unitPrice, 0) * quantity;
-  const grossTotalPrice = toNumber(item.totalPrice ?? item.price ?? item.amount, fallbackTotal);
-  const discountAmount = toNumber(item.discountAmount ?? item.discount, 0);
+  const grossTotalPrice = Math.max(0, toNumber(item.totalPrice ?? item.price ?? item.amount, fallbackTotal));
+  const rawDiscountAmount = Math.max(0, toNumber(item.discountAmount ?? item.discount, 0));
+  const discountAmount = Math.min(rawDiscountAmount, grossTotalPrice);
   const totalPrice = Math.max(0, grossTotalPrice - discountAmount);
   const unitPrice =
     quantity > 0 && grossTotalPrice > 0 ? Math.round(grossTotalPrice / quantity) : undefined;

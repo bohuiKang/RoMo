@@ -70,10 +70,14 @@ public class OcrWebhookService {
         }
 
         String normalized = category.trim();
-        return Arrays.stream(Expense.ExpenseCategory.values())
+        Expense.ExpenseCategory resolved = Arrays.stream(Expense.ExpenseCategory.values())
                 .filter(value -> value.name().equalsIgnoreCase(normalized)
-                        || value.getDisplayName().equals(normalized))
+                        || value.getDisplayName().equalsIgnoreCase(normalized))
                 .findFirst()
                 .orElse(null);
+        if (resolved == null) {
+            log.warn("[OCR-WEBHOOK] Unknown OCR category received: {}", category);
+        }
+        return resolved;
     }
 }

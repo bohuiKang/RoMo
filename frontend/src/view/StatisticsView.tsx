@@ -11,6 +11,15 @@ import type {
   StatisticsPlan,
 } from "@/types/statistics";
 
+const CATEGORY_COLORS = [
+  "#5fd0c0",
+  "#f27b7b",
+  "#9b6b72",
+  "#f3c95f",
+  "#7aa7df",
+  "#a98de8",
+];
+
 function formatWon(value: number) {
   return `${Math.round(value).toLocaleString("ko-KR")}원`;
 }
@@ -34,33 +43,84 @@ function getPlanStatusLabel(status: string | null) {
   return status === "CLOSED" ? "완료" : "진행 중";
 }
 
-function CategoryItem({ category }: { category: StatisticsCategory }) {
-  const amount = toNumber(category.amount);
-  const percentage = toNumber(category.percentage);
+function buildDonutGradient(categories: StatisticsCategory[]) {
+  let cursor = 0;
+  const segments = categories.map((category, index) => {
+    const percentage = Math.max(toNumber(category.percentage), 0);
+    const start = cursor;
+    cursor += percentage;
+    return `${CATEGORY_COLORS[index % CATEGORY_COLORS.length]} ${start}% ${cursor}%`;
+  });
+
+  if (segments.length === 0 || cursor <= 0) {
+    return "#eef0f3";
+  }
+
+  if (cursor < 100) {
+    segments.push(`#eef0f3 ${cursor}% 100%`);
+  }
+
+  return `conic-gradient(${segments.join(", ")})`;
+}
+
+function CategoryDonut({ categories }: { categories: StatisticsCategory[] }) {
+  const topCategory = categories[0];
 
   return (
-    <li className="py-4">
-      <div className="flex items-baseline justify-between gap-4">
+    <div className="mt-5 flex items-center gap-6">
+      <div
+        aria-hidden="true"
+        className="relative size-[132px] shrink-0 rounded-full"
+        style={{ background: buildDonutGradient(categories) }}
+      >
+        <div className="absolute inset-[18px] rounded-full bg-background" />
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] leading-5 text-[#6a7282]">가장 큰 지출</p>
+        <p className="mt-1 truncate text-[18px] font-bold leading-7 text-[#101828]">
+          {topCategory.categoryDisplayName}
+        </p>
+        <p className="mt-1 text-[13px] leading-5 text-[#8a93a3]">
+          {toNumber(topCategory.percentage).toFixed(1)}% · {formatWon(toNumber(topCategory.amount))}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function CategoryItem({
+  category,
+  index,
+}: {
+  category: StatisticsCategory;
+  index: number;
+}) {
+  const amount = toNumber(category.amount);
+  const percentage = toNumber(category.percentage);
+  const color = CATEGORY_COLORS[index % CATEGORY_COLORS.length];
+
+  return (
+    <li className="flex items-center justify-between gap-4 py-3.5">
+      <div className="flex min-w-0 items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="size-2.5 shrink-0 rounded-full"
+          style={{ backgroundColor: color }}
+        />
         <div className="min-w-0">
-          <p className="truncate text-[15px] font-semibold leading-6 text-[#101828]">
+          <p className="truncate text-[14px] font-semibold leading-5 text-[#101828]">
             {category.categoryDisplayName}
           </p>
           <p className="mt-0.5 text-[12px] leading-4 text-[#8a93a3]">
             {percentage.toFixed(1)}%
           </p>
         </div>
-
-        <p className="shrink-0 text-[15px] font-bold leading-6 text-[#101828]">
-          {formatWon(amount)}
-        </p>
       </div>
 
-      <div className="mt-3 h-1 overflow-hidden rounded-full bg-[#eef0f3]">
-        <div
-          className="h-full rounded-full bg-primary"
-          style={{ width: `${Math.min(amount > 0 ? Math.max(percentage, 2) : 0, 100)}%` }}
-        />
-      </div>
+      <p className="shrink-0 text-[14px] font-bold leading-5 text-[#101828]">
+        {formatWon(amount)}
+      </p>
     </li>
   );
 }
@@ -134,7 +194,7 @@ export function StatisticsView() {
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-[21px] pb-9 pt-8">
         <header>
           <h1 className="text-[30px] font-bold leading-9 tracking-normal text-[#101828]">
-            통계
+            전체 통계
           </h1>
           <p className="mt-2 text-[15px] leading-6 text-[#6a7282]">
             전체 플랜 기준 사용 금액
@@ -187,18 +247,22 @@ export function StatisticsView() {
 
             <section>
               <h2 className="text-[17px] font-bold leading-7 text-[#101828]">
-                카테고리별
+                카테고리별 지출
               </h2>
 
               {categories.length > 0 ? (
-                <ul className="mt-2 divide-y divide-border">
-                  {categories.map((category) => (
-                    <CategoryItem
-                      key={category.category ?? category.categoryDisplayName}
-                      category={category}
-                    />
-                  ))}
-                </ul>
+                <>
+                  <CategoryDonut categories={categories} />
+                  <ul className="mt-5 divide-y divide-border">
+                    {categories.map((category, index) => (
+                      <CategoryItem
+                        key={category.category ?? category.categoryDisplayName}
+                        category={category}
+                        index={index}
+                      />
+                    ))}
+                  </ul>
+                </>
               ) : (
                 <p className="mt-4 text-sm text-[#6a7282]">
                   아직 집계할 지출이 없습니다.
@@ -208,7 +272,7 @@ export function StatisticsView() {
 
             <section>
               <h2 className="text-[17px] font-bold leading-7 text-[#101828]">
-                플랜별
+                플랜별 지출
               </h2>
 
               {plans.length > 0 ? (

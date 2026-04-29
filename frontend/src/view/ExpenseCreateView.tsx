@@ -474,7 +474,10 @@ export function ExpenseCreateView() {
 
     setForm((prev) => ({
       ...prev,
-      title: draft.merchantName,
+      // 사용자가 이미 제목을 입력했다면 유지하고, 비어 있을 때만 OCR 가맹점명을 제목으로 채웁니다.
+      title: prev.title.trim() ? prev.title : draft.merchantName,
+      // OCR 가맹점명은 장소 필드에도 함께 반영해 이후 저장 요청에 포함되도록 합니다.
+      locationName: draft.merchantName || prev.locationName,
       expenseDate: draft.expenseDate,
       totalAmount: String(draft.totalAmount),
       totalDiscountAmount: draft.totalDiscountAmount,
@@ -1073,8 +1076,10 @@ export function ExpenseCreateView() {
           form.receiptUrl
         }
         categoryLabel={selectedCategoryLabel}
+        categoryValue={selectedCategoryUi}
         onClose={() => setIsOcrReviewOpen(false)}
         onConfirm={handleConfirmOcrDraft}
+        onChangeCategory={handleCategoryChange}
       />
     </AppShell>
   );

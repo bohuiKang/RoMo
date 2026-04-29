@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
+import type { ExpenseCategoryUiValue } from "@/components/expense/CategorySelector";
 import { Button } from "@/components/ui/Button";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
 import { cn } from "@/lib/utils/cn";
@@ -12,8 +13,10 @@ type ReceiptOcrReviewDialogProps = {
   draft: ReceiptOcrDraft | null;
   receiptImageUrl?: string;
   categoryLabel?: string;
+  categoryValue?: ExpenseCategoryUiValue | "";
   onClose: () => void;
   onConfirm: (draft: ReceiptOcrDraft) => void;
+  onChangeCategory?: (nextCategory: ExpenseCategoryUiValue) => void;
 };
 
 type EditableOcrItem = {
@@ -31,6 +34,16 @@ type EditableOcrDraft = {
   requireRecheck?: boolean;
   items: EditableOcrItem[];
 };
+
+const CATEGORY_OPTIONS: { value: ExpenseCategoryUiValue; label: string }[] = [
+  { value: "LODGING", label: "숙박" },
+  { value: "AIR", label: "항공" },
+  { value: "TRANSPORT", label: "교통" },
+  { value: "ATTRACTION", label: "관광" },
+  { value: "FOOD", label: "식비" },
+  { value: "SHOPPING", label: "쇼핑" },
+  { value: "OTHER", label: "기타" },
+];
 
 function toEditableDraft(draft: ReceiptOcrDraft): EditableOcrDraft {
   return {
@@ -75,13 +88,19 @@ function formatDateTimeText(value: string) {
   return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
+function getCategoryLabel(value?: ExpenseCategoryUiValue | "") {
+  return CATEGORY_OPTIONS.find((option) => option.value === value)?.label;
+}
+
 export function ReceiptOcrReviewDialog({
   open,
   draft,
   receiptImageUrl,
   categoryLabel,
+  categoryValue,
   onClose,
   onConfirm,
+  onChangeCategory,
 }: ReceiptOcrReviewDialogProps) {
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [editableDraft, setEditableDraft] = useState<EditableOcrDraft | null>(() =>
@@ -89,6 +108,12 @@ export function ReceiptOcrReviewDialog({
   );
   const [snapshotDraft, setSnapshotDraft] = useState<EditableOcrDraft | null>(() =>
     draft ? toEditableDraft(draft) : null,
+  );
+  const [editableCategory, setEditableCategory] = useState<ExpenseCategoryUiValue | "">(
+    categoryValue ?? "",
+  );
+  const [snapshotCategory, setSnapshotCategory] = useState<ExpenseCategoryUiValue | "">(
+    categoryValue ?? "",
   );
 
   useEffect(() => {
@@ -98,12 +123,15 @@ export function ReceiptOcrReviewDialog({
       setMode("view");
       setEditableDraft(nextEditable);
       setSnapshotDraft(nextEditable);
+      // 모달을 새로 열 때 외부 지출 폼의 현재 카테고리를 수정용 임시 상태로 동기화합니다.
+      setEditableCategory(categoryValue ?? "");
+      setSnapshotCategory(categoryValue ?? "");
     }, 0);
 
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [open, draft]);
+  }, [open, draft, categoryValue]);
 
   useEffect(() => {
     if (!open) return;
@@ -126,6 +154,8 @@ export function ReceiptOcrReviewDialog({
   const shouldShowRecheckNotice = Boolean(
     editableDraft?.requireRecheck || editableDraft?.warning,
   );
+  const displayCategoryLabel =
+    getCategoryLabel(snapshotCategory) ?? categoryLabel ?? "미선택";
 
   const handleConfirm = () => {
     if (!draft || !editableDraft || !canConfirm) {
@@ -136,11 +166,17 @@ export function ReceiptOcrReviewDialog({
 
   const handleSaveEdit = () => {
     setSnapshotDraft(editableDraft);
+    setSnapshotCategory(editableCategory);
+    // 수정 모드에서 저장한 카테고리만 지출 추가 폼의 실제 카테고리 상태에 반영합니다.
+    if (editableCategory) {
+      onChangeCategory?.(editableCategory);
+    }
     setMode("view");
   };
 
   const handleCancelEdit = () => {
     setEditableDraft(snapshotDraft);
+    setEditableCategory(snapshotCategory);
     setMode("view");
   };
 
@@ -220,7 +256,7 @@ export function ReceiptOcrReviewDialog({
               <div className="space-y-2 text-sm text-[#364153]">
                 <div className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2">
                   <span className="text-[#6a7282]">카테고리</span>
-                  <span className="font-medium text-[#101828]">{categoryLabel ?? "미선택"}</span>
+                  <span className="font-medium text-[#101828]">{displayCategoryLabel}</span>
                 </div>
                 <div className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2">
                   <span className="text-[#6a7282]">총 금액</span>
@@ -267,9 +303,22 @@ export function ReceiptOcrReviewDialog({
             <div className="space-y-3">
               <div className="rounded-2xl border border-border bg-surface-subtle p-3">
                 <label className="mb-1 block text-xs font-medium text-muted-foreground">카테고리</label>
-                <p className="h-11 rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground">
-                  {categoryLabel ?? "미선택"}
-                </p>
+                <select
+                  value={editableCategory}
+                  onChange={(event) =>
+                    setEditableCategory(event.target.value as ExpenseCategoryUiValue)
+                  }
+                  className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none"
+                >
+                  <option value="" disabled>
+                    카테고리 선택
+                  </option>
+                  {CATEGORY_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="rounded-2xl border border-border bg-surface-subtle p-3">

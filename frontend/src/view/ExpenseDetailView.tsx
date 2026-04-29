@@ -386,6 +386,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
             <input 
               value={form.title} 
               readOnly={readOnly}
+              maxLength={20}
               onChange={(e) => updateForm((prev) => ({ ...prev, title: e.target.value }))} 
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none" 
             />
@@ -401,6 +402,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               inputMode="numeric" 
               value={formatAmountInput(form.totalAmount)} 
               readOnly={readOnly}
+              maxLength={12}
               onChange={(e) => updateDistribution(stripLeadingZeros(onlyDigits(e.target.value)), selectedPayerIds, selectedParticipantIds)} 
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none" 
             />
@@ -419,7 +421,13 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
             </div>
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium text-[#364153]">장소</p>
-              <input value={form.locationName} readOnly className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none" />
+              <input 
+                value={form.locationName} 
+                readOnly={readOnly} 
+                maxLength={50}
+                onChange={(e) => updateForm((prev) => ({ ...prev, locationName: e.target.value }))}
+                className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none" 
+              />
             </div>
           </section>
 
@@ -610,6 +618,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               inputMode="numeric" 
               value={formatAmountInput(String(form.totalDiscountAmount || ""))} 
               readOnly={readOnly}
+              maxLength={12}
               placeholder="할인받은 금액 (원)"
               onChange={(e) => updateForm((prev) => ({ ...prev, totalDiscountAmount: Number(stripLeadingZeros(onlyDigits(e.target.value)) || "0") }))} 
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]" 

@@ -53,7 +53,12 @@ export function ExpenseItemEditor({
       return;
     }
     // 세부 금액 균등 분할은 항목 금액(totalPrice)을 기준으로 계산합니다.
+    // totalPrice는 "28,000"처럼 쉼표가 포함된 문자열일 수 있으므로 Number() 대신 공통 파서를 사용합니다.
     const total = parseAmountInput(item.totalPrice);
+
+    if (!Number.isFinite(total) || total <= 0) {
+      return;
+    }
     const base = Math.floor(total / memberIds.length);
     const remainder = total - base * memberIds.length;
 

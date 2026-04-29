@@ -36,6 +36,20 @@ function splitAmount(totalAmount: number, memberIds: number[]) {
   }));
 }
 
+function toDateTimeLocalInputValue(value?: string | null): string {
+  if (typeof value !== "string" || value.length === 0) {
+    return "";
+  }
+
+  // 백엔드가 ISO 문자열을 내려주는 경우 datetime-local input에 필요한 앞 16자리만 사용합니다.
+  // 예: 2026-04-28T14:30:00 -> 2026-04-28T14:30
+  if (value.length >= 16) {
+    return value.slice(0, 16);
+  }
+
+  return "";
+}
+
 export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailViewProps) {
   const router = useRouter();
   const params = useParams<{ planId: string; expenseId: string }>();
@@ -133,7 +147,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           currency: response.currency,
           exchangeRate: 1,
           expenseType: response.expenseType,
-          expenseDate: response.expenseDate ? response.expenseDate.slice(0, 16) : "",
+          expenseDate: toDateTimeLocalInputValue(response.expenseDate),
           receiptUrl: response.receiptUrl,
           locationName: response.locationName ?? "",
           latitude: response.latitude,

@@ -41,8 +41,11 @@ export function SettlementView() {
   const [isCalculating, setIsCalculating] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
   const handleBackToPlanDetail = () => {
-    // 비회원/멤버 여부와 관계없이 플랜 상세로 고정 복귀합니다.
-    router.push(`/plans/${planId}`);
+    // 비회원 링크 진입 시 inviteToken을 유지한 상세 경로로 복귀합니다.
+    const targetPath = inviteToken
+      ? `/plans/${planId}?inviteToken=${encodeURIComponent(inviteToken)}`
+      : `/plans/${planId}`;
+    router.push(targetPath);
   };
 
   const fetchData = useCallback(async () => {

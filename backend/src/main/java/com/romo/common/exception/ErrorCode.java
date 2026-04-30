@@ -21,6 +21,8 @@ public enum ErrorCode {
     NOT_TEMP_MEMBER(400, "임시 멤버만 접근할 수 있습니다."),
     ALREADY_REMOVED(404, "이미 삭제된 멤버입니다."),
 
+    MEMBER_LIMIT_EXCEEDED(400, "Plan members cannot exceed 10."),
+
     // User
     USER_NOT_FOUND(404, "사용자 정보를 찾을 수 없습니다."),
 
@@ -43,6 +45,9 @@ public enum ErrorCode {
     INVALID_BUDGET_CONTRIBUTION_SUM(400, "멤버별 기여 금액의 합계가 총 예산과 일치해야 합니다."),
     DUPLICATE_BUDGET_CONTRIBUTION(400, "한 멤버가 중복된 기여 내역을 가질 수 없습니다."),
     PERSONAL_BUDGET_DISABLED(400, "개인 예산 기능이 활성화되지 않은 플랜입니다."),
+    BUDGET_LOCKED_AFTER_SETTLEMENT(400, "정산이 완료된 내역이 있어 예산을 수정할 수 없습니다. 정산을 취소한 뒤 다시 시도해주세요."),
+
+    PUBLIC_FUNDS_BUDGET_EXCEEDED(400, "공금 지출액은 남은 공동 예산을 초과할 수 없습니다."),
 
     // Validation
     INVALID_INPUT_VALUE(400, "입력값이 올바르지 않습니다."),

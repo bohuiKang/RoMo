@@ -156,6 +156,22 @@ class BudgetServiceTest {
                     .isInstanceOf(CustomException.class)
                     .hasFieldOrPropertyWithValue("errorCode", ErrorCode.BUDGET_NOT_FOUND_FOR_UPDATE);
         }
+
+        @Test
+        @DisplayName("실패: 정산 완료된 지출이 있으면 기존 예산을 수정할 수 없다.")
+        void updateBudget_Fail_LockedAfterSettlement() {
+            Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
+            BudgetUpdateRequest request = new BudgetUpdateRequest(new BigDecimal("150000"), null);
+
+            given(planRepository.findById(planId)).willReturn(Optional.of(plan));
+            given(expenseRepository.existsByPlanIdAndIsSettledTrueAndDeletedAtIsNull(planId)).willReturn(true);
+
+            assertThatThrownBy(() -> budgetService.updateBudget(ownerId, planId, request))
+                    .isInstanceOf(CustomException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.BUDGET_LOCKED_AFTER_SETTLEMENT);
+
+            verify(planBudgetRepository, never()).findByPlanId(any());
+        }
     }
 
     @Nested

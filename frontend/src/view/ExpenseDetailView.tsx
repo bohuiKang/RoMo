@@ -665,8 +665,24 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     !currentItemIds.every(id => prevGlobalIds.includes(id));
 
                   if (isCustomized) {
-                    // 개별 설정된 품목은 그대로 유지
-                    return item;
+                    // 개별 설정된 품목은 그대로 유지하되, 전체 참여자에서 빠진 사람은 제외
+                    const nextItemIds = currentItemIds.filter((id) => next.includes(id));
+                    if (nextItemIds.length === currentItemIds.length) {
+                      return item;
+                    }
+
+                    const finalItemIds = nextItemIds.length > 0 ? nextItemIds : next;
+                    const split = splitAmount(parseAmountInput(item.totalPrice), finalItemIds);
+                    const nextAmounts: Record<number, string> = {};
+                    split.forEach((s) => {
+                      nextAmounts[s.memberId] = String(s.amount);
+                    });
+
+                    return {
+                      ...item,
+                      participantMemberIds: finalItemIds,
+                      participantAmounts: item.isParticipantAmountOpen ? nextAmounts : {},
+                    };
                   }
 
                   const split = splitAmount(parseAmountInput(item.totalPrice), next);
@@ -713,7 +729,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               onChangeItem={(i, f, v) => {
                 setFieldErrors((prev) => ({ ...prev, items: undefined }));
                 let nextGlobalParticipantIds = selectedParticipantIds;
-                
+
                 if (f === "participantMemberIds") {
                   const newIds = v as number[];
                   const missingIds = newIds.filter(id => !selectedParticipantIds.includes(id));

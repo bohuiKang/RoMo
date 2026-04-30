@@ -111,6 +111,26 @@ public class ReceiptStorageService {
         return toObjectUrl(finalKey);
     }
 
+    public String getPresignedReceiptUrl(String receiptUrlOrKey) {
+        if (!StringUtils.hasText(receiptUrlOrKey)) {
+            return null;
+        }
+
+        String key = extractKey(receiptUrlOrKey);
+        if (!StringUtils.hasText(key)) {
+            return receiptUrlOrKey;
+        }
+
+        try {
+            validateS3Ready();
+            return createPresignedUrl(key);
+        } catch (IllegalStateException ex) {
+            // S3 환경이 준비되지 않은 로컬/개발 환경에서는 presigned URL 생성 대신
+            // 원본 URL/키를 그대로 반환하여 서비스 전체 500 에러를 방지합니다.
+            return receiptUrlOrKey;
+        }
+    }
+
     private void validateS3Ready() {
         if (!StringUtils.hasText(bucket)) {
             throw new IllegalStateException("S3 버킷 설정이 없습니다. AWS_S3_BUCKET 값을 확인해주세요.");

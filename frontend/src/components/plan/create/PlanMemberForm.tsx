@@ -11,7 +11,7 @@ export type PlanMember = {
   isOwner: boolean;
 };
 
-const MAX_MEMBERS = 10;
+const MAX_MEMBERS = 9; // 계획 생성에서는 추가 멤버 9명 + 본인 1명 = 총 10명
 
 type PlanMemberFormProps = {
   members: PlanMember[];
@@ -62,7 +62,7 @@ export function PlanMemberForm({
         </div>
         {members.length >= MAX_MEMBERS && (
           <p className="text-sm text-muted-foreground">
-            최대 {MAX_MEMBERS}명까지 추가할 수 있습니다.
+            현재 플랜에는 나를 포함해 최대 10명까지 참여할 수 있습니다.
           </p>
         )}
       </div>

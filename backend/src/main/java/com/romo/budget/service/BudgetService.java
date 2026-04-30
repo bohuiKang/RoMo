@@ -172,6 +172,11 @@ public class BudgetService {
         // 2. 상태 검증 (CLOSED 상태 방어)
         validatePlanStatusForUpdate(plan);
 
+        // 2-1. 정산 완료된 내역이 있으면 예산 수정 차단 (비율 정합성 보호)
+        if (expenseRepository.existsByPlanIdAndIsSettledTrueAndDeletedAtIsNull(planId)) {
+            throw new CustomException(ErrorCode.BUDGET_LOCKED_AFTER_SETTLEMENT);
+        }
+
         // 3. 기존 예산 레코드 조회
         PlanBudget planBudget = planBudgetRepository.findByPlanId(planId)
                 .orElseThrow(() -> new CustomException(ErrorCode.BUDGET_NOT_FOUND_FOR_UPDATE));

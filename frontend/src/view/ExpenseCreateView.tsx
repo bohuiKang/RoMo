@@ -77,11 +77,6 @@ function toNumberAmount(totalAmount: ExpenseFormState["totalAmount"]) {
   return parseAmountInput(totalAmount);
 }
 
-
-
-
-
-
 export function ExpenseCreateView() {
   const router = useRouter();
   const params = useParams<{ planId: string }>();
@@ -453,8 +448,24 @@ export function ExpenseCreateView() {
         !currentItemIds.every((id) => prevGlobalIds.includes(id));
 
       if (isCustomized) {
-        // 개별 설정된 품목은 그대로 유지
-        return item;
+        // 개별 설정된 품목은 그대로 유지하되, 전체 참여자에서 빠진 사람은 제외
+        const nextItemIds = currentItemIds.filter((id) => nextSelectedIds.includes(id));
+        if (nextItemIds.length === currentItemIds.length) {
+          return item;
+        }
+
+        const finalItemIds = nextItemIds.length > 0 ? nextItemIds : nextSelectedIds;
+        const split = splitAmount(parseAmountInput(item.totalPrice), finalItemIds);
+        const nextAmounts: Record<number, string> = {};
+        split.forEach((splitItem) => {
+          nextAmounts[splitItem.memberId] = String(splitItem.amount);
+        });
+
+        return {
+          ...item,
+          participantMemberIds: finalItemIds,
+          participantAmounts: item.isParticipantAmountOpen ? nextAmounts : {},
+        };
       }
 
       const split = splitAmount(parseAmountInput(item.totalPrice), nextSelectedIds);
@@ -522,9 +533,10 @@ export function ExpenseCreateView() {
     value: string | number | "" | number[] | Record<number, string> | boolean,
   ) => {
     let nextGlobalParticipantIds = selectedParticipantIds;
+
     if (field === "participantMemberIds") {
       const newIds = value as number[];
-      const missingIds = newIds.filter(id => !selectedParticipantIds.includes(id));
+      const missingIds = newIds.filter((id) => !selectedParticipantIds.includes(id));
       if (missingIds.length > 0) {
         nextGlobalParticipantIds = [...selectedParticipantIds, ...missingIds];
         setSelectedParticipantIds(nextGlobalParticipantIds);

@@ -46,9 +46,10 @@ export interface ExpenseSettlementPreviewResponse {
 
 export interface ExpenseSettlementCompleteResponse {
   planId: number;
-  settledDates: string[];
+  expenseDates: string[];
   settledExpenseCount: number;
-  totalSettledAmount: number;
+  settledAmount: number;
+  planClosed: boolean;
 }
 
 export const expenseApi = {
@@ -58,18 +59,18 @@ export const expenseApi = {
   },
 
   // 2. 정산 계산 미리보기 (누가 누구에게 얼마를 보내야 하는지)
-  calculateSettlement: async (planId: number, expenseDates: string[], inviteToken?: string | null) => {
+  calculateSettlement: async (planId: number, expenseDates: string[], settlementType: string, inviteToken?: string | null) => {
     return apiRequest<ExpenseSettlementPreviewResponse>(withInviteToken(`/api/expense/plan/${planId}/settlement/calculate`, inviteToken), {
       method: "POST",
-      body: { expenseDates }
+      body: { expenseDates, settlementType }
     });
   },
 
   // 3. 정산 완료 처리
-  completeSettlement: async (planId: number, expenseDates: string[], inviteToken?: string | null) => {
+  completeSettlement: async (planId: number, expenseDates: string[], settlementType: string, inviteToken?: string | null) => {
     return apiRequest<ExpenseSettlementCompleteResponse>(withInviteToken(`/api/expense/plan/${planId}/settlement/complete`, inviteToken), {
       method: "PATCH",
-      body: { expenseDates }
+      body: { expenseDates, settlementType }
     });
   }
 };

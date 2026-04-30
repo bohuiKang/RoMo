@@ -11,7 +11,6 @@ import {
   ArrowUpRight, 
   MinusCircle, 
   Check, 
-  Circle, 
   ArrowRight 
 } from "lucide-react";
 
@@ -38,6 +37,7 @@ export function SettlementView() {
   // 정산 모달 상태
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
   const [previewData, setPreviewData] = useState<ExpenseSettlementPreviewResponse | null>(null);
+  const [settlementType, setSettlementType] = useState<"중간 정산" | "최종 정산" | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
   const handleBackToPlanDetail = () => {
@@ -89,6 +89,13 @@ export function SettlementView() {
   // 목록 분리
   const priorityList = summaries.filter(s => !s.completed);
   const completedList = summaries.filter(s => s.completed);
+  const unsettledDates = useMemo(
+    () => summaries.filter(s => !s.completed && s.unsettledAmount > 0).map(s => s.expenseDate),
+    [summaries],
+  );
+  const isFinalSettlement = unsettledDates.length > 0
+    && selectedDates.size === unsettledDates.length
+    && unsettledDates.every(date => selectedDates.has(date));
 
   const toggleSelectDate = (date: string) => {
     const newSet = new Set(selectedDates);
@@ -100,34 +107,42 @@ export function SettlementView() {
     setSelectedDates(newSet);
   };
 
-  const handleCalculate = async () => {
+  const handleCalculate = async (type: "중간 정산" | "최종 정산") => {
     if (selectedDates.size === 0) return;
     try {
       setIsCalculating(true);
+      setSettlementType(type);
       const datesArray = Array.from(selectedDates);
-      const data = await expenseApi.calculateSettlement(planId, datesArray, inviteToken);
+      const data = await expenseApi.calculateSettlement(planId, datesArray, type, inviteToken);
       setPreviewData(data);
       setIsPreviewModalOpen(true);
     } catch (error) {
       console.error("정산 계산 실패", error);
       alert("정산 계산에 실패했습니다.");
+      setSettlementType(null);
     } finally {
       setIsCalculating(false);
     }
   };
 
-  const handleComplete = async () => {
-    if (selectedDates.size === 0) return;
+  const handleConfirmSettlement = async () => {
+    if (selectedDates.size === 0 || !settlementType) return;
     try {
       setIsCompleting(true);
       const datesArray = Array.from(selectedDates);
-      await expenseApi.completeSettlement(planId, datesArray, inviteToken);
-      
-      // 완료 후 리스트 새로고침
+      const result = await expenseApi.completeSettlement(planId, datesArray, settlementType, inviteToken);
+
       await fetchData();
       setIsPreviewModalOpen(false);
       setPreviewData(null);
-      alert("정산이 완료되었습니다!");
+      setSettlementType(null);
+
+      if (result.planClosed) {
+        alert("최종 정산이 완료되어 플랜이 종료되었습니다.");
+        handleBackToPlanDetail();
+      } else {
+        alert(`${settlementType}이 완료되었습니다.`);
+      }
     } catch (error) {
       console.error("정산 완료 실패", error);
       alert("정산 완료 처리에 실패했습니다.");
@@ -298,13 +313,28 @@ export function SettlementView() {
               {selectedUnsettledAmount.toLocaleString()}원
             </span>
           </div>
-          <Button 
-            className="w-full text-[16px] h-14 rounded-[16px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
-            onClick={handleCalculate}
-            disabled={isCalculating}
-          >
-            {isCalculating ? "계산 중..." : "정산 결과 확인하기"}
-          </Button>
+          <div className="flex gap-3">
+            <Button
+              variant="outline"
+              className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold"
+              onClick={() => void handleCalculate("중간 정산")}
+              disabled={isCalculating || isCompleting}
+            >
+              {isCalculating && settlementType === "중간 정산" ? "계산 중..." : "중간 정산"}
+            </Button>
+            <Button
+              className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
+              onClick={() => void handleCalculate("최종 정산")}
+              disabled={isCalculating || isCompleting || !isFinalSettlement}
+            >
+              {isCalculating && settlementType === "최종 정산" ? "계산 중..." : "최종 정산"}
+            </Button>
+          </div>
+          {!isFinalSettlement && (
+            <p className="mt-3 text-[12px] text-center text-[#99a1af] font-medium">
+              전체 미정산 일정이 선택되어야 최종 정산 버튼을 사용할 수 있습니다.
+            </p>
+          )}
         </div>
       )}
 
@@ -334,9 +364,18 @@ export function SettlementView() {
 
               <div className="px-6 py-6 sm:px-8">
                 <header className="mb-10 text-center">
-                  <h3 className="text-[20px] font-semibold text-[#101828] mb-1.5">정산 미리보기</h3>
-                  <p className="text-[13px] font-medium text-[#6a7282]">송금 내역을 확인하고 정산을 완료하세요</p>
+                  <h3 className="text-[20px] font-semibold text-[#101828] mb-1.5">
+                    정산 미리보기{settlementType ? ` (${settlementType})` : ""}
+                  </h3>
+                  <p className="text-[13px] font-medium text-[#6a7282]">송금 내역을 확인하고 정산을 확정하세요</p>
                 </header>
+                {settlementType === "최종 정산" && (
+                  <div className="mb-6 rounded-[16px] border border-[#55d2c3]/20 bg-[#55d2c3]/5 px-4 py-3">
+                    <p className="text-[13px] font-semibold leading-5 text-[#22998d]">
+                      최종 정산 완료 시 플랜이 종료되고 지출 수정이 막힙니다.
+                    </p>
+                  </div>
+                )}
 
                 {mySummary ? (
                   <div className="mb-10 overflow-hidden rounded-[24px] border border-[#f3f4f6] bg-white">
@@ -425,37 +464,34 @@ export function SettlementView() {
                 </div>
               </div>
 
-              <div className="flex flex-col gap-3 bg-[#fafbfc] border-t border-[#f3f4f6] px-6 py-6 sm:px-8 pb-12 sm:pb-8">
-                <div className="flex gap-3">
+              <div className="flex gap-3 bg-[#fafbfc] border-t border-[#f3f4f6] px-6 py-6 sm:px-8 pb-12 sm:pb-8">
+                <Button 
+                  variant="outline" 
+                  className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold border-[#e5e7eb] bg-white text-[#4a5565]"
+                  onClick={() => {
+                    setIsPreviewModalOpen(false);
+                    setSettlementType(null);
+                    setPreviewData(null);
+                  }}
+                  disabled={isCompleting}
+                >
+                  닫기
+                </Button>
+                {user ? (
                   <Button 
-                    variant="outline" 
-                    className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold border-[#e5e7eb] bg-white text-[#4a5565]"
-                    onClick={() => setIsPreviewModalOpen(false)}
+                    className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
+                    onClick={() => void handleConfirmSettlement()}
                     disabled={isCompleting}
                   >
-                    닫기
+                    {isCompleting ? "확정 중..." : "확정"}
                   </Button>
-                  {user ? (
-                    <Button 
-                      className="flex-[2] h-14 rounded-[16px] text-[15px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
-                      onClick={handleComplete}
-                      disabled={isCompleting}
-                    >
-                      {isCompleting ? "완료 중..." : "정산 완료"}
-                    </Button>
-                  ) : (
-                    <Button 
-                      className="flex-[2] h-14 rounded-[16px] text-[15px] font-semibold bg-gray-200 text-gray-500 cursor-not-allowed"
-                      onClick={() => alert("정산 완료는 로그인 후 이용 가능합니다.")}
-                    >
-                      로그인 후 완료 가능
-                    </Button>
-                  )}
-                </div>
-                {!user && (
-                  <p className="text-[12px] text-center text-[#99a1af] mt-1 font-medium">
-                    결과 조회만 가능하며, 상태 변경은 로그인이 필요합니다.
-                  </p>
+                ) : (
+                  <Button 
+                    className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold bg-gray-200 text-gray-500 cursor-not-allowed"
+                    onClick={() => alert("정산 완료는 로그인 후 이용 가능합니다.")}
+                  >
+                    로그인 후 완료 가능
+                  </Button>
                 )}
               </div>
             </div>

@@ -21,6 +21,8 @@ public enum ErrorCode {
     NOT_TEMP_MEMBER(400, "임시 멤버만 접근할 수 있습니다."),
     ALREADY_REMOVED(404, "이미 삭제된 멤버입니다."),
 
+    MEMBER_LIMIT_EXCEEDED(400, "Plan members cannot exceed 10."),
+
     // User
     USER_NOT_FOUND(404, "사용자 정보를 찾을 수 없습니다."),
 

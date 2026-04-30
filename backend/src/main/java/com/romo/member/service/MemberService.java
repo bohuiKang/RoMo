@@ -53,6 +53,7 @@ public class MemberService {
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final String INVITE_URL_PREFIX = "https://zeromemo.site/invite/";
+    private static final int MAX_ACTIVE_MEMBERS = 10;
 
     public List<MemberResponse> getMembers(Long currentUserId, Long planId) {
         Plan plan = planService.getPlan(planId);
@@ -195,18 +196,21 @@ public class MemberService {
 
             member.matchWithRealUser(currentUserId, user.getUsername());
         } else {
-            member = memberRepository.findByPlanIdAndUserId(plan.getId(), currentUserId)
-                    .map(existingMember -> {
-                        if (existingMember.getStatus() == MemberStatus.ACTIVE) {
-                            throw new CustomException(ErrorCode.MEMBER_ALREADY_ACTIVE);
-                        }
-                        existingMember.activate();
-                        return existingMember;
-                    })
-                    .orElseGet(() -> memberRepository.save(Member.builder()
-                            .planId(plan.getId())
-                            .userId(currentUserId)
-                            .build()));
+            Optional<Member> existingMember = memberRepository.findByPlanIdAndUserId(plan.getId(), currentUserId);
+            if (existingMember.isPresent()) {
+                member = existingMember.get();
+                if (member.getStatus() == MemberStatus.ACTIVE) {
+                    throw new CustomException(ErrorCode.MEMBER_ALREADY_ACTIVE);
+                }
+                validateMemberCapacityForNewActiveMember(plan.getId());
+                member.activate();
+            } else {
+                validateMemberCapacityForNewActiveMember(plan.getId());
+                member = memberRepository.save(Member.builder()
+                        .planId(plan.getId())
+                        .userId(currentUserId)
+                        .build());
+            }
         }
 
         if (!Objects.equals(plan.getOwnerId(), currentUserId)) {
@@ -261,6 +265,7 @@ public class MemberService {
     public MemberResponse createTempMember(Long currentUserId, Long planId, TempMemberCreateRequest request) {
         Plan plan = planService.getPlan(planId);
         validateOwner(plan, currentUserId);
+        validateMemberCapacityForNewActiveMember(planId);
 
         Member tempMember = memberRepository.save(Member.createTemp(planId, request.getDisplayName()));
         return MemberResponse.from(tempMember, null, plan.getOwnerId(), null);
@@ -357,6 +362,12 @@ public class MemberService {
     private void validateOwner(Plan plan, Long userId) {
         if (!Objects.equals(plan.getOwnerId(), userId)) {
             throw new CustomException(ErrorCode.OWNER_REQUIRED);
+        }
+    }
+
+    private void validateMemberCapacityForNewActiveMember(Long planId) {
+        if (memberRepository.countByPlanIdAndStatus(planId, MemberStatus.ACTIVE) >= MAX_ACTIVE_MEMBERS) {
+            throw new CustomException(ErrorCode.MEMBER_LIMIT_EXCEEDED);
         }
     }
 

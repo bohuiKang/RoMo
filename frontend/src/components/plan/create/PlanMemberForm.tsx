@@ -11,7 +11,7 @@ export type PlanMember = {
   isOwner: boolean;
 };
 
-const MAX_MEMBERS = 10;
+const MAX_MEMBERS = 9;
 
 type PlanMemberFormProps = {
   members: PlanMember[];

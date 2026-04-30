@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plane, Utensils, Users, PenLine } from "lucide-react";
 import type { ElementType } from "react";
-import { apiRequest } from "@/api/client";
+import { ApiError, apiRequest } from "@/api/client";
 import { useAuthStore } from "@/stores/auth.store";
 import { PlanCreateLayout } from "@/components/plan/create/PlanCreateLayout";
 import { PlanTypeOptionCard } from "@/components/plan/create/PlanTypeOptionCard";
@@ -17,7 +17,7 @@ type PlanType = "travel" | "daily" | "club" | "other";
 const PLAN_TYPES: { value: PlanType; label: string; icon: ElementType }[] = [
   { value: "travel", label: "여행", icon: Plane },
   { value: "daily", label: "하루 약속", icon: Utensils },
-  { value: "club", label: "동아리/모임", icon: Users },
+  { value: "club", label: "동아리 모임", icon: Users },
   { value: "other", label: "기타", icon: PenLine },
 ];
 
@@ -30,11 +30,53 @@ const PLAN_TYPE_MAP: Record<PlanType, string> = {
 
 const OWNER_ID = "owner";
 
+// 플랜 유형별로 필요한 날짜 입력값과 안내문을 계산합니다.
+function getDateErrors(planType: PlanType | null, startDate: string, endDate: string) {
+  if (!planType) return { startDateError: "", endDateError: "" };
+
+  if (planType === "daily") {
+    return {
+      startDateError: startDate ? "" : "약속 날짜를 입력해 주세요.",
+      endDateError: "",
+    };
+  }
+
+  if (planType === "club") {
+    return {
+      startDateError: startDate ? "" : "시작일을 입력해 주세요.",
+      endDateError: "",
+    };
+  }
+
+  return {
+    startDateError: startDate ? "" : "시작일을 입력해 주세요.",
+    endDateError: endDate ? "" : "종료일을 입력해 주세요.",
+  };
+}
+
+function hasDateValidationError(planType: PlanType | null, startDate: string, endDate: string) {
+  const { startDateError, endDateError } = getDateErrors(planType, startDate, endDate);
+  return Boolean(startDateError || endDateError);
+}
+
+// 백엔드의 일반적인 400 검증 에러를 사용자용 날짜 안내문으로 변환합니다.
+function mapPlanCreateError(error: unknown) {
+  if (error instanceof ApiError && error.status === 400) {
+    const message = error.message;
+    if (message.includes("입력값이 올바르지 않습니다") || message.includes("planStart")) {
+      return "날짜를 입력해 주세요.";
+    }
+  }
+
+  return error instanceof Error ? error.message : "플랜 생성 중 오류가 발생했습니다.";
+}
+
 export function PlanCreateView() {
   const router = useRouter();
   const { user } = useAuthStore();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
   // Step 1
   const [planType, setPlanType] = useState<PlanType | null>(null);
@@ -44,7 +86,7 @@ export function PlanCreateView() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
 
-  // Step 3 — 생성자(나)는 자동 포함, 삭제/이름 수정 불가
+  // Step 3: 생성자는 자동 포함, 삭제/이름 수정 불가
   const [members, setMembers] = useState<PlanMember[]>([
     { id: OWNER_ID, name: "나", isOwner: true },
   ]);
@@ -53,8 +95,6 @@ export function PlanCreateView() {
       ? { ...member, name: user.username }
       : member,
   );
-
-  // 유저 정보 로드 후 생성자 이름 업데이트
 
   // Step 4
   const [useSharedFund, setUseSharedFund] = useState(false);
@@ -66,7 +106,7 @@ export function PlanCreateView() {
   const [allowPersonalExpense, setAllowPersonalExpense] = useState(true);
   const [allowLinkAccess, setAllowLinkAccess] = useState(true);
 
-  // ── 멤버 관련 핸들러 ──────────────────────────────
+  const { startDateError, endDateError } = getDateErrors(planType, startDate, endDate);
 
   function handleAddMember(memberName: string) {
     const newId = crypto.randomUUID();
@@ -114,8 +154,6 @@ export function PlanCreateView() {
     equalSplit(parseInt(budget, 10) || 0);
   }
 
-  // ── 유효성 검사 ──────────────────────────────────
-
   function isBudgetAllocationValid(): boolean {
     if (!useSharedFund || !showDetailBudget) return true;
     const total = parseFloat(budget) || 0;
@@ -130,15 +168,13 @@ export function PlanCreateView() {
   function isNextDisabled(): boolean {
     if (isSubmitting) return true;
     if (step === 1) return planType === null;
-    if (step === 2) return !name.trim();
+    if (step === 2) return !name.trim() || hasDateValidationError(planType, startDate, endDate);
     if (step === 4) {
-      if (useSharedFund && !Number(budget)) return true; // 공금 ON이면 예산 필수
+      if (useSharedFund && !Number(budget)) return true;
       return !isBudgetAllocationValid();
     }
     return false;
   }
-
-  // ── 단계 이동 ────────────────────────────────────
 
   function handleBack() {
     if (step === 1) router.back();
@@ -146,6 +182,13 @@ export function PlanCreateView() {
   }
 
   async function handleNext() {
+    setSubmitError("");
+
+    // 2단계에서 날짜가 비어 있으면 다음 단계로 이동하지 않습니다.
+    if (step === 2 && hasDateValidationError(planType, startDate, endDate)) {
+      return;
+    }
+
     if (step < 4) {
       setStep((s) => (s + 1) as 1 | 2 | 3 | 4);
       return;
@@ -153,17 +196,22 @@ export function PlanCreateView() {
     await handleSubmit();
   }
 
-  // ── API 제출 ─────────────────────────────────────
-
   async function handleSubmit() {
     if (isSubmitting) return;
+
+    // 제출 직전에도 날짜를 재검증해 우회 제출을 방지합니다.
+    if (hasDateValidationError(planType, startDate, endDate)) {
+      setStep(2);
+      setSubmitError("날짜를 입력해 주세요.");
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const ownerMember = normalizedMembers.find((m) => m.isOwner)!;
       const nonOwnerMembers = normalizedMembers.filter((m) => !m.isOwner);
       const totalBudgetNum = parseInt(budget, 10) || 0;
 
-      // 세부 금액 설정 미사용 시 1/n 자동 계산 (나머지는 생성자에게)
       let resolvedBudgets = memberBudgets;
       if (useSharedFund && !showDetailBudget && totalBudgetNum > 0) {
         const n = normalizedMembers.length;
@@ -203,6 +251,12 @@ export function PlanCreateView() {
       });
 
       router.push("/plans");
+    } catch (error) {
+      // 서버 응답 메시지를 사용자에게 바로 보여줄 수 있는 문구로 매핑합니다.
+      setSubmitError(mapPlanCreateError(error));
+      if (hasDateValidationError(planType, startDate, endDate)) {
+        setStep(2);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -215,6 +269,8 @@ export function PlanCreateView() {
       onNext={handleNext}
       nextDisabled={isNextDisabled() || isSubmitting}
     >
+      {submitError ? <p className="text-sm text-danger">{submitError}</p> : null}
+
       {step === 1 && (
         <div className="grid grid-cols-2 gap-3">
           {PLAN_TYPES.map(({ value, label, icon }) => (
@@ -244,6 +300,8 @@ export function PlanCreateView() {
           endDate={endDate}
           onEndDateChange={setEndDate}
           planType={planType}
+          startDateError={startDateError}
+          endDateError={endDateError}
         />
       )}
 

@@ -463,7 +463,8 @@ public class ExpenseService {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
 
-        boolean isFinalSettlement = targetExpenses.size() == getUnsettledSharedExpenses(planId).size();
+        boolean isFinalSettlement = request.getSettlementType() == ExpenseSettlementType.FINAL
+                && targetExpenses.size() == getUnsettledSharedExpenses(planId).size();
         targetExpenses.forEach(expense -> expense.setSettled(true));
 
         if (isFinalSettlement) {

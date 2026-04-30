@@ -113,7 +113,7 @@ export function SettlementView() {
       setIsCalculating(true);
       setSettlementType(type);
       const datesArray = Array.from(selectedDates);
-      const data = await expenseApi.calculateSettlement(planId, datesArray, inviteToken);
+      const data = await expenseApi.calculateSettlement(planId, datesArray, type, inviteToken);
       setPreviewData(data);
       setIsPreviewModalOpen(true);
     } catch (error) {
@@ -130,7 +130,7 @@ export function SettlementView() {
     try {
       setIsCompleting(true);
       const datesArray = Array.from(selectedDates);
-      const result = await expenseApi.completeSettlement(planId, datesArray, inviteToken);
+      const result = await expenseApi.completeSettlement(planId, datesArray, settlementType, inviteToken);
 
       await fetchData();
       setIsPreviewModalOpen(false);
@@ -369,7 +369,7 @@ export function SettlementView() {
                   </h3>
                   <p className="text-[13px] font-medium text-[#6a7282]">송금 내역을 확인하고 정산을 확정하세요</p>
                 </header>
-                {isFinalSettlement && (
+                {settlementType === "최종 정산" && (
                   <div className="mb-6 rounded-[16px] border border-[#55d2c3]/20 bg-[#55d2c3]/5 px-4 py-3">
                     <p className="text-[13px] font-semibold leading-5 text-[#22998d]">
                       최종 정산 완료 시 플랜이 종료되고 지출 수정이 막힙니다.

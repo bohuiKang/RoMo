@@ -795,6 +795,7 @@ export function PlanDetailView() {
           id: member.id,
           fullName: member.fullName ?? member.name,
           variant: member.variant ?? "default",
+          imageUrl: member.profileImageUrl,
           isTemp: member.isTemp,
         }))}
         onAdd={async (memberName) => {

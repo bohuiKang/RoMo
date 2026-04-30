@@ -50,4 +50,18 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
     long countByPlanIdAndDeletedAtIsNull(Long planId);
 
     boolean existsByPlanIdAndIsSettledTrueAndDeletedAtIsNull(Long planId);
+
+    @Query("""
+            SELECT COALESCE(SUM(p.amount), 0)
+            FROM Expense e
+            JOIN e.payers p
+            WHERE e.plan.id = :planId
+              AND e.deletedAt IS NULL
+              AND p.memberId = :memberId
+              AND (:excludedExpenseId IS NULL OR e.id <> :excludedExpenseId)
+            """)
+    BigDecimal sumPayerAmountByPlanIdAndMemberIdExcludingExpense(
+            @Param("planId") Long planId,
+            @Param("memberId") Long memberId,
+            @Param("excludedExpenseId") Long excludedExpenseId);
 }

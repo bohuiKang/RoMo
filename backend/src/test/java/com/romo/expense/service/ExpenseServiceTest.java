@@ -1,10 +1,14 @@
 package com.romo.expense.service;
 
+import com.romo.common.exception.CustomException;
+import com.romo.common.exception.ErrorCode;
 import com.romo.expense.dto.ExpenseItemDto;
 import com.romo.expense.dto.ExpensePayerDto;
 import com.romo.expense.dto.ExpenseParticipantDto;
 import com.romo.expense.dto.ExpenseSettlementMemberSummaryDto;
+import com.romo.expense.dto.ExpenseSettlementCompleteResponse;
 import com.romo.expense.dto.ExpenseSettlementPreviewResponse;
+import com.romo.expense.dto.ExpenseSettlementRequest;
 import com.romo.expense.dto.ItemParticipantDto;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseItem;
@@ -17,6 +21,10 @@ import com.romo.member.entity.Member;
 import com.romo.member.repository.MemberRepository;
 import com.romo.notification.service.NotificationService;
 import com.romo.expense.repository.ExpenseRepository;
+import com.romo.plan.entity.Plan;
+import com.romo.plan.entity.PlanStatus;
+import com.romo.plan.entity.PlanType;
+import com.romo.plan.repository.PlanRepository;
 import com.romo.user.entity.User;
 import com.romo.user.repository.UserRepository;
 import com.romo.user.service.ProfileImageService;
@@ -34,6 +42,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -60,6 +69,9 @@ class ExpenseServiceTest {
 
     @Mock
     private ExpenseRepository expenseRepository;
+
+    @Mock
+    private PlanRepository planRepository;
 
     @Mock
     private BudgetContributionRepository budgetContributionRepository;
@@ -432,6 +444,136 @@ class ExpenseServiceTest {
                 );
     }
 
+    @Test
+    void validatePublicFundsPaymentWithinBudgetRejectsAmountOverRemainingBudget() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                budgetContributionRepository,
+                null
+        );
+
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
+                .thenReturn(List.of(contribution(member(1L, 10L), 50000), contribution(member(2L, 20L), 50000)));
+        when(expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(1L, -1L, null))
+                .thenReturn(BigDecimal.valueOf(80000));
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                service,
+                "validatePublicFundsPaymentWithinBudget",
+                1L,
+                List.of(payerDto(-1L, 30000)),
+                null
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PUBLIC_FUNDS_BUDGET_EXCEEDED);
+    }
+
+    @Test
+    void validatePublicFundsPaymentWithinBudgetAllowsAmountWithinRemainingBudgetOnUpdate() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                budgetContributionRepository,
+                null
+        );
+
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
+                .thenReturn(List.of(contribution(member(1L, 10L), 50000), contribution(member(2L, 20L), 50000)));
+        when(expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(1L, -1L, 99L))
+                .thenReturn(BigDecimal.valueOf(70000));
+
+        assertThatCode(() -> ReflectionTestUtils.invokeMethod(
+                service,
+                "validatePublicFundsPaymentWithinBudget",
+                1L,
+                List.of(payerDto(-1L, 30000)),
+                99L
+        )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void completeSettlementClosesPlanWhenAllUnsettledSharedExpensesAreSelected() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        Expense expense = expense(LocalDate.of(2026, 4, 1), 10000);
+        Plan plan = plan();
+
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(expense));
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+
+        ExpenseSettlementCompleteResponse response = ReflectionTestUtils.invokeMethod(
+                service,
+                "completeSettlementInternal",
+                1L,
+                settlementRequest(LocalDate.of(2026, 4, 1))
+        );
+
+        assertThat(expense.isSettled()).isTrue();
+        assertThat(plan.getStatus()).isEqualTo(PlanStatus.CLOSED);
+        assertThat(response.isPlanClosed()).isTrue();
+    }
+
+    @Test
+    void completeSettlementDoesNotClosePlanWhenOnlySomeUnsettledSharedExpensesAreSelected() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        Expense selectedExpense = expense(LocalDate.of(2026, 4, 1), 10000);
+        Expense remainingExpense = expense(LocalDate.of(2026, 4, 2), 20000);
+
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(selectedExpense, remainingExpense));
+
+        ExpenseSettlementCompleteResponse response = ReflectionTestUtils.invokeMethod(
+                service,
+                "completeSettlementInternal",
+                1L,
+                settlementRequest(LocalDate.of(2026, 4, 1))
+        );
+
+        assertThat(selectedExpense.isSettled()).isTrue();
+        assertThat(remainingExpense.isSettled()).isFalse();
+        assertThat(response.isPlanClosed()).isFalse();
+        verify(planRepository, never()).findById(1L);
+    }
+
     private Expense expense() {
         return Expense.builder()
                 .title("expense")
@@ -459,6 +601,27 @@ class ExpenseServiceTest {
                 .locationSource(Expense.LocationSource.NONE)
                 .creatorId(1L)
                 .build();
+    }
+
+    private Plan plan() {
+        return Plan.builder()
+                .title("plan")
+                .ownerId(10L)
+                .type(PlanType.TRAVEL)
+                .totalBudget(BigDecimal.ZERO)
+                .build();
+    }
+
+    private ExpenseSettlementRequest settlementRequest(LocalDate... dates) {
+        try {
+            var constructor = ExpenseSettlementRequest.class.getDeclaredConstructor();
+            constructor.setAccessible(true);
+            ExpenseSettlementRequest request = constructor.newInstance();
+            ReflectionTestUtils.setField(request, "expenseDates", List.of(dates));
+            return request;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private ExpenseItem item(Expense expense, String itemName, int totalPrice) {

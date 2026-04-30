@@ -47,6 +47,8 @@ public enum ErrorCode {
     PERSONAL_BUDGET_DISABLED(400, "개인 예산 기능이 활성화되지 않은 플랜입니다."),
     BUDGET_LOCKED_AFTER_SETTLEMENT(400, "정산이 완료된 내역이 있어 예산을 수정할 수 없습니다. 정산을 취소한 뒤 다시 시도해주세요."),
 
+    PUBLIC_FUNDS_BUDGET_EXCEEDED(400, "공금 지출액은 남은 공동 예산을 초과할 수 없습니다."),
+
     // Validation
     INVALID_INPUT_VALUE(400, "입력값이 올바르지 않습니다."),
     FILE_SIZE_EXCEEDED(413, "파일 업로드 용량이 초과되었습니다."),

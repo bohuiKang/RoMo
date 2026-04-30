@@ -11,7 +11,6 @@ import {
   ArrowUpRight, 
   MinusCircle, 
   Check, 
-  Circle, 
   ArrowRight 
 } from "lucide-react";
 
@@ -89,6 +88,13 @@ export function SettlementView() {
   // 목록 분리
   const priorityList = summaries.filter(s => !s.completed);
   const completedList = summaries.filter(s => s.completed);
+  const unsettledDates = useMemo(
+    () => summaries.filter(s => !s.completed && s.unsettledAmount > 0).map(s => s.expenseDate),
+    [summaries],
+  );
+  const isFinalSettlement = unsettledDates.length > 0
+    && selectedDates.size === unsettledDates.length
+    && unsettledDates.every(date => selectedDates.has(date));
 
   const toggleSelectDate = (date: string) => {
     const newSet = new Set(selectedDates);
@@ -121,13 +127,16 @@ export function SettlementView() {
     try {
       setIsCompleting(true);
       const datesArray = Array.from(selectedDates);
-      await expenseApi.completeSettlement(planId, datesArray, inviteToken);
+      const result = await expenseApi.completeSettlement(planId, datesArray, inviteToken);
       
       // 완료 후 리스트 새로고침
       await fetchData();
       setIsPreviewModalOpen(false);
       setPreviewData(null);
-      alert("정산이 완료되었습니다!");
+      alert(result.planClosed ? "최종 정산이 완료되어 플랜이 종료되었습니다." : "중간 정산이 완료되었습니다.");
+      if (result.planClosed) {
+        handleBackToPlanDetail();
+      }
     } catch (error) {
       console.error("정산 완료 실패", error);
       alert("정산 완료 처리에 실패했습니다.");
@@ -337,6 +346,13 @@ export function SettlementView() {
                   <h3 className="text-[20px] font-semibold text-[#101828] mb-1.5">정산 미리보기</h3>
                   <p className="text-[13px] font-medium text-[#6a7282]">송금 내역을 확인하고 정산을 완료하세요</p>
                 </header>
+                {isFinalSettlement && (
+                  <div className="mb-6 rounded-[16px] border border-[#55d2c3]/20 bg-[#55d2c3]/5 px-4 py-3">
+                    <p className="text-[13px] font-semibold leading-5 text-[#22998d]">
+                      최종 정산 완료 시 플랜이 종료되고 지출 수정이 막힙니다.
+                    </p>
+                  </div>
+                )}
 
                 {mySummary ? (
                   <div className="mb-10 overflow-hidden rounded-[24px] border border-[#f3f4f6] bg-white">

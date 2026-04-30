@@ -46,9 +46,10 @@ export interface ExpenseSettlementPreviewResponse {
 
 export interface ExpenseSettlementCompleteResponse {
   planId: number;
-  settledDates: string[];
+  expenseDates: string[];
   settledExpenseCount: number;
-  totalSettledAmount: number;
+  settledAmount: number;
+  planClosed: boolean;
 }
 
 export const expenseApi = {

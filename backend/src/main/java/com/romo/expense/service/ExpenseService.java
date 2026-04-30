@@ -12,6 +12,7 @@ import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
 import com.romo.notification.service.NotificationService;
 import com.romo.plan.entity.Plan;
+import com.romo.plan.entity.PlanStatus;
 import com.romo.plan.repository.PlanRepository;
 import com.romo.budget.repository.BudgetContributionRepository;
 import com.romo.budget.entity.BudgetContribution;
@@ -119,6 +120,31 @@ public class ExpenseService {
         }
     }
 
+    private void validatePublicFundsPaymentWithinBudget(Long planId, List<ExpensePayerDto> payers, Long excludedExpenseId) {
+        BigDecimal requestedPublicFundsAmount = payers.stream()
+                .filter(payer -> PUBLIC_FUNDS_ID.equals(payer.getMemberId()))
+                .map(payer -> payer.getAmount() != null ? payer.getAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        if (requestedPublicFundsAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+
+        BigDecimal totalBudget = budgetContributionRepository.findAllByPlanIdWithMember(planId).stream()
+                .map(BudgetContribution::getContributionAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal usedPublicFundsAmount = expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(
+                planId,
+                PUBLIC_FUNDS_ID,
+                excludedExpenseId
+        );
+        BigDecimal remainingBudget = totalBudget.subtract(usedPublicFundsAmount);
+
+        if (requestedPublicFundsAmount.compareTo(remainingBudget) > 0) {
+            throw new CustomException(ErrorCode.PUBLIC_FUNDS_BUDGET_EXCEEDED);
+        }
+    }
+
     /**
      * [지출 생성]
      */
@@ -127,6 +153,7 @@ public class ExpenseService {
         Plan plan = planRepository.findById(request.getPlanId())
                 .orElseThrow(() -> new IllegalArgumentException("조회 대상 플랜을 찾을 수 없습니다."));
         validatePlanAccess(plan.getId(), userId);
+        validatePlanNotClosed(plan);
         Long currentMemberId = getRequiredCurrentMemberId(plan.getId(), userId);
 
         User creator = userRepository.findById(userId)
@@ -160,6 +187,7 @@ public class ExpenseService {
                 request.getPayers(),
                 request.getParticipants()
         );
+        validatePublicFundsPaymentWithinBudget(plan.getId(), request.getPayers(), null);
 
         ExpenseOcr ocr = null;
         if (request.getOcrJobId() != null) {
@@ -217,6 +245,7 @@ public class ExpenseService {
                 .orElseThrow(() -> new IllegalArgumentException("지출 정보를 찾을 수 없습니다."));
         validatePlanAccess(expense.getPlan().getId(), userId);
         Long currentMemberId = getRequiredCurrentMemberId(expense.getPlan().getId(), userId);
+        validatePlanNotClosed(expense.getPlan());
         validateExpenseNotSettled(expense);
 
         validateActiveMemberIds(expense.getPlan().getId(), request.getPayers().stream()
@@ -233,6 +262,7 @@ public class ExpenseService {
                 request.getPayers(),
                 request.getParticipants()
         );
+        validatePublicFundsPaymentWithinBudget(expense.getPlan().getId(), request.getPayers(), expense.getId());
 
         User creator = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("사용자 정보를 찾을 수 없습니다."));
@@ -279,6 +309,7 @@ public class ExpenseService {
         Expense expense = expenseRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("지출 정보를 찾을 수 없습니다."));
         validatePlanAccess(expense.getPlan().getId(), userId);
+        validatePlanNotClosed(expense.getPlan());
         validateExpenseNotSettled(expense);
 
         expenseRepository.delete(expense);
@@ -432,7 +463,14 @@ public class ExpenseService {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
 
+        boolean isFinalSettlement = targetExpenses.size() == getUnsettledSharedExpenses(planId).size();
         targetExpenses.forEach(expense -> expense.setSettled(true));
+
+        if (isFinalSettlement) {
+            Plan plan = planRepository.findById(planId)
+                    .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+            plan.changeStatus(PlanStatus.CLOSED);
+        }
 
         return ExpenseSettlementCompleteResponse.builder()
                 .planId(planId)
@@ -441,6 +479,7 @@ public class ExpenseService {
                 .settledAmount(targetExpenses.stream()
                         .map(Expense::getTotalAmount)
                         .reduce(BigDecimal.ZERO, BigDecimal::add))
+                .planClosed(isFinalSettlement)
                 .build();
     }
 
@@ -468,6 +507,7 @@ public class ExpenseService {
         }
 
         validatePlanAccess(planIds.iterator().next(), userId);
+        validatePlanNotClosed(expenses.get(0).getPlan());
 
         for (int i = 0; i < expenseIds.size(); i++) {
             Long expenseId = expenseIds.get(i);
@@ -832,6 +872,12 @@ public class ExpenseService {
         }
     }
 
+    private void validatePlanNotClosed(Plan plan) {
+        if (PlanStatus.CLOSED.equals(plan.getStatus())) {
+            throw new CustomException(ErrorCode.PLAN_CLOSED);
+        }
+    }
+
     /**
      * [공동 지출 목록 조회]
      * 플랜의 공동 지출만 날짜 순으로 조회
@@ -846,9 +892,15 @@ public class ExpenseService {
      */
     private List<Expense> getUnsettledSharedExpensesByDates(Long planId, List<LocalDate> expenseDates) {
         Set<LocalDate> selectedDates = Set.copyOf(expenseDates);
-        return getSharedExpenses(planId).stream()
-                .filter(expense -> !expense.isSettled())
+        return getUnsettledSharedExpenses(planId).stream()
                 .filter(expense -> selectedDates.contains(expense.getExpenseDate().toLocalDate()))
+                .collect(Collectors.toList());
+    }
+
+    private List<Expense> getUnsettledSharedExpenses(Long planId) {
+        return getSharedExpenses(planId).stream()
+                .filter(expense -> expense.getDeletedAt() == null)
+                .filter(expense -> !expense.isSettled())
                 .collect(Collectors.toList());
     }
 

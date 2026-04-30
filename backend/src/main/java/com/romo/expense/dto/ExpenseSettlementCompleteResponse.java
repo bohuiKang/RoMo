@@ -29,4 +29,7 @@ public class ExpenseSettlementCompleteResponse {
 
     @Schema(description = "정산 완료 처리된 공동 지출 총액", example = "40000")
     private BigDecimal settledAmount;
+
+    @Schema(description = "최종 정산으로 플랜이 종료되었는지 여부", example = "true")
+    private boolean planClosed;
 }

@@ -4,6 +4,7 @@ import time
 from typing import Optional
 from arq import ArqRedis
 from app.core.constants import OCR_JOB_TTL, OCR_JOB_KEY_PREFIX, JobStatus
+from app.core.metrics import observe_ocr_job_failure, observe_ocr_job_success, observe_ocr_queue_wait
 from app.core.webhook import notify_spring_webhook
 from app.engines.gemini import GeminiVisionOCRAdapter
 
@@ -11,10 +12,17 @@ _adapter = GeminiVisionOCRAdapter()
 logger = logging.getLogger(__name__)
 
 
-async def process_ocr(ctx: dict, job_id: str, image: bytes, user_id: Optional[int] = None) -> None:
+async def process_ocr(
+    ctx: dict,
+    job_id: str,
+    image: bytes,
+    user_id: Optional[int] = None,
+    enqueued_at: float | None = None,
+) -> None:
     r: ArqRedis = ctx["redis"]
     key = f"{OCR_JOB_KEY_PREFIX}{job_id}"
     started_at = time.perf_counter()
+    observe_ocr_queue_wait("arq_worker", time.time() - enqueued_at if enqueued_at else None)
 
     await r.setex(key, OCR_JOB_TTL, json.dumps({"status": JobStatus.PROCESSING}))
     try:
@@ -36,6 +44,7 @@ async def process_ocr(ctx: dict, job_id: str, image: bytes, user_id: Optional[in
             model_used=result.ocr_model,
             elapsed_sec=elapsed_sec,
         )
+        observe_ocr_job_success("arq_worker", elapsed_sec)
     except Exception as e:
         elapsed_sec = round(time.perf_counter() - started_at, 3)
         await r.setex(key, OCR_JOB_TTL, json.dumps({
@@ -49,3 +58,4 @@ async def process_ocr(ctx: dict, job_id: str, image: bytes, user_id: Optional[in
             raw_text=json.dumps({"error": str(e)}, ensure_ascii=False),
             elapsed_sec=elapsed_sec,
         )
+        observe_ocr_job_failure("arq_worker", elapsed_sec)

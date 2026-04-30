@@ -6,6 +6,12 @@ import boto3
 from redis.asyncio import Redis
 from app.core.config import settings
 from app.core.constants import OCR_JOB_KEY_PREFIX, OCR_JOB_TTL, JobStatus
+from app.core.metrics import (
+    observe_ocr_job_failure,
+    observe_ocr_job_success,
+    observe_ocr_queue_wait,
+    start_metrics_server,
+)
 from app.core.webhook import notify_spring_webhook
 from app.engines.gemini import GeminiVisionOCRAdapter
 
@@ -31,9 +37,28 @@ async def _download_from_s3(s3_key: str) -> bytes:
     return await asyncio.to_thread(_sync)
 
 
-async def _process(r: Redis, job_id: str, s3_key: str, requester_id: int | None) -> None:
+def _parse_enqueued_at(value: object) -> float | None:
+    if value is None:
+        return None
+    try:
+        timestamp = float(value)
+    except (TypeError, ValueError):
+        return None
+    if timestamp > 10_000_000_000:
+        return timestamp / 1000
+    return timestamp
+
+
+async def _process(
+    r: Redis,
+    job_id: str,
+    s3_key: str,
+    requester_id: int | None,
+    enqueued_at: float | None = None,
+) -> None:
     key = f"{OCR_JOB_KEY_PREFIX}{job_id}"
     started_at = time.perf_counter()
+    observe_ocr_queue_wait("ocr_consumer", time.time() - enqueued_at if enqueued_at else None)
 
     await r.setex(key, OCR_JOB_TTL, json.dumps({"status": JobStatus.PROCESSING}))
     try:
@@ -53,6 +78,7 @@ async def _process(r: Redis, job_id: str, s3_key: str, requester_id: int | None)
             model_used=result.ocr_model,
             elapsed_sec=elapsed_sec,
         )
+        observe_ocr_job_success("ocr_consumer", elapsed_sec)
     except Exception as e:
         elapsed_sec = round(time.perf_counter() - started_at, 3)
         await r.setex(key, OCR_JOB_TTL, json.dumps({"status": JobStatus.FAILED, "error": str(e)}))
@@ -63,10 +89,12 @@ async def _process(r: Redis, job_id: str, s3_key: str, requester_id: int | None)
             raw_text=json.dumps({"error": str(e)}, ensure_ascii=False),
             elapsed_sec=elapsed_sec,
         )
+        observe_ocr_job_failure("ocr_consumer", elapsed_sec)
         logger.exception("OCR failed for job_id=%s", job_id)
 
 
 async def run() -> None:
+    start_metrics_server(settings.AI_METRICS_PORT, "ocr_consumer")
     if not settings.AWS_S3_BUCKET:
         logger.warning("AWS_S3_BUCKET is not set — S3 downloads will fail")
     r = Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, decode_responses=True)
@@ -80,7 +108,8 @@ async def run() -> None:
             try:
                 msg = json.loads(raw)
                 msg.pop("@class", None)  # Spring GenericJackson2JsonRedisSerializer type field
-                await _process(r, msg["jobId"], msg["s3Key"], msg.get("requesterId"))
+                enqueued_at = _parse_enqueued_at(msg.get("enqueuedAt", msg.get("enqueued_at")))
+                await _process(r, msg["jobId"], msg["s3Key"], msg.get("requesterId"), enqueued_at)
             except Exception:
                 logger.exception("Failed to handle message: %.200s", raw)
     finally:

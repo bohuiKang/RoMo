@@ -1,7 +1,9 @@
 import httpx
 import logging
+import time
 from typing import Optional
 from app.core.config import settings
+from app.core.metrics import observe_webhook_failure, observe_webhook_skipped, observe_webhook_success
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +21,7 @@ async def notify_spring_webhook(
     elapsed_sec: Optional[float] = None,
 ) -> None:
     if not settings.SPRING_OCR_WEBHOOK_URL:
+        observe_webhook_skipped()
         return
 
     headers = {}
@@ -36,11 +39,14 @@ async def notify_spring_webhook(
         "elapsedSec": elapsed_sec,
     }
 
+    started_at = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
             response = await client.post(
                 settings.SPRING_OCR_WEBHOOK_URL, json=payload, headers=headers
             )
             response.raise_for_status()
+        observe_webhook_success(time.perf_counter() - started_at)
     except Exception:
+        observe_webhook_failure(time.perf_counter() - started_at)
         logger.exception("Webhook failed. job_id=%s user_id=%s", job_id, user_id)

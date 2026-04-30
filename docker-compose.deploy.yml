@@ -15,6 +15,17 @@ services:
       - n8n
     restart: unless-stopped
 
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:1.5.1
+    container_name: nginx-exporter
+    command:
+      - --nginx.scrape-uri=http://nginx:8080/nginx_status
+    expose:
+      - "9113"
+    depends_on:
+      - nginx
+    restart: unless-stopped
+
   jenkins:
     build:
       context: ./infra/jenkins
@@ -185,8 +196,12 @@ services:
     image: romo-ai
     container_name: ai-worker
     command: arq app.worker.settings.WorkerSettings
+    expose:
+      - "9101"
     env_file:
       - ./ai/.env
+    environment:
+      AI_METRICS_PORT: 9101
     depends_on:
       redis:
         condition: service_healthy
@@ -198,8 +213,12 @@ services:
     image: romo-ai
     container_name: ocr-consumer
     command: python -m app.worker.ocr_consumer
+    expose:
+      - "9102"
     env_file:
       - ./ai/.env
+    environment:
+      AI_METRICS_PORT: 9102
     depends_on:
       redis:
         condition: service_healthy

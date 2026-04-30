@@ -25,6 +25,17 @@ type ExpenseDetailViewProps = {
   initialEditMode?: boolean;
 };
 
+type ExpenseDetailSnapshot = {
+  // 상세 조회 또는 저장 성공 시점을 기준으로, 취소 시 되돌릴 원본 상태 스냅샷
+  form: ExpenseFormState;
+  version: number;
+  selectedCategoryUi: ExpenseCategoryUiValue | "";
+  selectedPayerIds: number[];
+  selectedParticipantIds: number[];
+  payerAmounts: Record<number, string>;
+  isPayerAmountOpen: boolean;
+};
+
 function splitAmount(totalAmount: number, memberIds: number[]) {
   if (memberIds.length === 0 || totalAmount <= 0) return [];
   const baseAmount = Math.floor(totalAmount / memberIds.length);
@@ -72,6 +83,10 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showDiscountTooltip, setShowDiscountTooltip] = useState(false);
   const [showPrivateTooltip, setShowPrivateTooltip] = useState(false);
+
+  // 취소 버튼 클릭 시 복원할 원본 상태
+  const [originalSnapshot, setOriginalSnapshot] = useState<ExpenseDetailSnapshot | null>(null);
+
   const handleBackToPlanDetail = () => {
     // 비회원 링크 진입 시 inviteToken을 유지한 상세 경로로 복귀합니다.
     const targetPath = inviteToken
@@ -79,6 +94,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       : `/plans/${planId}`;
     router.push(targetPath);
   };
+
 
   const defaultMeId = useMemo(
     () => members.find((member) => member.username === "나")?.memberId ?? members[0]?.memberId,
@@ -93,6 +109,17 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
   const updateForm = (updater: (prev: ExpenseFormState) => ExpenseFormState) => {
     setForm((prev) => (prev ? updater(prev) : prev));
+  };
+
+  // 스냅샷에 저장된 상태를 화면 상태에 일괄 복원
+  const applySnapshot = (snapshot: ExpenseDetailSnapshot) => {
+    setForm(snapshot.form);
+    setVersion(snapshot.version);
+    setSelectedCategoryUi(snapshot.selectedCategoryUi);
+    setSelectedPayerIds(snapshot.selectedPayerIds);
+    setSelectedParticipantIds(snapshot.selectedParticipantIds);
+    setPayerAmounts(snapshot.payerAmounts);
+    setIsPayerAmountOpen(snapshot.isPayerAmountOpen);
   };
 
   useEffect(() => {
@@ -146,9 +173,8 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
         const initialPayerAmounts: Record<number, string> = {};
         response.payers.forEach(p => initialPayerAmounts[p.memberId] = String(p.amount));
-        setPayerAmounts(initialPayerAmounts);
 
-        setForm({
+        const nextForm: ExpenseFormState = {
           planId: response.planId || planId,
           title: response.title,
           category: response.category,
@@ -165,11 +191,19 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           payers: response.payers,
           participants: response.participants,
           items: nextItems,
-        });
-        setVersion(response.version);
-        setSelectedCategoryUi(response.category);
-        setSelectedPayerIds(response.payers.map((p) => p.memberId));
-        setSelectedParticipantIds(response.participants.map((p) => p.memberId));
+        };
+        const nextSnapshot: ExpenseDetailSnapshot = {
+          form: nextForm,
+          version: response.version,
+          selectedCategoryUi: response.category,
+          selectedPayerIds: response.payers.map((p) => p.memberId),
+          selectedParticipantIds: response.participants.map((p) => p.memberId),
+          payerAmounts: initialPayerAmounts,
+          isPayerAmountOpen: false,
+        };
+        // 최초 로드 결과를 현재 상태 + 원본 스냅샷으로 동기화
+        applySnapshot(nextSnapshot);
+        setOriginalSnapshot(nextSnapshot);
         setErrorMessage(null);
       } catch (error) {
         setErrorMessage(error instanceof Error ? error.message : "지출 상세를 불러오지 못했습니다.");
@@ -745,14 +779,38 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           <div className="flex gap-2">
             {isEditMode ? (
               <>
-                <Button variant="outline" className="h-12 flex-1 rounded-2xl border-[#e5e7eb] text-[#364153] font-bold" onClick={() => setIsEditMode(false)}>취소</Button>
+                <Button
+                  variant="outline"
+                  className="h-12 flex-1 rounded-2xl border-[#e5e7eb] text-[#364153] font-bold"
+                  onClick={() => {
+                    if (originalSnapshot) {
+                      // 취소 시 편집 중 변경값을 버리고 마지막 원본 스냅샷으로 복원
+                      applySnapshot(originalSnapshot);
+                    }
+                    setErrorMessage(null);
+                    setIsEditMode(false);
+                  }}
+                >
+                  취소
+                </Button>
                 <Button disabled={isSubmitting} className="h-12 flex-[2] rounded-2xl bg-[#55d2c3] text-white font-bold shadow-none" onClick={() => {
                   void (async () => {
                     try {
                       setIsSubmitting(true);
+                      if (!form) return;
                       const requestBody = toExpenseUpdateRequest(form, version);
                       const response = await updateExpense(expenseId, requestBody);
                       setVersion(response.version);
+                      // 저장 성공 시 현재 값을 새 원본 스냅샷으로 갱신
+                      setOriginalSnapshot({
+                        form,
+                        version: response.version,
+                        selectedCategoryUi,
+                        selectedPayerIds,
+                        selectedParticipantIds,
+                        payerAmounts,
+                        isPayerAmountOpen,
+                      });
                       setIsEditMode(false);
                       setErrorMessage(null);
                     } catch (error) {
@@ -773,3 +831,4 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     </AppShell>
   );
 }
+

@@ -1,5 +1,7 @@
 package com.romo.expense.dto;
 
+import com.romo.member.entity.MemberStatus;
+import com.romo.member.entity.MemberType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -33,4 +35,16 @@ public class ExpenseSettlementMemberSummaryDto {
 
     @Schema(description = "정산 차액. 양수면 받을 금액, 음수면 보낼 금액", example = "12000")
     private BigDecimal balanceAmount;
+
+    @Schema(description = "멤버 타입", example = "REAL")
+    private MemberType memberType;
+
+    @Schema(description = "멤버 상태", example = "ACTIVE")
+    private MemberStatus memberStatus;
+
+    @Schema(description = "은행명", example = "신한은행")
+    private String bankName;
+
+    @Schema(description = "계좌번호", example = "110-123-456789")
+    private String accountNumber;
 }

@@ -9,6 +9,7 @@ import com.romo.expense.repository.ExpenseOcrRepository;
 import com.romo.expense.repository.ExpenseRepository;
 import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
+import com.romo.member.entity.MemberType;
 import com.romo.member.repository.MemberRepository;
 import com.romo.notification.service.NotificationService;
 import com.romo.plan.entity.Plan;
@@ -1010,7 +1011,20 @@ public class ExpenseService {
 
         Set<Long> memberIds = Stream.concat(paidAmounts.keySet().stream(), usedAmounts.keySet().stream())
                 .collect(Collectors.toSet());
-        Map<Long, User> userMap = getMemberUserMap(memberIds);
+
+        // 멤버 및 유저 정보 일괄 조회 (공금 제외)
+        List<Member> members = memberRepository.findAllById(memberIds.stream()
+                .filter(id -> !PUBLIC_FUNDS_ID.equals(id))
+                .collect(Collectors.toSet()));
+        Map<Long, Member> memberMap = members.stream()
+                .collect(Collectors.toMap(Member::getId, Function.identity()));
+
+        Set<Long> userIds = members.stream()
+                .map(Member::getUserId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, User> userMap = userRepository.findAllById(userIds).stream()
+                .collect(Collectors.toMap(User::getId, Function.identity()));
 
         List<ExpenseSettlementMemberSummaryDto> memberSummaries = memberIds.stream()
                 .map(memberId -> {
@@ -1024,17 +1038,34 @@ public class ExpenseService {
                                 .paidAmount(paidAmount)
                                 .usedAmount(usedAmount)
                                 .balanceAmount(paidAmount.subtract(usedAmount))
+                                .memberType(MemberType.REAL)
+                                .memberStatus(MemberStatus.ACTIVE)
                                 .build();
                     }
 
-                    User user = userMap.get(memberId);
+                    Member member = memberMap.get(memberId);
+                    User user = (member != null && member.getUserId() != null) ? userMap.get(member.getUserId()) : null;
+
+                    String nickname = "Unknown user";
+                    if (member != null) {
+                        if (member.getDisplayName() != null && !member.getDisplayName().isEmpty()) {
+                            nickname = member.getDisplayName();
+                        } else if (user != null) {
+                            nickname = user.getUsername();
+                        }
+                    }
+
                     return ExpenseSettlementMemberSummaryDto.builder()
                             .memberId(memberId)
-                            .nickname(user != null ? user.getUsername() : "Unknown user")
+                            .nickname(nickname)
                             .profileImageUrl(user != null ? profileImageService.getPresignedUrl(user.getProfileImageUrl()) : null)
                             .paidAmount(paidAmount)
                             .usedAmount(usedAmount)
                             .balanceAmount(paidAmount.subtract(usedAmount))
+                            .memberType(member != null ? member.getType() : MemberType.REAL)
+                            .memberStatus(member != null ? member.getStatus() : MemberStatus.ACTIVE)
+                            .bankName(user != null ? user.getBankName() : null)
+                            .accountNumber(user != null ? user.getAccountNumber() : null)
                             .build();
                 })
                 .sorted(Comparator.comparing(ExpenseSettlementMemberSummaryDto::getMemberId))
@@ -1082,13 +1113,18 @@ public class ExpenseService {
             BigDecimal debtorBalance = debtorBalances.get(debtorIndex);
             BigDecimal transferAmount = creditorBalance.min(debtorBalance);
 
+            ExpenseSettlementMemberSummaryDto creditor = creditors.get(creditorIndex);
             transfers.add(ExpenseSettlementTransferDto.builder()
                     .fromMemberId(debtors.get(debtorIndex).getMemberId())
                     .fromNickname(debtors.get(debtorIndex).getNickname())
                     .fromProfileImageUrl(debtors.get(debtorIndex).getProfileImageUrl())
-                    .toMemberId(creditors.get(creditorIndex).getMemberId())
-                    .toNickname(creditors.get(creditorIndex).getNickname())
-                    .toProfileImageUrl(creditors.get(creditorIndex).getProfileImageUrl())
+                    .toMemberId(creditor.getMemberId())
+                    .toNickname(creditor.getNickname())
+                    .toProfileImageUrl(creditor.getProfileImageUrl())
+                    .toMemberType(creditor.getMemberType())
+                    .toMemberStatus(creditor.getMemberStatus())
+                    .toBankName(creditor.getBankName())
+                    .toAccountNumber(creditor.getAccountNumber())
                     .amount(transferAmount)
                     .build());
 

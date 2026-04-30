@@ -13,6 +13,8 @@ export type SheetMember = {
   /** 전체 이름. Avatar 이니셜은 내부에서 fullName.slice(0, 1)로 파생합니다. */
   fullName: string;
   variant: AvatarVariant;
+  /** 프로필 이미지 URL. 있으면 이니셜 대신 사진을 표시합니다. */
+  imageUrl?: string | null;
   /** true이면 임시(TEMP) 멤버 — 수정/삭제 가능. false이면 실제 유저(REAL)로 해당 조작 UI 숨김. */
   isTemp?: boolean;
 };
@@ -52,6 +54,11 @@ export type MemberAddSheetProps = {
   /** 플랜 소유자 여부. true일 때만 멤버 추가/수정/삭제 UI가 활성화됩니다. */
   isOwner?: boolean;
 };
+
+// ─── 상수 ─────────────────────────────────────────────────────────────────────
+
+const MAX_MEMBERS = 10;
+const MAX_NAME_LENGTH = 20;
 
 // ─── 색상 팔레트 (순환 배정) ───────────────────────────────────────────────────
 
@@ -123,7 +130,7 @@ export function MemberAddSheet({
   // ── 멤버 관리 ────────────────────────────────────────────────────────────────
   async function handleAdd() {
     const fullName = inputValue.trim();
-    if (!fullName || addLoading) return;
+    if (!fullName || addLoading || members.length >= MAX_MEMBERS) return;
 
     // 낙관적 업데이트: UI를 먼저 반영 (name은 fullName에서 파생)
     const tempId = `temp-${Date.now()}`;
@@ -309,16 +316,20 @@ export function MemberAddSheet({
                   onChange={(e) => setInputValue(e.target.value)}
                   onKeyDown={handleInputKeyDown}
                   placeholder="멤버 이름을 입력하세요"
-                  disabled={addLoading}
+                  disabled={addLoading || members.length >= MAX_MEMBERS}
+                  maxLength={MAX_NAME_LENGTH}
                   className="min-w-0 flex-1 bg-transparent text-[14px] text-[#101828] outline-none placeholder:text-[#9ca3af] disabled:cursor-not-allowed"
                 />
+                <span className="ml-2 shrink-0 text-[11px] text-[#9ca3af]">
+                  {inputValue.length}/{MAX_NAME_LENGTH}
+                </span>
               </label>
 
               {/* 추가 버튼 */}
               <button
                 type="button"
                 onClick={handleAdd}
-                disabled={!inputValue.trim() || addLoading}
+                disabled={!inputValue.trim() || addLoading || members.length >= MAX_MEMBERS}
                 className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-[12px] bg-[#55d2c3] px-4 text-[14px] font-medium text-white transition hover:brightness-95 disabled:opacity-40"
               >
                 {addLoading ? (
@@ -328,14 +339,20 @@ export function MemberAddSheet({
                 )}
               </button>
             </div>
+            {members.length >= MAX_MEMBERS && (
+              <p className="mt-1.5 text-[11px] text-[#da4346]">최대 {MAX_MEMBERS}명까지 추가할 수 있습니다.</p>
+            )}
           </div>
         )}
 
         {/* ── 멤버 목록 ── */}
         {members.length > 0 && (
           <div>
-            <p className="mb-3 text-[14px] font-bold leading-5 text-[#101828]">멤버목록</p>
-            <ul className="flex flex-col gap-0.5">
+            <p className="mb-3 text-[14px] font-bold leading-5 text-[#101828]">
+              멤버목록
+              <span className="ml-2 text-[12px] font-normal text-[#9ca3af]">{members.length}/{MAX_MEMBERS}</span>
+            </p>
+            <ul className="flex flex-col gap-0.5 max-h-[260px] overflow-y-auto pr-1">
               {members.map((member) => {
                 const isRowLoading = loadingIds.has(member.id);
                 // 소유자이면서 TEMP 멤버일 때만 편집 가능
@@ -348,10 +365,11 @@ export function MemberAddSheet({
                       isRowLoading && "opacity-50",
                     )}
                   >
-                    {/* 아바타: fullName에서 첫 글자를 이니셜으로 표시 */}
+                    {/* 아바타: 프로필 이미지 우선, 없으면 이니셜 표시 */}
                     <Avatar
                       name={member.fullName}
                       variant={member.variant}
+                      imageUrl={member.imageUrl ?? undefined}
                       className="size-9 shrink-0 text-[14px]"
                     />
 
@@ -363,6 +381,7 @@ export function MemberAddSheet({
                         value={editValue}
                         onChange={(e) => setEditValue(e.target.value)}
                         onKeyDown={(e) => handleEditKeyDown(e, member.id)}
+                        maxLength={MAX_NAME_LENGTH}
                         className="min-w-0 flex-1 rounded-[8px] border border-[#55d2c3]/60 bg-[#f3f4f6] px-3 py-1 text-[14px] text-[#101828] outline-none"
                       />
                     ) : (

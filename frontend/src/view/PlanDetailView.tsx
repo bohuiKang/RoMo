@@ -301,12 +301,12 @@ function buildMemberStats(
   const amountByMember = new Map<number, number>();
 
   for (const expense of expenses) {
-    for (const payer of expense.payers) {
+    for (const participant of expense.participants) {
       // 공금(-1)은 멤버별 지출 통계에서 제외합니다.
-      if (payer.memberId === -1) continue;
+      if (participant.memberId === -1) continue;
       amountByMember.set(
-        payer.memberId,
-        (amountByMember.get(payer.memberId) ?? 0) + payer.amount,
+        participant.memberId,
+        (amountByMember.get(participant.memberId) ?? 0) + participant.amount,
       );
     }
   }

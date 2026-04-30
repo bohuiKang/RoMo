@@ -48,4 +48,10 @@ public class ExpenseSettlementTransferDto {
 
     @Schema(description = "수취인 계좌번호. 로그인한 플랜 멤버 권한 경로에서만 제공되며, 초대 토큰 경로에서는 null입니다.", example = "110-123-456789")
     private String toAccountNumber;
+
+    @Schema(description = "발신자 멤버 타입. REAL/TEMP 등 문자열 값이며, 특수 케이스에서는 null일 수 있습니다.", example = "REAL")
+    private String fromMemberType;
+
+    @Schema(description = "발신자 멤버 상태. ACTIVE/LEFT/REMOVED 등 문자열 값이며, 특수 케이스에서는 null일 수 있습니다.", example = "ACTIVE")
+    private String fromMemberStatus;
 }

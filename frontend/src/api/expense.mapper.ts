@@ -124,15 +124,19 @@ export function toExpenseCreateRequest(
 ): ExpenseCreateRequest {
   validateExpenseForm(form);
 
+  const safeCurrency = form.currency ? form.currency : "KRW";
+  const safeExchangeRate = Number(form.exchangeRate);
+  const safeExpenseType = form.expenseType ? form.expenseType : "SHARED";
+
   return {
     planId: form.planId,
     title: form.title.trim(),
     category: form.category as ExpenseCreateRequest["category"],
     totalAmount: parseAmountInput(form.totalAmount),
     totalDiscountAmount: form.totalDiscountAmount,
-    currency: form.currency,
-    exchangeRate: form.exchangeRate,
-    expenseType: form.expenseType,
+    currency: safeCurrency,
+    exchangeRate: Number.isFinite(safeExchangeRate) && safeExchangeRate > 0 ? safeExchangeRate : 1,
+    expenseType: safeExpenseType,
     expenseDate: form.expenseDate.length === 16 ? form.expenseDate + ":00" : form.expenseDate,
 
     receiptUrl: form.receiptUrl,
@@ -162,6 +166,10 @@ export function toExpenseUpdateRequest(
 ): ExpenseUpdateRequest {
   validateExpenseForm(form);
 
+  const safeCurrency = form.currency ? form.currency : "KRW";
+  const safeExchangeRate = Number(form.exchangeRate);
+  const safeExpenseType = form.expenseType ? form.expenseType : "SHARED";
+
   // 백엔드 ExpenseUpdateRequest DTO에는 locationName/latitude/longitude 필드가 없어
   // 수정 payload에는 장소 관련 값을 포함하지 않습니다.
 
@@ -172,6 +180,9 @@ export function toExpenseUpdateRequest(
     category: form.category as ExpenseUpdateRequest["category"],
     totalAmount: parseAmountInput(form.totalAmount),
     totalDiscountAmount: form.totalDiscountAmount,
+    currency: safeCurrency,
+    exchangeRate: Number.isFinite(safeExchangeRate) && safeExchangeRate > 0 ? safeExchangeRate : 1,
+    expenseType: safeExpenseType,
     expenseDate: form.expenseDate.length === 16 ? form.expenseDate + ":00" : form.expenseDate,
     receiptUrl: form.receiptUrl,
     payers: form.payers,

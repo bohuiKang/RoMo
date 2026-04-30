@@ -6,13 +6,14 @@ export type InquiryRequest = {
   title: string;
   content: string;
   category: InquiryCategory;
+  email?: string;
 };
 
 export type InquiryListItem = {
   id: number;
   title: string;
   category: InquiryCategory;
-  isAnswered: boolean;
+  status: "WAITING" | "ANSWERED";
   createdAt: string;
 };
 
@@ -21,7 +22,7 @@ export type InquiryDetail = {
   title: string;
   content: string;
   category: InquiryCategory;
-  isAnswered: boolean;
+  status: "WAITING" | "ANSWERED";
   answer?: string;
   createdAt: string;
   answeredAt?: string;
@@ -39,7 +40,7 @@ export function createInquiry(data: InquiryRequest) {
 }
 
 export function getMyInquiries(page: number = 0, size: number = 10) {
-  return apiRequest<PageResponse<InquiryListItem>>(`/api/inquiry?page=${page}&size=${size}`);
+  return apiRequest<PageResponse<InquiryListItem>>(`/api/inquiry/me?page=${page}&size=${size}`);
 }
 
 export function getInquiryDetail(id: number) {

@@ -30,14 +30,13 @@ export function ReceiptScanButton({
     openRequestKey > 0 && openRequestKey > handledOpenRequestKey;
   const isSheetOpen = isSheetOpenByUser || isOpenByExternalRequest;
 
-  const [isMobile, setIsMobile] = useState(false);
-
-  useEffect(() => {
-    setIsMobile(
+  const [isMobile] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return (
       /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-        (/Mac/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1),
+      (/Mac/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
     );
-  }, []);
+  });
 
   // 카메라 촬영용 input입니다.
   // 모바일에서는 capture="environment"를 통해 후면 카메라 실행을 유도합니다.

@@ -64,6 +64,11 @@ public class Faq {
         PAYMENT,    // 결제
         SETTLEMENT, // 정산
         ACCOUNT,    // 계정
+        PLAN,       // 플랜/여행
+        EXPENSE,    // 지출
+        MEMBER,     // 멤버
+        NOTIFICATION, // 알림
+        SECURITY,   // 보안
         OTHER       // 기타
     }
 }

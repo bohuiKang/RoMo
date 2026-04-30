@@ -67,7 +67,7 @@ RoMo는 회원 탈퇴, 목적 달성, 보관 기간 만료 시 개인정보를 �
 RoMo는 회원의 동의가 있거나 법령에 근거가 있는 경우를 제외하고 개인정보를 제3자에게 제공하지 않습니다. 다만 회원이 초대 링크 또는 정산 결과를 공유하는 경우, 여정명, 참여자명, 지출 및 정산 내역 등 공유 범위에 포함된 정보가 링크 수신자에게 공개될 수 있습니다.
 
 제6조 개인정보 처리 위탁 및 외부 서비스
-RoMo는 서비스 제공을 위해 소셜 로그인 제공자, OCR API, 지도 API, 알림·인프라·배포 서비스 등 외부 서비스를 이용할 수 있습니다. 이 경우 필요한 범위의 정보만 전달하며, 외부 서비스의 장애나 정책 변경에 따라 일부 기능이 제한될 수 있습니다.
+RoMo는 서비스 제공을 위해 소셜 로그인 제공자, OCR API, 알림·인프라·배포 서비스 등 외부 서비스를 이용할 수 있습니다. 이 경우 필요한 범위의 정보만 전달하며, 외부 서비스의 장애나 정책 변경에 따라 일부 기능이 제한될 수 있습니다.
 
 제7조 이용자의 권리
 회원은 본인의 개인정보 열람, 수정, 삭제, 처리 정지, 회원 탈퇴를 요청할 수 있습니다. 서비스 화면에서 직접 수정할 수 없는 정보는 문의 기능 또는 운영자 연락 수단을 통해 요청할 수 있습니다.
@@ -75,10 +75,7 @@ RoMo는 서비스 제공을 위해 소셜 로그인 제공자, OCR API, 지도 A
 제8조 개인정보 보호 조치
 RoMo는 개인정보 보호를 위해 접근 권한 관리, 인증 토큰 관리, 암호화가 필요한 정보의 보호, 로그 관리, 비인가 접근 방지 등 합리적인 기술적·관리적 조치를 취합니다.
 
-제9조 아동의 개인정보
-RoMo는 만 14세 미만 아동을 대상으로 서비스를 제공하지 않습니다. 만 14세 미만 이용자의 개인정보가 수집된 사실을 확인한 경우 지체 없이 삭제합니다.
-
-제10조 고지 의무
+제9조 고지 의무
 본 개인정보 처리방침이 변경되는 경우 RoMo는 변경 내용과 적용일을 서비스 화면 또는 공지사항을 통해 안내합니다.', 'v1.0', true, true, CURRENT_TIMESTAMP
 WHERE NOT EXISTS (SELECT 1 FROM terms WHERE title = '개인정보 처리방침');
 
@@ -98,19 +95,47 @@ RoMo는 회원의 서비스 이용 이력, 여정 생성 여부, 정산 기능 �
 WHERE NOT EXISTS (SELECT 1 FROM terms WHERE title = '마케팅 정보 수신 동의');
 
 -- FAQ 초기 데이터
-INSERT INTO faqs (category, question, answer, display_order, is_visible, created_at, updated_at)
-SELECT 'ACCOUNT', '아이디를 잊어버렸어요.', '로그인 페이지의 [계정 찾기]를 이용하거나 고객센터로 문의주세요.', 1, true, NOW(), NOW()
-WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '아이디를 잊어버렸어요.');
+-- 기존 카테고리 제약 조건 삭제 (신규 카테고리 추가 허용)
+ALTER TABLE faqs DROP CONSTRAINT IF EXISTS faqs_category_check;
 
 INSERT INTO faqs (category, question, answer, display_order, is_visible, created_at, updated_at)
-SELECT 'PAYMENT', '결제 수단은 어떤 게 있나요?', '현재 카드 결제와 계좌 이체를 지원하고 있습니다.', 2, true, NOW(), NOW()
-WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '결제 수단은 어떤 게 있나요?');
+SELECT 'PLAN', '초대 링크가 만료되었다고 떠요.', '초대 링크는 보안을 위해 생성 후 일정 시간이 지나면 만료될 수 있습니다. 방장(플랜 생성자)에게 새로운 초대 링크를 요청하거나, 방장이 직접 멤버 관리 메뉴에서 멤버를 추가해달라고 요청해 주세요.', 1, true, NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '초대 링크가 만료되었다고 떠요.');
 
 INSERT INTO faqs (category, question, answer, display_order, is_visible, created_at, updated_at)
-SELECT 'SETTLEMENT', '정산은 언제 이루어지나요?', '여행이 종료된 후 24시간 이내에 최종 정산 리포트가 생성됩니다.', 3, true, NOW(), NOW()
-WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '정산은 언제 이루어지나요?');
+SELECT 'SETTLEMENT', '정산 로직이 어떻게 되나요?', 'RoMo는 참여자 간의 송금 횟수를 최소화하는 "최소 송금 경로" 알고리즘을 사용합니다. 각 멤버가 결제한 총액과 실제 부담해야 할 금액의 차액을 계산하여, 가장 효율적으로 돈을 주고받을 수 있는 경로를 자동으로 산출해 드립니다.', 2, true, NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '정산 로직이 어떻게 되나요?');
 
 INSERT INTO faqs (category, question, answer, display_order, is_visible, created_at, updated_at)
-SELECT 'OTHER', '로모 서비스는 무료인가요?', '네, 기본적인 여행 정산 서비스는 모두 무료로 이용 가능합니다.', 4, true, NOW(), NOW()
-WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '로모 서비스는 무료인가요?');
+SELECT 'EXPENSE', '영수증 인식이 정확하지 않아요.', '사진이 어둡거나 글자가 가려진 경우 OCR 인식이 어려울 수 있습니다. 이 경우 인식된 데이터를 직접 수정하거나, [직접 입력] 모드를 통해 세부 항목(품목명, 수량, 단가)을 보완하실 수 있습니다.', 3, true, NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '영수증 인식이 정확하지 않아요.');
+
+INSERT INTO faqs (category, question, answer, display_order, is_visible, created_at, updated_at)
+SELECT 'EXPENSE', '개인 지출과 공유 지출의 차이가 무엇인가요?', '개인 지출(PERSONAL)은 여행 중 본인이 개별적으로 사용한 비용으로 정산 합계에서 제외됩니다. 공유 지출(SHARED)은 설정된 참여자들과 비용을 나누어 분담하는 지출로, 최종 정산 리포트에 포함되어 계산됩니다.', 4, true, NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '개인 지출과 공유 지출의 차이가 무엇인가요?');
+
+INSERT INTO faqs (category, question, answer, display_order, is_visible, created_at, updated_at)
+SELECT 'SETTLEMENT', '정산이 완료된 후 내역을 수정하고 싶어요.', 'RoMo에서는 데이터 무결성을 위해 한 번 [정산 완료] 처리된 내역은 다시 수정하거나 정산 전 상태로 되돌릴 수 없습니다. 정산 확정 전 금액과 참여자를 반드시 확인해 주시기 바라며, 오기입된 내용이 있다면 새로운 지출 내역을 추가하여 금액을 상계 처리해 주셔야 합니다.', 5, true, NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '정산이 완료된 후 내역을 수정하고 싶어요.');
+
+INSERT INTO faqs (category, question, answer, display_order, is_visible, created_at, updated_at)
+SELECT 'MEMBER', '회원가입을 하지 않은 친구도 정산에 포함할 수 있나요?', '네, 방장이 [게스트 멤버]로 등록하면 가입하지 않은 친구도 정산 대상에 포함할 수 있습니다. 단, 친구가 직접 내역을 수정하려면 회원가입 후 해당 플랜에 정식으로 초대되어야 합니다.', 6, true, NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '회원가입을 하지 않은 친구도 정산에 포함할 수 있나요?');
+
+INSERT INTO faqs (category, question, answer, display_order, is_visible, created_at, updated_at)
+SELECT 'PLAN', '카테고리별로 지출 내역을 모아볼 수 있나요?', '네, 플랜 상세 페이지의 [통계] 탭에서 식비, 교통, 숙박 등 카테고리별 지출 비중을 차트로 한눈에 확인하실 수 있습니다.', 7, true, NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '카테고리별로 지출 내역을 모아볼 수 있나요?');
+
+-- INSERT INTO faqs (category, question, answer, display_order, is_visible, created_at, updated_at)
+-- SELECT 'NOTIFICATION', '내가 포함된 지출이 등록되면 알림이 오나요?', '네, 다른 멤버가 나를 참여자로 설정하여 지출을 등록하거나 수정하면 실시간 푸시 알림을 통해 내용을 바로 확인하실 수 있습니다.', 8, true, NOW(), NOW()
+-- WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '내가 포함된 지출이 등록되면 알림이 오나요?');
+
+INSERT INTO faqs (category, question, answer, display_order, is_visible, created_at, updated_at)
+SELECT 'SECURITY', '업로드한 영수증 사진은 안전하게 관리되나요?', '모든 영수증 이미지는 암호화된 저장소에 안전하게 보관되며 정산 목적 외에는 절대 사용되지 않습니다. 플랜을 삭제하시면 관련 지출 내역과 영수증 이미지도 함께 안전하게 파기됩니다.', 9, true, NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question = '업로드한 영수증 사진은 안전하게 관리되나요?');
+
+
+
+
+
 

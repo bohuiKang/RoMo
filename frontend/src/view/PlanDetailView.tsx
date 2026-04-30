@@ -301,12 +301,12 @@ function buildMemberStats(
   const amountByMember = new Map<number, number>();
 
   for (const expense of expenses) {
-    for (const payer of expense.payers) {
+    for (const participant of expense.participants) {
       // 공금(-1)은 멤버별 지출 통계에서 제외합니다.
-      if (payer.memberId === -1) continue;
+      if (participant.memberId === -1) continue;
       amountByMember.set(
-        payer.memberId,
-        (amountByMember.get(payer.memberId) ?? 0) + payer.amount,
+        participant.memberId,
+        (amountByMember.get(participant.memberId) ?? 0) + participant.amount,
       );
     }
   }
@@ -418,6 +418,15 @@ export function PlanDetailView() {
 
   const { user } = useAuthStore();
   const isGuestView = Boolean(inviteToken && !user);
+  const handleBackFromPlanDetail = () => {
+    // 비회원(초대 링크) 진입은 초대 페이지로 명시 복귀해 흐름을 고정합니다.
+    if (inviteToken) {
+      router.push(`/invite/${inviteToken}`);
+      return;
+    }
+    // 일반 진입은 플랜 목록으로 고정 복귀합니다.
+    router.push("/plans");
+  };
   /**
    * [보안 리뷰 대응]
    * 현재 UserProfile에 고유 ID가 없어 username으로 본인 여부를 식별합니다.
@@ -532,6 +541,7 @@ export function PlanDetailView() {
       <AppShell className="bg-[#f9fafb]">
         <DetailHeader
           title={data?.plan?.title ?? ""}
+          onBack={handleBackFromPlanDetail}
           right={
             <div className="flex items-center gap-4">
               {!isGuestView && (

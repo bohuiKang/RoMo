@@ -36,6 +36,10 @@ export function PersonalBudgetView() {
   const [errorMessage, setErrorMessage] = useState("");
   const [personalBudget, setPersonalBudget] = useState<PersonalBudgetResponse | null>(null);
   const [savedToastOpen, setSavedToastOpen] = useState(false);
+  const handleBackToPlanDetail = () => {
+    // 플랜 메뉴 하위 화면은 플랜 상세로 고정 복귀합니다.
+    router.push(`/plans/${planId}`);
+  };
 
   useEffect(() => {
     if (!isValidPlanId) return;
@@ -114,7 +118,7 @@ export function PersonalBudgetView() {
   return (
     <>
       <AppShell className="bg-[#f9fafb]">
-        <DetailHeader title="개인 예산 설정" />
+        <DetailHeader title="개인 예산 설정" onBack={handleBackToPlanDetail} />
 
         <main className="flex flex-1 flex-col px-5 pb-8 pt-2">
           {state === "loading" && (
@@ -220,4 +224,3 @@ export function PersonalBudgetView() {
     </>
   );
 }
-

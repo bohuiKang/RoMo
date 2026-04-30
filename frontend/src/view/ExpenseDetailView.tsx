@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -83,8 +83,18 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showDiscountTooltip, setShowDiscountTooltip] = useState(false);
   const [showPrivateTooltip, setShowPrivateTooltip] = useState(false);
+
   // 취소 버튼 클릭 시 복원할 원본 상태
   const [originalSnapshot, setOriginalSnapshot] = useState<ExpenseDetailSnapshot | null>(null);
+
+  const handleBackToPlanDetail = () => {
+    // 비회원 링크 진입 시 inviteToken을 유지한 상세 경로로 복귀합니다.
+    const targetPath = inviteToken
+      ? `/plans/${planId}?inviteToken=${encodeURIComponent(inviteToken)}`
+      : `/plans/${planId}`;
+    router.push(targetPath);
+  };
+
 
   const defaultMeId = useMemo(
     () => members.find((member) => member.username === "나")?.memberId ?? members[0]?.memberId,
@@ -170,9 +180,9 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           category: response.category,
           totalAmount: String(response.totalAmount),
           totalDiscountAmount: Number(response.totalDiscountAmount ?? 0),
-          currency: response.currency,
+          currency: response.currency ?? "KRW",
           exchangeRate: 1,
-          expenseType: response.expenseType,
+          expenseType: response.expenseType ?? "SHARED",
           expenseDate: toDateTimeLocalInputValue(response.expenseDate),
           receiptUrl: response.receiptUrl,
           locationName: response.locationName ?? "",
@@ -371,7 +381,11 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   if (!form) {
     return (
       <AppShell className="bg-[#f9fafb]">
-        <DetailHeader title="지출 상세" className="h-[61px] border-b border-[#e5e7eb] bg-white" />
+        <DetailHeader
+          title="지출 상세"
+          className="h-[61px] border-b border-[#e5e7eb] bg-white"
+          onBack={handleBackToPlanDetail}
+        />
         <main className="flex items-center justify-center h-full">
           <p className="text-sm text-[#6a7282]">{errorMessage ?? "정보를 불러오는 중입니다..."}</p>
         </main>
@@ -386,7 +400,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       <DetailHeader
         title={isEditMode ? "지출 수정" : "지출 상세"}
         className="h-[61px] border-b border-[#e5e7eb] bg-white"
-        onBack={() => router.back()}
+        onBack={handleBackToPlanDetail}
       />
       <main className="flex-1 overflow-y-auto px-5 py-8">
         <div className="mx-auto flex w-full max-w-[var(--app-max-width)] flex-col gap-8 pb-32">
@@ -417,6 +431,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
             <input 
               value={form.title} 
               readOnly={readOnly}
+              maxLength={20}
               onChange={(e) => updateForm((prev) => ({ ...prev, title: e.target.value }))} 
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none" 
             />
@@ -432,6 +447,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               inputMode="numeric" 
               value={formatAmountInput(form.totalAmount)} 
               readOnly={readOnly}
+              maxLength={12}
               onChange={(e) => updateDistribution(stripLeadingZeros(onlyDigits(e.target.value)), selectedPayerIds, selectedParticipantIds)} 
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none" 
             />
@@ -450,7 +466,13 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
             </div>
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium text-[#364153]">장소</p>
-              <input value={form.locationName} readOnly className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none" />
+              <input 
+                value={form.locationName} 
+                readOnly={readOnly} 
+                maxLength={50}
+                onChange={(e) => updateForm((prev) => ({ ...prev, locationName: e.target.value }))}
+                className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none" 
+              />
             </div>
           </section>
 
@@ -641,6 +663,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               inputMode="numeric" 
               value={formatAmountInput(String(form.totalDiscountAmount || ""))} 
               readOnly={readOnly}
+              maxLength={12}
               placeholder="할인받은 금액 (원)"
               onChange={(e) => updateForm((prev) => ({ ...prev, totalDiscountAmount: Number(stripLeadingZeros(onlyDigits(e.target.value)) || "0") }))} 
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]" 

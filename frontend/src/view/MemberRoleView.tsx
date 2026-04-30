@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Users, Shield, Copy, Check, Info } from "lucide-react";
 
 import { getPlanDetail, getPlanMembers, transferPlanOwner, updatePlanPublicEditAllowed } from "@/api/planapi";
@@ -32,6 +32,7 @@ type ViewState = {
 type Tab = "members" | "permissions";
 
 export function MemberRoleView() {
+  const router = useRouter();
   const params = useParams();
   const planId = Number(params?.planId);
   const { user } = useAuthStore();
@@ -186,9 +187,14 @@ export function MemberRoleView() {
     setTimeout(() => setIsCopied(false), 2000);
   };
 
+  const handleBackToPlanDetail = () => {
+    // 플랜 메뉴 하위 화면은 플랜 상세로 고정 복귀합니다.
+    router.push(`/plans/${planId}`);
+  };
+
   return (
     <AppShell className="bg-[#f9fafb]">
-      <DetailHeader title={viewState.plan?.title ?? "로딩 중..."} />
+      <DetailHeader title={viewState.plan?.title ?? "로딩 중..."} onBack={handleBackToPlanDetail} />
 
       {viewState.status === "loading" && (
         <div className="flex flex-1 items-center justify-center p-8 text-[14px] text-[#6a7282]">

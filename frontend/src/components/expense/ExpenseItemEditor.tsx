@@ -95,6 +95,7 @@ export function ExpenseItemEditor({
                         <p className="text-[10px] font-medium text-[#364153]">항목명 <span className="text-[#fb2c36]">*</span></p>
                         <input
                           value={item.itemName}
+                          maxLength={20}
                           onChange={(event) => onChangeItem(index, "itemName", event.target.value)}
                           placeholder="예: 삼겹살"
                           className="h-8 w-[120px] rounded-[10px] bg-[#f3f3f5] px-2 text-sm text-[#364153] outline-none"
@@ -104,10 +105,16 @@ export function ExpenseItemEditor({
                       <input
                         type="number"
                         min={1}
-                        value={item.quantity ?? 1}
+                        max={9999}
+                        value={item.quantity === "" ? "" : (item.quantity ?? 1)}
                         onChange={(event) => {
-                          const parsed = Number.parseInt(event.target.value, 10);
-                          // 수량은 저장 payload에 포함되는 값이라 소수/음수/빈 값을 1 이상의 정수로 보정합니다.
+                          const val = event.target.value;
+                          if (val === "") {
+                            onChangeItem(index, "quantity", "");
+                            return;
+                          }
+                          let parsed = Number.parseInt(val, 10);
+                          if (parsed > 9999) parsed = 9999;
                           const nextQuantity = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
                           onChangeItem(index, "quantity", nextQuantity);
                         }}
@@ -148,6 +155,7 @@ export function ExpenseItemEditor({
                     type="text"
                     inputMode="numeric"
                     value={formatAmountInput(item.totalPrice)}
+                    maxLength={12}
                     onChange={(event) => onChangeItem(index, "totalPrice", stripLeadingZeros(onlyDigits(event.target.value)))}
                     placeholder="예: 28,000"
                     className="h-10 w-full rounded-[14px] bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
@@ -242,6 +250,7 @@ export function ExpenseItemEditor({
                   type="text"
                   inputMode="numeric"
                   value={formatAmountInput(String(item.discountAmount ?? ""))}
+                  maxLength={12}
                   onChange={(event) =>
                     onChangeItem(
                       index,

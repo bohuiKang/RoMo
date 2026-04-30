@@ -71,6 +71,23 @@ public class InquiryController {
     }
 
     /**
+     * [본인 문의 목록 조회]
+     * 로그인된 사용자의 문의 목록 조회
+     */
+    @Operation(summary = "본인 문의 목록 조회", description = "로그인된 사용자의 본인 작성 문의 목록 조회")
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<PageResponse<InquiryListResponse>>> getMyInquiries(
+            Authentication authentication
+          , @RequestParam(defaultValue = "0") int page
+          , @RequestParam(defaultValue = "10") int size) {
+
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "본인 문의 목록 조회 완료", 
+                inquiryService.getMyInquiries(authentication, pageable)));
+    }
+
+    /**
      * [문의 상세 조회]
      * 사용자 문의 상세 조회
      */

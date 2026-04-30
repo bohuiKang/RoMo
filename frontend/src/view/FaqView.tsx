@@ -92,13 +92,13 @@ export function FaqView() {
         </div>
 
         {/* 카테고리 탭 */}
-        <div className="flex gap-2 overflow-x-auto px-5 py-4 no-scrollbar bg-white">
+        <div className="grid grid-cols-5 gap-1.5 px-5 py-4 bg-white">
           {FAQ_CATEGORIES.map((cat) => (
             <button
               key={cat.value}
               onClick={() => setActiveCategory(cat.value)}
               className={cn(
-                "whitespace-nowrap rounded-full px-4 py-2 text-[14px] font-semibold transition-all",
+                "flex items-center justify-center rounded-full py-2.5 text-[12px] sm:text-[14px] font-bold transition-all",
                 activeCategory === cat.value
                   ? "bg-[#101828] text-white"
                   : "bg-[#f3f4f6] text-[#6a7282] hover:bg-[#e5e7eb]"

@@ -421,7 +421,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               disabled={readOnly}
               onChange={(next) => {
                 setSelectedCategoryUi(next);
-                updateForm((prev) => ({ ...prev, category: next === "AIR" ? "TRANSPORT" : next }));
+                updateForm((prev) => ({ ...prev, category: next }));
               }}
             />
           </section>

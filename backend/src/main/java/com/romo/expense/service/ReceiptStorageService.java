@@ -111,6 +111,21 @@ public class ReceiptStorageService {
         return toObjectUrl(finalKey);
     }
 
+    public String getPresignedReceiptUrl(String receiptUrlOrKey) {
+        if (!StringUtils.hasText(receiptUrlOrKey)) {
+            return null;
+        }
+
+        validateS3Ready();
+
+        String key = extractKey(receiptUrlOrKey);
+        if (!StringUtils.hasText(key)) {
+            return null;
+        }
+
+        return createPresignedUrl(key);
+    }
+
     private void validateS3Ready() {
         if (!StringUtils.hasText(bucket)) {
             throw new IllegalStateException("S3 버킷 설정이 없습니다. AWS_S3_BUCKET 값을 확인해주세요.");

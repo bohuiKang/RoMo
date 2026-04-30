@@ -4,6 +4,7 @@
  */
 export type ExpenseCategory =
   | "FOOD"
+  | "AVIATION"
   | "TRANSPORT"
   | "LODGING"
   | "SHOPPING"

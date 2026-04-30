@@ -49,6 +49,7 @@ public class ExpenseService {
     private final ExpenseOcrRepository expenseOcrRepository;
     private final ProfileImageService profileImageService;
     private final BudgetContributionRepository budgetContributionRepository;
+    private final ReceiptStorageService receiptStorageService;
 
     private static final Long PUBLIC_FUNDS_ID = -1L;
     private static final String PUBLIC_FUNDS_NAME = "공금";
@@ -498,7 +499,7 @@ public class ExpenseService {
                 .sourceType(expense.getSourceType())
                 .expenseType(expense.getExpenseType())
                 .expenseDate(expense.getExpenseDate())
-                .receiptUrl(expense.getReceiptUrl())
+                .receiptUrl(receiptStorageService.getPresignedReceiptUrl(expense.getReceiptUrl()))
                 .locationName(expense.getLocationName())
                 .latitude(expense.getLatitude())
                 .longitude(expense.getLongitude())

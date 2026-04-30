@@ -50,7 +50,7 @@ import { resolveOcrJobId, SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
 
 const CATEGORY_LABEL_BY_VALUE: Record<ExpenseCategoryUiValue, string> = {
   LODGING: "숙박",
-  AIR: "항공",
+  AVIATION: "항공",
   TRANSPORT: "교통",
   ATTRACTION: "관광",
   FOOD: "식비",
@@ -79,8 +79,7 @@ function toNumberAmount(totalAmount: ExpenseFormState["totalAmount"]) {
 
 
 function toPayloadCategory(category: ExpenseCategoryUiValue): ExpenseCategory {
-  // 백엔드 enum에는 AIR가 없어 UI 전용 항목은 기존 TRANSPORT로 안전 매핑합니다.
-  return category === "AIR" ? "TRANSPORT" : category;
+  return category;
 }
 
 

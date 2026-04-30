@@ -28,6 +28,7 @@ import { copyText } from "@/lib/utils/clipboard";
 import { shareText } from "@/lib/utils/share";
 import { 
   hasReceiverAccount,
+  formatSettlementMemberName,
   formatIndividualTransferWithoutAccount, 
   formatIndividualTransferWithAccount, 
   formatMyTransfersWithoutAccount, 
@@ -557,21 +558,29 @@ export function SettlementView() {
 
               {mySummary ? (
                 <div className="mb-10 overflow-hidden rounded-[24px] border border-[#f3f4f6] bg-white">
+                  <div className="flex items-center justify-between border-b border-[#f3f4f6] px-5 py-5 bg-[#55d2c3]/5">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[13px] font-medium text-[#6a7282]">내 정산 요약</span>
+                      <span className="text-[15px] font-bold text-[#101828]">
+                        {formatSettlementMemberName(mySummary.nickname, mySummary.memberType)}
+                      </span>
+                    </div>
+                    <div className="flex flex-col items-end gap-0.5">
+                      <span className="text-[14px] font-semibold text-[#101828]">
+                        {mySummary.balanceAmount > 0 ? "받을 금액" : "보낼 금액"}
+                      </span>
+                      <span className="text-[20px] font-bold text-[#55d2c3]">
+                        {Math.floor(Math.abs(mySummary.balanceAmount)).toLocaleString()}원
+                      </span>
+                    </div>
+                  </div>
                   <div className="flex items-center justify-between border-b border-[#f3f4f6] px-5 py-4">
                     <span className="text-[13px] font-medium text-[#6a7282]">내가 지불한 돈</span>
                     <span className="text-[15px] font-semibold text-[#101828]">{Math.floor(mySummary.paidAmount).toLocaleString()}원</span>
                   </div>
-                  <div className="flex items-center justify-between border-b border-[#f3f4f6] px-5 py-4">
+                  <div className="flex items-center justify-between px-5 py-4">
                     <span className="text-[13px] font-medium text-[#6a7282]">내가 사용한 돈</span>
                     <span className="text-[15px] font-semibold text-[#101828]">{Math.floor(mySummary.usedAmount).toLocaleString()}원</span>
-                  </div>
-                  <div className="flex items-center justify-between px-5 py-5 bg-[#55d2c3]/5">
-                    <span className="text-[14px] font-semibold text-[#101828]">
-                      {mySummary.balanceAmount > 0 ? "받을 금액" : "보낼 금액"}
-                    </span>
-                    <span className="text-[20px] font-semibold text-[#55d2c3]">
-                      {Math.floor(Math.abs(mySummary.balanceAmount)).toLocaleString()}원
-                    </span>
                   </div>
                 </div>
               ) : (
@@ -585,7 +594,6 @@ export function SettlementView() {
                   <div className="space-y-3">
                     {myTransfers.map((transfer, idx) => {
                       const isISend = String(transfer.fromMemberId) === String(myMemberId);
-                      const partnerName = isISend ? transfer.toNickname : transfer.fromNickname;
                       return (
                         <div key={`my-${idx}`} className="group flex items-center justify-between rounded-[20px] bg-white border border-[#f3f4f6] p-4">
                           <div className="flex items-center gap-3">
@@ -597,7 +605,10 @@ export function SettlementView() {
                                 {isISend ? "내가 보내기" : "나에게 보내기"}
                               </p>
                               <p className="text-[15px] font-semibold text-[#101828]">
-                                {partnerName}
+                                {isISend
+                                   ? formatSettlementMemberName(transfer.toNickname, transfer.toMemberType)
+                                   : formatSettlementMemberName(transfer.fromNickname, transfer.fromMemberType)
+                                 }
                               </p>
                             </div>
                           </div>
@@ -637,9 +648,13 @@ export function SettlementView() {
                       {otherTransfers.map((transfer, idx) => (
                         <div key={`other-${idx}`} className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-4 py-3 border border-[#f3f4f6]">
                           <div className="flex items-center gap-3">
-                            <span className="text-[13px] font-semibold text-[#344054]">{transfer.fromNickname}</span>
+                            <span className="text-[13px] font-semibold text-[#344054]">
+                              {formatSettlementMemberName(transfer.fromNickname, transfer.fromMemberType)}
+                            </span>
                             <ArrowRight size={12} className="text-[#99a1af]" />
-                            <span className="text-[13px] font-semibold text-[#344054]">{transfer.toNickname}</span>
+                            <span className="text-[13px] font-semibold text-[#344054]">
+                              {formatSettlementMemberName(transfer.toNickname, transfer.toMemberType)}
+                            </span>
                           </div>
                           <div className="flex items-center gap-3">
                             <span className="text-[13px] font-semibold text-[#55d2c3]">{Math.floor(transfer.amount).toLocaleString()}원</span>

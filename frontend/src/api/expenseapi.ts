@@ -33,6 +33,8 @@ export interface ExpenseSettlementTransfer {
   fromMemberId: number;
   fromNickname: string;
   fromProfileImageUrl: string | null;
+  fromMemberType?: "REAL" | "TEMP" | string | null;
+  fromMemberStatus?: "ACTIVE" | "LEFT" | "REMOVED" | string | null;
   toMemberId: number;
   toNickname: string;
   toProfileImageUrl: string | null;

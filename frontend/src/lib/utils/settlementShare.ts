@@ -10,6 +10,20 @@ export function formatWon(amount: number): string {
 }
 
 /**
+ * 멤버 표시명을 정책에 맞게 포맷팅합니다. (TEMP 멤버는 (미가입) 표시)
+ */
+export function formatSettlementMemberName(
+  nickname: string,
+  memberType?: string | null
+): string {
+  const safeName = nickname?.trim() || "알 수 없음";
+  if (memberType === "TEMP") {
+    return `${safeName}(미가입)`;
+  }
+  return safeName;
+}
+
+/**
  * 수취인 계좌 정보가 있는지 확인합니다.
  */
 export function hasReceiverAccount(transfer: ExpenseSettlementTransfer): boolean {
@@ -22,8 +36,9 @@ export function hasReceiverAccount(transfer: ExpenseSettlementTransfer): boolean
 export function formatIndividualTransferWithoutAccount(
   transfer: ExpenseSettlementTransfer
 ): string {
+  const toName = formatSettlementMemberName(transfer.toNickname, transfer.toMemberType);
   return `[ROMO 송금 정보]
-${transfer.toNickname}님에게 ${formatWon(transfer.amount)}
+${toName}님에게 ${formatWon(transfer.amount)}
 계좌 정보가 등록되어 있지 않아 계좌 확인이 필요합니다.`;
 }
 
@@ -33,12 +48,13 @@ ${transfer.toNickname}님에게 ${formatWon(transfer.amount)}
 export function formatIndividualTransferWithAccount(
   transfer: ExpenseSettlementTransfer
 ): string {
+  const toName = formatSettlementMemberName(transfer.toNickname, transfer.toMemberType);
   const accountInfo = hasReceiverAccount(transfer)
     ? `${transfer.toBankName} ${transfer.toAccountNumber}`
     : "계좌 정보가 등록되어 있지 않아 계좌 확인이 필요합니다.";
 
   return `[ROMO 송금 정보]
-${transfer.toNickname}님에게 ${formatWon(transfer.amount)}
+${toName}님에게 ${formatWon(transfer.amount)}
 ${accountInfo}`;
 }
 
@@ -53,7 +69,10 @@ export function formatMyTransfersWithoutAccount(
   }
 
   const items = transfers
-    .map((t, i) => `${i + 1}. ${t.toNickname}님에게 ${formatWon(t.amount)}`)
+    .map((t, i) => {
+      const toName = formatSettlementMemberName(t.toNickname, t.toMemberType);
+      return `${i + 1}. ${toName}님에게 ${formatWon(t.amount)}`;
+    })
     .join("\n");
 
   const totalAmount = transfers.reduce((sum, t) => sum + t.amount, 0);
@@ -79,10 +98,11 @@ export function formatMyTransfersWithAccount(
 
   const items = transfers
     .map((t, i) => {
+      const toName = formatSettlementMemberName(t.toNickname, t.toMemberType);
       const accountLine = hasReceiverAccount(t)
         ? `   ${t.toBankName} ${t.toAccountNumber}`
         : "   계좌 정보 없음";
-      return `${i + 1}. ${t.toNickname}님에게 ${formatWon(t.amount)}\n${accountLine}`;
+      return `${i + 1}. ${toName}님에게 ${formatWon(t.amount)}\n${accountLine}`;
     })
     .join("\n\n");
 
@@ -110,12 +130,18 @@ export function formatAllTransfersWithoutAccount(
   const totalAmount = transfers.reduce((sum, t) => sum + t.amount, 0);
 
   const items = transfers
-    .map((t, i) => `${i + 1}. ${t.fromNickname} → ${t.toNickname} ${formatWon(t.amount)}`)
+    .map((t, i) => {
+      const fromName = formatSettlementMemberName(t.fromNickname, t.fromMemberType);
+      const toName = formatSettlementMemberName(t.toNickname, t.toMemberType);
+      return `${i + 1}. ${fromName} → ${toName} ${formatWon(t.amount)}`;
+    })
     .join("\n");
+
+  const totalAmountStr = formatWon(totalAmount);
 
   return `[ROMO 정산 결과]
 
-총 송금액: ${formatWon(totalAmount)}
+총 송금액: ${totalAmountStr}
 
 ${items}
 
@@ -136,10 +162,12 @@ export function formatAllTransfersWithAccount(
 
   const items = transfers
     .map((t, i) => {
+      const fromName = formatSettlementMemberName(t.fromNickname, t.fromMemberType);
+      const toName = formatSettlementMemberName(t.toNickname, t.toMemberType);
       const accountLine = hasReceiverAccount(t)
         ? `   ${t.toBankName} ${t.toAccountNumber}`
         : "   계좌 정보 없음";
-      return `${i + 1}. ${t.fromNickname} → ${t.toNickname}\n   ${formatWon(t.amount)}\n${accountLine}`;
+      return `${i + 1}. ${fromName} → ${toName}\n   ${formatWon(t.amount)}\n${accountLine}`;
     })
     .join("\n\n");
 

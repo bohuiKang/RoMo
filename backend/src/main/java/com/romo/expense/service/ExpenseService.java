@@ -1119,10 +1119,13 @@ public class ExpenseService {
             BigDecimal transferAmount = creditorBalance.min(debtorBalance);
 
             ExpenseSettlementMemberSummaryDto creditor = creditors.get(creditorIndex);
+            ExpenseSettlementMemberSummaryDto debtor = debtors.get(debtorIndex);
             transfers.add(ExpenseSettlementTransferDto.builder()
-                    .fromMemberId(debtors.get(debtorIndex).getMemberId())
-                    .fromNickname(debtors.get(debtorIndex).getNickname())
-                    .fromProfileImageUrl(debtors.get(debtorIndex).getProfileImageUrl())
+                    .fromMemberId(debtor.getMemberId())
+                    .fromNickname(debtor.getNickname())
+                    .fromProfileImageUrl(debtor.getProfileImageUrl())
+                    .fromMemberType(debtor.getMemberType())
+                    .fromMemberStatus(debtor.getMemberStatus())
                     .toMemberId(creditor.getMemberId())
                     .toNickname(creditor.getNickname())
                     .toProfileImageUrl(creditor.getProfileImageUrl())

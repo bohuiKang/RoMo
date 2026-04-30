@@ -255,7 +255,15 @@ export function LoginHelpView() {
             </form>
           ) : (
             <form className="flex flex-col gap-4" onSubmit={handleResetPassword}>
-              <AuthField label="이메일" htmlFor="help-password-email">
+              <AuthField
+                label="이메일"
+                htmlFor="help-password-email"
+                hint={
+                  isResetCodeSent && !isResetVerified
+                    ? "인증 메일이 오지 않았다면 스팸함을 확인해 주세요."
+                    : undefined
+                }
+              >
                 <div className="flex h-14 gap-2">
                   <AuthInput
                     id="help-password-email"
@@ -280,7 +288,10 @@ export function LoginHelpView() {
               </AuthField>
 
               {isResetCodeSent ? (
-                <AuthField label="인증번호" htmlFor="help-reset-code">
+                <AuthField
+                  label="인증번호"
+                  htmlFor="help-reset-code"
+                >
                   <div className="flex h-14 gap-2">
                     <AuthInput
                       id="help-reset-code"
@@ -361,6 +372,22 @@ export function LoginHelpView() {
           {errorMessage ? (
             <p className="text-center text-sm leading-5 text-danger">{errorMessage}</p>
           ) : null}
+
+          <div className="mt-8 flex flex-col gap-4 rounded-xl border border-dashed border-border p-5 text-center">
+            <p className="text-sm font-medium text-[#101828]">여전히 해결이 안 되시나요?</p>
+            <div className="flex justify-center gap-6">
+              <Link href="/faq" className="text-sm font-medium text-[#4a5565] hover:text-primary">
+                자주 묻는 질문
+              </Link>
+              <div className="h-4 w-px bg-border" />
+              <Link
+                href="/me/inquiries/new"
+                className="text-sm font-medium text-[#4a5565] hover:text-primary"
+              >
+                1:1 문의하기
+              </Link>
+            </div>
+          </div>
         </main>
       </div>
     </div>

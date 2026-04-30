@@ -156,6 +156,13 @@ export type BudgetUpdateRequest = {
   contributions: BudgetContributionRequest[] | null;
 };
 
+export type PersonalBudgetUpdateRequest = {
+  // 백엔드 DTO(PersonalBudgetUpdateRequest)의 필수 값
+  budgetAmount: number;
+  // 미전달 시 서버 기본 통화(KRW) 사용
+  currency?: string;
+};
+
 export type ExpensePayer = {
   memberId: number;
   nickname: string;
@@ -201,3 +208,4 @@ export type ExpenseResponse = {
   }>;
   createdAt: string;
 };
+

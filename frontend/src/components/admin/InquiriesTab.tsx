@@ -131,8 +131,9 @@ export function InquiriesTab({ setError, setNotice }: InquiriesTabProps) {
           </div>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-[1fr_350px]">
-          <div className="space-y-6">
+        <div className="flex flex-col gap-6">
+          {/* 문의 내용 (상단) */}
+          <div className="w-full">
             <Card className="overflow-hidden border-[#f3f4f6] bg-white p-0 shadow-sm ring-1 ring-black/5">
               <div className="border-b border-[#f3f4f6] bg-[#fafbfc]/50 px-6 py-5">
                 <div className="flex flex-wrap items-center gap-2 mb-3">
@@ -172,19 +173,26 @@ export function InquiriesTab({ setError, setNotice }: InquiriesTabProps) {
             </Card>
           </div>
 
-          <div className="space-y-6">
+          {/* 답변 작성 (하단) */}
+          <div className="w-full space-y-6">
             <Card className="border-[#f3f4f6] bg-white p-6 shadow-sm ring-1 ring-black/5">
-              <h3 className="mb-4 text-[15px] font-bold text-[#101828]">관리자 답변 작성</h3>
+              <div className="mb-4 flex items-center justify-between">
+                <h3 className="text-[17px] font-bold text-[#101828]">관리자 답변 작성</h3>
+                <div className="flex items-center gap-2 text-blue-600 bg-blue-50 px-3 py-1 rounded-full">
+                  <AlertCircle className="size-3.5" />
+                  <span className="text-[12px] font-bold">답변 등록 시 사용자에게 알림 발송</span>
+                </div>
+              </div>
               <textarea
                 value={inquiryAnswer}
                 onChange={(event) => setInquiryAnswer(event.target.value)}
-                className="min-h-[280px] w-full rounded-[16px] border border-[#e5e7eb] bg-[#f9fafb] px-4 py-4 text-[15px] leading-relaxed outline-none transition-all focus:border-primary focus:bg-white focus:ring-4 focus:ring-primary/5 placeholder:text-[#99a1af] resize-none"
+                className="min-h-[200px] w-full rounded-[16px] border border-[#e5e7eb] bg-[#f9fafb] px-4 py-4 text-[15px] leading-relaxed outline-none transition-all focus:border-primary focus:bg-white focus:ring-4 focus:ring-primary/5 placeholder:text-[#99a1af] resize-none"
                 placeholder="사용자에게 전달할 답변 내용을 상세히 입력해주세요."
               />
-              <div className="mt-4 flex flex-col gap-3">
+              <div className="mt-6 flex flex-col sm:flex-row gap-3">
                 <Button
                   type="button"
-                  className="h-12 w-full rounded-[14px] text-[15px] font-bold shadow-md shadow-primary/10 transition-all hover:scale-[1.01] active:scale-[0.98]"
+                  className="h-12 flex-1 rounded-[14px] text-[15px] font-bold shadow-md shadow-primary/10 transition-all hover:scale-[1.01] active:scale-[0.98]"
                   disabled={isBusy || !inquiryAnswer.trim()}
                   onClick={() =>
                     void runAction(async () => {
@@ -201,13 +209,13 @@ export function InquiriesTab({ setError, setNotice }: InquiriesTabProps) {
                     })
                   }
                 >
-                  {inquiryDetail.answer ? "답변 수정하기" : "답변 완료하기"}
+                  {inquiryDetail.answer ? "답변 수정하기" : "답변 등록 및 완료"}
                 </Button>
                 {inquiryDetail.answer && (
                   <Button
                     type="button"
                     variant="ghost"
-                    className="h-11 w-full rounded-[14px] text-[14px] font-medium text-slate-400 hover:text-red-500 hover:bg-red-50"
+                    className="h-12 rounded-[14px] text-[14px] font-medium text-slate-400 hover:text-red-500 hover:bg-red-50 px-6"
                     disabled={isBusy}
                     onClick={() =>
                       void runAction(async () => {
@@ -222,21 +230,21 @@ export function InquiriesTab({ setError, setNotice }: InquiriesTabProps) {
                       })
                     }
                   >
-                    답변 데이터 영구 삭제
+                    답변 삭제
                   </Button>
                 )}
               </div>
             </Card>
 
-            <div className="rounded-[20px] bg-blue-50/50 border border-blue-100/50 p-5">
-              <h4 className="text-[13px] font-bold text-blue-700 mb-2 flex items-center gap-2">
-                <AlertCircle className="size-4" />
-                답변 가이드
+            <div className="rounded-[20px] bg-[#f9fafb] border border-[#f3f4f6] p-5">
+              <h4 className="text-[13px] font-bold text-[#101828] mb-2 flex items-center gap-2">
+                <AlertCircle className="size-4 text-primary" />
+                문의 처리 가이드
               </h4>
-              <ul className="text-[12px] leading-[1.8] text-blue-600/80 space-y-1 list-disc ml-4">
-                <li>사용자의 문의 내용을 정확히 파악해주세요.</li>
-                <li>정중하고 친절한 어투를 사용해주세요.</li>
-                <li>답변 등록 시 사용자에게 즉시 메일이 발송됩니다.</li>
+              <ul className="text-[12px] leading-[1.8] text-[#6a7282] space-y-1 list-disc ml-4">
+                <li>사용자의 문의 내용을 정확히 파악하여 구체적으로 답변해주세요.</li>
+                <li>정중하고 친절한 어투를 사용하여 서비스 신뢰도를 높여주세요.</li>
+                <li>답변 등록 즉시 사용자의 가입 이메일로 알림 메일이 자동 발송됩니다.</li>
               </ul>
             </div>
           </div>
@@ -246,32 +254,43 @@ export function InquiriesTab({ setError, setNotice }: InquiriesTabProps) {
   }
 
   return (
-    <section className="space-y-4">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex gap-2">
-          {["", "WAITING", "ANSWERED"].map((status) => (
-            <button
-              key={status || "ALL"}
-              type="button"
-              onClick={() => setInquiryStatus(status)}
-              className={cn(
-                "rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
-                inquiryStatus === status
-                  ? "bg-primary text-white shadow-sm"
-                  : "bg-surface-subtle text-[#475467] hover:bg-gray-200"
-              )}
-            >
-              {status === "" ? "전체" : status === "WAITING" ? "대기중" : "답변완료"}
-            </button>
-          ))}
-        </div>
-        <div className="relative w-full sm:w-64">
+    <section className="space-y-6">
+      <div className="space-y-4">
+        {/* 검색창을 맨 위 풀사이즈로 배치 */}
+        <div className="relative w-full">
           <Input
             value={inquiryKeyword}
             onChange={(event) => setInquiryKeyword(event.target.value)}
-            placeholder="제목 검색..."
-            className="pr-10"
+            placeholder="문의 제목으로 검색하세요..."
+            wrapperClassName="h-12 rounded-[16px] bg-white border-[#f3f4f6] pl-11 shadow-sm focus-within:ring-4 focus-within:ring-primary/5 focus-within:border-primary"
+            className="text-[15px] p-0"
           />
+          <div className="absolute left-4 top-1/2 -translate-y-1/2 text-[#99a1af] pointer-events-none">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          </div>
+        </div>
+
+        {/* 하단에 스크롤 없는 탭 스타일 필터 배치 */}
+        <div className="grid grid-cols-3 gap-1 rounded-[16px] bg-[#f3f4f6] p-1 shadow-inner">
+          {[
+            { value: "", label: "전체" },
+            { value: "WAITING", label: "대기중" },
+            { value: "ANSWERED", label: "답변 완료" }
+          ].map((status) => (
+            <button
+              key={status.value || "ALL"}
+              type="button"
+              onClick={() => setInquiryStatus(status.value)}
+              className={cn(
+                "flex items-center justify-center rounded-[12px] py-2.5 text-[14px] font-bold transition-all",
+                inquiryStatus === status.value
+                  ? "bg-white text-primary shadow-sm"
+                  : "text-[#6a7282] hover:bg-white/50"
+              )}
+            >
+              {status.label}
+            </button>
+          ))}
         </div>
       </div>
 

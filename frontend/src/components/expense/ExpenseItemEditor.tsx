@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Info, Pencil, X } from "lucide-react";
 import { ExpenseItemParticipantAmountEditor } from "@/components/expense/ExpenseItemParticipantAmountEditor";
 import type { ExpenseMemberOption } from "@/components/expense/PayerSelector";
-import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
+import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
 import type { ExpenseItemFormDto } from "@/types/expense";
 
 type ExpenseItemEditorProps = {
@@ -82,7 +82,7 @@ export function ExpenseItemEditor({
         const selectedMemberIds = item.participantMemberIds ?? defaultParticipantIds;
         const discountAmount = Number(item.discountAmount ?? 0);
         const itemAmount = parseAmountInput(item.totalPrice);
-        // 할인 금액은 '실결제 금액'에 더해 원래 금액을 안내하는 표시용 보정값입니다.
+        // 할인 금액은 실제 할인받은 금액이며, 원래 금액 표시에만 더해서 보여줍니다.
         const originalItemAmount = discountAmount > 0 ? itemAmount + discountAmount : null;
         return (
           <div key={`expense-item-${index}`} className="rounded-2xl border border-[#e5e7eb] bg-white p-4">
@@ -95,6 +95,7 @@ export function ExpenseItemEditor({
                         <p className="text-[10px] font-medium text-[#364153]">항목명 <span className="text-[#fb2c36]">*</span></p>
                         <input
                           value={item.itemName}
+                          maxLength={20}
                           onChange={(event) => onChangeItem(index, "itemName", event.target.value)}
                           placeholder="예: 삼겹살"
                           className="h-8 w-[120px] rounded-[10px] bg-[#f3f3f5] px-2 text-sm text-[#364153] outline-none"
@@ -104,10 +105,16 @@ export function ExpenseItemEditor({
                       <input
                         type="number"
                         min={1}
-                        value={item.quantity ?? 1}
+                        max={9999}
+                        value={item.quantity === "" ? "" : (item.quantity ?? 1)}
                         onChange={(event) => {
-                          const parsed = Number.parseInt(event.target.value, 10);
-                          // 수량은 저장 payload에 포함되는 값이라 소수/음수/빈 값을 1 이상의 정수로 보정합니다.
+                          const val = event.target.value;
+                          if (val === "") {
+                            onChangeItem(index, "quantity", "");
+                            return;
+                          }
+                          let parsed = Number.parseInt(val, 10);
+                          if (parsed > 9999) parsed = 9999;
                           const nextQuantity = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
                           onChangeItem(index, "quantity", nextQuantity);
                         }}
@@ -148,7 +155,8 @@ export function ExpenseItemEditor({
                     type="text"
                     inputMode="numeric"
                     value={formatAmountInput(item.totalPrice)}
-                    onChange={(event) => onChangeItem(index, "totalPrice", onlyDigits(event.target.value))}
+                    maxLength={12}
+                    onChange={(event) => onChangeItem(index, "totalPrice", stripLeadingZeros(onlyDigits(event.target.value)))}
                     placeholder="예: 28,000"
                     className="h-10 w-full rounded-[14px] bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
                     readOnly={readOnly}
@@ -231,7 +239,7 @@ export function ExpenseItemEditor({
                       <div className="absolute left-0 top-6 z-10 w-64 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
                         <p className="mb-1 font-bold">항목 할인은 이렇게 계산돼요</p>
                         <p className="leading-relaxed opacity-90">
-                          위 항목 금액은 실제 결제된 할인 후 금액으로 입력하고, 할인 금액은 할인 전 원래 항목 금액을 보여주기 위해 사용돼요.
+                          위 항목 금액에는 할인 후 실제 사용한 금액을, 여기에는 할인받은 금액만 입력해 주세요.
                         </p>
                         <div className="absolute -top-1 left-1.5 size-2 rotate-45 bg-[#364153]" />
                       </div>
@@ -242,6 +250,7 @@ export function ExpenseItemEditor({
                   type="text"
                   inputMode="numeric"
                   value={formatAmountInput(String(item.discountAmount ?? ""))}
+                  maxLength={12}
                   onChange={(event) =>
                     onChangeItem(
                       index,

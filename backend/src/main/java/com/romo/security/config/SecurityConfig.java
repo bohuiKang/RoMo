@@ -72,6 +72,10 @@ public class SecurityConfig {
 
             // 요청 권한 설정
             .authorizeHttpRequests(auth -> auth
+                // 0. 정산 관련 (게스트는 조회 및 계산 미리보기만 가능)
+                .requestMatchers(HttpMethod.GET, "/api/expense/plan/*/settlement/dates").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/expense/plan/*/settlement/calculate").permitAll()
+
                 // 1. 인증 없이 접근 가능한 정적 리소스
                 .requestMatchers("/", "/index.html", "/signup-test.html", "/expense-test.html", "/static/**", "/css/**", "/js/**", "/images/**", "/favicon.ico").permitAll()
                 
@@ -82,7 +86,21 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/**").permitAll()
                 
                 // 3. 정적 조회 API (필요시 추가 허용)
-                .requestMatchers(HttpMethod.GET, "/api/notices/**", "/api/terms", "/api/faq/**", "/api/plans/invite/**", "/api/plans/invites/**").permitAll()
+                .requestMatchers(HttpMethod.GET,
+                        "/api/notices/**",
+                        "/api/terms",
+                        "/api/faq/**",
+                        "/api/plans/invite/**",
+                        "/api/plans/invites/**",
+                        "/api/plans/*",
+                        "/api/plans/*/members",
+                        "/api/plans/*/budget",
+                        "/api/plans/*/budget/personal",
+                        "/api/expense/*",
+                        "/api/expense/plan/*").permitAll()
+                
+                // 문의 등록은 비회원도 가능하도록 허용
+                .requestMatchers(HttpMethod.POST, "/api/inquiry").permitAll()
                 
                 // 그 외 모든 요청은 인증 필요
                 .anyRequest().authenticated())

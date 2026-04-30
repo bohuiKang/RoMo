@@ -87,9 +87,27 @@ function validateExpenseForm(form: ExpenseFormState) {
           throw new Error("세부내역 수량은 1 이상이어야 합니다.");
         }
       }
+
+      if (item.isParticipantAmountOpen && item.participantAmounts) {
+        let itemParticipantTotal = 0;
+        for (const amountStr of Object.values(item.participantAmounts)) {
+          const amount = parseAmountInput(amountStr);
+          // 세부 분담 금액 0은 의도적으로 허용하지 않습니다.
+          // 입력 UI에서도 선행 0 제거로 0원 입력이 차단되어 있습니다.
+          if (amount <= 0) {
+            throw new Error(`세부내역 '${item.itemName}'의 세부 분담 금액은 0보다 커야 합니다.`);
+          }
+          itemParticipantTotal += amount;
+        }
+        // KRW는 소수점 없는 정수 단위이므로 엄격 일치(===) 비교가 안전합니다.
+        if (itemParticipantTotal !== itemTotalPrice) {
+          throw new Error(`세부내역 '${item.itemName}'의 세부 분담 합계가 항목 금액과 일치하지 않습니다.`);
+        }
+      }
     }
 
-    if (itemTotal !== totalAmount) {
+    const expectedItemTotal = totalAmount + Number(form.totalDiscountAmount ?? 0);
+    if (itemTotal !== expectedItemTotal) {
       throw new Error("세부 내역의 총합이 총 금액과 일치하지 않습니다.");
     }
   }
@@ -106,15 +124,19 @@ export function toExpenseCreateRequest(
 ): ExpenseCreateRequest {
   validateExpenseForm(form);
 
+  const safeCurrency = form.currency ? form.currency : "KRW";
+  const safeExchangeRate = Number(form.exchangeRate);
+  const safeExpenseType = form.expenseType ? form.expenseType : "SHARED";
+
   return {
     planId: form.planId,
     title: form.title.trim(),
     category: form.category as ExpenseCreateRequest["category"],
     totalAmount: parseAmountInput(form.totalAmount),
     totalDiscountAmount: form.totalDiscountAmount,
-    currency: form.currency,
-    exchangeRate: form.exchangeRate,
-    expenseType: form.expenseType,
+    currency: safeCurrency,
+    exchangeRate: Number.isFinite(safeExchangeRate) && safeExchangeRate > 0 ? safeExchangeRate : 1,
+    expenseType: safeExpenseType,
     expenseDate: form.expenseDate.length === 16 ? form.expenseDate + ":00" : form.expenseDate,
 
     receiptUrl: form.receiptUrl,
@@ -144,6 +166,10 @@ export function toExpenseUpdateRequest(
 ): ExpenseUpdateRequest {
   validateExpenseForm(form);
 
+  const safeCurrency = form.currency ? form.currency : "KRW";
+  const safeExchangeRate = Number(form.exchangeRate);
+  const safeExpenseType = form.expenseType ? form.expenseType : "SHARED";
+
   // 백엔드 ExpenseUpdateRequest DTO에는 locationName/latitude/longitude 필드가 없어
   // 수정 payload에는 장소 관련 값을 포함하지 않습니다.
 
@@ -154,6 +180,9 @@ export function toExpenseUpdateRequest(
     category: form.category as ExpenseUpdateRequest["category"],
     totalAmount: parseAmountInput(form.totalAmount),
     totalDiscountAmount: form.totalDiscountAmount,
+    currency: safeCurrency,
+    exchangeRate: Number.isFinite(safeExchangeRate) && safeExchangeRate > 0 ? safeExchangeRate : 1,
+    expenseType: safeExpenseType,
     expenseDate: form.expenseDate.length === 16 ? form.expenseDate + ":00" : form.expenseDate,
     receiptUrl: form.receiptUrl,
     payers: form.payers,
@@ -358,12 +387,14 @@ function mapRawItemToDraftItem(
   // AI 스키마에서 quantity는 required지만, 프론트는 안전하게 1로 보정합니다.
   const quantity = toNumber(item.quantity, 1);
 
-  // AI 스키마에서 price는 "단가"가 아니라 "해당 품목의 총액"입니다.
+  // AI price is the item's gross total before item-level discount.
   const fallbackTotal = toNumber(item.unitPrice, 0) * quantity;
-  const totalPrice = toNumber(item.totalPrice ?? item.price ?? item.amount, fallbackTotal);
+  const grossTotalPrice = Math.max(0, toNumber(item.totalPrice ?? item.price ?? item.amount, fallbackTotal));
+  const rawDiscountAmount = Math.max(0, toNumber(item.discountAmount ?? item.discount, 0));
+  const discountAmount = Math.min(rawDiscountAmount, grossTotalPrice);
+  const totalPrice = Math.max(0, grossTotalPrice - discountAmount);
   const unitPrice =
-    quantity > 0 && totalPrice > 0 ? Math.round(totalPrice / quantity) : undefined;
-  const discountAmount = toNumber(item.discountAmount ?? item.discount, 0);
+    quantity > 0 && grossTotalPrice > 0 ? Math.round(grossTotalPrice / quantity) : undefined;
 
   return {
     itemName,
@@ -406,7 +437,7 @@ export function mapOcrEventToReceiptDraft(
     Number.NaN,
   );
   const fallbackExpectedTotal = items.reduce(
-    (sum, item) => sum + (item.totalPrice - (item.discountAmount ?? 0)),
+    (sum, item) => sum + item.totalPrice,
     0,
   ) - totalDiscountAmount;
   const totalAmount = Number.isFinite(totalAmountFromRaw)
@@ -432,6 +463,7 @@ export function mapOcrEventToReceiptDraft(
     totalAmount,
     totalDiscountAmount,
     receiptUrl,
+    category: event.category ?? undefined,
     items,
     raw,
     warning,

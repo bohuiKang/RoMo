@@ -135,14 +135,33 @@ public class Expense {
     @OneToMany(mappedBy = "expense", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ExpenseParticipant> participants = new ArrayList<>();
 
-    public void update(String title, ExpenseCategory category, BigDecimal totalAmount, BigDecimal totalDiscountAmount, LocalDateTime expenseDate, String receiptUrl) {
+    public void update(
+            String title,
+            ExpenseCategory category,
+            BigDecimal totalAmount,
+            BigDecimal totalDiscountAmount,
+            Currency currency,
+            BigDecimal exchangeRate,
+            ExpenseType expenseType,
+            LocalDateTime expenseDate,
+            String receiptUrl,
+            String locationName,
+            BigDecimal latitude,
+            BigDecimal longitude
+    ) {
         this.title = title;
         this.category = category;
         this.totalAmount = totalAmount;
         this.totalDiscountAmount = totalDiscountAmount;
+        this.currency = currency;
+        this.exchangeRate = exchangeRate;
+        this.expenseType = expenseType;
         this.expenseDate = expenseDate;
         this.receiptUrl = receiptUrl;
-        this.amountInKrw = calculateKrwAmount(); // 로직 캡슐화
+        this.locationName = locationName;
+        this.latitude = latitude;
+        this.longitude = longitude;
+        this.amountInKrw = calculateKrwAmount();
         this.updatedAt = LocalDateTime.now();
     }
 

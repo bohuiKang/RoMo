@@ -142,6 +142,9 @@ export interface ExpenseUpdateRequest {
   category?: ExpenseCategory;
   totalAmount: number;
   totalDiscountAmount?: number;
+  currency: ExpenseCurrency;
+  exchangeRate: number;
+  expenseType: ExpenseType;
   expenseDate: string;
   receiptUrl?: string;
   items?: ExpenseItemDto[];
@@ -205,6 +208,7 @@ export type OcrSseEvent = {
   success: boolean;
   status: "DONE" | "FAILED" | string;
   rawText?: string;
+  category?: ExpenseCategory | null;
   ocrEngine?: string | null;
   ocrConfidence?: number | null;
   modelUsed?: string | null;
@@ -288,6 +292,7 @@ export type ReceiptOcrDraft = {
   totalAmount: number;
   totalDiscountAmount: number;
   receiptUrl?: string;
+  category?: ExpenseCategory;
   items: ReceiptOcrItemDraft[];
   raw: RawOcrPayload;
   warning?: string;
@@ -353,3 +358,5 @@ export interface ExpenseFormState {
   participants: ExpenseParticipantDto[];
   items: ExpenseItemFormDto[];
 }
+
+export const SHARED_BUDGET_MEMBER_ID = -1;

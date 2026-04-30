@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { X, Users, Calculator, Wallet, Settings, LogOut } from "lucide-react";
+import { X, Users, Calculator, Wallet, Settings, LogOut, PiggyBank } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { leavePlan } from "@/api/memberapi";
 import { cn } from "@/lib/utils/cn";
@@ -14,6 +14,7 @@ export type PlanMenuSheetProps = {
   onClose: () => void;
   isOwner?: boolean;
   sharedBudgetEnabled?: boolean;
+  inviteToken?: string | null;
 };
 
 const OWNER_LEAVE_NOT_ALLOWED_MESSAGE = "다른 활성 멤버가 있어 owner 이전 후 나갈 수 있습니다.";
@@ -24,6 +25,7 @@ export function PlanMenuSheet({
   onClose,
   isOwner = false,
   sharedBudgetEnabled = false,
+  inviteToken = null,
 }: PlanMenuSheetProps) {
   const router = useRouter();
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
@@ -49,7 +51,10 @@ export function PlanMenuSheet({
     }
 
     onClose();
-    router.push(`/plans/${planId}/budget`);
+    const targetPath = inviteToken 
+      ? `/plans/${planId}/budget?inviteToken=${encodeURIComponent(inviteToken)}`
+      : `/plans/${planId}/budget`;
+    router.push(targetPath);
   }
 
   function moveToMemberSettings() {
@@ -145,7 +150,10 @@ export function PlanMenuSheet({
             <button
               type="button"
               onClick={() => {
-                router.push(`/plans/${planId}/settlement`);
+                const targetPath = inviteToken
+                  ? `/plans/${planId}/settlement?inviteToken=${encodeURIComponent(inviteToken)}`
+                  : `/plans/${planId}/settlement`;
+                router.push(targetPath);
                 onClose();
               }}
               className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
@@ -165,6 +173,19 @@ export function PlanMenuSheet({
               </button>
             )}
 
+            {/* 개인 예산 전용 설정 페이지로 이동 */}
+            <button
+              type="button"
+              onClick={() => {
+                router.push(`/plans/${planId}/budget/personal`);
+                onClose();
+              }}
+              className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
+            >
+              <PiggyBank className="size-[18px] text-[#101828]" strokeWidth={2} />
+              <span className="text-[16px] font-medium leading-[24px] text-[#101828]">개인 예산 설정</span>
+            </button>
+
             {isOwner && (
               <button
                 type="button"
@@ -180,16 +201,18 @@ export function PlanMenuSheet({
             )}
           </div>
 
-          <div className="border-t border-[#f3f4f6] p-4">
-            <button
-              type="button"
-              onClick={() => setExitConfirmOpen(true)}
-              className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
-            >
-              <LogOut className="size-[18px] text-[#101828]" strokeWidth={2} />
-              <span className="text-[16px] font-medium leading-[24px] text-[#101828]">방에서 나가기</span>
-            </button>
-          </div>
+            {!inviteToken && (
+              <div className="border-t border-[#f3f4f6] p-4">
+                <button
+                  type="button"
+                  onClick={() => setExitConfirmOpen(true)}
+                  className="flex h-12 w-full items-center gap-3 rounded-[14px] px-4 transition hover:bg-[#e5e7eb]"
+                >
+                  <LogOut className="size-[18px] text-[#101828]" strokeWidth={2} />
+                  <span className="text-[16px] font-medium leading-[24px] text-[#101828]">방에서 나가기</span>
+                </button>
+              </div>
+            )}
         </div>
       </div>
 
@@ -237,3 +260,4 @@ export function PlanMenuSheet({
     </>
   );
 }
+

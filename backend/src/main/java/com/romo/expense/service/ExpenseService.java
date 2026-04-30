@@ -2,25 +2,9 @@ package com.romo.expense.service;
 
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
-import com.romo.expense.dto.ExpenseCreateRequest;
-import com.romo.expense.dto.ExpenseItemDto;
-import com.romo.expense.dto.ExpensePayerDto;
-import com.romo.expense.dto.ExpenseParticipantDto;
-import com.romo.expense.dto.ExpenseResponse;
-import com.romo.expense.dto.ExpenseSettlementCompleteResponse;
-import com.romo.expense.dto.ExpenseSettlementDateSummaryResponse;
-import com.romo.expense.dto.ExpenseSettlementMemberSummaryDto;
-import com.romo.expense.dto.ExpenseSettlementPreviewResponse;
-import com.romo.expense.dto.ExpenseSettlementRequest;
-import com.romo.expense.dto.ExpenseSettlementTransferDto;
-import com.romo.expense.dto.ExpenseUpdateRequest;
-import com.romo.expense.dto.ItemParticipantDto;
-import com.romo.expense.entity.Expense;
-import com.romo.expense.entity.ExpenseItem;
-import com.romo.expense.entity.ExpenseOcr;
-import com.romo.expense.entity.ExpenseParticipant;
-import com.romo.expense.entity.ExpensePayer;
-import com.romo.expense.entity.ItemParticipant;
+import com.romo.expense.dto.*;
+import com.romo.expense.entity.*;
+import com.romo.expense.repository.ExpenseItemRepository;
 import com.romo.expense.repository.ExpenseOcrRepository;
 import com.romo.expense.repository.ExpenseRepository;
 import com.romo.member.entity.Member;
@@ -31,31 +15,26 @@ import com.romo.plan.entity.Plan;
 import com.romo.plan.repository.PlanRepository;
 import com.romo.user.entity.User;
 import com.romo.user.repository.UserRepository;
+import com.romo.user.service.ProfileImageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.time.LocalDateTime;
+import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/**
- * 지출 정보 관리 비즈니스 로직 서비스
- */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
+@Slf4j
 public class ExpenseService {
 
     private final ExpenseRepository expenseRepository;
@@ -63,57 +42,71 @@ public class ExpenseService {
     private final MemberRepository memberRepository;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
-    private final ReceiptStorageService receiptStorageService;
+    private final ExpenseReceiptFinalizeService expenseReceiptFinalizeService;
+    private final ExpensePostCommitTaskExecutor postCommitTaskExecutor;
     private final ExpenseOcrRepository expenseOcrRepository;
-    private final com.romo.user.service.ProfileImageService profileImageService;
+    private final ProfileImageService profileImageService;
 
+    private static final Long PUBLIC_FUNDS_ID = -1L;
+    private static final String PUBLIC_FUNDS_NAME = "공금";
+
+    /**
+     * [지출 금액 정합성 검증]
+     */
     private void validateExpenseAmountConsistency(
             BigDecimal totalAmount,
+            BigDecimal totalDiscountAmount,
             List<ExpenseItemDto> items,
             List<ExpensePayerDto> payers,
             List<ExpenseParticipantDto> participants
     ) {
-        if (totalAmount == null) {
-            return;
-        }
-
+        // 1. 항목 합계 검증 (항목 합계 - 총 할인액 = 지출 총액)
         if (items != null && !items.isEmpty()) {
-            BigDecimal itemTotal = sumAmounts(items, ExpenseItemDto::getTotalPrice);
-            validateAmountEquals(itemTotal, totalAmount, "항목 합계가 지출 총액과 일치하지 않습니다.");
-            validateItemParticipantAmounts(items);
+            BigDecimal itemSum = items.stream()
+                    .map(item -> item.getTotalPrice() != null ? item.getTotalPrice() : BigDecimal.ZERO)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            validateAmountEquals(itemSum.subtract(totalDiscountAmount), totalAmount, "항목 합계가 지출 총액과 일치하지 않습니다.");
         }
 
-        if (payers != null && !payers.isEmpty()) {
-            BigDecimal payerTotal = sumAmounts(payers, ExpensePayerDto::getAmount);
-            validateAmountEquals(payerTotal, totalAmount, "결제자 금액 합계가 지출 총액과 일치하지 않습니다.");
-        }
+        // 2. 결제자 금액 합계 검증
+        BigDecimal payerSum = payers.stream()
+                .map(payer -> payer.getAmount() != null ? payer.getAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        validateAmountEquals(payerSum, totalAmount, "결제자 금액 합계가 지출 총액과 일치하지 않습니다.");
 
+        // 3. 사용자 금액 합계 검증
         boolean hasItemParticipants = items != null && items.stream()
                 .anyMatch(item -> item.getParticipants() != null && !item.getParticipants().isEmpty());
-        if (!hasItemParticipants && participants != null && !participants.isEmpty()) {
-            BigDecimal participantTotal = sumAmounts(participants, ExpenseParticipantDto::getAmount);
-            validateAmountEquals(participantTotal, totalAmount, "사용자 금액 합계가 지출 총액과 일치하지 않습니다.");
+
+        if (hasItemParticipants) {
+            // 항목별 참여자가 있는 경우, 항목별 참여자 금액의 총합이 지출 총액과 일치해야 함
+            BigDecimal itemParticipantSum = items.stream()
+                    .filter(item -> item.getParticipants() != null)
+                    .flatMap(item -> item.getParticipants().stream())
+                    .map(p -> p.getAmount() != null ? p.getAmount() : BigDecimal.ZERO)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            
+            validateAmountEquals(itemParticipantSum, totalAmount, "사용자별 금액 합계가 지출 총액과 일치하지 않습니다.");
+            validateItemParticipantAmounts(items);
+        } else {
+            // 항목별 참여자가 없는 경우, 전체 참여자 금액 합계 검증
+            BigDecimal participantSum = participants.stream()
+                    .map(p -> p.getAmount() != null ? p.getAmount() : BigDecimal.ZERO)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            validateAmountEquals(participantSum, totalAmount, "사용자 금액 합계가 지출 총액과 일치하지 않습니다.");
         }
     }
 
     private void validateItemParticipantAmounts(List<ExpenseItemDto> items) {
-        items.stream()
-                .filter(item -> item.getParticipants() != null && !item.getParticipants().isEmpty())
-                .forEach(item -> {
-                    BigDecimal participantTotal = sumAmounts(item.getParticipants(), ItemParticipantDto::getAmount);
-                    validateAmountEquals(
-                            participantTotal,
-                            item.getTotalPrice(),
-                            String.format("항목 '%s'의 사용자별 금액 합계가 항목 금액과 일치하지 않습니다.", item.getItemName())
-                    );
-                });
-    }
-
-    private <T> BigDecimal sumAmounts(List<T> values, Function<T, BigDecimal> amountExtractor) {
-        return values.stream()
-                .map(amountExtractor)
-                .filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        for (ExpenseItemDto item : items) {
+            if (item.getParticipants() != null && !item.getParticipants().isEmpty()) {
+                BigDecimal participantSum = item.getParticipants().stream()
+                        .map(p -> p.getAmount() != null ? p.getAmount() : BigDecimal.ZERO)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                validateAmountEquals(participantSum, item.getTotalPrice(),
+                        String.format("항목 '%s'의 사용자별 금액 합계가 항목 금액과 일치하지 않습니다.", item.getItemName()));
+            }
+        }
     }
 
     private void validateAmountEquals(BigDecimal actual, BigDecimal expected, String message) {
@@ -130,12 +123,12 @@ public class ExpenseService {
         Plan plan = planRepository.findById(request.getPlanId())
                 .orElseThrow(() -> new IllegalArgumentException("조회 대상 플랜을 찾을 수 없습니다."));
         validatePlanAccess(plan.getId(), userId);
-        Long currentMemberId = getCurrentMemberId(plan.getId(), userId);
+        Long currentMemberId = getRequiredCurrentMemberId(plan.getId(), userId);
 
         User creator = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("사용자 정보를 찾을 수 없습니다."));
 
-                // 결제자/참여자에 플랜의 활성 멤버만 포함되어 있는지 검증
+        // 결제자/참여자에 플랜의 활성 멤버만 포함되어 있는지 검증
         validateActiveMemberIds(plan.getId(), request.getPayers().stream()
                 .map(ExpensePayerDto::getMemberId)
                 .collect(Collectors.toSet()));
@@ -146,7 +139,6 @@ public class ExpenseService {
 
         // 개인 지출(PERSONAL)은 결제자와 참여자가 모두 본인 1명이어야 한다.
         if (Expense.ExpenseType.PERSONAL.equals(request.getExpenseType())) {
-            currentMemberId = getRequiredCurrentMemberId(plan.getId(), userId);
             boolean isOnlyMePayer = request.getPayers().size() == 1
                     && request.getPayers().get(0).getMemberId().equals(currentMemberId);
             boolean isOnlyMeParticipant = request.getParticipants().size() == 1
@@ -159,6 +151,7 @@ public class ExpenseService {
 
         validateExpenseAmountConsistency(
                 request.getTotalAmount(),
+                request.getTotalDiscountAmount(),
                 request.getItems(),
                 request.getPayers(),
                 request.getParticipants()
@@ -199,8 +192,13 @@ public class ExpenseService {
         recalculateParticipantAmountsIfNeeded(expense);
 
         Expense savedExpense = expenseRepository.save(expense);
-        finalizeReceiptIfNeeded(savedExpense, userId);
-        sendExpenseNotifications(savedExpense, userId, creator.getUsername());
+        scheduleReceiptFinalizeAfterCommit(
+                savedExpense.getId(),
+                savedExpense.getReceiptUrl(),
+                userId,
+                savedExpense.getPlan().getId()
+        );
+        scheduleExpenseNotificationsAfterCommit(savedExpense, userId, creator.getUsername());
         log.info("[지출 생성] 수동 지출 생성 완료: ID={}, 생성자={}", savedExpense.getId(), creator.getUsername());
 
         return convertToResponse(savedExpense);
@@ -214,7 +212,7 @@ public class ExpenseService {
         Expense expense = expenseRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("지출 정보를 찾을 수 없습니다."));
         validatePlanAccess(expense.getPlan().getId(), userId);
-        Long currentMemberId = getCurrentMemberId(expense.getPlan().getId(), userId);
+        Long currentMemberId = getRequiredCurrentMemberId(expense.getPlan().getId(), userId);
         validateExpenseNotSettled(expense);
 
         validateActiveMemberIds(expense.getPlan().getId(), request.getPayers().stream()
@@ -224,54 +222,34 @@ public class ExpenseService {
                 .map(ExpenseParticipantDto::getMemberId)
                 .collect(Collectors.toSet()));
 
-        if (expense.getVersion() != null && !expense.getVersion().equals(request.getVersion())) {
-            throw new CustomException(ErrorCode.EXPENSE_VERSION_CONFLICT);
-        }
-
-        // 영수증 URL이 temp 영역이면 final 영역으로 옮기고 URL도 업데이트
-        String receiptUrl = finalizeReceiptUrlIfNeeded(
-                request.getReceiptUrl(),
-                userId,
-                expense.getPlan().getId(),
-                expense.getId()
+        validateExpenseAmountConsistency(
+                request.getTotalAmount(),
+                request.getTotalDiscountAmount(),
+                request.getItems(),
+                request.getPayers(),
+                request.getParticipants()
         );
+
+        User creator = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("사용자 정보를 찾을 수 없습니다."));
 
         expense.update(
                 request.getTitle(),
                 request.getCategory(),
                 request.getTotalAmount(),
                 request.getTotalDiscountAmount(),
+                request.getCurrency(),
+                request.getExchangeRate(),
+                request.getExpenseType(),
                 request.getExpenseDate(),
-                receiptUrl
+                request.getReceiptUrl(),
+                request.getLocationName(),
+                request.getLatitude(),
+                request.getLongitude()
         );
 
-        // OCR 정보 업데이트 (기존에 없었는데 새로 추가되는 경우 등)
-        if (request.getOcrJobId() != null) {
-            expenseOcrRepository.findByJobId(request.getOcrJobId()).ifPresent(ocr -> {
-                expense.setOcr(ocr);
-                expense.setSourceType(Expense.SourceType.OCR);
-            });
-        }
-
-        // 개인 지출(PERSONAL)은 결제자와 참여자가 모두 본인일때만 가능
-        if (Expense.ExpenseType.PERSONAL.equals(expense.getExpenseType())) {
-            currentMemberId = getRequiredCurrentMemberId(expense.getPlan().getId(), userId);
-            boolean isOnlyMePayer = request.getPayers().size() == 1
-                    && request.getPayers().get(0).getMemberId().equals(currentMemberId);
-            boolean isOnlyMeParticipant = request.getParticipants().size() == 1
-                    && request.getParticipants().get(0).getMemberId().equals(currentMemberId);
-
-            if (!isOnlyMePayer || !isOnlyMeParticipant) {
-                throw new IllegalArgumentException("개인 지출은 결제자와 참여자를 모두 본인으로만 설정해야 합니다.");
-            }
-        }
-
-        validateExpenseAmountConsistency(
-                request.getTotalAmount(),
-                request.getItems(),
-                request.getPayers(),
-                request.getParticipants()
-        );
+        // KRW 환산 금액 자동 계산
+        expense.setAmountInKrw(expense.calculateKrwAmount());
 
         replaceExpenseItems(expense, request.getItems());
         replaceExpensePayers(expense, request.getPayers());
@@ -279,6 +257,12 @@ public class ExpenseService {
         recalculateParticipantAmountsIfNeeded(expense);
 
         Expense savedExpense = expenseRepository.saveAndFlush(expense);
+        scheduleReceiptFinalizeAfterCommit(
+                savedExpense.getId(),
+                savedExpense.getReceiptUrl(),
+                userId,
+                savedExpense.getPlan().getId()
+        );
         log.info("[지출 수정] 지출 정보 수정 완료: ID={}, 수정자={}", id, userId);
         return convertToResponse(savedExpense);
     }
@@ -302,7 +286,15 @@ public class ExpenseService {
      */
     public List<ExpenseResponse> getExpensesByPlan(Long planId, Long userId) {
         validatePlanAccess(planId, userId);
+        return getExpenseResponsesByPlanId(planId);
+    }
 
+    public List<ExpenseResponse> getExpensesByPlan(Long planId, String inviteToken) {
+        validateInviteTokenAccess(planId, inviteToken);
+        return getExpenseResponsesByPlanId(planId);
+    }
+
+    private List<ExpenseResponse> getExpenseResponsesByPlanId(Long planId) {
         // 1. 해당 플랜의 모든 지출 조회
         List<Expense> expenses = expenseRepository.findByPlanIdOrderByDisplayOrderAscExpenseDateDesc(planId);
         if (expenses.isEmpty()) return List.of();
@@ -346,17 +338,29 @@ public class ExpenseService {
         return convertToResponse(expense);
     }
 
-    /**
-     * [지출 순서 일괄 업데이트]
-     * 사용자가 정렬한 순서대로 지출 display order를 갱신한다.
-     */
+    public ExpenseResponse getExpenseDetail(Long id, String inviteToken) {
+        Expense expense = expenseRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("지출 정보를 찾을 수 없습니다."));
+        validateInviteTokenAccess(expense.getPlan().getId(), inviteToken);
+
+        return convertToResponse(expense);
+    }
+
     /**
      * [정산 일자별 요약 조회]
      * 공동 지출을 일자별로 묶어 정산 완료/미정산 금액과 건수를 함께 조회
      */
     public List<ExpenseSettlementDateSummaryResponse> getSettlementDateSummaries(Long planId, Long userId) {
         validatePlanAccess(planId, userId);
+        return getSettlementDateSummariesInternal(planId);
+    }
 
+    public List<ExpenseSettlementDateSummaryResponse> getSettlementDateSummaries(Long planId, String inviteToken) {
+        validateInviteTokenAccess(planId, inviteToken);
+        return getSettlementDateSummariesInternal(planId);
+    }
+
+    private List<ExpenseSettlementDateSummaryResponse> getSettlementDateSummariesInternal(Long planId) {
         return getSharedExpenses(planId).stream()
                 .collect(Collectors.groupingBy(expense -> expense.getExpenseDate().toLocalDate()))
                 .entrySet().stream()
@@ -390,7 +394,15 @@ public class ExpenseService {
      */
     public ExpenseSettlementPreviewResponse calculateSettlement(Long planId, ExpenseSettlementRequest request, Long userId) {
         validatePlanAccess(planId, userId);
+        return calculateSettlementInternal(planId, request);
+    }
 
+    public ExpenseSettlementPreviewResponse calculateSettlement(Long planId, ExpenseSettlementRequest request, String inviteToken) {
+        validateInviteTokenAccess(planId, inviteToken);
+        return calculateSettlementInternal(planId, request);
+    }
+
+    private ExpenseSettlementPreviewResponse calculateSettlementInternal(Long planId, ExpenseSettlementRequest request) {
         List<Expense> targetExpenses = getUnsettledSharedExpensesByDates(planId, request.getExpenseDates());
         if (targetExpenses.isEmpty()) {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
@@ -406,7 +418,11 @@ public class ExpenseService {
     @Transactional
     public ExpenseSettlementCompleteResponse completeSettlement(Long planId, ExpenseSettlementRequest request, Long userId) {
         validatePlanAccess(planId, userId);
+        return completeSettlementInternal(planId, request);
+    }
 
+
+    private ExpenseSettlementCompleteResponse completeSettlementInternal(Long planId, ExpenseSettlementRequest request) {
         List<Expense> targetExpenses = getUnsettledSharedExpensesByDates(planId, request.getExpenseDates());
         if (targetExpenses.isEmpty()) {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
@@ -426,7 +442,7 @@ public class ExpenseService {
 
     /**
      * [지출 순서 변경]
-     * 사용자가 전달한 순서대로 동일 플랜 지출의 display order를 재정렬
+     * 사용자가 전달한 순서대로 동일 플랜 지출의 display order를 조정
      */
     @Transactional
     public void updateExpenseOrders(List<Long> expenseIds, Long userId) {
@@ -486,6 +502,13 @@ public class ExpenseService {
                 .version(expense.getVersion())
                 .payers(expense.getPayers().stream()
                         .map(payer -> {
+                            if (PUBLIC_FUNDS_ID.equals(payer.getMemberId())) {
+                                return ExpensePayerDto.builder()
+                                        .memberId(PUBLIC_FUNDS_ID)
+                                        .nickname(PUBLIC_FUNDS_NAME)
+                                        .amount(payer.getAmount())
+                                        .build();
+                            }
                             User user = userMap.get(payer.getMemberId());
                             return ExpensePayerDto.builder()
                                     .memberId(payer.getMemberId())
@@ -497,6 +520,13 @@ public class ExpenseService {
                         .collect(Collectors.toList()))
                 .participants(expense.getParticipants().stream()
                         .map(participant -> {
+                            if (PUBLIC_FUNDS_ID.equals(participant.getMemberId())) {
+                                return ExpenseParticipantDto.builder()
+                                        .memberId(PUBLIC_FUNDS_ID)
+                                        .nickname(PUBLIC_FUNDS_NAME)
+                                        .amount(participant.getAmount())
+                                        .build();
+                            }
                             User user = userMap.get(participant.getMemberId());
                             return ExpenseParticipantDto.builder()
                                     .memberId(participant.getMemberId())
@@ -581,7 +611,7 @@ public class ExpenseService {
      * 2. 참여자 금액이 없는 항목은 기본 참여자 목록으로 균등 분할한다.
      * 3. 멤버별 합산 결과로 expense_participants 금액을 다시 만든다.
      *
-     * 항목별 참여자가 하나라도 있으면 나머지 항목도 이 규칙을 따른다.
+     * 항목별 참여자가 하나라도 있으면 나머지 항목들에 대해서도 규칙을 따른다.
      */
     private void recalculateParticipantAmountsIfNeeded(Expense expense) {
         List<ExpenseItem> items = expense.getItems();
@@ -667,10 +697,15 @@ public class ExpenseService {
         }
     }
 
-    private Long getCurrentMemberId(Long planId, Long userId) {
-        return memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)
-                .map(Member::getId)
-                .orElse(null);
+    private Plan validateInviteTokenAccess(Long planId, String inviteToken) {
+        Plan plan = planRepository.findByInviteToken(inviteToken)
+                .orElseThrow(() -> new CustomException(ErrorCode.INVALID_INVITE_LINK));
+
+        if (!plan.getId().equals(planId) || !plan.isPublicEditAllowed()) {
+            throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+        }
+
+        return plan;
     }
 
     private Long getRequiredCurrentMemberId(Long planId, Long userId) {
@@ -680,12 +715,17 @@ public class ExpenseService {
     }
 
     private void validateActiveMemberIds(Long planId, Set<Long> memberIds) {
-        if (memberIds.isEmpty()) {
+        Set<Long> realMemberIds = memberIds.stream()
+                .filter(Objects::nonNull)
+                .filter(id -> !PUBLIC_FUNDS_ID.equals(id))
+                .collect(Collectors.toSet());
+
+        if (realMemberIds.isEmpty()) {
             return;
         }
 
-        List<Member> members = memberRepository.findAllById(memberIds);
-        if (members.size() != memberIds.size()) {
+        List<Member> members = memberRepository.findAllById(realMemberIds);
+        if (members.size() != realMemberIds.size()) {
             throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
         }
 
@@ -698,25 +738,88 @@ public class ExpenseService {
 
     /**
      * [지출 포함 알림 전송]
-     * 작성자를 제외한 지출 결제자/참여자에게 지출 포함 알림을 전송합니다.
+     * 작성자를 제외한 지출 결제자/참여자에거 지출 포함 알림을 전송합니다.
      */
-    private void sendExpenseNotifications(Expense expense, Long actorUserId, String actorName) {
+    private void scheduleExpenseNotificationsAfterCommit(Expense expense, Long actorUserId, String actorName) {
+        Long expenseId = expense.getId();
+        String expenseTitle = expense.getTitle();
+        List<Long> targetUserIds = getExpenseNotificationTargetUserIds(expense, actorUserId);
+
+        if (targetUserIds.isEmpty()) {
+            return;
+        }
+
+        Runnable sendTask = () -> postCommitTaskExecutor.execute(
+                () -> sendExpenseNotifications(targetUserIds, expenseId, expenseTitle, actorName)
+        );
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            sendTask.run();
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                sendTask.run();
+            }
+        });
+    }
+
+    private List<Long> getExpenseNotificationTargetUserIds(Expense expense, Long actorUserId) {
         Set<Long> memberIds = Stream.concat(
                         expense.getPayers().stream().map(ExpensePayer::getMemberId),
                         expense.getParticipants().stream().map(ExpenseParticipant::getMemberId))
+                .filter(Objects::nonNull)
+                .filter(id -> !PUBLIC_FUNDS_ID.equals(id))
                 .collect(Collectors.toSet());
 
-        memberRepository.findAllById(memberIds).stream()
+        return memberRepository.findAllById(memberIds).stream()
                 .map(Member::getUserId)
                 .filter(Objects::nonNull)
                 .filter(targetUserId -> !Objects.equals(targetUserId, actorUserId))
                 .distinct()
-                .forEach(targetUserId -> notificationService.createExpenseNotification(
+                .toList();
+    }
+
+    private void sendExpenseNotifications(List<Long> targetUserIds, Long expenseId, String expenseTitle, String actorName) {
+        targetUserIds.forEach(targetUserId -> {
+            try {
+                notificationService.createExpenseNotification(
                         targetUserId,
-                        expense.getId(),
-                        expense.getTitle(),
+                        expenseId,
+                        expenseTitle,
                         actorName
-                ));
+                );
+            } catch (Exception e) {
+                log.warn("[지출 알림] 알림 생성 실패: userId={}, expenseId={}", targetUserId, expenseId, e);
+            }
+        });
+    }
+
+    private void scheduleReceiptFinalizeAfterCommit(Long expenseId, String receiptUrl, Long userId, Long planId) {
+        if (receiptUrl == null || receiptUrl.isBlank()) {
+            return;
+        }
+
+        Runnable finalizeTask = () -> {
+            try {
+                expenseReceiptFinalizeService.submitFinalizeReceipt(expenseId, receiptUrl, userId, planId);
+            } catch (Exception e) {
+                log.warn("[지출 영수증] 영수증 final 이동 실패: expenseId={}", expenseId, e);
+            }
+        };
+
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            finalizeTask.run();
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                finalizeTask.run();
+            }
+        });
     }
 
     private void validateExpenseNotSettled(Expense expense) {
@@ -735,7 +838,7 @@ public class ExpenseService {
 
     /**
      * [미정산 공동 지출 필터링]
-     * 선택한 일자에 해당하는 미정산 공동 지출만 추출
+     * 선택한 날짜에 해당하는 미정산 공동 지출만 추출
      */
     private List<Expense> getUnsettledSharedExpensesByDates(Long planId, List<LocalDate> expenseDates) {
         Set<LocalDate> selectedDates = Set.copyOf(expenseDates);
@@ -766,8 +869,18 @@ public class ExpenseService {
                 .map(memberId -> {
                     BigDecimal paidAmount = paidAmounts.getOrDefault(memberId, BigDecimal.ZERO);
                     BigDecimal usedAmount = usedAmounts.getOrDefault(memberId, BigDecimal.ZERO);
-                    User user = userMap.get(memberId);
+                    
+                    if (PUBLIC_FUNDS_ID.equals(memberId)) {
+                        return ExpenseSettlementMemberSummaryDto.builder()
+                                .memberId(PUBLIC_FUNDS_ID)
+                                .nickname(PUBLIC_FUNDS_NAME)
+                                .paidAmount(paidAmount)
+                                .usedAmount(usedAmount)
+                                .balanceAmount(paidAmount.subtract(usedAmount))
+                                .build();
+                    }
 
+                    User user = userMap.get(memberId);
                     return ExpenseSettlementMemberSummaryDto.builder()
                             .memberId(memberId)
                             .nickname(user != null ? user.getUsername() : "Unknown user")
@@ -848,7 +961,7 @@ public class ExpenseService {
 
     /**
      * [멤버-유저 매핑 조회]
-     * 멤버 ID 기준으로 닉네임/프로필 조회용 User 정보를 매핑
+     * 멤버 ID 기준으로 닉네임과 프로필 조회를 위해 User 정보를 매핑
      */
     private Map<Long, User> getMemberUserMap(Set<Long> memberIds) {
         List<Member> members = memberRepository.findAllById(memberIds);
@@ -885,21 +998,4 @@ public class ExpenseService {
         return getMemberUserMap(memberIds);
     }
 
-    /**
-     * [영수증 이미지 저장 확정]
-     * temp 영역의 영수증 이미지를 final 영역으로 옮긴 뒤 DB에는 final URL만 남긴다.
-     */
-    private void finalizeReceiptIfNeeded(Expense expense, Long userId) {
-        String finalReceiptUrl = finalizeReceiptUrlIfNeeded(
-                expense.getReceiptUrl(),
-                userId,
-                expense.getPlan().getId(),
-                expense.getId()
-        );
-        expense.setReceiptUrl(finalReceiptUrl);
-    }
-
-    private String finalizeReceiptUrlIfNeeded(String receiptUrl, Long userId, Long planId, Long expenseId) {
-        return receiptStorageService.finalizeReceiptUrl(receiptUrl, userId, planId, expenseId);
-    }
 }

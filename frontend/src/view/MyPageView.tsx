@@ -124,11 +124,11 @@ export function MyPageView() {
       href: "/me/settings",
       icon: "account",
     },
-    {
-      label: "알림 설정",
-      href: "/me/notifications",
-      icon: "notification",
-    },
+    // {
+    //   label: "알림 설정",
+    //   href: "/me/notifications",
+    //   icon: "notification",
+    // },
     {
       label: "자주 묻는 질문",
       href: "/faq",

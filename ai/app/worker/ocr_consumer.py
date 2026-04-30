@@ -47,6 +47,7 @@ async def _process(r: Redis, job_id: str, s3_key: str, requester_id: int | None)
             user_id=requester_id,
             success=True,
             raw_text=json.dumps(result_payload, ensure_ascii=False),
+            category=result.category,
             ocr_engine=result.ocr_engine,
             ocr_confidence=result.ocr_confidence,
             model_used=result.ocr_model,

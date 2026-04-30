@@ -69,7 +69,7 @@ public class PlanService {
                 .thumbnail(request.getThumbnail())
                 .ownerId(userId)
                 .type(request.getType())
-                .totalBudget(request.getTotalBudget())
+                .totalBudget(request.getTotalBudget()) // TODO: plans.total_budget은 Source of Truth가 아니므로 향후 필드 제거 또는 동기화 로직 검토 필요
                 .planStart(request.getPlanStart())
                 .planEnd(request.getPlanEnd())
                 .isSharedBudgetEnabled(request.getIsSharedBudgetEnabled())
@@ -122,8 +122,8 @@ public class PlanService {
             }
         }
 
-        // 3. 예산 설정 (TRAVEL 타입이고 예산 금액이 있는 경우)
-        if (request.getPlan().getType() == PlanType.TRAVEL && request.getBudgetAmount() != null) {
+        // 3. 예산 설정 (공동 예산 사용 시 예산 금액이 있는 경우)
+        if (Boolean.TRUE.equals(request.getPlan().getIsSharedBudgetEnabled()) && request.getBudgetAmount() != null) {
             BudgetCreateRequest budgetRequest = new BudgetCreateRequest(
                     request.getBudgetAmount(),
                     contributionRequests.isEmpty() ? null : contributionRequests
@@ -185,6 +185,22 @@ public class PlanService {
      * @param planId 수정할 플랜 ID
      * @param request 플랜 수정 요청 데이터
      */
+    public PlanDetailResponse getPlanDetailByInviteToken(Long planId, String inviteToken) {
+        Plan plan = validateInviteTokenAccess(planId, inviteToken);
+        return PlanDetailResponse.from(plan, planThumbnailService.getPresignedUrl(plan.getThumbnail()));
+    }
+
+    public Plan validateInviteTokenAccess(Long planId, String inviteToken) {
+        Plan plan = planRepository.findByInviteToken(inviteToken)
+                .orElseThrow(() -> new CustomException(ErrorCode.INVALID_INVITE_LINK));
+
+        if (!plan.getId().equals(planId) || !plan.isPublicEditAllowed()) {
+            throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+        }
+
+        return plan;
+    }
+
     @Transactional
     public void updatePlan(Long userId, Long planId, PlanUpdateRequest request) {
         Plan plan = planRepository.findByIdAndOwnerId(planId, userId)
@@ -197,14 +213,14 @@ public class PlanService {
         validatePlanDates(plan.getType(), request.getPlanStart(), request.getPlanEnd());
 
         String oldThumbnail = plan.getThumbnail();
-        String newThumbnail = request.getThumbnail();
+        String newThumbnail = planThumbnailService.normalizeStorageValue(request.getThumbnail(), oldThumbnail);
         if (oldThumbnail != null && !oldThumbnail.equals(newThumbnail)) {
             planThumbnailService.deleteThumbnailFromS3(oldThumbnail);
         }
 
         plan.update(
                 request.getTitle(),
-                request.getThumbnail(),
+                newThumbnail,
                 request.getTotalBudget(),
                 request.getPlanStart(),
                 request.getPlanEnd(),
@@ -234,6 +250,17 @@ public class PlanService {
     /**
      * [내부 로직] 플랜 타입별 날짜 유효성 검증
      */
+    @Transactional
+    public void updatePublicEditAllowed(Long userId, Long planId, boolean isPublicEditAllowed) {
+        Plan plan = planRepository.findByIdAndOwnerId(planId, userId)
+                .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+
+        validatePlanStatusForUpdate(plan.getStatus());
+        plan.updatePublicEditAllowed(isPublicEditAllowed);
+
+        log.info("[Plan public edit allowed update] completed (UserId: {}, PlanId: {}, Allowed: {})", userId, planId, isPublicEditAllowed);
+    }
+
     public Plan getPlan(Long planId) {
         return planRepository.findById(planId)
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
@@ -335,13 +362,12 @@ public class PlanService {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
 
-        // TRAVEL 타입이 아니거나 공동 예산 기능을 껐다면 예산 총합 검증 패스
-        if (request.getPlan().getType() != PlanType.TRAVEL || 
-            !Boolean.TRUE.equals(request.getPlan().getIsSharedBudgetEnabled())) {
+        // 공동 예산 기능을 껐다면 예산 총합 검증 패스
+        if (!Boolean.TRUE.equals(request.getPlan().getIsSharedBudgetEnabled())) {
             return;
         }
 
-        // 여기까지 왔다면 공동 예산을 사용하는 TRAVEL 플랜임
+        // 여기까지 왔다면 공동 예산을 사용하는 플랜임
         if (request.getBudgetAmount() == null) {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }

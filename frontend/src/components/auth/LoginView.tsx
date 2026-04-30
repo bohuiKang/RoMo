@@ -85,17 +85,24 @@ export function LoginView() {
     <div className="min-h-dvh bg-background text-[#101828]">
       <div className="mx-auto flex min-h-dvh w-full max-w-[var(--app-max-width)] flex-col bg-background">
         <header className="flex h-[65px] shrink-0 items-center px-5">
-          <Link
-            href="/"
+          <button
+            type="button"
+            onClick={() => {
+              // 로그인 화면의 뒤로가기는 브라우저 히스토리를 따릅니다.
+              router.back();
+            }}
             aria-label="이전 화면으로 이동"
             className="flex size-8 items-center justify-center text-[#364153]"
           >
             <ArrowLeft className="size-5" />
-          </Link>
+          </button>
         </header>
 
         <main className="flex flex-col gap-[26px] px-[21px] pb-10">
-          <h1 className="text-[30px] font-bold leading-9 tracking-normal text-[#101828]">로그인</h1>
+          <div className="flex flex-col gap-2">
+            <h1 className="text-[30px] font-bold leading-9 tracking-normal text-[#101828]">로그인</h1>
+            <p className="text-sm leading-5 text-[#6a7282]">비회원은 멤버 초대 링크를 통해서만 참여할 수 있습니다.</p>
+          </div>
 
           {displayError ? (
             <div className="flex items-center gap-2 rounded-md border border-red-100 bg-red-50 p-3 text-sm text-red-600">
@@ -144,9 +151,9 @@ export function LoginView() {
           </div>
 
           <div className="flex flex-col gap-3">
-            <SocialLoginButton provider="naver" />
+            {/* <SocialLoginButton provider="naver" /> */}
             <SocialLoginButton provider="kakao" />
-            <SocialLoginButton provider="google" />
+            {/* <SocialLoginButton provider="google" /> */}
           </div>
 
           <p className="px-[18px] text-center text-sm leading-[22.75px] text-[#6a7282]">

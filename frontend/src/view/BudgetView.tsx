@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { ApiError } from "@/api/client";
 import { Check } from "lucide-react";
 import {
   createPlanBudget,
@@ -84,8 +85,15 @@ export function BudgetView() {
   const [totalBudget, setTotalBudget] = useState("");
   const [members, setMembers] = useState<PlanMember[]>([]);
   const [memberBudgets, setMemberBudgets] = useState<Record<string, string>>({});
+  const [initialTotalBudget, setInitialTotalBudget] = useState("");
+  const [initialMemberBudgets, setInitialMemberBudgets] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [savedToastOpen, setSavedToastOpen] = useState(false);
+  const handleBackToPlanDetail = () => {
+    // 플랜 메뉴 하위 화면은 플랜 상세로 고정 복귀합니다.
+    router.push(`/plans/${planId}`);
+  };
 
   const memberColors = useMemo(() => shuffled(PASTEL_COLORS), []);
 
@@ -140,6 +148,8 @@ export function BudgetView() {
         }
 
         setMemberBudgets(initialBudgets);
+        setInitialTotalBudget(budget?.totalBudget != null ? String(budget.totalBudget) : "");
+        setInitialMemberBudgets(initialBudgets);
         setStatus("ready");
       } catch {
         if (!cancelled) setStatus("error");
@@ -159,6 +169,17 @@ export function BudgetView() {
   );
   const hasAnyContribution = allocatedSum > 0;
   const isAllocationValid = !hasAnyContribution || allocatedSum === totalNum;
+  const hasBudgetChanged = totalBudget !== initialTotalBudget;
+  const hasContributionChanged = members.some(
+    (member) => (memberBudgets[member.id] ?? "") !== (initialMemberBudgets[member.id] ?? ""),
+  );
+  const hasChanges = hasBudgetChanged || hasContributionChanged;
+
+  useEffect(() => {
+    if (!savedToastOpen) return;
+    const timer = window.setTimeout(() => setSavedToastOpen(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [savedToastOpen]);
 
   function handleEqualDistribution() {
     if (totalNum <= 0 || members.length === 0) return;
@@ -179,7 +200,6 @@ export function BudgetView() {
       return;
     }
     if (hasAnyContribution && !isAllocationValid) {
-      setSaveError("멤버별 금액 합계가 총 예산과 일치해야 합니다.");
       return;
     }
 
@@ -199,10 +219,13 @@ export function BudgetView() {
         await updatePlanBudget(planId, { budgetAmount: totalNum, contributions });
       }
 
+      setIsCreateMode(false);
+      setInitialTotalBudget(String(totalNum));
+      setInitialMemberBudgets({ ...memberBudgets });
+      setSavedToastOpen(true);
       window.dispatchEvent(new CustomEvent("plan-budget-saved", { detail: { planId } }));
-      router.back();
-    } catch {
-      setSaveError("저장에 실패했습니다. 다시 시도해주세요.");
+    } catch (err) {
+      setSaveError(err instanceof ApiError ? err.message : "저장에 실패했습니다. 다시 시도해주세요.");
     } finally {
       setSaving(false);
     }
@@ -210,7 +233,7 @@ export function BudgetView() {
 
   return (
     <AppShell className="bg-[#f9fafb]">
-      <DetailHeader title={planTitle} />
+      <DetailHeader title={planTitle} onBack={handleBackToPlanDetail} />
 
       <div className="flex flex-1 flex-col overflow-hidden">
         <div className="flex-1 overflow-y-auto">
@@ -246,14 +269,6 @@ export function BudgetView() {
                 <section>
                   <div className="mb-2 flex items-center justify-between">
                     <p className="text-[13px] font-medium text-[#6a7282]">예산 설정</p>
-                    <button
-                      type="button"
-                      onClick={handleEqualDistribution}
-                      disabled={totalNum <= 0}
-                      className="text-[12px] font-medium text-[#55d2c3] transition disabled:opacity-40"
-                    >
-                      균등분배
-                    </button>
                   </div>
                   <Input
                     type="text"
@@ -322,6 +337,22 @@ export function BudgetView() {
                       </div>
                     ))}
                   </div>
+
+                  {/* 균등 분할 버튼 */}
+                  <button
+                    type="button"
+                    onClick={handleEqualDistribution}
+                    disabled={totalNum <= 0}
+                    className="mt-3 h-11 w-full rounded-2xl border border-[#d1d5db] bg-white text-sm font-medium text-black transition hover:bg-[#e5e5e5]"
+                  >
+                    균등 분할
+                  </button>
+
+                  {hasAnyContribution && !isAllocationValid && (
+                    <p className="mt-2 text-[13px] text-[#da4346]">
+                      멤버별 금액 합계({allocatedSum.toLocaleString("ko-KR")}원)가 총 예산({totalNum.toLocaleString("ko-KR")}원)과 일치해야 합니다.
+                    </p>
+                  )}
                 </section>
 
                 {saveError && (
@@ -333,18 +364,24 @@ export function BudgetView() {
         </div>
 
         {/* 저장하기 버튼 */}
-        <div className="shrink-0 border-t border-[#f3f4f6] bg-white px-5 pb-8 pt-4">
+        <div className="px-5 pb-8 pt-4">
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving || status !== "ready"}
+            disabled={saving || status !== "ready" || !hasChanges}
             className="flex h-14 w-full items-center justify-center gap-2 rounded-[16px] bg-[#55d2c3] text-[16px] font-semibold text-white transition hover:brightness-95 disabled:opacity-50"
           >
             <Check className="size-5" strokeWidth={2.5} />
-            저장하기
+            {saving ? "저장 중..." : isCreateMode ? "등록하기" : "변경사항 저장"}
           </button>
         </div>
       </div>
+
+      {savedToastOpen && (
+        <div className="pointer-events-none fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-[12px] bg-[#101828] px-4 py-2 text-[13px] font-medium text-white shadow-lg">
+          저장되었습니다.
+        </div>
+      )}
     </AppShell>
   );
 }

@@ -33,6 +33,7 @@ export function PlanSettingsView() {
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [planType, setPlanType] = useState<string | null>(null);
 
   const [cachedPlan, setCachedPlan] = useState<{
     totalBudget: number | null;
@@ -47,6 +48,7 @@ export function PlanSettingsView() {
       setName(plan.title);
       setStartDate(plan.planStart ?? "");
       setEndDate(plan.planEnd ?? "");
+      setPlanType(plan.type ?? null);
       setCachedPlan({
         totalBudget: plan.totalBudget,
         sharedBudgetEnabled: plan.sharedBudgetEnabled,
@@ -91,6 +93,7 @@ export function PlanSettingsView() {
   async function handleSave() {
     if (!name.trim() || saving) return;
     setSaving(true);
+    const isMeetingPlan = planType === "MEETING";
     try {
       let finalThumbnail = thumbnail;
       if (thumbnailFile) {
@@ -100,7 +103,7 @@ export function PlanSettingsView() {
         title: name.trim(),
         thumbnail: finalThumbnail,
         planStart: startDate || null,
-        planEnd: endDate || null,
+        planEnd: isMeetingPlan ? null : endDate || null,
         totalBudget: cachedPlan?.totalBudget ?? null,
         isSharedBudgetEnabled: cachedPlan?.sharedBudgetEnabled,
         isPersonalBudgetEnabled: cachedPlan?.personalBudgetEnabled,
@@ -172,6 +175,7 @@ export function PlanSettingsView() {
                 onStartDateChange={setStartDate}
                 endDate={endDate}
                 onEndDateChange={setEndDate}
+                planType={planType === "MEETING" ? "club" : undefined}
               />
 
               <div className="mt-auto flex gap-3 pt-4">

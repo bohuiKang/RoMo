@@ -11,7 +11,9 @@ import {
   ArrowUpRight, 
   MinusCircle, 
   Check, 
-  ArrowRight 
+  ArrowRight,
+  Copy,
+  Share2
 } from "lucide-react";
 
 import { 
@@ -21,6 +23,14 @@ import {
 } from "@/api/expenseapi";
 import { useAuthStore } from "@/stores/auth.store";
 import { cn } from "@/lib/utils/cn";
+import { copyText } from "@/lib/utils/clipboard";
+import { shareText } from "@/lib/utils/share";
+import { 
+  formatIndividualTransferWithoutAccount, 
+  formatMyTransfersWithoutAccount, 
+  formatAllTransfersWithoutAccount 
+} from "@/lib/utils/settlementShare";
+import type { ExpenseSettlementTransfer } from "@/api/expenseapi";
 
 export function SettlementView() {
   const router = useRouter();
@@ -40,6 +50,17 @@ export function SettlementView() {
   const [settlementType, setSettlementType] = useState<"중간 정산" | "최종 정산" | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
+
+  // 토스트 상태
+  const [toastMessage, setToastMessage] = useState("");
+  const [showToast, setShowToast] = useState(false);
+
+  // 토스트 표시 함수
+  const triggerToast = (message: string) => {
+    setToastMessage(message);
+    setShowToast(true);
+    setTimeout(() => setShowToast(false), 2000);
+  };
   const handleBackToPlanDetail = () => {
     // 비회원 링크 진입 시 inviteToken을 유지한 상세 경로로 복귀합니다.
     const targetPath = inviteToken
@@ -148,6 +169,55 @@ export function SettlementView() {
       alert("정산 완료 처리에 실패했습니다.");
     } finally {
       setIsCompleting(false);
+    }
+  };
+
+  const handleCopyIndividual = async (transfer: ExpenseSettlementTransfer) => {
+    try {
+      const text = formatIndividualTransferWithoutAccount(transfer);
+      await copyText(text);
+      triggerToast("송금 정보를 복사했어요.");
+    } catch {
+      triggerToast("복사에 실패했어요. 다시 시도해주세요.");
+    }
+  };
+
+  const handleCopyMyTransfers = async (myTransfers: ExpenseSettlementTransfer[]) => {
+    try {
+      const text = formatMyTransfersWithoutAccount(myTransfers);
+      await copyText(text);
+      triggerToast("내 송금 정보를 복사했어요.");
+    } catch {
+      triggerToast("복사에 실패했어요. 다시 시도해주세요.");
+    }
+  };
+
+  const handleCopyAllTransfers = async (transfers: ExpenseSettlementTransfer[]) => {
+    try {
+      const text = formatAllTransfersWithoutAccount(transfers);
+      await copyText(text);
+      triggerToast("정산 결과를 복사했어요.");
+    } catch {
+      triggerToast("복사에 실패했어요. 다시 시도해주세요.");
+    }
+  };
+
+  const handleShareAllTransfers = async (transfers: ExpenseSettlementTransfer[]) => {
+    try {
+      const text = formatAllTransfersWithoutAccount(transfers);
+      const result = await shareText({
+        title: "ROMO 정산 결과",
+        text,
+      });
+      if (result === "shared") {
+        triggerToast("정산 결과 공유를 열었어요.");
+      } else if (result === "copied") {
+        triggerToast("공유를 지원하지 않는 환경이라 정산 결과를 복사했어요.");
+      }
+      // result === "cancelled" 인 경우는 아무런 처리를 하지 않음
+    } catch (error) {
+      // 공유 취소 등은 무시하거나 에러 처리
+      console.warn("공유 실패:", error);
     }
   };
 
@@ -346,8 +416,7 @@ export function SettlementView() {
 
         const myTransfers = mySummary 
           ? previewData.transfers.filter(
-              t => String(t.fromMemberId) === String(mySummary.memberId) || 
-                   String(t.toMemberId) === String(mySummary.memberId)
+              t => String(t.fromMemberId) === String(mySummary.memberId)
             )
           : [];
 
@@ -423,10 +492,17 @@ export function SettlementView() {
                                 </p>
                               </div>
                             </div>
-                            <div className="text-right">
+                            <div className="flex flex-col items-end gap-2">
                               <p className="text-[15px] font-semibold text-[#55d2c3]">
                                 {Math.floor(transfer.amount).toLocaleString()}원
                               </p>
+                              <button
+                                onClick={() => void handleCopyIndividual(transfer)}
+                                className="flex items-center gap-1 rounded-md bg-gray-50 px-2 py-1 text-[11px] font-medium text-[#6a7282] hover:bg-gray-100"
+                              >
+                                <Copy size={10} />
+                                송금 정보 복사
+                              </button>
                             </div>
                           </div>
                         );
@@ -445,7 +521,16 @@ export function SettlementView() {
                               <ArrowRight size={12} className="text-[#99a1af]" />
                               <span className="text-[13px] font-semibold text-[#344054]">{transfer.toNickname}</span>
                             </div>
-                            <span className="text-[13px] font-semibold text-[#55d2c3]">{Math.floor(transfer.amount).toLocaleString()}원</span>
+                            <div className="flex items-center gap-3">
+                              <span className="text-[13px] font-semibold text-[#55d2c3]">{Math.floor(transfer.amount).toLocaleString()}원</span>
+                              <button
+                                onClick={() => void handleCopyIndividual(transfer)}
+                                className="flex items-center justify-center size-7 rounded-md bg-white border border-[#e5e7eb] text-[#99a1af] hover:text-[#6a7282]"
+                                title="송금 정보 복사"
+                              >
+                                <Copy size={12} />
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -461,6 +546,39 @@ export function SettlementView() {
                       <p className="text-[13px] text-slate-400 mt-1">모든 지출 비율이 완벽하게 일치합니다!</p>
                     </div>
                   )}
+                </div>
+
+                {/* 복사/공유 버튼 영역 */}
+                <div className="mt-4 flex flex-col gap-2 px-1">
+                  <Button
+                    variant="outline"
+                    className="h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
+                    onClick={() => void handleCopyMyTransfers(myTransfers)}
+                    disabled={myTransfers.length === 0}
+                    leftIcon={<Copy size={14} />}
+                  >
+                    내 송금 정보 전체 복사
+                  </Button>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      className="flex-1 h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
+                      onClick={() => void handleCopyAllTransfers(previewData.transfers)}
+                      disabled={previewData.transfers.length === 0}
+                      leftIcon={<Copy size={14} />}
+                    >
+                      전체 복사
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="flex-1 h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
+                      onClick={() => void handleShareAllTransfers(previewData.transfers)}
+                      disabled={previewData.transfers.length === 0}
+                      leftIcon={<Share2 size={14} />}
+                    >
+                      전체 공유
+                    </Button>
+                  </div>
                 </div>
               </div>
 
@@ -498,6 +616,15 @@ export function SettlementView() {
           </div>
         );
       })()}
+
+      {/* 토스트 피드백 */}
+      {showToast && (
+        <div className="fixed bottom-24 left-1/2 z-[60] -translate-x-1/2 animate-in fade-in slide-in-from-bottom-4">
+          <div className="rounded-full bg-[#101828]/90 px-6 py-3 text-[14px] font-medium text-white shadow-xl backdrop-blur-sm">
+            {toastMessage}
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }

@@ -88,18 +88,23 @@ function validateExpenseForm(form: ExpenseFormState) {
         }
       }
 
-      if (item.isParticipantAmountOpen && item.participantAmounts) {
+      // mapItemParticipants와 동일한 기준(hasCustomAmounts)으로 검증합니다.
+      // isParticipantAmountOpen이 닫혀 있어도 custom amounts가 존재하면 검증이 필요합니다.
+      const hasCustomAmounts = (item.participantMemberIds ?? []).some((id) => {
+        const raw = item.participantAmounts?.[id];
+        return typeof raw === "string" && raw.trim() !== "";
+      });
+      if (hasCustomAmounts) {
+        const memberIds = item.participantMemberIds ?? [];
         let itemParticipantTotal = 0;
-        for (const amountStr of Object.values(item.participantAmounts)) {
-          const amount = parseAmountInput(amountStr);
-          // 세부 분담 금액 0은 의도적으로 허용하지 않습니다.
-          // 입력 UI에서도 선행 0 제거로 0원 입력이 차단되어 있습니다.
+        for (const memberId of memberIds) {
+          const raw = item.participantAmounts?.[memberId];
+          const amount = parseAmountInput(typeof raw === "string" ? raw.trim() : "");
           if (amount <= 0) {
             throw new Error(`세부내역 '${item.itemName}'의 세부 분담 금액은 0보다 커야 합니다.`);
           }
           itemParticipantTotal += amount;
         }
-        // KRW는 소수점 없는 정수 단위이므로 엄격 일치(===) 비교가 안전합니다.
         if (itemParticipantTotal !== itemTotalPrice) {
           throw new Error(`세부내역 '${item.itemName}'의 세부 분담 합계가 항목 금액과 일치하지 않습니다.`);
         }
@@ -206,24 +211,35 @@ function mapItemParticipants(item: ExpenseFormState["items"][number]) {
     return undefined;
   }
 
-  const participants = participantMemberIds
-    .map((memberId) => {
-      const rawAmount = item.participantAmounts?.[memberId];
-      const trimmedAmount =
-        typeof rawAmount === "string" ? rawAmount.trim() : "";
+  // 세부 금액이 직접 입력된 경우 입력값 우선 사용
+  const hasCustomAmounts = participantMemberIds.some((id) => {
+    const raw = item.participantAmounts?.[id];
+    return typeof raw === "string" && raw.trim() !== "";
+  });
 
-      if (!trimmedAmount) {
-        return null;
-      }
+  if (hasCustomAmounts) {
+    const participants = participantMemberIds
+      .map((memberId) => {
+        const rawAmount = item.participantAmounts?.[memberId];
+        const trimmedAmount = typeof rawAmount === "string" ? rawAmount.trim() : "";
+        if (!trimmedAmount) return null;
+        return { memberId, amount: Number(trimmedAmount) };
+      })
+      .filter((p): p is { memberId: number; amount: number } => p !== null);
+    return participants.length > 0 ? participants : undefined;
+  }
 
-      return {
-        memberId,
-        amount: Number(trimmedAmount),
-      };
-    })
-    .filter((participant): participant is { memberId: number; amount: number } => participant !== null);
-
-  return participants.length > 0 ? participants : undefined;
+  // 세부 금액 미입력 시: 품목의 함께한 사람 기준으로 균등 분할
+  const totalPrice = parseAmountInput(item.totalPrice);
+  if (!Number.isFinite(totalPrice) || totalPrice <= 0) {
+    return undefined;
+  }
+  const base = Math.floor(totalPrice / participantMemberIds.length);
+  const remainder = totalPrice - base * participantMemberIds.length;
+  return participantMemberIds.map((memberId, index) => ({
+    memberId,
+    amount: base + (index === participantMemberIds.length - 1 ? remainder : 0),
+  }));
 }
 
 function toNumber(value: unknown, fallback = 0): number {

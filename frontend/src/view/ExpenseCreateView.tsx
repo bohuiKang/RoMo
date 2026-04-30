@@ -170,10 +170,14 @@ export function ExpenseCreateView() {
           ? splitAmount(totalAmount, nextPayerIds)
           : nextPayers;
 
-      // 세부 항목별 참여 금액이 있으면 항목 합산을 사용하고, 없으면 전체 금액을 참여자 기준으로 분배합니다.
-      const hasItemDetails = nextItems.some(
-        (item) => item.participantAmounts && Object.keys(item.participantAmounts).length > 0,
-      );
+      // 세부 금액이 직접 입력됐거나, 품목별 참여자가 전체 참여자와 다르게 설정된 경우 항목 기반 계산
+      const globalIdsSorted = [...nextParticipantIds].sort((a, b) => a - b);
+      const hasItemDetails = nextItems.some((item) => {
+        if (item.participantAmounts && Object.keys(item.participantAmounts).length > 0) return true;
+        if (!item.participantMemberIds) return false;
+        const itemIdsSorted = [...item.participantMemberIds].sort((a, b) => a - b);
+        return JSON.stringify(itemIdsSorted) !== JSON.stringify(globalIdsSorted);
+      });
 
       let finalParticipants: ExpenseParticipantDto[];
       if (!hasItemDetails) {
@@ -441,8 +445,20 @@ export function ExpenseCreateView() {
     setSelectedParticipantIds(nextSelectedIds);
     if (nextSelectedIds.length > 0) setFieldErrors((prev) => ({ ...prev, participants: undefined }));
     
-    // 함께한 사람 설정 시 세부내역의 함께한 사람에도 반영
+    // 함께한 사람 설정 시 세부내역의 함께한 사람에도 반영.
+    // 단, 이미 품목별로 개별 설정된(전체 목록과 다른) 품목은 덮어쓰지 않습니다.
+    const prevGlobalIds = selectedParticipantIds;
     const nextItems = form.items.map((item) => {
+      const currentItemIds = item.participantMemberIds ?? prevGlobalIds;
+      const isCustomized =
+        currentItemIds.length !== prevGlobalIds.length ||
+        !currentItemIds.every((id) => prevGlobalIds.includes(id));
+
+      if (isCustomized) {
+        // 개별 설정된 품목은 그대로 유지
+        return item;
+      }
+
       const split = splitAmount(parseAmountInput(item.totalPrice), nextSelectedIds);
       const nextAmounts: Record<number, string> = {};
       split.forEach((splitItem) => {
@@ -451,11 +467,11 @@ export function ExpenseCreateView() {
       return {
         ...item,
         participantMemberIds: nextSelectedIds,
-        // 만약 항목의 세부금액이 열려있다면 1/n으로 자동 재조정
-        participantAmounts: item.isParticipantAmountOpen ? nextAmounts : item.participantAmounts
+        // 열려있으면 1/n 재계산, 닫혀있으면 stale amounts 초기화
+        participantAmounts: item.isParticipantAmountOpen ? nextAmounts : {},
       };
     });
-    
+
     updateDistribution(form.totalAmount, selectedPayerIds, nextSelectedIds, payerAmounts, nextItems);
   };
 
@@ -517,18 +533,30 @@ export function ExpenseCreateView() {
 
     const nextItems = form.items.map((item, itemIndex) => {
       if (itemIndex !== index) return item;
-      
-      // isParticipantAmountOpen이 true로 켜질 때 기본값 1/n 적용
+
+      // 세부 금액 보기가 열릴 때 기본 1/n 적용
       if (field === "isParticipantAmountOpen" && value === true) {
         const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
         const split = splitAmount(parseAmountInput(item.totalPrice), itemMemberIds);
         const nextAmounts: Record<number, string> = {};
-        split.forEach((splitItem) => {
-          nextAmounts[splitItem.memberId] = String(splitItem.amount);
-        });
+        split.forEach((splitItem) => { nextAmounts[splitItem.memberId] = String(splitItem.amount); });
         return { ...item, [field]: value, participantAmounts: nextAmounts };
       }
-      
+
+      // participantMemberIds 변경 시:
+      // - 세부 금액 보기가 열려 있으면 새 참여자 기준으로 즉시 균등 재계산
+      // - 닫혀 있으면 stale amounts를 초기화 (방치 시 hasItemDetails 오판으로 합계 오류 발생)
+      if (field === "participantMemberIds") {
+        const newIds = value as number[];
+        if (item.isParticipantAmountOpen) {
+          const split = splitAmount(parseAmountInput(item.totalPrice), newIds);
+          const nextAmounts: Record<number, string> = {};
+          split.forEach((s) => { nextAmounts[s.memberId] = String(s.amount); });
+          return { ...item, participantMemberIds: newIds, participantAmounts: nextAmounts };
+        }
+        return { ...item, participantMemberIds: newIds, participantAmounts: {} };
+      }
+
       return { ...item, [field]: value };
     });
 

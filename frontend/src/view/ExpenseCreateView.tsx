@@ -138,6 +138,10 @@ export function ExpenseCreateView() {
   const totalAmountSectionRef = useRef<HTMLElement>(null);
   const payerSectionRef = useRef<HTMLElement>(null);
   const participantSectionRef = useRef<HTMLElement>(null);
+  const handleBackToPlanDetail = () => {
+    // 플랜 하위 작업 화면은 플랜 상세로 고정 복귀합니다.
+    router.push(`/plans/${safePlanId}`);
+  };
 
   useEffect(() => {
     return () => {
@@ -709,7 +713,7 @@ export function ExpenseCreateView() {
       <DetailHeader
         title="지출 추가"
         className="h-[61px] border-b border-[#e5e7eb] bg-white"
-        onBack={() => router.back()}
+        onBack={handleBackToPlanDetail}
       />
 
       <main className="flex-1 overflow-y-auto px-5 py-8">

@@ -11,7 +11,26 @@ type LegalDocumentPageProps = {
 
 export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
   const router = useRouter();
-  const document = legalDocuments[kind];
+  const legalDocument = legalDocuments[kind];
+  const handleBack = () => {
+    // 앱 내부에서 진입한 경우에는 이전 페이지로 이동하고,
+    // 직접 진입/외부 진입처럼 히스토리가 애매한 경우에는 회원가입으로 보냅니다.
+    if (typeof window === "undefined") {
+      router.push("/signup");
+      return;
+    }
+
+    const referrer = window.document.referrer;
+    const hasSameOriginReferrer =
+      referrer.length > 0 && new URL(referrer).origin === window.location.origin;
+
+    if (hasSameOriginReferrer && window.history.length > 1) {
+      router.back();
+      return;
+    }
+
+    router.push("/signup");
+  };
 
   return (
     <main className="min-h-dvh bg-[#f9fafb] px-5 py-8 text-[#101828]">
@@ -19,7 +38,7 @@ export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
         <header className="flex flex-col gap-4 border-b border-[#e5e7eb] pb-6">
           <button
             type="button"
-            onClick={() => router.back()}
+            onClick={handleBack}
             className="flex w-fit items-center gap-1.5 text-sm font-bold text-primary"
           >
             <ArrowLeft className="size-4" />
@@ -27,10 +46,10 @@ export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
           </button>
           <div className="flex flex-col gap-2">
             <h1 className="text-3xl font-black leading-tight">
-              {document.title}
+              {legalDocument.title}
             </h1>
             <p className="text-sm leading-5 text-[#6a7282]">
-              버전 {document.version} · 시행일 {document.updatedAt}
+              버전 {legalDocument.version} · 시행일 {legalDocument.updatedAt}
             </p>
           </div>
           <nav className="flex flex-wrap gap-2 text-sm font-bold">
@@ -50,7 +69,7 @@ export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
         </header>
 
         <section className="whitespace-pre-wrap rounded-lg border border-[#e5e7eb] bg-white p-6 text-[15px] leading-7 text-[#364153] shadow-sm">
-          {document.content}
+          {legalDocument.content}
         </section>
       </article>
     </main>

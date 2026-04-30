@@ -840,7 +840,7 @@ export function PlanDetailView() {
         open={menuSheetOpen}
         onClose={() => setMenuSheetOpen(false)}
         isOwner={isCurrentUserOwner}
-        sharedBudgetEnabled={data?.publicBudget?.totalBudget != null}
+        sharedBudgetEnabled={data?.plan?.sharedBudgetEnabled ?? false}
         inviteToken={inviteToken}
       />
     </>

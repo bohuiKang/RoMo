@@ -42,7 +42,7 @@ export function uploadProfileImage(file: File) {
 }
 
 export function deleteMyAccount() {
-  return apiRequest<string>("/api/users/me", {
+  return apiRequest<void>("/api/users/me", {
     method: "DELETE",
   });
 }

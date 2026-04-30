@@ -83,7 +83,10 @@ export function AccountSettingsView() {
       const uploadedValue = await uploadProfileImage(fileToUpload);
       if (seq !== compressionSeqRef.current) return;
       if (previousBlobUrl) URL.revokeObjectURL(previousBlobUrl);
+      URL.revokeObjectURL(localUrl);
+      blobUrlRef.current = null;
       setProfileImageUrl(uploadedValue);
+      setPreviewUrl(uploadedValue);
     } catch (error) {
       if (seq !== compressionSeqRef.current) return;
       URL.revokeObjectURL(localUrl);
@@ -133,6 +136,7 @@ export function AccountSettingsView() {
       await deleteMyAccount();
       await logout().catch(() => {});
       setUser(null);
+      setShowWithdrawalDialog(false);
       router.push("/login");
     } catch (error) {
       console.error(error);

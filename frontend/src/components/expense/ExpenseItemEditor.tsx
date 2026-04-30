@@ -5,11 +5,15 @@ import type { ExpenseMemberOption } from "@/components/expense/PayerSelector";
 import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
 import type { ExpenseItemFormDto } from "@/types/expense";
 
+type ItemError = { nameError?: boolean; priceError?: boolean; participantError?: boolean };
+
 type ExpenseItemEditorProps = {
   items: ExpenseItemFormDto[];
   members: ExpenseMemberOption[];
   defaultParticipantIds: number[];
   readOnly?: boolean;
+  itemErrors?: ItemError[];
+  onItemRef?: (index: number, el: HTMLDivElement | null) => void;
   onAddItem: () => void;
   onRemoveItem: (index: number) => void;
   onChangeItem: (
@@ -32,6 +36,8 @@ export function ExpenseItemEditor({
   members,
   defaultParticipantIds,
   readOnly = false,
+  itemErrors,
+  onItemRef,
   onAddItem,
   onRemoveItem,
   onChangeItem,
@@ -85,7 +91,7 @@ export function ExpenseItemEditor({
         // 할인 금액은 실제 할인받은 금액이며, 원래 금액 표시에만 더해서 보여줍니다.
         const originalItemAmount = discountAmount > 0 ? itemAmount + discountAmount : null;
         return (
-          <div key={`expense-item-${index}`} className="rounded-2xl border border-[#e5e7eb] bg-white p-4">
+          <div key={`expense-item-${index}`} ref={(el) => { onItemRef?.(index, el); }} className="rounded-2xl border border-[#e5e7eb] bg-white p-4">
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between">
                 <div className="flex min-w-0 items-center gap-2">
@@ -98,7 +104,7 @@ export function ExpenseItemEditor({
                           maxLength={20}
                           onChange={(event) => onChangeItem(index, "itemName", event.target.value)}
                           placeholder="예: 삼겹살"
-                          className="h-8 w-[120px] rounded-[10px] bg-[#f3f3f5] px-2 text-sm text-[#364153] outline-none"
+                          className={`h-8 w-[120px] rounded-[10px] bg-[#f3f3f5] px-2 text-sm text-[#364153] outline-none ${itemErrors?.[index]?.nameError ? "ring-2 ring-[#fb2c36]" : ""}`}
                         />
                       </div>
                       <span className="text-sm text-[#6a7282]">x</span>
@@ -123,7 +129,7 @@ export function ExpenseItemEditor({
                     </>
                   ) : (
                     <>
-                      <span className="text-[15px] font-medium text-[#364153]">{item.itemName || "항목명"}</span>
+                      <span className={`text-[15px] font-medium ${itemErrors?.[index]?.nameError ? "text-[#fb2c36]" : "text-[#364153]"}`}>{item.itemName || "항목명"}</span>
                       <span className="text-sm text-[#6a7282]">x {item.quantity === "" ? 1 : item.quantity ?? 1}</span>
                     </>
                   )}
@@ -158,7 +164,7 @@ export function ExpenseItemEditor({
                     maxLength={12}
                     onChange={(event) => onChangeItem(index, "totalPrice", stripLeadingZeros(onlyDigits(event.target.value)))}
                     placeholder="예: 28,000"
-                    className="h-10 w-full rounded-[14px] bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
+                    className={`h-10 w-full rounded-[14px] bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8] ${itemErrors?.[index]?.priceError ? "ring-2 ring-[#fb2c36]" : ""}`}
                     readOnly={readOnly}
                   />
                   {originalItemAmount ? (
@@ -178,7 +184,7 @@ export function ExpenseItemEditor({
                   }
                   className="text-xs font-medium text-[#364153]"
                 >
-                  {item.isParticipantAmountOpen ? "세부 금액 닫기" : "세부 금액 보기"}
+                  {item.isParticipantAmountOpen ? "세부 금액 취소" : "세부 금액 설정"}
                 </button>
               </div>
 
@@ -204,21 +210,28 @@ export function ExpenseItemEditor({
               </div>
 
               {item.isParticipantAmountOpen ? (
-                <ExpenseItemParticipantAmountEditor
-                  itemPrice={item.totalPrice}
-                  selectedMemberIds={selectedMemberIds}
-                  members={members}
-                  amounts={item.participantAmounts ?? {}}
-                  onChangeAmount={(memberId, value) => {
-                    if (readOnly) {
-                      return;
-                    }
-                    const nextAmounts = { ...(item.participantAmounts ?? {}), [memberId]: value };
-                    onChangeItem(index, "participantAmounts", nextAmounts);
-                  }}
-                  onSplitEvenly={() => splitItemAmountEvenly(item, index)}
-                  readOnly={readOnly}
-                />
+                <>
+                  <div className={itemErrors?.[index]?.participantError ? "rounded-2xl outline outline-2 outline-[#fb2c36] p-1" : ""}>
+                    <ExpenseItemParticipantAmountEditor
+                      itemPrice={item.totalPrice}
+                      selectedMemberIds={selectedMemberIds}
+                      members={members}
+                      amounts={item.participantAmounts ?? {}}
+                      onChangeAmount={(memberId, value) => {
+                        if (readOnly) {
+                          return;
+                        }
+                        const nextAmounts = { ...(item.participantAmounts ?? {}), [memberId]: value };
+                        onChangeItem(index, "participantAmounts", nextAmounts);
+                      }}
+                      onSplitEvenly={() => splitItemAmountEvenly(item, index)}
+                      readOnly={readOnly}
+                    />
+                  </div>
+                  {itemErrors?.[index]?.participantError ? (
+                    <p className="text-xs text-[#fb2c36]">참가자별 금액 합계가 항목 금액과 맞지 않습니다.</p>
+                  ) : null}
+                </>
               ) : null}
 
               <div className="flex flex-col gap-2">

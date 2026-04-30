@@ -9,6 +9,7 @@ import com.romo.expense.dto.ExpenseSettlementMemberSummaryDto;
 import com.romo.expense.dto.ExpenseSettlementCompleteResponse;
 import com.romo.expense.dto.ExpenseSettlementPreviewResponse;
 import com.romo.expense.dto.ExpenseSettlementRequest;
+import com.romo.expense.dto.ExpenseSettlementType;
 import com.romo.expense.dto.ItemParticipantDto;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseItem;
@@ -18,6 +19,7 @@ import com.romo.expense.entity.ItemParticipant;
 import com.romo.budget.entity.BudgetContribution;
 import com.romo.budget.repository.BudgetContributionRepository;
 import com.romo.member.entity.Member;
+import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
 import com.romo.notification.service.NotificationService;
 import com.romo.expense.repository.ExpenseRepository;
@@ -528,11 +530,14 @@ class ExpenseServiceTest {
                 .thenReturn(List.of(expense));
         when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
 
+        ExpenseSettlementRequest request = settlementRequest(LocalDate.of(2026, 4, 1));
+        ReflectionTestUtils.setField(request, "settlementType", ExpenseSettlementType.FINAL);
+
         ExpenseSettlementCompleteResponse response = ReflectionTestUtils.invokeMethod(
                 service,
                 "completeSettlementInternal",
                 1L,
-                settlementRequest(LocalDate.of(2026, 4, 1))
+                request
         );
 
         assertThat(expense.isSettled()).isTrue();
@@ -593,9 +598,8 @@ class ExpenseServiceTest {
         Plan closedPlan = plan();
         closedPlan.changeStatus(PlanStatus.CLOSED);
 
-        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
-                .thenReturn(List.of(expense));
         when(planRepository.findById(1L)).thenReturn(Optional.of(closedPlan));
+        when(memberRepository.existsByPlanIdAndUserIdAndStatus(1L, 10L, MemberStatus.ACTIVE)).thenReturn(true);
 
         assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
                 service,
@@ -652,6 +656,7 @@ class ExpenseServiceTest {
             constructor.setAccessible(true);
             ExpenseSettlementRequest request = constructor.newInstance();
             ReflectionTestUtils.setField(request, "expenseDates", List.of(dates));
+            ReflectionTestUtils.setField(request, "settlementType", ExpenseSettlementType.MID);
             return request;
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);

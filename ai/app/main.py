@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from app.core import redis
+from app.core.metrics import metrics_response, observe_http_request
 from app.api.ocr import router as ocr_router
 from app.api.stt import router as stt_router
 
@@ -32,9 +33,15 @@ app.add_middleware(
 async def log_requests(request: Request, call_next):
     start = time.monotonic()
     response = await call_next(request)
-    elapsed = (time.monotonic() - start) * 1000
-    logger.info(f"{request.method} {request.url.path} → {response.status_code} ({elapsed:.1f}ms)")
+    elapsed_seconds = time.monotonic() - start
+    observe_http_request(request.method, request.url.path, response.status_code, elapsed_seconds)
+    logger.info(f"{request.method} {request.url.path} → {response.status_code} ({elapsed_seconds * 1000:.1f}ms)")
     return response
+
+
+@app.get("/metrics", include_in_schema=False)
+async def metrics():
+    return await metrics_response()
 
 
 app.include_router(ocr_router)

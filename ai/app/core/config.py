@@ -23,6 +23,7 @@ class Settings(BaseSettings):
 
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 8000
+    AI_METRICS_PORT: int = 0
     LOG_LEVEL: str = "info"
 
     class Config:

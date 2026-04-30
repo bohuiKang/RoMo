@@ -196,8 +196,12 @@ services:
     image: romo-ai
     container_name: ai-worker
     command: arq app.worker.settings.WorkerSettings
+    expose:
+      - "9101"
     env_file:
       - ./ai/.env
+    environment:
+      AI_METRICS_PORT: 9101
     depends_on:
       redis:
         condition: service_healthy
@@ -209,8 +213,12 @@ services:
     image: romo-ai
     container_name: ocr-consumer
     command: python -m app.worker.ocr_consumer
+    expose:
+      - "9102"
     env_file:
       - ./ai/.env
+    environment:
+      AI_METRICS_PORT: 9102
     depends_on:
       redis:
         condition: service_healthy

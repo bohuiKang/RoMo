@@ -1,9 +1,11 @@
 import uuid
 import json
+import time
 from fastapi import APIRouter, UploadFile, File, HTTPException
 from app.core.config import settings
 from app.core.redis import get_redis, ping_redis
 from app.core.constants import OCR_JOB_TTL, OCR_JOB_KEY_PREFIX, JobStatus
+from app.core.metrics import observe_ocr_request
 from app.schemas.ocr import JobQueued, JobStatusResponse
 
 router = APIRouter(prefix="/ocr", tags=["ocr"])
@@ -38,7 +40,8 @@ async def receipt(file: UploadFile = File(...)):
     job_id = f"ocr_{uuid.uuid4().hex[:8]}"
     r = await get_redis()
     await r.setex(f"{OCR_JOB_KEY_PREFIX}{job_id}", OCR_JOB_TTL, json.dumps({"status": JobStatus.QUEUED}))
-    await r.enqueue_job("process_ocr", job_id, image_bytes)
+    await r.enqueue_job("process_ocr", job_id, image_bytes, enqueued_at=time.time())
+    observe_ocr_request()
 
     return JobQueued(job_id=job_id)
 

@@ -97,12 +97,12 @@ Webhook Trigger 다음에는 Slack, Discord, Email 같은 실제 알림 채널 �
       "status": "firing",
       "labels": {
         "alertname": "TargetDown",
-        "severity": "critical",
-        "job": "backend"
+        "severity": "warning",
+        "job": "ai"
       },
       "annotations": {
-        "summary": "backend target is down",
-        "description": "Prometheus cannot scrape backend target backend-blue:8080 for more than 2 minutes."
+        "summary": "ai target is down",
+        "description": "Prometheus cannot scrape ai target ai:8000 for more than 5 minutes."
       },
       "startsAt": "2026-04-30T00:00:00Z"
     }

@@ -19,6 +19,7 @@ export function PlanSettingsView() {
   const compressionSeqRef = useRef(0);
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
@@ -55,6 +56,9 @@ export function PlanSettingsView() {
           personalBudgetEnabled: plan.personalBudgetEnabled,
           publicEditAllowed: plan.publicEditAllowed,
         });
+      })
+      .catch(() => {
+        setLoadError("설정 정보를 불러오지 못했습니다.");
       })
       .finally(() => {
         setLoading(false);
@@ -137,6 +141,17 @@ export function PlanSettingsView() {
           {loading ? (
             <div className="flex flex-1 items-center justify-center">
               <p className="text-[14px] text-[#6a7282]">불러오는 중...</p>
+            </div>
+          ) : loadError ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+              <p className="text-[14px] text-[#6a7282]">{loadError}</p>
+              <button
+                type="button"
+                onClick={handleBackToPlanDetail}
+                className="flex h-[44px] items-center justify-center rounded-[14px] bg-[#55d2c3] px-5 text-[15px] font-medium text-white transition hover:brightness-95"
+              >
+                돌아가기
+              </button>
             </div>
           ) : (
             <div className="flex flex-1 flex-col gap-6">

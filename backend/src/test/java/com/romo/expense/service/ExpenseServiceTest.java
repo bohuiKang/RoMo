@@ -69,6 +69,7 @@ class ExpenseServiceTest {
             null,
             null,
             null,
+            null,
             null
     );
 
@@ -101,6 +102,7 @@ class ExpenseServiceTest {
                 null,
                 memberRepository,
                 userRepository,
+                null,
                 null,
                 null,
                 null,
@@ -138,6 +140,7 @@ class ExpenseServiceTest {
                 null,
                 memberRepository,
                 userRepository,
+                null,
                 null,
                 null,
                 null,
@@ -270,6 +273,7 @@ class ExpenseServiceTest {
                 null,
                 postCommitTaskExecutor,
                 null,
+                null,
                 null
         );
         Expense expense = expense();
@@ -319,6 +323,7 @@ class ExpenseServiceTest {
                 null,
                 null,
                 expenseReceiptFinalizeService,
+                null,
                 null,
                 null,
                 null

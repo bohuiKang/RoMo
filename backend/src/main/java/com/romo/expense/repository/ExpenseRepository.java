@@ -46,4 +46,6 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
     List<Expense> findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(Long planId, Expense.ExpenseType expenseType);
 
     long countByPlanId(Long planId);
+
+    long countByPlanIdAndDeletedAtIsNull(Long planId);
 }

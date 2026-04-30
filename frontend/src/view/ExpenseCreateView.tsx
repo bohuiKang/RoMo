@@ -534,13 +534,16 @@ export function ExpenseCreateView() {
     const nextItems = form.items.map((item, itemIndex) => {
       if (itemIndex !== index) return item;
 
-      // 세부 금액 보기가 열릴 때 기본 1/n 적용
-      if (field === "isParticipantAmountOpen" && value === true) {
-        const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
-        const split = splitAmount(parseAmountInput(item.totalPrice), itemMemberIds);
-        const nextAmounts: Record<number, string> = {};
-        split.forEach((splitItem) => { nextAmounts[splitItem.memberId] = String(splitItem.amount); });
-        return { ...item, [field]: value, participantAmounts: nextAmounts };
+      // 세부 금액 보기가 열릴 때 기본 1/n 적용, 닫힐 때 stale amounts 초기화
+      if (field === "isParticipantAmountOpen") {
+        if (value === true) {
+          const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
+          const split = splitAmount(parseAmountInput(item.totalPrice), itemMemberIds);
+          const nextAmounts: Record<number, string> = {};
+          split.forEach((splitItem) => { nextAmounts[splitItem.memberId] = String(splitItem.amount); });
+          return { ...item, isParticipantAmountOpen: true, participantAmounts: nextAmounts };
+        }
+        return { ...item, isParticipantAmountOpen: false, participantAmounts: {} };
       }
 
       // participantMemberIds 변경 시:

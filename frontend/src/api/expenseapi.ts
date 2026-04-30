@@ -108,6 +108,10 @@ export function updateExpense(
   });
 }
 
+export function deleteExpense(expenseId: number): Promise<void> {
+  return apiRequest<void>(`/api/expense/${expenseId}`, { method: "DELETE" });
+}
+
 /**
  * 영수증 이미지를 임시 업로드합니다.
  * multipart/form-data는 apiRequest 내부에서 FormData 전송으로 처리됩니다.

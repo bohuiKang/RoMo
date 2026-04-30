@@ -142,6 +142,9 @@ export interface ExpenseUpdateRequest {
   category?: ExpenseCategory;
   totalAmount: number;
   totalDiscountAmount?: number;
+  currency: ExpenseCurrency;
+  exchangeRate: number;
+  expenseType: ExpenseType;
   expenseDate: string;
   receiptUrl?: string;
   items?: ExpenseItemDto[];

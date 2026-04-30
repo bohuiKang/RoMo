@@ -20,9 +20,12 @@ export function SignupView() {
         </header>
 
         <main className="flex flex-col gap-[26px] px-[21px] pb-10">
-          <h1 className="pointer-events-none text-[30px] font-bold leading-9 tracking-normal text-[#101828]">
-            회원가입
-          </h1>
+          <div className="flex flex-col gap-2">
+            <h1 className="pointer-events-none text-[30px] font-bold leading-9 tracking-normal text-[#101828]">
+              회원가입
+            </h1>
+            <p className="text-sm leading-5 text-[#6a7282]">비회원은 멤버 초대 링크를 통해서만 참여할 수 있습니다.</p>
+          </div>
 
           <SignupForm />
 

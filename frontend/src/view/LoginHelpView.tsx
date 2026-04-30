@@ -280,7 +280,11 @@ export function LoginHelpView() {
               </AuthField>
 
               {isResetCodeSent ? (
-                <AuthField label="인증번호" htmlFor="help-reset-code">
+                <AuthField
+                  label="인증번호"
+                  htmlFor="help-reset-code"
+                  hint="인증 메일이 오지 않았다면 스팸함을 확인해 주세요."
+                >
                   <div className="flex h-14 gap-2">
                     <AuthInput
                       id="help-reset-code"

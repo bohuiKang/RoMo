@@ -318,6 +318,7 @@ export function SignupForm() {
             label="인증번호"
             htmlFor="signup-verification-code"
             error={errors.verificationCode}
+            hint="인증 메일이 오지 않았다면 스팸함을 확인해 주세요."
           >
             <div className="flex h-14 gap-2">
               <AuthInput

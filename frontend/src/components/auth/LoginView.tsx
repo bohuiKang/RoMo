@@ -95,7 +95,10 @@ export function LoginView() {
         </header>
 
         <main className="flex flex-col gap-[26px] px-[21px] pb-10">
-          <h1 className="text-[30px] font-bold leading-9 tracking-normal text-[#101828]">로그인</h1>
+          <div className="flex flex-col gap-2">
+            <h1 className="text-[30px] font-bold leading-9 tracking-normal text-[#101828]">로그인</h1>
+            <p className="text-sm leading-5 text-[#6a7282]">비회원은 멤버 초대 링크를 통해서만 참여할 수 있습니다.</p>
+          </div>
 
           {displayError ? (
             <div className="flex items-center gap-2 rounded-md border border-red-100 bg-red-50 p-3 text-sm text-red-600">

@@ -1,7 +1,10 @@
 import time
+import logging
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest, start_http_server
 from starlette.responses import Response
 from app.core.redis import get_redis, ping_redis
+
+logger = logging.getLogger(__name__)
 
 ARQ_QUEUE_KEY = "arq:queue"
 OCR_REQUEST_QUEUE_KEY = "ocr:request:queue"
@@ -78,10 +81,16 @@ def init_worker_metric_series(source: str) -> None:
         WEBHOOK_REQUESTS_TOTAL.labels(status=status)
 
 
-def start_metrics_server(port: int, source: str) -> None:
+def start_metrics_server(port: int, source: str) -> bool:
+    started = False
     if port > 0:
         init_worker_metric_series(source)
-        start_http_server(port)
+        try:
+            start_http_server(port)
+            started = True
+        except OSError:
+            logger.exception("Failed to start metrics server. source=%s port=%s", source, port)
+    return started
 
 
 def normalize_path(path: str) -> str:

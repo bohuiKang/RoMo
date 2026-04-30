@@ -43,6 +43,7 @@ public enum ErrorCode {
     INVALID_BUDGET_CONTRIBUTION_SUM(400, "멤버별 기여 금액의 합계가 총 예산과 일치해야 합니다."),
     DUPLICATE_BUDGET_CONTRIBUTION(400, "한 멤버가 중복된 기여 내역을 가질 수 없습니다."),
     PERSONAL_BUDGET_DISABLED(400, "개인 예산 기능이 활성화되지 않은 플랜입니다."),
+    BUDGET_LOCKED_AFTER_SETTLEMENT(400, "정산이 완료된 내역이 있어 예산을 수정할 수 없습니다. 정산을 취소한 뒤 다시 시도해주세요."),
 
     // Validation
     INVALID_INPUT_VALUE(400, "입력값이 올바르지 않습니다."),

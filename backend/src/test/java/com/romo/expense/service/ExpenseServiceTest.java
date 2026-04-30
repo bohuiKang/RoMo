@@ -3,17 +3,23 @@ package com.romo.expense.service;
 import com.romo.expense.dto.ExpenseItemDto;
 import com.romo.expense.dto.ExpensePayerDto;
 import com.romo.expense.dto.ExpenseParticipantDto;
+import com.romo.expense.dto.ExpenseSettlementMemberSummaryDto;
+import com.romo.expense.dto.ExpenseSettlementPreviewResponse;
 import com.romo.expense.dto.ItemParticipantDto;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseItem;
 import com.romo.expense.entity.ExpenseParticipant;
 import com.romo.expense.entity.ExpensePayer;
 import com.romo.expense.entity.ItemParticipant;
+import com.romo.budget.entity.BudgetContribution;
+import com.romo.budget.repository.BudgetContributionRepository;
 import com.romo.member.entity.Member;
 import com.romo.member.repository.MemberRepository;
 import com.romo.notification.service.NotificationService;
+import com.romo.expense.repository.ExpenseRepository;
 import com.romo.user.entity.User;
 import com.romo.user.repository.UserRepository;
+import com.romo.user.service.ProfileImageService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -23,6 +29,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +57,15 @@ class ExpenseServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private ExpenseRepository expenseRepository;
+
+    @Mock
+    private BudgetContributionRepository budgetContributionRepository;
+
+    @Mock
+    private ProfileImageService profileImageService;
 
     @Mock
     private NotificationService notificationService;
@@ -356,6 +372,66 @@ class ExpenseServiceTest {
         }
     }
 
+    @Test
+    void buildSettlementPreviewDistributesSharedBudgetDuringIntermediateSettlement() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                null,
+                memberRepository,
+                userRepository,
+                null,
+                null,
+                null,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+
+        Expense targetExpense = expense(LocalDate.of(2026, 4, 1), 40000);
+        targetExpense.getPayers().add(payer(targetExpense, -1L, 40000));
+        targetExpense.getParticipants().add(participant(targetExpense, 1L, 20000));
+        targetExpense.getParticipants().add(participant(targetExpense, 2L, 20000));
+
+        Expense laterExpense = expense(LocalDate.of(2026, 4, 2), 10000);
+        laterExpense.getPayers().add(payer(laterExpense, 1L, 10000));
+        laterExpense.getParticipants().add(participant(laterExpense, 1L, 5000));
+        laterExpense.getParticipants().add(participant(laterExpense, 2L, 5000));
+
+        Member member1 = member(1L, 10L);
+        Member member2 = member(2L, 20L);
+        User user1 = user(10L, "A");
+        User user2 = user(20L, "B");
+
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(targetExpense, laterExpense));
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
+                .thenReturn(List.of(contribution(member1, 50000), contribution(member2, 50000)));
+        when(memberRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(member1, member2));
+        when(userRepository.findAllById(Set.of(10L, 20L))).thenReturn(List.of(user1, user2));
+
+        ExpenseSettlementPreviewResponse response = ReflectionTestUtils.invokeMethod(
+                service,
+                "buildSettlementPreview",
+                1L,
+                List.of(LocalDate.of(2026, 4, 1)),
+                List.of(targetExpense)
+        );
+
+        assertThat(response.getTransfers()).isEmpty();
+        assertThat(response.getMemberSummaries())
+                .extracting(
+                        ExpenseSettlementMemberSummaryDto::getMemberId,
+                        ExpenseSettlementMemberSummaryDto::getPaidAmount,
+                        ExpenseSettlementMemberSummaryDto::getUsedAmount,
+                        ExpenseSettlementMemberSummaryDto::getBalanceAmount
+                )
+                .containsExactlyInAnyOrder(
+                        tuple(1L, new BigDecimal("20000.00"), BigDecimal.valueOf(20000), new BigDecimal("0.00")),
+                        tuple(2L, new BigDecimal("20000.00"), BigDecimal.valueOf(20000), new BigDecimal("0.00"))
+                );
+    }
+
     private Expense expense() {
         return Expense.builder()
                 .title("expense")
@@ -364,6 +440,21 @@ class ExpenseServiceTest {
                 .exchangeRate(BigDecimal.ONE)
                 .expenseType(Expense.ExpenseType.SHARED)
                 .expenseDate(LocalDateTime.now())
+                .sourceType(Expense.SourceType.MANUAL)
+                .locationSource(Expense.LocationSource.NONE)
+                .creatorId(1L)
+                .build();
+    }
+
+    private Expense expense(LocalDate expenseDate, int totalAmount) {
+        return Expense.builder()
+                .title("expense")
+                .totalAmount(BigDecimal.valueOf(totalAmount))
+                .currency(Expense.Currency.KRW)
+                .exchangeRate(BigDecimal.ONE)
+                .amountInKrw(BigDecimal.valueOf(totalAmount))
+                .expenseType(Expense.ExpenseType.SHARED)
+                .expenseDate(expenseDate.atStartOfDay())
                 .sourceType(Expense.SourceType.MANUAL)
                 .locationSource(Expense.LocationSource.NONE)
                 .creatorId(1L)
@@ -391,6 +482,39 @@ class ExpenseServiceTest {
                 .expense(expense)
                 .memberId(memberId)
                 .amount(BigDecimal.valueOf(amount))
+                .build();
+    }
+
+    private ExpenseParticipant participant(Expense expense, Long memberId, int amount) {
+        return ExpenseParticipant.builder()
+                .expense(expense)
+                .memberId(memberId)
+                .amount(BigDecimal.valueOf(amount))
+                .build();
+    }
+
+    private Member member(Long memberId, Long userId) {
+        Member member = Member.builder()
+                .planId(1L)
+                .userId(userId)
+                .build();
+        ReflectionTestUtils.setField(member, "id", memberId);
+        return member;
+    }
+
+    private User user(Long userId, String username) {
+        User user = User.builder()
+                .email(username + "@romo.com")
+                .username(username)
+                .build();
+        ReflectionTestUtils.setField(user, "id", userId);
+        return user;
+    }
+
+    private BudgetContribution contribution(Member member, int amount) {
+        return BudgetContribution.builder()
+                .member(member)
+                .contributionAmount(BigDecimal.valueOf(amount))
                 .build();
     }
 

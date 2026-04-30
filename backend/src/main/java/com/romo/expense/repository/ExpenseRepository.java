@@ -48,4 +48,6 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
     long countByPlanId(Long planId);
 
     long countByPlanIdAndDeletedAtIsNull(Long planId);
+
+    boolean existsByPlanIdAndIsSettledTrueAndDeletedAtIsNull(Long planId);
 }

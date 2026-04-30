@@ -65,12 +65,14 @@ public class ExpenseService {
             List<ExpensePayerDto> payers,
             List<ExpenseParticipantDto> participants
     ) {
+        BigDecimal discount = totalDiscountAmount != null ? totalDiscountAmount : BigDecimal.ZERO;
+
         // 1. 항목 합계 검증 (항목 합계 - 총 할인액 = 지출 총액)
         if (items != null && !items.isEmpty()) {
             BigDecimal itemSum = items.stream()
                     .map(item -> item.getTotalPrice() != null ? item.getTotalPrice() : BigDecimal.ZERO)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
-            validateAmountEquals(itemSum.subtract(totalDiscountAmount), totalAmount, "항목 합계가 지출 총액과 일치하지 않습니다.");
+            validateAmountEquals(itemSum.subtract(discount), totalAmount, "항목 합계가 지출 총액과 일치하지 않습니다.");
         }
 
         // 2. 결제자 금액 합계 검증
@@ -80,26 +82,41 @@ public class ExpenseService {
         validateAmountEquals(payerSum, totalAmount, "결제자 금액 합계가 지출 총액과 일치하지 않습니다.");
 
         // 3. 사용자 금액 합계 검증
-        boolean hasItemParticipants = items != null && items.stream()
-                .anyMatch(item -> item.getParticipants() != null && !item.getParticipants().isEmpty());
-
-        if (hasItemParticipants) {
-            // 항목별 참여자가 있는 경우, 항목별 참여자 금액의 총합이 지출 총액과 일치해야 함
-            BigDecimal itemParticipantSum = items.stream()
-                    .filter(item -> item.getParticipants() != null)
-                    .flatMap(item -> item.getParticipants().stream())
-                    .map(p -> p.getAmount() != null ? p.getAmount() : BigDecimal.ZERO)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-            
-            validateAmountEquals(itemParticipantSum, totalAmount, "사용자별 금액 합계가 지출 총액과 일치하지 않습니다.");
+        if (items != null && !items.isEmpty()) {
             validateItemParticipantAmounts(items);
+
+            boolean hasItemParticipants = items.stream()
+                    .anyMatch(item -> item.getParticipants() != null && !item.getParticipants().isEmpty());
+
+            if (hasItemParticipants) {
+                // 모든 항목에 참여자가 지정된 경우에만 전체 합계 검증 (할인액 고려)
+                boolean allItemsHaveParticipants = items.stream()
+                        .allMatch(item -> item.getParticipants() != null && !item.getParticipants().isEmpty());
+
+                if (allItemsHaveParticipants) {
+                    BigDecimal itemParticipantSum = items.stream()
+                            .flatMap(item -> item.getParticipants().stream())
+                            .map(p -> p.getAmount() != null ? p.getAmount() : BigDecimal.ZERO)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+                    validateAmountEquals(itemParticipantSum.subtract(discount), totalAmount,
+                            "사용자별 금액 합계가 지출 총액과 일치하지 않습니다.");
+                }
+            } else {
+                // 항목별 참여자가 아예 없는 경우, 전체 참여자 금액 합계 검증
+                validateTotalParticipantSum(participants, totalAmount);
+            }
         } else {
-            // 항목별 참여자가 없는 경우, 전체 참여자 금액 합계 검증
-            BigDecimal participantSum = participants.stream()
-                    .map(p -> p.getAmount() != null ? p.getAmount() : BigDecimal.ZERO)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-            validateAmountEquals(participantSum, totalAmount, "사용자 금액 합계가 지출 총액과 일치하지 않습니다.");
+            // 항목이 없는 경우, 전체 참여자 금액 합계 검증
+            validateTotalParticipantSum(participants, totalAmount);
         }
+    }
+
+    private void validateTotalParticipantSum(List<ExpenseParticipantDto> participants, BigDecimal totalAmount) {
+        BigDecimal participantSum = participants.stream()
+                .map(p -> p.getAmount() != null ? p.getAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        validateAmountEquals(participantSum, totalAmount, "사용자 금액 합계가 지출 총액과 일치하지 않습니다.");
     }
 
     private void validateItemParticipantAmounts(List<ExpenseItemDto> items) {

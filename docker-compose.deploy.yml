@@ -15,6 +15,17 @@ services:
       - n8n
     restart: unless-stopped
 
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:1.5.1
+    container_name: nginx-exporter
+    command:
+      - --nginx.scrape-uri=http://nginx:8080/nginx_status
+    expose:
+      - "9113"
+    depends_on:
+      - nginx
+    restart: unless-stopped
+
   jenkins:
     build:
       context: ./infra/jenkins

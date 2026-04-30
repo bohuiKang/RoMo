@@ -42,11 +42,12 @@ export function PlanSettingsForm({
   onAllowLinkAccessChange,
 }: PlanSettingsFormProps) {
   const [showBudgetInfoTooltip, setShowBudgetInfoTooltip] = useState(false);
+  const tooltipId = "budget-info-tooltip";
 
   return (
     <Card className="overflow-hidden shadow-none">
       <PlanSettingRow
-        title="공공 사용"
+        title="공금 사용"
         description="공동 자금을 별도 관리"
         checked={useSharedFund}
         onCheckedChange={onUseSharedFundChange}
@@ -54,7 +55,6 @@ export function PlanSettingsForm({
 
       {useSharedFund && (
         <div className="flex flex-col gap-4 border-t border-border px-5 py-4">
-          {/* 예산 설정 */}
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
@@ -64,14 +64,22 @@ export function PlanSettingsForm({
                     type="button"
                     onMouseEnter={() => setShowBudgetInfoTooltip(true)}
                     onMouseLeave={() => setShowBudgetInfoTooltip(false)}
+                    onFocus={() => setShowBudgetInfoTooltip(true)}
+                    onBlur={() => setShowBudgetInfoTooltip(false)}
                     onClick={() => setShowBudgetInfoTooltip((prev) => !prev)}
                     className="flex items-center text-muted"
                     aria-label="예산 설정 안내"
+                    aria-expanded={showBudgetInfoTooltip}
+                    aria-describedby={showBudgetInfoTooltip ? tooltipId : undefined}
                   >
                     <Info className="size-3.5" />
                   </button>
                   {showBudgetInfoTooltip && (
-                    <div className="absolute left-0 top-6 z-10 w-56 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
+                    <div
+                      id={tooltipId}
+                      role="tooltip"
+                      className="absolute left-0 top-6 z-10 w-56 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg"
+                    >
                       <p className="leading-relaxed opacity-90">
                         공금 예산은 개인 소비 예산과 별도로 관리됩니다.
                       </p>
@@ -99,9 +107,7 @@ export function PlanSettingsForm({
               }`}
             />
             {!Number(budget) && (
-              <p className="text-sm text-danger">
-                공금 사용 시 예산 설정은 필수입니다.
-              </p>
+              <p className="text-sm text-danger">공금 사용 시 예산 설정은 필수입니다.</p>
             )}
           </div>
 
@@ -116,9 +122,7 @@ export function PlanSettingsForm({
                 isValid={isBudgetValid}
               />
               {!isBudgetValid && (
-                <p className="text-sm text-danger">
-                  금액 합계가 총 예산과 일치하지 않습니다.
-                </p>
+                <p className="text-sm text-danger">금액 합계가 총 예산과 일치하지 않습니다.</p>
               )}
             </>
           )}
@@ -137,7 +141,7 @@ export function PlanSettingsForm({
       <div className="border-t border-border">
         <PlanSettingRow
           title="링크 조회/참여 허용"
-          description="링크가 있는 사람이 플랜을 보고 가입할 수 있게 합니다."
+          description="링크가 있는 멤버는 플랜을 보고 가입할 수 있게 합니다"
           checked={allowLinkAccess}
           onCheckedChange={onAllowLinkAccessChange}
         />

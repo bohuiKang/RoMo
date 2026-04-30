@@ -4,15 +4,19 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plane, Utensils, Users, PenLine } from "lucide-react";
 import type { ElementType } from "react";
-import { ApiError, apiRequest } from "@/api/client";
+import { apiRequest } from "@/api/client";
 import { useAuthStore } from "@/stores/auth.store";
 import { PlanCreateLayout } from "@/components/plan/create/PlanCreateLayout";
 import { PlanTypeOptionCard } from "@/components/plan/create/PlanTypeOptionCard";
 import { PlanBasicInfoForm } from "@/components/plan/create/PlanBasicInfoForm";
 import { PlanMemberForm, type PlanMember } from "@/components/plan/create/PlanMemberForm";
 import { PlanSettingsForm } from "@/components/plan/create/PlanSettingsForm";
-
-type PlanType = "travel" | "daily" | "club" | "other";
+import {
+  getPlanDateErrors,
+  hasPlanDateValidationError,
+  mapPlanCreateError,
+  type PlanType,
+} from "@/lib/validators/planCreate";
 
 const PLAN_TYPES: { value: PlanType; label: string; icon: ElementType }[] = [
   { value: "travel", label: "여행", icon: Plane },
@@ -29,47 +33,6 @@ const PLAN_TYPE_MAP: Record<PlanType, string> = {
 };
 
 const OWNER_ID = "owner";
-
-// 플랜 유형별로 필요한 날짜 입력값과 안내문을 계산합니다.
-function getDateErrors(planType: PlanType | null, startDate: string, endDate: string) {
-  if (!planType) return { startDateError: "", endDateError: "" };
-
-  if (planType === "daily") {
-    return {
-      startDateError: startDate ? "" : "약속 날짜를 입력해 주세요.",
-      endDateError: "",
-    };
-  }
-
-  if (planType === "club") {
-    return {
-      startDateError: startDate ? "" : "시작일을 입력해 주세요.",
-      endDateError: "",
-    };
-  }
-
-  return {
-    startDateError: startDate ? "" : "시작일을 입력해 주세요.",
-    endDateError: endDate ? "" : "종료일을 입력해 주세요.",
-  };
-}
-
-function hasDateValidationError(planType: PlanType | null, startDate: string, endDate: string) {
-  const { startDateError, endDateError } = getDateErrors(planType, startDate, endDate);
-  return Boolean(startDateError || endDateError);
-}
-
-// 백엔드의 일반적인 400 검증 에러를 사용자용 날짜 안내문으로 변환합니다.
-function mapPlanCreateError(error: unknown) {
-  if (error instanceof ApiError && error.status === 400) {
-    const message = error.message;
-    if (message.includes("입력값이 올바르지 않습니다") || message.includes("planStart")) {
-      return "날짜를 입력해 주세요.";
-    }
-  }
-
-  return error instanceof Error ? error.message : "플랜 생성 중 오류가 발생했습니다.";
-}
 
 export function PlanCreateView() {
   const router = useRouter();
@@ -106,7 +69,7 @@ export function PlanCreateView() {
   const [allowPersonalExpense, setAllowPersonalExpense] = useState(true);
   const [allowLinkAccess, setAllowLinkAccess] = useState(true);
 
-  const { startDateError, endDateError } = getDateErrors(planType, startDate, endDate);
+  const { startDateError, endDateError } = getPlanDateErrors(planType, startDate, endDate);
 
   function handleAddMember(memberName: string) {
     const newId = crypto.randomUUID();
@@ -168,7 +131,7 @@ export function PlanCreateView() {
   function isNextDisabled(): boolean {
     if (isSubmitting) return true;
     if (step === 1) return planType === null;
-    if (step === 2) return !name.trim() || hasDateValidationError(planType, startDate, endDate);
+    if (step === 2) return !name.trim() || hasPlanDateValidationError(planType, startDate, endDate);
     if (step === 4) {
       if (useSharedFund && !Number(budget)) return true;
       return !isBudgetAllocationValid();
@@ -185,7 +148,8 @@ export function PlanCreateView() {
     setSubmitError("");
 
     // 2단계에서 날짜가 비어 있으면 다음 단계로 이동하지 않습니다.
-    if (step === 2 && hasDateValidationError(planType, startDate, endDate)) {
+    if (step === 2 && hasPlanDateValidationError(planType, startDate, endDate)) {
+      setSubmitError("날짜를 확인해 주세요.");
       return;
     }
 
@@ -200,9 +164,9 @@ export function PlanCreateView() {
     if (isSubmitting) return;
 
     // 제출 직전에도 날짜를 재검증해 우회 제출을 방지합니다.
-    if (hasDateValidationError(planType, startDate, endDate)) {
+    if (hasPlanDateValidationError(planType, startDate, endDate)) {
       setStep(2);
-      setSubmitError("날짜를 입력해 주세요.");
+      setSubmitError("날짜를 확인해 주세요.");
       return;
     }
 
@@ -254,7 +218,7 @@ export function PlanCreateView() {
     } catch (error) {
       // 서버 응답 메시지를 사용자에게 바로 보여줄 수 있는 문구로 매핑합니다.
       setSubmitError(mapPlanCreateError(error));
-      if (hasDateValidationError(planType, startDate, endDate)) {
+      if (hasPlanDateValidationError(planType, startDate, endDate)) {
         setStep(2);
       }
     } finally {

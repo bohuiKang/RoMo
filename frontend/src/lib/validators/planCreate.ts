@@ -1,0 +1,70 @@
+export type PlanType = "travel" | "daily" | "club" | "other";
+
+export type PlanDateErrors = {
+  startDateError: string;
+  endDateError: string;
+};
+
+function isStartAfterEnd(startDate: string, endDate: string) {
+  if (!startDate || !endDate) return false;
+  return startDate > endDate;
+}
+
+// 플랜 유형별로 날짜 필수값/순서를 검증해 필드 에러 문구를 반환합니다.
+export function getPlanDateErrors(
+  planType: PlanType | null,
+  startDate: string,
+  endDate: string,
+): PlanDateErrors {
+  if (!planType) return { startDateError: "", endDateError: "" };
+
+  if (planType === "daily") {
+    return {
+      startDateError: startDate ? "" : "약속 날짜를 입력해 주세요.",
+      endDateError: "",
+    };
+  }
+
+  if (planType === "club") {
+    return {
+      startDateError: startDate ? "" : "시작일을 입력해 주세요.",
+      endDateError: "",
+    };
+  }
+
+  const startDateError = startDate ? "" : "시작일을 입력해 주세요.";
+  let endDateError = endDate ? "" : "종료일을 입력해 주세요.";
+
+  if (!startDateError && !endDateError && isStartAfterEnd(startDate, endDate)) {
+    endDateError = "시작일은 종료일보다 앞서야 합니다.";
+  }
+
+  return { startDateError, endDateError };
+}
+
+export function hasPlanDateValidationError(
+  planType: PlanType | null,
+  startDate: string,
+  endDate: string,
+) {
+  const { startDateError, endDateError } = getPlanDateErrors(planType, startDate, endDate);
+  return Boolean(startDateError || endDateError);
+}
+
+// 400 검증 에러의 메시지를 우선적으로 노출하고, 날짜 관련 기본 문구를 보강합니다.
+export function mapPlanCreateError(error: unknown) {
+  const isApi400 =
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    (error as { status?: unknown }).status === 400;
+
+  if (isApi400) {
+    const message = String((error as { message?: unknown }).message ?? "").trim();
+    if (!message) return "입력값을 다시 확인해 주세요.";
+    if (message.includes("입력값이 올바르지 않습니다")) return "날짜를 포함한 입력값을 확인해 주세요.";
+    return message;
+  }
+
+  return error instanceof Error ? error.message : "플랜 생성 중 오류가 발생했습니다.";
+}

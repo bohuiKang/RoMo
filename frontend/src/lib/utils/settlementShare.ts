@@ -5,7 +5,8 @@ import type { ExpenseSettlementTransfer } from "@/api/expenseapi";
  * @example 12500 -> 12,500원
  */
 export function formatWon(amount: number): string {
-  return `${amount.toLocaleString("ko-KR")}원`;
+  // UI 표시(SettlementView)와 일관성을 위해 내림(Math.floor) 처리 후 포맷팅합니다.
+  return `${Math.floor(amount).toLocaleString("ko-KR")}원`;
 }
 
 /**

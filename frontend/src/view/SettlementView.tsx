@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
@@ -55,16 +55,35 @@ export function SettlementView() {
   // 현재 플랜에서의 내 멤버 ID (userId와 매칭하여 식별)
   const [myMemberId, setMyMemberId] = useState<number | null>(null);
 
-  // 토스트 상태
+  // 토스트 상태 및 타이머 관리
   const [toastMessage, setToastMessage] = useState("");
   const [showToast, setShowToast] = useState(false);
+  const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // 토스트 표시 함수
-  const triggerToast = (message: string) => {
+  const triggerToast = useCallback((message: string) => {
+    // 기존 타이머가 있다면 제거
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    
     setToastMessage(message);
     setShowToast(true);
-    setTimeout(() => setShowToast(false), 2000);
-  };
+    
+    toastTimerRef.current = setTimeout(() => {
+      setShowToast(false);
+      toastTimerRef.current = null;
+    }, 2000);
+  }, []);
+
+  // 언마운트 시 타이머 정리
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
   const handleBackToPlanDetail = () => {
     // 비회원 링크 진입 시 inviteToken을 유지한 상세 경로로 복귀합니다.
     const targetPath = inviteToken
@@ -198,7 +217,7 @@ export function SettlementView() {
     }
   };
 
-  const handleCopyIndividual = async (transfer: ExpenseSettlementTransfer) => {
+  const handleCopyIndividual = useCallback(async (transfer: ExpenseSettlementTransfer) => {
     try {
       const text = formatIndividualTransferWithoutAccount(transfer);
       await copyText(text);
@@ -206,19 +225,20 @@ export function SettlementView() {
     } catch {
       triggerToast("복사에 실패했어요. 다시 시도해주세요.");
     }
-  };
+  }, [triggerToast]);
 
-  const handleCopyMyTransfers = async (myTransfers: ExpenseSettlementTransfer[]) => {
+  const handleCopyMyTransfers = useCallback(async (myTransfers: ExpenseSettlementTransfer[]) => {
     try {
+      // myTransfers는 이미 발신 내역(fromMemberId === myMemberId)으로만 필터링되어 있습니다.
       const text = formatMyTransfersWithoutAccount(myTransfers);
       await copyText(text);
       triggerToast("내 송금 정보를 복사했어요.");
     } catch {
       triggerToast("복사에 실패했어요. 다시 시도해주세요.");
     }
-  };
+  }, [triggerToast]);
 
-  const handleCopyAllTransfers = async (transfers: ExpenseSettlementTransfer[]) => {
+  const handleCopyAllTransfers = useCallback(async (transfers: ExpenseSettlementTransfer[]) => {
     try {
       const text = formatAllTransfersWithoutAccount(transfers);
       await copyText(text);
@@ -226,9 +246,9 @@ export function SettlementView() {
     } catch {
       triggerToast("복사에 실패했어요. 다시 시도해주세요.");
     }
-  };
+  }, [triggerToast]);
 
-  const handleShareAllTransfers = async (transfers: ExpenseSettlementTransfer[]) => {
+  const handleShareAllTransfers = useCallback(async (transfers: ExpenseSettlementTransfer[]) => {
     try {
       const text = formatAllTransfersWithoutAccount(transfers);
       const result = await shareText({
@@ -240,12 +260,33 @@ export function SettlementView() {
       } else if (result === "copied") {
         triggerToast("공유를 지원하지 않는 환경이라 정산 결과를 복사했어요.");
       }
-      // result === "cancelled" 인 경우는 아무런 처리를 하지 않음
     } catch (error) {
-      // 공유 취소 등은 무시하거나 에러 처리
       console.warn("공유 실패:", error);
     }
-  };
+  }, [triggerToast]);
+
+  // 정산 미리보기 관련 데이터 가공
+  const { mySummary, myTransfers, otherTransfers, hasOutgoingTransfers } = useMemo(() => {
+    if (!previewData) return { mySummary: null, myTransfers: [], otherTransfers: [], hasOutgoingTransfers: false };
+
+    const mySum = myMemberId !== null
+      ? previewData.memberSummaries.find(m => String(m.memberId) === String(myMemberId))
+      : null;
+
+    const myTrs = myMemberId !== null
+      ? previewData.transfers.filter(
+          t => String(t.fromMemberId) === String(myMemberId)
+        )
+      : [];
+
+    const otherTrs = previewData.transfers.filter(
+      t => !myTrs.includes(t)
+    );
+
+    const hasOutgoing = myTrs.length > 0;
+
+    return { mySummary: mySum, myTransfers: myTrs, otherTransfers: otherTrs, hasOutgoingTransfers: hasOutgoing };
+  }, [previewData, myMemberId]);
 
   if (isLoading) {
     return (
@@ -434,214 +475,198 @@ export function SettlementView() {
         </div>
       )}
 
-      {/* 정산 모달 (Preview) */}
-      {isPreviewModalOpen && previewData && (() => {
-        const mySummary = myMemberId !== null
-          ? previewData.memberSummaries.find(m => String(m.memberId) === String(myMemberId))
-          : null;
+      {/* 정산 미리보기 모달 섹션 */}
+      {isPreviewModalOpen && previewData && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center bg-black/60 backdrop-blur-md p-0 sm:p-4 transition-all duration-300">
+          <div className="w-full max-w-md overflow-hidden rounded-t-[32px] sm:rounded-[32px] bg-white shadow-2xl animate-in slide-in-from-bottom-full duration-500">
+            <div className="flex justify-center pt-3 pb-1 sm:hidden">
+              <div className="h-1.5 w-12 rounded-full bg-slate-200" />
+            </div>
 
-        const myTransfers = myMemberId !== null
-          ? previewData.transfers.filter(
-              t => String(t.fromMemberId) === String(myMemberId)
-            )
-          : [];
+            <div className="px-6 py-6 sm:px-8">
+              <header className="mb-10 text-center">
+                <h3 className="text-[20px] font-semibold text-[#101828] mb-1.5">
+                  정산 미리보기{settlementType ? ` (${settlementType})` : ""}
+                </h3>
+                <p className="text-[13px] font-medium text-[#6a7282]">송금 내역을 확인하고 정산을 확정하세요</p>
+              </header>
+              {settlementType === "최종 정산" && (
+                <div className="mb-6 rounded-[16px] border border-[#55d2c3]/20 bg-[#55d2c3]/5 px-4 py-3">
+                  <p className="text-[13px] font-semibold leading-5 text-[#22998d]">
+                    최종 정산 완료 시 플랜이 종료되고 지출 수정이 막힙니다.
+                  </p>
+                </div>
+              )}
 
-        const otherTransfers = previewData.transfers.filter(
-          t => !myTransfers.includes(t)
-        );
+              {mySummary ? (
+                <div className="mb-10 overflow-hidden rounded-[24px] border border-[#f3f4f6] bg-white">
+                  <div className="flex items-center justify-between border-b border-[#f3f4f6] px-5 py-4">
+                    <span className="text-[13px] font-medium text-[#6a7282]">내가 지불한 돈</span>
+                    <span className="text-[15px] font-semibold text-[#101828]">{Math.floor(mySummary.paidAmount).toLocaleString()}원</span>
+                  </div>
+                  <div className="flex items-center justify-between border-b border-[#f3f4f6] px-5 py-4">
+                    <span className="text-[13px] font-medium text-[#6a7282]">내가 사용한 돈</span>
+                    <span className="text-[15px] font-semibold text-[#101828]">{Math.floor(mySummary.usedAmount).toLocaleString()}원</span>
+                  </div>
+                  <div className="flex items-center justify-between px-5 py-5 bg-[#55d2c3]/5">
+                    <span className="text-[14px] font-semibold text-[#101828]">
+                      {mySummary.balanceAmount > 0 ? "받을 금액" : "보낼 금액"}
+                    </span>
+                    <span className="text-[20px] font-semibold text-[#55d2c3]">
+                      {Math.floor(Math.abs(mySummary.balanceAmount)).toLocaleString()}원
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="mb-8 rounded-2xl bg-slate-50 p-4 border border-dashed border-slate-200 text-center">
+                  <p className="text-[13px] font-medium text-slate-500">내 지출 내역이 포함되지 않았습니다.</p>
+                </div>
+              )}
 
-        return (
-          <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center bg-black/60 backdrop-blur-md p-0 sm:p-4 transition-all duration-300">
-            <div className="w-full max-w-md overflow-hidden rounded-t-[32px] sm:rounded-[32px] bg-white shadow-2xl animate-in slide-in-from-bottom-full duration-500">
-              <div className="flex justify-center pt-3 pb-1 sm:hidden">
-                <div className="h-1.5 w-12 rounded-full bg-slate-200" />
+              <div className="max-h-[320px] overflow-y-auto pr-1 space-y-4 custom-scrollbar pb-4">
+                {myTransfers.length > 0 && (
+                  <div className="space-y-3">
+                    {myTransfers.map((transfer, idx) => {
+                      const isISend = String(transfer.fromMemberId) === String(myMemberId);
+                      const partnerName = isISend ? transfer.toNickname : transfer.fromNickname;
+                      return (
+                        <div key={`my-${idx}`} className="group flex items-center justify-between rounded-[20px] bg-white border border-[#f3f4f6] p-4">
+                          <div className="flex items-center gap-3">
+                            <div className="flex size-10 items-center justify-center rounded-full bg-[#55d2c3]/10 text-[#55d2c3]">
+                              {isISend ? <ArrowUpRight size={18} /> : <ArrowDownLeft size={18} />}
+                            </div>
+                            <div>
+                              <p className="text-[12px] font-medium text-[#6a7282]">
+                                {isISend ? "내가 보내기" : "나에게 보내기"}
+                              </p>
+                              <p className="text-[15px] font-semibold text-[#101828]">
+                                {partnerName}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex flex-col items-end gap-2">
+                            <p className="text-[15px] font-semibold text-[#55d2c3]">
+                              {Math.floor(transfer.amount).toLocaleString()}원
+                            </p>
+                            <button
+                              onClick={() => void handleCopyIndividual(transfer)}
+                              className="flex items-center gap-1 rounded-md bg-gray-50 px-2 py-1 text-[11px] font-medium text-[#6a7282] hover:bg-gray-100"
+                            >
+                              <Copy size={10} />
+                              송금 정보 복사
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {otherTransfers.length > 0 && (
+                  <div className="pt-2 border-t border-[#f3f4f6]">
+                    <p className="text-[12px] font-semibold text-[#99a1af] uppercase tracking-wider mb-3 px-1">멤버 간 송금 ({otherTransfers.length})</p>
+                    <div className="space-y-2">
+                      {otherTransfers.map((transfer, idx) => (
+                        <div key={`other-${idx}`} className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-4 py-3 border border-[#f3f4f6]">
+                          <div className="flex items-center gap-3">
+                            <span className="text-[13px] font-semibold text-[#344054]">{transfer.fromNickname}</span>
+                            <ArrowRight size={12} className="text-[#99a1af]" />
+                            <span className="text-[13px] font-semibold text-[#344054]">{transfer.toNickname}</span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="text-[13px] font-semibold text-[#55d2c3]">{Math.floor(transfer.amount).toLocaleString()}원</span>
+                            <button
+                              onClick={() => void handleCopyIndividual(transfer)}
+                              className="flex items-center justify-center size-7 rounded-md bg-white border border-[#e5e7eb] text-[#99a1af] hover:text-[#6a7282]"
+                              title="송금 정보 복사"
+                            >
+                              <Copy size={12} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {previewData.transfers.length === 0 && (
+                  <div className="py-12 text-center">
+                    <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-slate-50">
+                      <MinusCircle className="text-slate-200" size={32} />
+                    </div>
+                    <p className="text-[15px] font-semibold text-[#101828]">송금할 내역이 없어요</p>
+                    <p className="text-[13px] text-slate-400 mt-1">모든 지출 비율이 완벽하게 일치합니다!</p>
+                  </div>
+                )}
               </div>
 
-              <div className="px-6 py-6 sm:px-8">
-                <header className="mb-10 text-center">
-                  <h3 className="text-[20px] font-semibold text-[#101828] mb-1.5">
-                    정산 미리보기{settlementType ? ` (${settlementType})` : ""}
-                  </h3>
-                  <p className="text-[13px] font-medium text-[#6a7282]">송금 내역을 확인하고 정산을 확정하세요</p>
-                </header>
-                {settlementType === "최종 정산" && (
-                  <div className="mb-6 rounded-[16px] border border-[#55d2c3]/20 bg-[#55d2c3]/5 px-4 py-3">
-                    <p className="text-[13px] font-semibold leading-5 text-[#22998d]">
-                      최종 정산 완료 시 플랜이 종료되고 지출 수정이 막힙니다.
-                    </p>
-                  </div>
-                )}
-
-                {mySummary ? (
-                  <div className="mb-10 overflow-hidden rounded-[24px] border border-[#f3f4f6] bg-white">
-                    <div className="flex items-center justify-between border-b border-[#f3f4f6] px-5 py-4">
-                      <span className="text-[13px] font-medium text-[#6a7282]">내가 지불한 돈</span>
-                      <span className="text-[15px] font-semibold text-[#101828]">{Math.floor(mySummary.paidAmount).toLocaleString()}원</span>
-                    </div>
-                    <div className="flex items-center justify-between border-b border-[#f3f4f6] px-5 py-4">
-                      <span className="text-[13px] font-medium text-[#6a7282]">내가 사용한 돈</span>
-                      <span className="text-[15px] font-semibold text-[#101828]">{Math.floor(mySummary.usedAmount).toLocaleString()}원</span>
-                    </div>
-                    <div className="flex items-center justify-between px-5 py-5 bg-[#55d2c3]/5">
-                      <span className="text-[14px] font-semibold text-[#101828]">
-                        {mySummary.balanceAmount > 0 ? "받을 금액" : "보낼 금액"}
-                      </span>
-                      <span className="text-[20px] font-semibold text-[#55d2c3]">
-                        {Math.floor(Math.abs(mySummary.balanceAmount)).toLocaleString()}원
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="mb-8 rounded-2xl bg-slate-50 p-4 border border-dashed border-slate-200 text-center">
-                    <p className="text-[13px] font-medium text-slate-500">내 지출 내역이 포함되지 않았습니다.</p>
-                  </div>
-                )}
-
-                <div className="max-h-[320px] overflow-y-auto pr-1 space-y-4 custom-scrollbar pb-4">
-                  {myTransfers.length > 0 && (
-                    <div className="space-y-3">
-                      {myTransfers.map((transfer, idx) => {
-                        const isISend = String(transfer.fromMemberId) === String(myMemberId);
-                        const partnerName = isISend ? transfer.toNickname : transfer.fromNickname;
-                        return (
-                          <div key={`my-${idx}`} className="group flex items-center justify-between rounded-[20px] bg-white border border-[#f3f4f6] p-4">
-                            <div className="flex items-center gap-3">
-                              <div className="flex size-10 items-center justify-center rounded-full bg-[#55d2c3]/10 text-[#55d2c3]">
-                                {isISend ? <ArrowUpRight size={18} /> : <ArrowDownLeft size={18} />}
-                              </div>
-                              <div>
-                                <p className="text-[12px] font-medium text-[#6a7282]">
-                                  {isISend ? "내가 보내기" : "나에게 보내기"}
-                                </p>
-                                <p className="text-[15px] font-semibold text-[#101828]">
-                                  {partnerName}
-                                </p>
-                              </div>
-                            </div>
-                            <div className="flex flex-col items-end gap-2">
-                              <p className="text-[15px] font-semibold text-[#55d2c3]">
-                                {Math.floor(transfer.amount).toLocaleString()}원
-                              </p>
-                              <button
-                                onClick={() => void handleCopyIndividual(transfer)}
-                                className="flex items-center gap-1 rounded-md bg-gray-50 px-2 py-1 text-[11px] font-medium text-[#6a7282] hover:bg-gray-100"
-                              >
-                                <Copy size={10} />
-                                송금 정보 복사
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {otherTransfers.length > 0 && (
-                    <div className="pt-2 border-t border-[#f3f4f6]">
-                      <p className="text-[12px] font-semibold text-[#99a1af] uppercase tracking-wider mb-3 px-1">멤버 간 송금 ({otherTransfers.length})</p>
-                      <div className="space-y-2">
-                        {otherTransfers.map((transfer, idx) => (
-                          <div key={`other-${idx}`} className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-4 py-3 border border-[#f3f4f6]">
-                            <div className="flex items-center gap-3">
-                              <span className="text-[13px] font-semibold text-[#344054]">{transfer.fromNickname}</span>
-                              <ArrowRight size={12} className="text-[#99a1af]" />
-                              <span className="text-[13px] font-semibold text-[#344054]">{transfer.toNickname}</span>
-                            </div>
-                            <div className="flex items-center gap-3">
-                              <span className="text-[13px] font-semibold text-[#55d2c3]">{Math.floor(transfer.amount).toLocaleString()}원</span>
-                              <button
-                                onClick={() => void handleCopyIndividual(transfer)}
-                                className="flex items-center justify-center size-7 rounded-md bg-white border border-[#e5e7eb] text-[#99a1af] hover:text-[#6a7282]"
-                                title="송금 정보 복사"
-                              >
-                                <Copy size={12} />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {previewData.transfers.length === 0 && (
-                    <div className="py-12 text-center">
-                      <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-slate-50">
-                        <MinusCircle className="text-slate-200" size={32} />
-                      </div>
-                      <p className="text-[15px] font-semibold text-[#101828]">송금할 내역이 없어요</p>
-                      <p className="text-[13px] text-slate-400 mt-1">모든 지출 비율이 완벽하게 일치합니다!</p>
-                    </div>
-                  )}
-                </div>
-
-                {/* 복사/공유 버튼 영역 */}
-                <div className="mt-4 flex flex-col gap-2 px-1">
+              {/* 복사/공유 버튼 영역 */}
+              <div className="mt-4 flex flex-col gap-2 px-1">
+                <Button
+                  variant="outline"
+                  className="h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
+                  onClick={() => void handleCopyMyTransfers(myTransfers)}
+                  disabled={!hasOutgoingTransfers}
+                  leftIcon={<Copy size={14} />}
+                >
+                  내 송금 정보 전체 복사
+                </Button>
+                <div className="flex gap-2">
                   <Button
                     variant="outline"
-                    className="h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
-                    onClick={() => void handleCopyMyTransfers(myTransfers)}
-                    disabled={myTransfers.length === 0}
+                    className="flex-1 h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
+                    onClick={() => void handleCopyAllTransfers(previewData.transfers)}
+                    disabled={previewData.transfers.length === 0}
                     leftIcon={<Copy size={14} />}
                   >
-                    내 송금 정보 전체 복사
+                    전체 복사
                   </Button>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      className="flex-1 h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
-                      onClick={() => void handleCopyAllTransfers(previewData.transfers)}
-                      disabled={previewData.transfers.length === 0}
-                      leftIcon={<Copy size={14} />}
-                    >
-                      전체 복사
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="flex-1 h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
-                      onClick={() => void handleShareAllTransfers(previewData.transfers)}
-                      disabled={previewData.transfers.length === 0}
-                      leftIcon={<Share2 size={14} />}
-                    >
-                      전체 공유
-                    </Button>
-                  </div>
+                  <Button
+                    variant="outline"
+                    className="flex-1 h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
+                    onClick={() => void handleShareAllTransfers(previewData.transfers)}
+                    disabled={previewData.transfers.length === 0}
+                    leftIcon={<Share2 size={14} />}
+                  >
+                    전체 공유
+                  </Button>
                 </div>
               </div>
+            </div>
 
-              <div className="flex gap-3 bg-[#fafbfc] border-t border-[#f3f4f6] px-6 py-6 sm:px-8 pb-12 sm:pb-8">
+            <div className="flex gap-3 bg-[#fafbfc] border-t border-[#f3f4f6] px-6 py-6 sm:px-8 pb-12 sm:pb-8">
+              <Button 
+                variant="outline" 
+                className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold border-[#e5e7eb] bg-white text-[#4a5565]"
+                onClick={() => {
+                  setIsPreviewModalOpen(false);
+                  setSettlementType(null);
+                  setPreviewData(null);
+                }}
+                disabled={isCompleting}
+              >
+                닫기
+              </Button>
+              {user ? (
                 <Button 
-                  variant="outline" 
-                  className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold border-[#e5e7eb] bg-white text-[#4a5565]"
-                  onClick={() => {
-                    setIsPreviewModalOpen(false);
-                    setSettlementType(null);
-                    setPreviewData(null);
-                  }}
+                  className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
+                  onClick={() => void handleConfirmSettlement()}
                   disabled={isCompleting}
                 >
-                  닫기
+                  {isCompleting ? "확정 중..." : "확정"}
                 </Button>
-                {user ? (
-                  <Button 
-                    className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
-                    onClick={() => void handleConfirmSettlement()}
-                    disabled={isCompleting}
-                  >
-                    {isCompleting ? "확정 중..." : "확정"}
-                  </Button>
-                ) : (
-                  <Button 
-                    className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold bg-gray-200 text-gray-500 cursor-not-allowed"
-                    onClick={() => alert("정산 완료는 로그인 후 이용 가능합니다.")}
-                  >
-                    로그인 후 완료 가능
-                  </Button>
-                )}
-              </div>
+              ) : (
+                <Button 
+                  className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold bg-gray-200 text-gray-500 cursor-not-allowed"
+                  onClick={() => alert("정산 완료는 로그인 후 이용 가능합니다.")}
+                >
+                  로그인 후 완료 가능
+                </Button>
+              )}
             </div>
           </div>
-        );
-      })()}
+        </div>
+      )}
 
       {/* 토스트 피드백 */}
       {showToast && (

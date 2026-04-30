@@ -16,27 +16,29 @@ export async function copyText(text: string): Promise<void> {
   }
 
   // 2. Fallback: textarea + execCommand("copy")
+  const textArea = document.createElement("textarea");
+  textArea.value = text;
+
+  // 화면에 보이지 않도록 처리
+  textArea.style.position = "fixed";
+  textArea.style.left = "-9999px";
+  textArea.style.top = "0";
+  textArea.readOnly = true; // 모바일 키보드 방지
+  textArea.setAttribute("readonly", "");
+
+  document.body.appendChild(textArea);
+  textArea.focus();
+  textArea.select();
+
   try {
-    const textArea = document.createElement("textarea");
-    textArea.value = text;
-
-    // 화면에 보이지 않도록 설정
-    textArea.style.position = "fixed";
-    textArea.style.left = "-9999px";
-    textArea.style.top = "0";
-    document.body.appendChild(textArea);
-
-    textArea.focus();
-    textArea.select();
-
-    const success = document.execCommand("copy");
-    document.body.removeChild(textArea);
-
-    if (!success) {
-      throw new Error("execCommand copy 실패");
+    const successful = document.execCommand("copy");
+    if (!successful) {
+      throw new Error("클립보드 복사 명령 실패");
     }
   } catch (err) {
     console.error("Fallback 복사 실패:", err);
     throw new Error("클립보드 복사에 실패했습니다.");
+  } finally {
+    document.body.removeChild(textArea);
   }
 }

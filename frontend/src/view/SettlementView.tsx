@@ -22,6 +22,7 @@ import {
   ExpenseSettlementPreviewResponse,
 } from "@/api/expenseapi";
 import { useAuthStore } from "@/stores/auth.store";
+import { getPlanMembers } from "@/api/memberapi";
 import { cn } from "@/lib/utils/cn";
 import { copyText } from "@/lib/utils/clipboard";
 import { shareText } from "@/lib/utils/share";
@@ -50,6 +51,9 @@ export function SettlementView() {
   const [settlementType, setSettlementType] = useState<"중간 정산" | "최종 정산" | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
+
+  // 현재 플랜에서의 내 멤버 ID (userId와 매칭하여 식별)
+  const [myMemberId, setMyMemberId] = useState<number | null>(null);
 
   // 토스트 상태
   const [toastMessage, setToastMessage] = useState("");
@@ -94,6 +98,28 @@ export function SettlementView() {
       });
     }
   }, [planId, fetchData]);
+  
+  // 현재 로그인 사용자의 userId를 플랜 멤버 목록과 매칭하여 memberId를 찾습니다.
+  // 정산 데이터는 userId가 아닌 memberId 기준으로 처리되기 때문에 이 매칭 과정이 필요합니다.
+  useEffect(() => {
+    const loadMyMemberId = async () => {
+      if (!planId || !user?.userId) {
+        setMyMemberId(null);
+        return;
+      }
+
+      try {
+        const members = await getPlanMembers(planId);
+        const me = members.find(m => m.userId === user.userId);
+        setMyMemberId(me?.memberId ?? null);
+      } catch (error) {
+        console.warn("[정산] 내 멤버 정보 조회 실패:", error);
+        setMyMemberId(null);
+      }
+    };
+
+    void loadMyMemberId();
+  }, [planId, user?.userId]);
 
   // 로직: 총 미정산 금액
   const totalUnsettledAmount = useMemo(() => {
@@ -410,13 +436,13 @@ export function SettlementView() {
 
       {/* 정산 모달 (Preview) */}
       {isPreviewModalOpen && previewData && (() => {
-        const mySummary = user 
-          ? previewData.memberSummaries.find(m => m.nickname.trim() === user.username.trim()) 
+        const mySummary = myMemberId !== null
+          ? previewData.memberSummaries.find(m => String(m.memberId) === String(myMemberId))
           : null;
 
-        const myTransfers = mySummary 
+        const myTransfers = myMemberId !== null
           ? previewData.transfers.filter(
-              t => String(t.fromMemberId) === String(mySummary.memberId)
+              t => String(t.fromMemberId) === String(myMemberId)
             )
           : [];
 
@@ -475,7 +501,7 @@ export function SettlementView() {
                   {myTransfers.length > 0 && (
                     <div className="space-y-3">
                       {myTransfers.map((transfer, idx) => {
-                        const isISend = String(transfer.fromMemberId) === String(mySummary?.memberId);
+                        const isISend = String(transfer.fromMemberId) === String(myMemberId);
                         const partnerName = isISend ? transfer.toNickname : transfer.fromNickname;
                         return (
                           <div key={`my-${idx}`} className="group flex items-center justify-between rounded-[20px] bg-white border border-[#f3f4f6] p-4">

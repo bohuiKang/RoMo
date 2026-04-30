@@ -6,6 +6,8 @@ type PlanBasicInfoFormProps = {
   startDate: string;
   endDate: string;
   planType?: string | null;
+  startDateError?: string;
+  endDateError?: string;
   onNameChange: (value: string) => void;
   onStartDateChange: (value: string) => void;
   onEndDateChange: (value: string) => void;
@@ -16,6 +18,8 @@ export function PlanBasicInfoForm({
   startDate,
   endDate,
   planType,
+  startDateError,
+  endDateError,
   onNameChange,
   onStartDateChange,
   onEndDateChange,
@@ -41,7 +45,7 @@ export function PlanBasicInfoForm({
       </FormField>
 
       {isDaily ? (
-        <FormField label="약속 날짜" htmlFor="plan-date">
+        <FormField label="약속 날짜" htmlFor="plan-date" error={startDateError}>
           <Input
             id="plan-date"
             type="date"
@@ -50,7 +54,7 @@ export function PlanBasicInfoForm({
           />
         </FormField>
       ) : isClub ? (
-        <FormField label="시작일" htmlFor="start-date">
+        <FormField label="시작일" htmlFor="start-date" error={startDateError}>
           <Input
             id="start-date"
             type="date"
@@ -60,7 +64,7 @@ export function PlanBasicInfoForm({
         </FormField>
       ) : (
         <div className="flex gap-3">
-          <FormField label="시작일" htmlFor="start-date" className="flex-1">
+          <FormField label="시작일" htmlFor="start-date" className="flex-1" error={startDateError}>
             <Input
               id="start-date"
               type="date"
@@ -68,7 +72,7 @@ export function PlanBasicInfoForm({
               onChange={(e) => onStartDateChange(e.target.value)}
             />
           </FormField>
-          <FormField label="종료일" htmlFor="end-date" className="flex-1">
+          <FormField label="종료일" htmlFor="end-date" className="flex-1" error={endDateError}>
             <Input
               id="end-date"
               type="date"

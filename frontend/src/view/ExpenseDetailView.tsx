@@ -220,7 +220,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           .map((id, i) => ({ memberId: id, username: `멤버${i + 1}`, owner: false, profileImageUrl: null }));
 
     // 공금(-1)이 결제자로 포함된 경우 resolvedMembers에도 추가합니다.
-    const hasSharedBudget = [...selectedPayerIds, ...selectedParticipantIds].includes(SHARED_BUDGET_MEMBER_ID);
+    const hasSharedBudget = selectedPayerIds.includes(SHARED_BUDGET_MEMBER_ID);
     if (hasSharedBudget && !base.some(m => m.memberId === SHARED_BUDGET_MEMBER_ID)) {
       return [...base, { memberId: SHARED_BUDGET_MEMBER_ID, username: "공금", owner: false, profileImageUrl: null }];
     }
@@ -511,9 +511,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               showSharedBudget={plan?.sharedBudgetEnabled ?? false}
               onToggle={(id) => {
                 const nextPayers = selectedPayerIds.includes(id) ? selectedPayerIds.filter(i => i !== id) : [...selectedPayerIds, id];
-                const nextParticipants = selectedParticipantIds.includes(id) ? selectedParticipantIds : [...selectedParticipantIds, id];
                 setSelectedPayerIds(nextPayers);
-                setSelectedParticipantIds(nextParticipants);
                 
                 let nextIsPayerAmountOpen = isPayerAmountOpen;
                 if (nextPayers.includes(SHARED_BUDGET_MEMBER_ID) && nextPayers.length > 1) {
@@ -526,9 +524,9 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                   const nextAmounts: Record<number, string> = {};
                   split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
                   setPayerAmounts(nextAmounts);
-                  updateDistribution(form.totalAmount, nextPayers, nextParticipants, nextAmounts);
+                  updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds, nextAmounts);
                 } else {
-                  updateDistribution(form.totalAmount, nextPayers, nextParticipants);
+                  updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds);
                 }
               }}
             />
@@ -831,4 +829,3 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     </AppShell>
   );
 }
-

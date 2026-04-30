@@ -255,7 +255,15 @@ export function LoginHelpView() {
             </form>
           ) : (
             <form className="flex flex-col gap-4" onSubmit={handleResetPassword}>
-              <AuthField label="이메일" htmlFor="help-password-email">
+              <AuthField
+                label="이메일"
+                htmlFor="help-password-email"
+                hint={
+                  isResetCodeSent && !isResetVerified
+                    ? "인증 메일이 오지 않았다면 스팸함을 확인해 주세요."
+                    : undefined
+                }
+              >
                 <div className="flex h-14 gap-2">
                   <AuthInput
                     id="help-password-email"
@@ -280,7 +288,10 @@ export function LoginHelpView() {
               </AuthField>
 
               {isResetCodeSent ? (
-                <AuthField label="인증번호" htmlFor="help-reset-code">
+                <AuthField
+                  label="인증번호"
+                  htmlFor="help-reset-code"
+                >
                   <div className="flex h-14 gap-2">
                     <AuthInput
                       id="help-reset-code"

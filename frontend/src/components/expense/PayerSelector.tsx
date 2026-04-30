@@ -39,7 +39,9 @@ export function PayerSelector({
           공금
         </button>
       )}
-      {members.map((member) => (
+      {members
+        .filter((member) => member.memberId !== SHARED_BUDGET_MEMBER_ID)
+        .map((member) => (
         <button
           key={member.memberId}
           type="button"

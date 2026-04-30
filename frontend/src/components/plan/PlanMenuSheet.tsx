@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { X, Users, Calculator, Wallet, Settings, LogOut, PiggyBank } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { leavePlan } from "@/api/memberapi";
+import { getPlanDetail, updatePlan } from "@/api/planapi";
 import { cn } from "@/lib/utils/cn";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
@@ -32,6 +33,7 @@ export function PlanMenuSheet({
   const [budgetSetupConfirmOpen, setBudgetSetupConfirmOpen] = useState(false);
   const [transferOwnerConfirmOpen, setTransferOwnerConfirmOpen] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
+  const [isStartingSharedBudget, setIsStartingSharedBudget] = useState(false);
 
   function handleOverlayClick(e: React.MouseEvent<HTMLDivElement>) {
     if (
@@ -247,15 +249,42 @@ export function PlanMenuSheet({
         open={budgetSetupConfirmOpen}
         title="공금 사용을 설정하시겠습니까?"
         description={`한번 설정하면 되돌릴 수 없습니다.\n공금 관리를 시작하시겠습니까?`}
-        confirmLabel="시작하기"
+        confirmLabel={isStartingSharedBudget ? "시작 중..." : "시작하기"}
         confirmVariant="primary"
         cancelLabel="취소"
-        onConfirm={() => {
-          setBudgetSetupConfirmOpen(false);
-          onClose();
-          router.push(`/plans/${planId}/budget`);
+        onConfirm={async () => {
+          if (isStartingSharedBudget) return;
+          setIsStartingSharedBudget(true);
+          try {
+            const plan = await getPlanDetail(planId);
+            await updatePlan(planId, {
+              title: plan.title,
+              thumbnail: plan.thumbnail,
+              totalBudget: plan.totalBudget,
+              planStart: plan.planStart,
+              planEnd: plan.planEnd,
+              isSharedBudgetEnabled: true,
+              isPersonalBudgetEnabled: plan.personalBudgetEnabled,
+              isPublicEditAllowed: plan.publicEditAllowed,
+            });
+            setBudgetSetupConfirmOpen(false);
+            onClose();
+            router.push(`/plans/${planId}/budget`);
+          } catch (error) {
+            const message =
+              error instanceof Error
+                ? error.message
+                : "공금 설정을 시작하는 중 문제가 발생했습니다.";
+            alert(message);
+          } finally {
+            setIsStartingSharedBudget(false);
+          }
         }}
-        onCancel={() => setBudgetSetupConfirmOpen(false)}
+        onCancel={() => {
+          if (!isStartingSharedBudget) {
+            setBudgetSetupConfirmOpen(false);
+          }
+        }}
       />
     </>
   );

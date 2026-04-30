@@ -108,21 +108,23 @@ const PUBLIC_MEMBER: Member = {
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
-  FOOD: "#000000",
-  ACCOMMODATION: "#92bfff",
-  TRANSPORTATION: "#94e9b8",
-  TOURISM: "#aec7ed",
-  SHOPPING: "#f9c5d1",
-  ETC: "#e5e7eb",
+  FOOD: "#f47676",
+  TRANSPORT: "#61cfc2",
+  AVIATION: "#ffa07a",
+  LODGING: "#6fa8dc",
+  SHOPPING: "#f2c94c",
+  ATTRACTION: "#9b8ae8",
+  OTHER: "#a05a63",
 };
 
 const FALLBACK_COLORS = [
-  "#000000",
-  "#92bfff",
-  "#94e9b8",
-  "#aec7ed",
-  "#f9c5d1",
-  "#e5e7eb",
+  "#f47676",
+  "#6fa8dc",
+  "#61cfc2",
+  "#9b8ae8",
+  "#f2c94c",
+  "#a05a63",
+  "#ffa07a",
 ];
 
 const DAY_KO = ["일", "월", "화", "수", "목", "금", "토"];
@@ -795,6 +797,7 @@ export function PlanDetailView() {
           id: member.id,
           fullName: member.fullName ?? member.name,
           variant: member.variant ?? "default",
+          imageUrl: member.profileImageUrl,
           isTemp: member.isTemp,
         }))}
         onAdd={async (memberName) => {
@@ -840,7 +843,7 @@ export function PlanDetailView() {
         open={menuSheetOpen}
         onClose={() => setMenuSheetOpen(false)}
         isOwner={isCurrentUserOwner}
-        sharedBudgetEnabled={data?.publicBudget?.totalBudget != null}
+        sharedBudgetEnabled={data?.plan?.sharedBudgetEnabled ?? false}
         inviteToken={inviteToken}
       />
     </>

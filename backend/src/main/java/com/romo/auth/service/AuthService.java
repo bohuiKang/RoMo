@@ -181,8 +181,10 @@ public class AuthService {
      */
     public void findPassword(String email) {
         userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 계정입니다."));
-        emailVerificationService.sendResetCode(email);
+                .ifPresentOrElse(
+                        user -> emailVerificationService.sendResetCode(email),
+                        () -> log.info("[findPassword] password reset requested for non-existing email")
+                );
     }
 
     /**

@@ -4,35 +4,32 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Camera } from "lucide-react";
 
-import { getPlanDetail, updatePlan, deletePlan, uploadPlanThumbnail } from "@/api/planapi";
-import { validateImageFile, compressImageWithFallback } from "@/lib/utils/imageUtils";
+import { deletePlan, getPlanDetail, updatePlan, uploadPlanThumbnail } from "@/api/planapi";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { PlanBasicInfoForm } from "@/components/plan/create/PlanBasicInfoForm";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { compressImageWithFallback, validateImageFile } from "@/lib/utils/imageUtils";
 
 export function PlanSettingsView() {
   const router = useRouter();
   const params = useParams<{ planId: string }>();
   const planId = Number(params.planId);
-  const handleBackToPlanDetail = () => {
-    // 플랜 메뉴 하위 화면은 플랜 상세로 고정 복귀합니다.
-    router.push(`/plans/${planId}`);
-  };
-
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const compressionSeqRef = useRef(0);
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   const [thumbnail, setThumbnail] = useState<string | null>(null);
   const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
   const [thumbnailError, setThumbnailError] = useState<string | null>(null);
-  const compressionSeqRef = useRef(0);
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [planType, setPlanType] = useState<string | null>(null);
 
   const [cachedPlan, setCachedPlan] = useState<{
     totalBudget: number | null;
@@ -41,22 +38,31 @@ export function PlanSettingsView() {
     publicEditAllowed: boolean;
   } | null>(null);
 
+  const handleBackToPlanDetail = () => {
+    router.push(`/plans/${planId}`);
+  };
+
   useEffect(() => {
-    getPlanDetail(planId).then((plan) => {
-      setThumbnail(plan.thumbnail);
-      setName(plan.title);
-      setStartDate(plan.planStart ?? "");
-      setEndDate(plan.planEnd ?? "");
-      setCachedPlan({
-        totalBudget: plan.totalBudget,
-        sharedBudgetEnabled: plan.sharedBudgetEnabled,
-        personalBudgetEnabled: plan.personalBudgetEnabled,
-        publicEditAllowed: plan.publicEditAllowed,
+    getPlanDetail(planId)
+      .then((plan) => {
+        setThumbnail(plan.thumbnail);
+        setName(plan.title);
+        setStartDate(plan.planStart ?? "");
+        setEndDate(plan.planEnd ?? "");
+        setPlanType(plan.type ?? null);
+        setCachedPlan({
+          totalBudget: plan.totalBudget,
+          sharedBudgetEnabled: plan.sharedBudgetEnabled,
+          personalBudgetEnabled: plan.personalBudgetEnabled,
+          publicEditAllowed: plan.publicEditAllowed,
+        });
+      })
+      .catch(() => {
+        setLoadError("설정 정보를 불러오지 못했습니다.");
+      })
+      .finally(() => {
+        setLoading(false);
       });
-      setLoading(false);
-    }).catch(() => {
-      setLoading(false);
-    });
   }, [planId]);
 
   function handleThumbnailClick() {
@@ -90,23 +96,27 @@ export function PlanSettingsView() {
 
   async function handleSave() {
     if (!name.trim() || saving) return;
+
     setSaving(true);
+    const isMeetingPlan = planType === "MEETING";
+
     try {
       let finalThumbnail = thumbnail;
       if (thumbnailFile) {
         finalThumbnail = await uploadPlanThumbnail(planId, thumbnailFile);
       }
+
       await updatePlan(planId, {
         title: name.trim(),
         thumbnail: finalThumbnail,
         planStart: startDate || null,
-        planEnd: endDate || null,
+        planEnd: isMeetingPlan ? null : endDate || null,
         totalBudget: cachedPlan?.totalBudget ?? null,
         isSharedBudgetEnabled: cachedPlan?.sharedBudgetEnabled,
         isPersonalBudgetEnabled: cachedPlan?.personalBudgetEnabled,
         isPublicEditAllowed: cachedPlan?.publicEditAllowed,
       });
-      // 저장 후에도 플랜 상세로 복귀해 흐름을 고정합니다.
+
       router.push(`/plans/${planId}`);
     } finally {
       setSaving(false);
@@ -132,9 +142,19 @@ export function PlanSettingsView() {
             <div className="flex flex-1 items-center justify-center">
               <p className="text-[14px] text-[#6a7282]">불러오는 중...</p>
             </div>
+          ) : loadError ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+              <p className="text-[14px] text-[#6a7282]">{loadError}</p>
+              <button
+                type="button"
+                onClick={handleBackToPlanDetail}
+                className="flex h-[44px] items-center justify-center rounded-[14px] bg-[#55d2c3] px-5 text-[15px] font-medium text-white transition hover:brightness-95"
+              >
+                돌아가기
+              </button>
+            </div>
           ) : (
             <div className="flex flex-1 flex-col gap-6">
-              {/* 썸네일 */}
               <button
                 type="button"
                 onClick={handleThumbnailClick}
@@ -142,7 +162,7 @@ export function PlanSettingsView() {
                 aria-label="썸네일 변경"
               >
                 {thumbnail ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
+                  // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={thumbnail}
                     alt="플랜 썸네일"
@@ -172,15 +192,16 @@ export function PlanSettingsView() {
                 onStartDateChange={setStartDate}
                 endDate={endDate}
                 onEndDateChange={setEndDate}
+                planType={planType === "MEETING" ? "club" : undefined}
               />
 
               <div className="mt-auto flex gap-3 pt-4">
                 <button
                   type="button"
-                  onClick={() => setDeleteConfirmOpen(true)}
-                  className="flex h-[52px] flex-1 items-center justify-center rounded-[14px] bg-[#da4346] text-[16px] font-medium text-white transition hover:brightness-95"
+                  onClick={handleBackToPlanDetail}
+                  className="flex h-[52px] flex-1 items-center justify-center rounded-[14px] bg-[#f3f4f6] text-[16px] font-medium text-[#101828] transition hover:brightness-95"
                 >
-                  삭제
+                  취소
                 </button>
                 <button
                   type="button"
@@ -191,6 +212,20 @@ export function PlanSettingsView() {
                   {saving ? "저장 중..." : "확인"}
                 </button>
               </div>
+
+              <section className="border-t border-[#f3f4f6] pt-5">
+                <h2 className="text-[15px] font-semibold text-[#101828]">방 관리</h2>
+                <p className="mt-1 text-[13px] leading-[20px] text-[#6a7282]">
+                  방을 삭제하면 멤버, 지출, 예산 기록이 모두 삭제되며 복구할 수 없습니다.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setDeleteConfirmOpen(true)}
+                  className="mt-3 flex h-[48px] w-full items-center justify-center rounded-[14px] border border-[#da4346] text-[15px] font-medium text-[#da4346] transition hover:bg-[#fff1f1]"
+                >
+                  방 삭제
+                </button>
+              </section>
             </div>
           )}
         </main>
@@ -198,9 +233,9 @@ export function PlanSettingsView() {
 
       <ConfirmDialog
         open={deleteConfirmOpen}
-        title="플랜을 삭제하시겠습니까?"
-        description={`플랜을 삭제하면 모든 지출 기록과\n데이터가 영구적으로 삭제됩니다.`}
-        confirmLabel="삭제"
+        title="방을 삭제하시겠어요?"
+        description="방을 삭제하면 멤버, 지출, 예산 기록이 모두 삭제되며 복구할 수 없습니다."
+        confirmLabel="방 삭제"
         confirmVariant="danger"
         cancelLabel="취소"
         onConfirm={handleDelete}

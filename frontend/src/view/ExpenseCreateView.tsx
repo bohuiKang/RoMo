@@ -77,14 +77,6 @@ function toNumberAmount(totalAmount: ExpenseFormState["totalAmount"]) {
   return parseAmountInput(totalAmount);
 }
 
-
-function toPayloadCategory(category: ExpenseCategoryUiValue): ExpenseCategory {
-  return category;
-}
-
-
-
-
 export function ExpenseCreateView() {
   const router = useRouter();
   const params = useParams<{ planId: string }>();
@@ -395,7 +387,7 @@ export function ExpenseCreateView() {
 
   const handleCategoryChange = (nextCategory: ExpenseCategoryUiValue) => {
     setSelectedCategoryUi(nextCategory);
-    setForm((prev) => ({ ...prev, category: toPayloadCategory(nextCategory) }));
+    setForm((prev) => ({ ...prev, category: nextCategory }));
   };
 
   const handleTotalAmountChange = (value: string) => {

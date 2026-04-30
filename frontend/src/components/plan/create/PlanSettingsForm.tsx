@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Info } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { formatAmountInput, onlyDigits } from "@/lib/numberFormat";
@@ -40,6 +41,8 @@ export function PlanSettingsForm({
   allowLinkAccess,
   onAllowLinkAccessChange,
 }: PlanSettingsFormProps) {
+  const [showBudgetInfoTooltip, setShowBudgetInfoTooltip] = useState(false);
+
   return (
     <Card className="overflow-hidden shadow-none">
       <PlanSettingRow
@@ -56,9 +59,26 @@ export function PlanSettingsForm({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 <span className="text-sm font-medium text-foreground">예산 설정</span>
-                <span title="공금 예산은 개인 소비 예산과 별도로 관리됩니다.">
-                  <Info className="size-3.5 text-muted" />
-                </span>
+                <div className="relative flex items-center">
+                  <button
+                    type="button"
+                    onMouseEnter={() => setShowBudgetInfoTooltip(true)}
+                    onMouseLeave={() => setShowBudgetInfoTooltip(false)}
+                    onClick={() => setShowBudgetInfoTooltip((prev) => !prev)}
+                    className="flex items-center text-muted"
+                    aria-label="예산 설정 안내"
+                  >
+                    <Info className="size-3.5" />
+                  </button>
+                  {showBudgetInfoTooltip && (
+                    <div className="absolute left-0 top-6 z-10 w-56 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
+                      <p className="leading-relaxed opacity-90">
+                        공금 예산은 개인 소비 예산과 별도로 관리됩니다.
+                      </p>
+                      <div className="absolute -top-1 left-1.5 size-2 rotate-45 bg-[#364153]" />
+                    </div>
+                  )}
+                </div>
               </div>
               <button
                 type="button"

@@ -173,7 +173,7 @@ export function updatePlanPublicEditAllowed(planId: number, isPublicEditAllowed:
 }
 
 export function deletePlan(planId: number) {
-  return apiRequest<void>(`/api/admin/plans/${planId}`, {
+  return apiRequest<void>(`/api/plans/${planId}`, {
     method: "DELETE",
   });
 }
@@ -228,4 +228,3 @@ export function deleteTempMember(planId: number, memberId: number) {
     method: "DELETE",
   });
 }
-

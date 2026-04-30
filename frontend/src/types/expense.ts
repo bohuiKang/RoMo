@@ -9,7 +9,8 @@ export type ExpenseCategory =
   | "LODGING"
   | "SHOPPING"
   | "ATTRACTION"
-  | "OTHER";
+  | "OTHER"
+  | "AVIATION";
 
 /**
  * 통화 단위입니다.

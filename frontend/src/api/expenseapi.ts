@@ -23,6 +23,10 @@ export interface ExpenseSettlementMemberSummary {
   paidAmount: number;
   usedAmount: number;
   balanceAmount: number;
+  memberType?: "REAL" | "TEMP" | string | null;
+  memberStatus?: "ACTIVE" | "LEFT" | "REMOVED" | string | null;
+  bankName?: string | null;
+  accountNumber?: string | null;
 }
 
 export interface ExpenseSettlementTransfer {
@@ -33,6 +37,10 @@ export interface ExpenseSettlementTransfer {
   toNickname: string;
   toProfileImageUrl: string | null;
   amount: number;
+  toMemberType?: "REAL" | "TEMP" | string | null;
+  toMemberStatus?: "ACTIVE" | "LEFT" | "REMOVED" | string | null;
+  toBankName?: string | null;
+  toAccountNumber?: string | null;
 }
 
 export interface ExpenseSettlementPreviewResponse {

@@ -528,11 +528,14 @@ class ExpenseServiceTest {
                 .thenReturn(List.of(expense));
         when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
 
+        ExpenseSettlementRequest request = settlementRequest(LocalDate.of(2026, 4, 1));
+        ReflectionTestUtils.setField(request, "settlementType", ExpenseSettlementType.FINAL);
+
         ExpenseSettlementCompleteResponse response = ReflectionTestUtils.invokeMethod(
                 service,
                 "completeSettlementInternal",
                 1L,
-                settlementRequest(LocalDate.of(2026, 4, 1))
+                request
         );
 
         assertThat(expense.isSettled()).isTrue();
@@ -593,9 +596,8 @@ class ExpenseServiceTest {
         Plan closedPlan = plan();
         closedPlan.changeStatus(PlanStatus.CLOSED);
 
-        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
-                .thenReturn(List.of(expense));
         when(planRepository.findById(1L)).thenReturn(Optional.of(closedPlan));
+        when(memberRepository.existsByPlanIdAndUserIdAndStatus(1L, 10L, MemberStatus.ACTIVE)).thenReturn(true);
 
         assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
                 service,
@@ -652,6 +654,7 @@ class ExpenseServiceTest {
             constructor.setAccessible(true);
             ExpenseSettlementRequest request = constructor.newInstance();
             ReflectionTestUtils.setField(request, "expenseDates", List.of(dates));
+            ReflectionTestUtils.setField(request, "settlementType", ExpenseSettlementType.MID);
             return request;
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);

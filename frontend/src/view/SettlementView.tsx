@@ -834,15 +834,31 @@ export function SettlementView() {
                 variant="outline"
                 className="w-full h-12 rounded-[14px] bg-[#f3f4f6] border-none text-[#364153] hover:bg-[#e5e7eb] font-semibold"
                 onClick={() => {
+                  // my-copy는 previewData 의존을 줄이고 myMemberId/hasOutgoingTransfers 우선 검증
+                  if (selectionAction.type === "my-copy") {
+                    if (myMemberId === null) {
+                      setSelectionAction(null);
+                      triggerToast("내 송금 정보를 확인 중입니다. 잠시 후 다시 시도해주세요.");
+                      return;
+                    }
+                    if (!hasOutgoingTransfers) {
+                      setSelectionAction(null);
+                      triggerToast("보낼 송금 정보가 없습니다.");
+                      return;
+                    }
+                    void handleCopyMyTransfers(myTransfers);
+                    setSelectionAction(null);
+                    return;
+                  }
+
+                  // all-copy / all-share 경로는 previewData 필수
                   if (!previewData) {
                     setSelectionAction(null);
                     triggerToast("정산 정보를 찾을 수 없습니다. 다시 시도해주세요.");
                     return;
                   }
 
-                  if (selectionAction.type === "my-copy") {
-                    void handleCopyMyTransfers(myTransfers);
-                  } else if (selectionAction.type === "all-copy") {
+                  if (selectionAction.type === "all-copy") {
                     void handleCopyAllTransfers(previewData.transfers);
                   } else if (selectionAction.type === "all-share") {
                     void handleShareAllTransfers(previewData.transfers);
@@ -855,15 +871,31 @@ export function SettlementView() {
               <Button
                 className="w-full h-12 rounded-[14px] bg-[#55d2c3] text-white font-semibold"
                 onClick={() => {
+                  // my-copy는 previewData 의존을 줄이고 myMemberId/hasOutgoingTransfers 우선 검증
+                  if (selectionAction.type === "my-copy") {
+                    if (myMemberId === null) {
+                      setSelectionAction(null);
+                      triggerToast("내 송금 정보를 확인 중입니다. 잠시 후 다시 시도해주세요.");
+                      return;
+                    }
+                    if (!hasOutgoingTransfers) {
+                      setSelectionAction(null);
+                      triggerToast("보낼 송금 정보가 없습니다.");
+                      return;
+                    }
+                    handleRequestAccountAction({ type: "copy-my-transfers" });
+                    setSelectionAction(null);
+                    return;
+                  }
+
+                  // all-copy / all-share 경로는 previewData 필수
                   if (!previewData) {
                     setSelectionAction(null);
                     triggerToast("정산 정보를 찾을 수 없습니다. 다시 시도해주세요.");
                     return;
                   }
 
-                  if (selectionAction.type === "my-copy") {
-                    handleRequestAccountAction({ type: "copy-my-transfers" });
-                  } else if (selectionAction.type === "all-copy") {
+                  if (selectionAction.type === "all-copy") {
                     handleRequestAccountAction({ type: "copy-all-transfers" });
                   } else if (selectionAction.type === "all-share") {
                     handleRequestAccountAction({ type: "share-all-transfers" });

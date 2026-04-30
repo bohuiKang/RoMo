@@ -429,11 +429,15 @@ public class ExpenseService {
      */
     public ExpenseSettlementPreviewResponse calculateSettlement(Long planId, ExpenseSettlementRequest request, Long userId) {
         validatePlanAccess(planId, userId);
+        Plan plan = planRepository.findById(planId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 플랜입니다."));
+        validatePlanNotClosed(plan);
         return calculateSettlementInternal(planId, request);
     }
 
     public ExpenseSettlementPreviewResponse calculateSettlement(Long planId, ExpenseSettlementRequest request, String inviteToken) {
-        validateInviteTokenAccess(planId, inviteToken);
+        Plan plan = validateInviteTokenAccess(planId, inviteToken);
+        validatePlanNotClosed(plan);
         return calculateSettlementInternal(planId, request);
     }
 
@@ -453,6 +457,9 @@ public class ExpenseService {
     @Transactional
     public ExpenseSettlementCompleteResponse completeSettlement(Long planId, ExpenseSettlementRequest request, Long userId) {
         validatePlanAccess(planId, userId);
+        Plan plan = planRepository.findById(planId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 플랜입니다."));
+        validatePlanNotClosed(plan);
         return completeSettlementInternal(planId, request);
     }
 

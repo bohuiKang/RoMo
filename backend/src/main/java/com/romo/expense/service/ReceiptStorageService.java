@@ -116,14 +116,19 @@ public class ReceiptStorageService {
             return null;
         }
 
-        validateS3Ready();
-
         String key = extractKey(receiptUrlOrKey);
         if (!StringUtils.hasText(key)) {
-            return null;
+            return receiptUrlOrKey;
         }
 
-        return createPresignedUrl(key);
+        try {
+            validateS3Ready();
+            return createPresignedUrl(key);
+        } catch (IllegalStateException ex) {
+            // S3 환경이 준비되지 않은 로컬/개발 환경에서는 presigned URL 생성 대신
+            // 원본 URL/키를 그대로 반환하여 서비스 전체 500 에러를 방지합니다.
+            return receiptUrlOrKey;
+        }
     }
 
     private void validateS3Ready() {

@@ -574,6 +574,40 @@ class ExpenseServiceTest {
         verify(planRepository, never()).findById(1L);
     }
 
+    @Test
+    void completeSettlementThrowsWhenPlanIsClosed() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        Expense expense = expense(LocalDate.of(2026, 4, 1), 10000);
+        Plan closedPlan = plan();
+        closedPlan.changeStatus(PlanStatus.CLOSED);
+
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(expense));
+        when(planRepository.findById(1L)).thenReturn(Optional.of(closedPlan));
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                service,
+                "completeSettlement",
+                1L,
+                settlementRequest(LocalDate.of(2026, 4, 1)),
+                10L
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PLAN_CLOSED);
+    }
+
     private Expense expense() {
         return Expense.builder()
                 .title("expense")

@@ -47,6 +47,7 @@ public class PlanService {
 
     private static final Logger log = LoggerFactory.getLogger(PlanService.class);
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final int MAX_ACTIVE_MEMBERS = 10;
 
     private final PlanRepository planRepository;
     private final MemberRepository memberRepository;
@@ -360,6 +361,11 @@ public class PlanService {
     private void validateUnifiedPlanRequest(UnifiedPlanCreateRequest request) {
         if (request == null || request.getPlan() == null) {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+
+        int additionalMemberCount = request.getMembers() == null ? 0 : request.getMembers().size();
+        if (additionalMemberCount + 1 > MAX_ACTIVE_MEMBERS) {
+            throw new CustomException(ErrorCode.MEMBER_LIMIT_EXCEEDED);
         }
 
         // 공동 예산 기능을 껐다면 예산 총합 검증 패스

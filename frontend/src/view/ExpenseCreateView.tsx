@@ -77,11 +77,6 @@ function toNumberAmount(totalAmount: ExpenseFormState["totalAmount"]) {
   return parseAmountInput(totalAmount);
 }
 
-
-
-
-
-
 export function ExpenseCreateView() {
   const router = useRouter();
   const params = useParams<{ planId: string }>();

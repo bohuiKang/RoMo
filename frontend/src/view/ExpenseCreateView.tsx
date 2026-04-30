@@ -451,8 +451,24 @@ export function ExpenseCreateView() {
         !currentItemIds.every((id) => prevGlobalIds.includes(id));
 
       if (isCustomized) {
-        // 개별 설정된 품목은 그대로 유지
-        return item;
+        // 개별 설정된 품목은 그대로 유지하되, 전체 참여자에서 빠진 사람은 제외
+        const nextItemIds = currentItemIds.filter((id) => nextSelectedIds.includes(id));
+        if (nextItemIds.length === currentItemIds.length) {
+          return item;
+        }
+
+        const finalItemIds = nextItemIds.length > 0 ? nextItemIds : nextSelectedIds;
+        const split = splitAmount(parseAmountInput(item.totalPrice), finalItemIds);
+        const nextAmounts: Record<number, string> = {};
+        split.forEach((splitItem) => {
+          nextAmounts[splitItem.memberId] = String(splitItem.amount);
+        });
+
+        return {
+          ...item,
+          participantMemberIds: finalItemIds,
+          participantAmounts: item.isParticipantAmountOpen ? nextAmounts : {},
+        };
       }
 
       const split = splitAmount(parseAmountInput(item.totalPrice), nextSelectedIds);
@@ -517,22 +533,12 @@ export function ExpenseCreateView() {
       | "isEditingMeta",
     value: string | number | "" | number[] | Record<number, string> | boolean,
   ) => {
-    let nextGlobalParticipantIds = selectedParticipantIds;
-    if (field === "participantMemberIds") {
-      const newIds = value as number[];
-      const missingIds = newIds.filter(id => !selectedParticipantIds.includes(id));
-      if (missingIds.length > 0) {
-        nextGlobalParticipantIds = [...selectedParticipantIds, ...missingIds];
-        setSelectedParticipantIds(nextGlobalParticipantIds);
-      }
-    }
-
     const nextItems = form.items.map((item, itemIndex) => {
       if (itemIndex !== index) return item;
 
       // 세부 금액 보기가 열릴 때 기본 1/n 적용
       if (field === "isParticipantAmountOpen" && value === true) {
-        const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
+        const itemMemberIds = item.participantMemberIds ?? selectedParticipantIds;
         const split = splitAmount(parseAmountInput(item.totalPrice), itemMemberIds);
         const nextAmounts: Record<number, string> = {};
         split.forEach((splitItem) => { nextAmounts[splitItem.memberId] = String(splitItem.amount); });
@@ -556,7 +562,7 @@ export function ExpenseCreateView() {
       return { ...item, [field]: value };
     });
 
-    updateDistribution(form.totalAmount, selectedPayerIds, nextGlobalParticipantIds, payerAmounts, nextItems);
+    updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, payerAmounts, nextItems);
   };
 
   const handleReceiptFileSelected = async (file: File | null) => {

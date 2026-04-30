@@ -183,7 +183,9 @@ export function ExpenseItemEditor({
               </div>
 
               <div className="flex flex-wrap gap-2">
-                {members.map((member) => {
+                {members
+                  .filter((member) => defaultParticipantIds.includes(member.memberId))
+                  .map((member) => {
                   const isSelected = selectedMemberIds.includes(member.memberId);
                   return (
                     <button

@@ -429,7 +429,8 @@ class ExpenseServiceTest {
                 "buildSettlementPreview",
                 1L,
                 List.of(LocalDate.of(2026, 4, 1)),
-                List.of(targetExpense)
+                List.of(targetExpense),
+                true
         );
 
         assertThat(response.getTransfers()).isEmpty();
@@ -444,6 +445,62 @@ class ExpenseServiceTest {
                         tuple(1L, new BigDecimal("20000.00"), BigDecimal.valueOf(20000), new BigDecimal("0.00")),
                         tuple(2L, new BigDecimal("20000.00"), BigDecimal.valueOf(20000), new BigDecimal("0.00"))
                 );
+    }
+
+    @Test
+    void buildSettlementPreviewHidesAccountInfoWhenIncludeAccountInfoIsFalse() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                null,
+                memberRepository,
+                userRepository,
+                null,
+                null,
+                null,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+
+        Expense targetExpense = expense(LocalDate.of(2026, 4, 1), 40000);
+        targetExpense.getPayers().add(payer(targetExpense, 1L, 40000));
+        targetExpense.getParticipants().add(participant(targetExpense, 2L, 40000));
+
+        Member member1 = member(1L, 10L);
+        Member member2 = member(2L, 20L);
+        User user1 = user(10L, "A");
+        user1.updateAccountInfo("BankA", "111");
+        User user2 = user(20L, "B");
+        user2.updateAccountInfo("BankB", "222");
+
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(targetExpense));
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L)).thenReturn(List.of());
+        when(memberRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(member1, member2));
+        when(userRepository.findAllById(Set.of(10L, 20L))).thenReturn(List.of(user1, user2));
+
+        // includeAccountInfo = false (초대 토큰 경로 상황)
+        ExpenseSettlementPreviewResponse response = ReflectionTestUtils.invokeMethod(
+                service,
+                "buildSettlementPreview",
+                1L,
+                List.of(LocalDate.of(2026, 4, 1)),
+                List.of(targetExpense),
+                false
+        );
+
+        // MemberSummary 확인
+        assertThat(response.getMemberSummaries()).allSatisfy(summary -> {
+            assertThat(summary.getBankName()).isNull();
+            assertThat(summary.getAccountNumber()).isNull();
+        });
+
+        // Transfer 확인
+        assertThat(response.getTransfers()).allSatisfy(transfer -> {
+            assertThat(transfer.getToBankName()).isNull();
+            assertThat(transfer.getToAccountNumber()).isNull();
+        });
     }
 
     @Test

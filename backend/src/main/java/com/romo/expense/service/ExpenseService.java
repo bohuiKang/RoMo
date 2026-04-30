@@ -450,22 +450,22 @@ public class ExpenseService {
         Plan plan = planRepository.findById(planId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 플랜입니다."));
         validatePlanNotClosed(plan);
-        return calculateSettlementInternal(planId, request);
+        return calculateSettlementInternal(planId, request, true);
     }
 
     public ExpenseSettlementPreviewResponse calculateSettlement(Long planId, ExpenseSettlementRequest request, String inviteToken) {
         Plan plan = validateInviteTokenAccess(planId, inviteToken);
         validatePlanNotClosed(plan);
-        return calculateSettlementInternal(planId, request);
+        return calculateSettlementInternal(planId, request, false);
     }
 
-    private ExpenseSettlementPreviewResponse calculateSettlementInternal(Long planId, ExpenseSettlementRequest request) {
+    private ExpenseSettlementPreviewResponse calculateSettlementInternal(Long planId, ExpenseSettlementRequest request, boolean includeAccountInfo) {
         List<Expense> targetExpenses = getUnsettledSharedExpensesByDates(planId, request.getExpenseDates());
         if (targetExpenses.isEmpty()) {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
 
-        return buildSettlementPreview(planId, request.getExpenseDates(), targetExpenses);
+        return buildSettlementPreview(planId, request.getExpenseDates(), targetExpenses, includeAccountInfo);
     }
 
     /**
@@ -755,6 +755,11 @@ public class ExpenseService {
                 .toList();
     }
 
+    /**
+     * [플랜 접근 권한 검증]
+     * 플랜 소유자이거나 활성화된 멤버인 경우에만 접근을 허용합니다.
+     * 이 검증을 통과한 사용자에게만 정산 결과(수취인 계좌 정보 포함)가 노출됩니다.
+     */
     private void validatePlanAccess(Long planId, Long userId) {
         Plan plan = planRepository.findById(planId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 플랜입니다."));
@@ -934,7 +939,7 @@ public class ExpenseService {
      * [정산 미리보기 응답 생성]
      * 멤버별 결제/부담 금액과 송금 결과를 계산해 미리보기 응답으로 변환
      */
-    private ExpenseSettlementPreviewResponse buildSettlementPreview(Long planId, List<LocalDate> expenseDates, List<Expense> targetExpenses) {
+    private ExpenseSettlementPreviewResponse buildSettlementPreview(Long planId, List<LocalDate> expenseDates, List<Expense> targetExpenses, boolean includeAccountInfo) {
         Map<Long, BigDecimal> paidAmounts = new HashMap<>();
         Map<Long, BigDecimal> usedAmounts = new HashMap<>();
 
@@ -1038,8 +1043,8 @@ public class ExpenseService {
                                 .paidAmount(paidAmount)
                                 .usedAmount(usedAmount)
                                 .balanceAmount(paidAmount.subtract(usedAmount))
-                                .memberType(MemberType.REAL)
-                                .memberStatus(MemberStatus.ACTIVE)
+                                .memberType(null)
+                                .memberStatus(null)
                                 .build();
                     }
 
@@ -1062,10 +1067,10 @@ public class ExpenseService {
                             .paidAmount(paidAmount)
                             .usedAmount(usedAmount)
                             .balanceAmount(paidAmount.subtract(usedAmount))
-                            .memberType(member != null ? member.getType() : MemberType.REAL)
-                            .memberStatus(member != null ? member.getStatus() : MemberStatus.ACTIVE)
-                            .bankName(user != null ? user.getBankName() : null)
-                            .accountNumber(user != null ? user.getAccountNumber() : null)
+                            .memberType(member != null && member.getType() != null ? member.getType().name() : null)
+                            .memberStatus(member != null && member.getStatus() != null ? member.getStatus().name() : null)
+                            .bankName(includeAccountInfo && user != null ? user.getBankName() : null)
+                            .accountNumber(includeAccountInfo && user != null ? user.getAccountNumber() : null)
                             .build();
                 })
                 .sorted(Comparator.comparing(ExpenseSettlementMemberSummaryDto::getMemberId))

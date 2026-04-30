@@ -9,6 +9,7 @@ import com.romo.expense.repository.ExpenseOcrRepository;
 import com.romo.expense.repository.ExpenseRepository;
 import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
+import com.romo.member.entity.MemberType;
 import com.romo.member.repository.MemberRepository;
 import com.romo.notification.service.NotificationService;
 import com.romo.plan.entity.Plan;
@@ -449,22 +450,22 @@ public class ExpenseService {
         Plan plan = planRepository.findById(planId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 플랜입니다."));
         validatePlanNotClosed(plan);
-        return calculateSettlementInternal(planId, request);
+        return calculateSettlementInternal(planId, request, true);
     }
 
     public ExpenseSettlementPreviewResponse calculateSettlement(Long planId, ExpenseSettlementRequest request, String inviteToken) {
         Plan plan = validateInviteTokenAccess(planId, inviteToken);
         validatePlanNotClosed(plan);
-        return calculateSettlementInternal(planId, request);
+        return calculateSettlementInternal(planId, request, false);
     }
 
-    private ExpenseSettlementPreviewResponse calculateSettlementInternal(Long planId, ExpenseSettlementRequest request) {
+    private ExpenseSettlementPreviewResponse calculateSettlementInternal(Long planId, ExpenseSettlementRequest request, boolean includeAccountInfo) {
         List<Expense> targetExpenses = getUnsettledSharedExpensesByDates(planId, request.getExpenseDates());
         if (targetExpenses.isEmpty()) {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
 
-        return buildSettlementPreview(planId, request.getExpenseDates(), targetExpenses);
+        return buildSettlementPreview(planId, request.getExpenseDates(), targetExpenses, includeAccountInfo);
     }
 
     /**
@@ -754,6 +755,11 @@ public class ExpenseService {
                 .toList();
     }
 
+    /**
+     * [플랜 접근 권한 검증]
+     * 플랜 소유자이거나 활성화된 멤버인 경우에만 접근을 허용합니다.
+     * 이 검증을 통과한 사용자에게만 정산 결과(수취인 계좌 정보 포함)가 노출됩니다.
+     */
     private void validatePlanAccess(Long planId, Long userId) {
         Plan plan = planRepository.findById(planId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 플랜입니다."));
@@ -933,7 +939,7 @@ public class ExpenseService {
      * [정산 미리보기 응답 생성]
      * 멤버별 결제/부담 금액과 송금 결과를 계산해 미리보기 응답으로 변환
      */
-    private ExpenseSettlementPreviewResponse buildSettlementPreview(Long planId, List<LocalDate> expenseDates, List<Expense> targetExpenses) {
+    private ExpenseSettlementPreviewResponse buildSettlementPreview(Long planId, List<LocalDate> expenseDates, List<Expense> targetExpenses, boolean includeAccountInfo) {
         Map<Long, BigDecimal> paidAmounts = new HashMap<>();
         Map<Long, BigDecimal> usedAmounts = new HashMap<>();
 
@@ -1010,7 +1016,20 @@ public class ExpenseService {
 
         Set<Long> memberIds = Stream.concat(paidAmounts.keySet().stream(), usedAmounts.keySet().stream())
                 .collect(Collectors.toSet());
-        Map<Long, User> userMap = getMemberUserMap(memberIds);
+
+        // 멤버 및 유저 정보 일괄 조회 (공금 제외)
+        List<Member> members = memberRepository.findAllById(memberIds.stream()
+                .filter(id -> !PUBLIC_FUNDS_ID.equals(id))
+                .collect(Collectors.toSet()));
+        Map<Long, Member> memberMap = members.stream()
+                .collect(Collectors.toMap(Member::getId, Function.identity()));
+
+        Set<Long> userIds = members.stream()
+                .map(Member::getUserId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, User> userMap = userRepository.findAllById(userIds).stream()
+                .collect(Collectors.toMap(User::getId, Function.identity()));
 
         List<ExpenseSettlementMemberSummaryDto> memberSummaries = memberIds.stream()
                 .map(memberId -> {
@@ -1024,17 +1043,34 @@ public class ExpenseService {
                                 .paidAmount(paidAmount)
                                 .usedAmount(usedAmount)
                                 .balanceAmount(paidAmount.subtract(usedAmount))
+                                .memberType(null)
+                                .memberStatus(null)
                                 .build();
                     }
 
-                    User user = userMap.get(memberId);
+                    Member member = memberMap.get(memberId);
+                    User user = (member != null && member.getUserId() != null) ? userMap.get(member.getUserId()) : null;
+
+                    String nickname = "Unknown user";
+                    if (member != null) {
+                        if (member.getDisplayName() != null && !member.getDisplayName().isEmpty()) {
+                            nickname = member.getDisplayName();
+                        } else if (user != null) {
+                            nickname = user.getUsername();
+                        }
+                    }
+
                     return ExpenseSettlementMemberSummaryDto.builder()
                             .memberId(memberId)
-                            .nickname(user != null ? user.getUsername() : "Unknown user")
+                            .nickname(nickname)
                             .profileImageUrl(user != null ? profileImageService.getPresignedUrl(user.getProfileImageUrl()) : null)
                             .paidAmount(paidAmount)
                             .usedAmount(usedAmount)
                             .balanceAmount(paidAmount.subtract(usedAmount))
+                            .memberType(member != null && member.getType() != null ? member.getType().name() : null)
+                            .memberStatus(member != null && member.getStatus() != null ? member.getStatus().name() : null)
+                            .bankName(includeAccountInfo && user != null ? user.getBankName() : null)
+                            .accountNumber(includeAccountInfo && user != null ? user.getAccountNumber() : null)
                             .build();
                 })
                 .sorted(Comparator.comparing(ExpenseSettlementMemberSummaryDto::getMemberId))
@@ -1082,13 +1118,18 @@ public class ExpenseService {
             BigDecimal debtorBalance = debtorBalances.get(debtorIndex);
             BigDecimal transferAmount = creditorBalance.min(debtorBalance);
 
+            ExpenseSettlementMemberSummaryDto creditor = creditors.get(creditorIndex);
             transfers.add(ExpenseSettlementTransferDto.builder()
                     .fromMemberId(debtors.get(debtorIndex).getMemberId())
                     .fromNickname(debtors.get(debtorIndex).getNickname())
                     .fromProfileImageUrl(debtors.get(debtorIndex).getProfileImageUrl())
-                    .toMemberId(creditors.get(creditorIndex).getMemberId())
-                    .toNickname(creditors.get(creditorIndex).getNickname())
-                    .toProfileImageUrl(creditors.get(creditorIndex).getProfileImageUrl())
+                    .toMemberId(creditor.getMemberId())
+                    .toNickname(creditor.getNickname())
+                    .toProfileImageUrl(creditor.getProfileImageUrl())
+                    .toMemberType(creditor.getMemberType())
+                    .toMemberStatus(creditor.getMemberStatus())
+                    .toBankName(creditor.getBankName())
+                    .toAccountNumber(creditor.getAccountNumber())
                     .amount(transferAmount)
                     .build());
 

@@ -33,4 +33,16 @@ public class ExpenseSettlementMemberSummaryDto {
 
     @Schema(description = "정산 차액. 양수면 받을 금액, 음수면 보낼 금액", example = "12000")
     private BigDecimal balanceAmount;
+
+    @Schema(description = "멤버 타입 (REAL: 정식 회원, TEMP: 임시 멤버)", example = "REAL")
+    private String memberType;
+
+    @Schema(description = "멤버 상태 (ACTIVE, LEFT, REMOVED)", example = "ACTIVE")
+    private String memberStatus;
+
+    @Schema(description = "은행명. 로그인한 플랜 멤버 권한 경로에서만 제공되며, 초대 토큰 경로에서는 null입니다.", example = "신한은행")
+    private String bankName;
+
+    @Schema(description = "계좌번호. 로그인한 플랜 멤버 권한 경로에서만 제공되며, 초대 토큰 경로에서는 null입니다.", example = "110-123-456789")
+    private String accountNumber;
 }

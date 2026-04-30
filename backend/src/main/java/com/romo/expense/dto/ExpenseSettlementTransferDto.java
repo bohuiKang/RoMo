@@ -36,4 +36,16 @@ public class ExpenseSettlementTransferDto {
 
     @Schema(description = "송금 금액", example = "12000")
     private BigDecimal amount;
+
+    @Schema(description = "수취인 멤버 타입 (REAL: 정식 회원, TEMP: 임시 멤버)", example = "REAL")
+    private String toMemberType;
+
+    @Schema(description = "수취인 멤버 상태 (ACTIVE, LEFT, REMOVED)", example = "ACTIVE")
+    private String toMemberStatus;
+
+    @Schema(description = "수취인 은행명. 로그인한 플랜 멤버 권한 경로에서만 제공되며, 초대 토큰 경로에서는 null입니다.", example = "신한은행")
+    private String toBankName;
+
+    @Schema(description = "수취인 계좌번호. 로그인한 플랜 멤버 권한 경로에서만 제공되며, 초대 토큰 경로에서는 null입니다.", example = "110-123-456789")
+    private String toAccountNumber;
 }

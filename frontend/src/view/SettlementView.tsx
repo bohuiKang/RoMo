@@ -279,20 +279,58 @@ export function SettlementView() {
     }
   }, [triggerToast]);
 
+  // 정산 미리보기 관련 데이터 가공
+  const { mySummary, myTransfers, otherTransfers, hasOutgoingTransfers } = useMemo(() => {
+    if (!previewData) return { mySummary: null, myTransfers: [], otherTransfers: [], hasOutgoingTransfers: false };
+
+    const mySum = myMemberId !== null
+      ? previewData.memberSummaries.find(m => String(m.memberId) === String(myMemberId))
+      : null;
+
+    const myTrs = myMemberId !== null
+      ? previewData.transfers.filter(
+          t => String(t.fromMemberId) === String(myMemberId)
+        )
+      : [];
+
+    const otherTrs = previewData.transfers.filter(
+      t => !myTrs.includes(t)
+    );
+
+    const hasOutgoing = myTrs.length > 0;
+
+    return { mySummary: mySum, myTransfers: myTrs, otherTransfers: otherTrs, hasOutgoingTransfers: hasOutgoing };
+  }, [previewData, myMemberId]);
+
   // 계좌 포함 복사/공유 핸들러
   const handleRequestAccountAction = useCallback((action: AccountAction) => {
+    // 내 송금 정보 복사인 경우 방어 로직 추가
+    if (action?.type === "copy-my-transfers") {
+      if (myMemberId === null) {
+        triggerToast("내 송금 정보를 확인 중입니다. 잠시 후 다시 시도해주세요.");
+        return;
+      }
+      if (!hasOutgoingTransfers) {
+        triggerToast("보낼 송금 정보가 없습니다.");
+        return;
+      }
+    }
     setAccountAction(action);
-  }, []);
+  }, [myMemberId, hasOutgoingTransfers, triggerToast]);
 
   const handleConfirmAccountAction = useCallback(async () => {
     if (!previewData || !accountAction) return;
 
     try {
       const { transfers } = previewData;
-      const myTransfersOnly = transfers.filter(t => String(t.fromMemberId) === String(myMemberId));
 
       if (accountAction.type === "copy-my-transfers") {
-        const text = formatMyTransfersWithAccount(myTransfersOnly);
+        // 이미 계산된 myTransfers 재사용
+        if (myTransfers.length === 0) {
+          triggerToast("보낼 송금 정보가 없습니다.");
+          return;
+        }
+        const text = formatMyTransfersWithAccount(myTransfers);
         await copyText(text);
         triggerToast("내 송금 정보(계좌 포함)를 복사했어요.");
       } else if (accountAction.type === "copy-all-transfers") {
@@ -321,30 +359,7 @@ export function SettlementView() {
     } finally {
       setAccountAction(null);
     }
-  }, [previewData, accountAction, myMemberId, triggerToast]);
-
-  // 정산 미리보기 관련 데이터 가공
-  const { mySummary, myTransfers, otherTransfers, hasOutgoingTransfers } = useMemo(() => {
-    if (!previewData) return { mySummary: null, myTransfers: [], otherTransfers: [], hasOutgoingTransfers: false };
-
-    const mySum = myMemberId !== null
-      ? previewData.memberSummaries.find(m => String(m.memberId) === String(myMemberId))
-      : null;
-
-    const myTrs = myMemberId !== null
-      ? previewData.transfers.filter(
-          t => String(t.fromMemberId) === String(myMemberId)
-        )
-      : [];
-
-    const otherTrs = previewData.transfers.filter(
-      t => !myTrs.includes(t)
-    );
-
-    const hasOutgoing = myTrs.length > 0;
-
-    return { mySummary: mySum, myTransfers: myTrs, otherTransfers: otherTrs, hasOutgoingTransfers: hasOutgoing };
-  }, [previewData, myMemberId]);
+  }, [previewData, accountAction, myTransfers, triggerToast]);
 
   if (isLoading) {
     return (

@@ -248,10 +248,14 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     const currentPayerSum = nextPayers.reduce((sum, p) => sum + p.amount, 0);
     const finalPayers = (currentPayerSum !== totalAmount && !isPayerAmountOpen) ? splitAmount(totalAmount, nextPayerIds) : nextPayers;
 
-    // 2. 참여자 금액 계산 (사용자 요청 로직)
-    const hasItemDetails = nextItems.some(item => 
-      item.participantAmounts && Object.keys(item.participantAmounts).length > 0
-    );
+    // 2. 참여자 금액 계산: 세부 금액이 입력됐거나, 품목별 참여자가 전체와 다르면 항목 기반 계산
+    const globalIdsSorted = [...nextParticipantIds].sort((a, b) => a - b);
+    const hasItemDetails = nextItems.some((item) => {
+      if (item.participantAmounts && Object.keys(item.participantAmounts).length > 0) return true;
+      if (!item.participantMemberIds) return false;
+      const itemIdsSorted = [...item.participantMemberIds].sort((a, b) => a - b);
+      return JSON.stringify(itemIdsSorted) !== JSON.stringify(globalIdsSorted);
+    });
 
     let finalParticipants: ExpenseParticipantDto[];
 
@@ -569,15 +573,27 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 const next = selectedParticipantIds.includes(id) ? selectedParticipantIds.filter(i => i !== id) : [...selectedParticipantIds, id];
                 setSelectedParticipantIds(next);
                 
-                // 함께한 사람 설정 시 세부내역의 함께한 사람에도 반영
+                // 함께한 사람 설정 시 세부내역에도 반영.
+                // 단, 이미 품목별로 개별 설정된(전체 목록과 다른) 품목은 덮어쓰지 않습니다.
+                const prevGlobalIds = selectedParticipantIds;
                 const nextItems = form.items.map(item => {
+                  const currentItemIds = item.participantMemberIds ?? prevGlobalIds;
+                  const isCustomized =
+                    currentItemIds.length !== prevGlobalIds.length ||
+                    !currentItemIds.every(id => prevGlobalIds.includes(id));
+
+                  if (isCustomized) {
+                    // 개별 설정된 품목은 그대로 유지
+                    return item;
+                  }
+
                   const split = splitAmount(parseAmountInput(item.totalPrice), next);
                   const nextAmounts: Record<number, string> = {};
                   split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
                   return {
                     ...item,
                     participantMemberIds: next,
-                    participantAmounts: item.isParticipantAmountOpen ? nextAmounts : item.participantAmounts
+                    participantAmounts: item.isParticipantAmountOpen ? nextAmounts : {},
                   };
                 });
                 updateDistribution(form.totalAmount, selectedPayerIds, next, payerAmounts, nextItems);
@@ -616,15 +632,29 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
                 const nextItems = form.items.map((item, idx) => {
                   if (idx !== i) return item;
-                  
+
                   if (f === "isParticipantAmountOpen" && v === true) {
                     const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
                     const split = splitAmount(parseAmountInput(item.totalPrice), itemMemberIds);
                     const nextAmounts: Record<number, string> = {};
-                    split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
+                    split.forEach(s => { nextAmounts[s.memberId] = String(s.amount); });
                     return { ...item, [f]: v, participantAmounts: nextAmounts };
                   }
-                  
+
+                  // participantMemberIds 변경 시:
+                  // - 열려 있으면 새 참여자 기준 즉시 균등 재계산
+                  // - 닫혀 있으면 stale amounts 초기화
+                  if (f === "participantMemberIds") {
+                    const newIds = v as number[];
+                    if (item.isParticipantAmountOpen) {
+                      const split = splitAmount(parseAmountInput(item.totalPrice), newIds);
+                      const nextAmounts: Record<number, string> = {};
+                      split.forEach(s => { nextAmounts[s.memberId] = String(s.amount); });
+                      return { ...item, participantMemberIds: newIds, participantAmounts: nextAmounts };
+                    }
+                    return { ...item, participantMemberIds: newIds, participantAmounts: {} };
+                  }
+
                   return { ...item, [f]: v };
                 });
                 updateDistribution(form.totalAmount, selectedPayerIds, nextGlobalParticipantIds, payerAmounts, nextItems);

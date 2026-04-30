@@ -37,7 +37,7 @@ type EditableOcrDraft = {
 
 const CATEGORY_OPTIONS: { value: ExpenseCategoryUiValue; label: string }[] = [
   { value: "LODGING", label: "숙박" },
-  { value: "AIR", label: "항공" },
+  { value: "AVIATION", label: "항공" },
   { value: "TRANSPORT", label: "교통" },
   { value: "ATTRACTION", label: "관광" },
   { value: "FOOD", label: "식비" },

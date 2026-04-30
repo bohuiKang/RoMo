@@ -11,7 +11,7 @@ import type { ExpenseCategory } from "@/types/expense";
 
 const EXPENSE_CATEGORY_OPTIONS = [
   { value: "LODGING", label: "숙박", icon: BedDouble },
-  { value: "AIR", label: "항공", icon: Plane },
+  { value: "AVIATION", label: "항공", icon: Plane },
   { value: "TRANSPORT", label: "교통", icon: Car },
   { value: "ATTRACTION", label: "관광", icon: MapPinned },
   { value: "FOOD", label: "식비", icon: Utensils },
@@ -19,7 +19,7 @@ const EXPENSE_CATEGORY_OPTIONS = [
   { value: "OTHER", label: "기타", icon: MoreHorizontal },
 ] as const;
 
-export type ExpenseCategoryUiValue = ExpenseCategory | "AIR";
+export type ExpenseCategoryUiValue = ExpenseCategory;
 
 type CategorySelectorProps = {
   value: ExpenseCategoryUiValue | "";

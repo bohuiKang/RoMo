@@ -83,10 +83,7 @@ export function AccountSettingsView() {
       const uploadedValue = await uploadProfileImage(fileToUpload);
       if (seq !== compressionSeqRef.current) return;
       if (previousBlobUrl) URL.revokeObjectURL(previousBlobUrl);
-      URL.revokeObjectURL(localUrl);
-      blobUrlRef.current = null;
       setProfileImageUrl(uploadedValue);
-      setPreviewUrl(uploadedValue);
     } catch (error) {
       if (seq !== compressionSeqRef.current) return;
       URL.revokeObjectURL(localUrl);

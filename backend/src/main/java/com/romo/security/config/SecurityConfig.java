@@ -99,6 +99,9 @@ public class SecurityConfig {
                         "/api/expense/*",
                         "/api/expense/plan/*").permitAll()
                 
+                // 문의 등록은 비회원도 가능하도록 허용
+                .requestMatchers(HttpMethod.POST, "/api/inquiry").permitAll()
+                
                 // 그 외 모든 요청은 인증 필요
                 .anyRequest().authenticated())
 

@@ -40,3 +40,9 @@ export function uploadProfileImage(file: File) {
     body: formData,
   });
 }
+
+export function deleteMyAccount() {
+  return apiRequest<void>("/api/users/me", {
+    method: "DELETE",
+  });
+}

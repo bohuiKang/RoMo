@@ -85,13 +85,17 @@ export function LoginView() {
     <div className="min-h-dvh bg-background text-[#101828]">
       <div className="mx-auto flex min-h-dvh w-full max-w-[var(--app-max-width)] flex-col bg-background">
         <header className="flex h-[65px] shrink-0 items-center px-5">
-          <Link
-            href="/"
+          <button
+            type="button"
+            onClick={() => {
+              // 로그인 화면의 뒤로가기는 브라우저 히스토리를 따릅니다.
+              router.back();
+            }}
             aria-label="이전 화면으로 이동"
             className="flex size-8 items-center justify-center text-[#364153]"
           >
             <ArrowLeft className="size-5" />
-          </Link>
+          </button>
         </header>
 
         <main className="flex flex-col gap-[26px] px-[21px] pb-10">

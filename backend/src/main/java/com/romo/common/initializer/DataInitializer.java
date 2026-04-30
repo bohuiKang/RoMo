@@ -62,8 +62,6 @@ public class DataInitializer implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        // 1. 관리자 계정 생성
-        initializeUser(adminEmail, adminPassword, adminUsername, User.Role.ROLE_ADMIN, "관리자");
  
         // 2. 로그인용 테스트 사용자 계정 생성
         User testUser = initializeUser(testUserEmail, testUserPassword, testUserUsername, User.Role.ROLE_USER, "테스트");

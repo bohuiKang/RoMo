@@ -223,7 +223,7 @@ function mapItemParticipants(item: ExpenseFormState["items"][number]) {
         const rawAmount = item.participantAmounts?.[memberId];
         const trimmedAmount = typeof rawAmount === "string" ? rawAmount.trim() : "";
         if (!trimmedAmount) return null;
-        return { memberId, amount: Number(trimmedAmount) };
+        return { memberId, amount: parseAmountInput(trimmedAmount) };
       })
       .filter((p): p is { memberId: number; amount: number } => p !== null);
     return participants.length > 0 ? participants : undefined;

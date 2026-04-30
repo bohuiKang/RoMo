@@ -246,7 +246,7 @@ export function SettlementView() {
     try {
       const text = formatMyTransfersWithoutAccount(myTransfers);
       await copyText(text);
-      triggerToast("내 송금 정보를 복사했어요.");
+      triggerToast("보낼 송금 정보를 복사했어요.");
     } catch {
       triggerToast("복사에 실패했어요. 다시 시도해주세요.");
     }
@@ -307,7 +307,7 @@ export function SettlementView() {
     // 내 송금 정보 복사인 경우 방어 로직 추가
     if (action?.type === "copy-my-transfers") {
       if (myMemberId === null) {
-        triggerToast("내 송금 정보를 확인 중입니다. 잠시 후 다시 시도해주세요.");
+        triggerToast("보낼 송금 정보를 확인 중입니다. 잠시 후 다시 시도해주세요.");
         return;
       }
       if (!hasOutgoingTransfers) {
@@ -332,7 +332,7 @@ export function SettlementView() {
         }
         const text = formatMyTransfersWithAccount(myTransfers);
         await copyText(text);
-        triggerToast("내 송금 정보(계좌 포함)를 복사했어요.");
+        triggerToast("보낼 송금 정보(계좌 포함)를 복사했어요.");
       } else if (accountAction.type === "copy-all-transfers") {
         const text = formatAllTransfersWithAccount(transfers);
         await copyText(text);
@@ -711,26 +711,28 @@ export function SettlementView() {
 
                 {/* 복사/공유 버튼 영역 */}
                 <div className="mt-4 space-y-4 px-1">
-                  <div className="flex flex-col gap-2">
-                    <Button
-                      variant="outline"
-                      className="h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
-                      onClick={() => void handleCopyMyTransfers(myTransfers)}
-                      disabled={!hasOutgoingTransfers}
-                      leftIcon={<Copy size={14} />}
-                    >
-                      내 송금 정보 전체 복사
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="h-11 rounded-[12px] text-[13px] font-medium border-[#55d2c3] text-[#22998d] bg-[#55d2c3]/5"
-                      onClick={() => handleRequestAccountAction({ type: "copy-my-transfers" })}
-                      disabled={!hasOutgoingTransfers}
-                      leftIcon={<Copy size={14} />}
-                    >
-                      내 송금 정보 계좌 포함 복사
-                    </Button>
-                  </div>
+                  {hasOutgoingTransfers && (
+                    <div className="flex flex-col gap-2">
+                      <Button
+                        variant="outline"
+                        className="h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
+                        onClick={() => void handleCopyMyTransfers(myTransfers)}
+                        disabled={!hasOutgoingTransfers}
+                        leftIcon={<Copy size={14} />}
+                      >
+                        보낼 송금 정보 복사
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className="h-11 rounded-[12px] text-[13px] font-medium border-[#55d2c3] text-[#22998d] bg-[#55d2c3]/5"
+                        onClick={() => handleRequestAccountAction({ type: "copy-my-transfers" })}
+                        disabled={!hasOutgoingTransfers}
+                        leftIcon={<Copy size={14} />}
+                      >
+                        보낼 송금 정보 계좌 포함 복사
+                      </Button>
+                    </div>
+                  )}
 
                   <div className="space-y-2 pt-2 border-t border-[#f3f4f6]">
                     <div className="flex gap-2">

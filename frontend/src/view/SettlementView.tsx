@@ -67,6 +67,14 @@ export function SettlementView() {
     | null;
   const [accountAction, setAccountAction] = useState<AccountAction>(null);
 
+  // 복사/공유 방식 선택 액션 상태
+  type SelectionAction =
+    | { type: "my-copy" }
+    | { type: "all-copy" }
+    | { type: "all-share" }
+    | null;
+  const [selectionAction, setSelectionAction] = useState<SelectionAction>(null);
+
   // 현재 플랜에서의 내 멤버 ID (userId와 매칭하여 식별)
   const [myMemberId, setMyMemberId] = useState<number | null>(null);
 
@@ -712,26 +720,14 @@ export function SettlementView() {
                 {/* 복사/공유 버튼 영역 */}
                 <div className="mt-4 space-y-4 px-1">
                   {hasOutgoingTransfers && (
-                    <div className="flex flex-col gap-2">
-                      <Button
-                        variant="outline"
-                        className="h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
-                        onClick={() => void handleCopyMyTransfers(myTransfers)}
-                        disabled={!hasOutgoingTransfers}
-                        leftIcon={<Copy size={14} />}
-                      >
-                        보낼 송금 정보 복사
-                      </Button>
-                      <Button
-                        variant="outline"
-                        className="h-11 rounded-[12px] text-[13px] font-medium border-[#55d2c3] text-[#22998d] bg-[#55d2c3]/5"
-                        onClick={() => handleRequestAccountAction({ type: "copy-my-transfers" })}
-                        disabled={!hasOutgoingTransfers}
-                        leftIcon={<Copy size={14} />}
-                      >
-                        보낼 송금 정보 계좌 포함 복사
-                      </Button>
-                    </div>
+                    <Button
+                      variant="outline"
+                      className="w-full h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
+                      onClick={() => setSelectionAction({ type: "my-copy" })}
+                      leftIcon={<Copy size={14} />}
+                    >
+                      보낼 정보 복사
+                    </Button>
                   )}
 
                   <div className="space-y-2 pt-2 border-t border-[#f3f4f6]">
@@ -739,40 +735,20 @@ export function SettlementView() {
                       <Button
                         variant="outline"
                         className="flex-1 h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
-                        onClick={() => void handleCopyAllTransfers(previewData.transfers)}
+                        onClick={() => setSelectionAction({ type: "all-copy" })}
                         disabled={previewData.transfers.length === 0}
                         leftIcon={<Copy size={14} />}
                       >
-                        전체 복사
+                        전체 정산 결과 복사
                       </Button>
                       <Button
                         variant="outline"
                         className="flex-1 h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
-                        onClick={() => void handleShareAllTransfers(previewData.transfers)}
+                        onClick={() => setSelectionAction({ type: "all-share" })}
                         disabled={previewData.transfers.length === 0}
                         leftIcon={<Share2 size={14} />}
                       >
-                        전체 공유
-                      </Button>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        className="flex-1 h-11 rounded-[12px] text-[13px] font-medium border-[#55d2c3] text-[#22998d] bg-[#55d2c3]/5"
-                        onClick={() => handleRequestAccountAction({ type: "copy-all-transfers" })}
-                        disabled={previewData.transfers.length === 0}
-                        leftIcon={<Copy size={14} />}
-                      >
-                        전체 계좌 포함 복사
-                      </Button>
-                      <Button
-                        variant="outline"
-                        className="flex-1 h-11 rounded-[12px] text-[13px] font-medium border-[#55d2c3] text-[#22998d] bg-[#55d2c3]/5"
-                        onClick={() => handleRequestAccountAction({ type: "share-all-transfers" })}
-                        disabled={previewData.transfers.length === 0}
-                        leftIcon={<Share2 size={14} />}
-                      >
-                        전체 계좌 포함 공유
+                        전체 정산 결과 공유
                       </Button>
                     </div>
                   </div>
@@ -835,6 +811,71 @@ export function SettlementView() {
         onConfirm={() => void handleConfirmAccountAction()}
         onCancel={() => setAccountAction(null)}
       />
+
+      {/* 복사/공유 방식 선택 다이얼로그 */}
+      {selectionAction && (
+        <>
+          <div
+            className="fixed inset-0 z-[70] bg-black/50 transition-opacity duration-200"
+            onClick={() => setSelectionAction(null)}
+            aria-hidden="true"
+          />
+          <div className="fixed left-1/2 top-1/2 z-[71] w-[calc(100%-48px)] max-w-[320px] -translate-x-1/2 -translate-y-1/2 rounded-[24px] bg-white p-6 shadow-xl animate-in zoom-in-95 duration-200">
+            <h3 className="mb-2 text-center text-[17px] font-bold text-[#101828]">
+              {selectionAction.type === "my-copy" ? "보낼 정보 복사" :
+               selectionAction.type === "all-copy" ? "전체 정산 결과 복사" : "전체 정산 결과 공유"}
+            </h3>
+            <p className="mb-6 text-center text-[13px] text-[#6a7282]">
+              {selectionAction.type === "all-share" ? "공유할" : "복사할"} 형식을 선택해주세요.
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button
+                variant="outline"
+                className="w-full h-12 rounded-[14px] bg-[#f3f4f6] border-none text-[#364153] hover:bg-[#e5e7eb] font-semibold"
+                onClick={() => {
+                  if (!previewData) {
+                    setSelectionAction(null);
+                    triggerToast("정산 정보를 찾을 수 없습니다. 다시 시도해주세요.");
+                    return;
+                  }
+
+                  if (selectionAction.type === "my-copy") {
+                    void handleCopyMyTransfers(myTransfers);
+                  } else if (selectionAction.type === "all-copy") {
+                    void handleCopyAllTransfers(previewData.transfers);
+                  } else if (selectionAction.type === "all-share") {
+                    void handleShareAllTransfers(previewData.transfers);
+                  }
+                  setSelectionAction(null);
+                }}
+              >
+                금액만 {selectionAction.type === "all-share" ? "공유" : "복사"}
+              </Button>
+              <Button
+                className="w-full h-12 rounded-[14px] bg-[#55d2c3] text-white font-semibold"
+                onClick={() => {
+                  if (!previewData) {
+                    setSelectionAction(null);
+                    triggerToast("정산 정보를 찾을 수 없습니다. 다시 시도해주세요.");
+                    return;
+                  }
+
+                  if (selectionAction.type === "my-copy") {
+                    handleRequestAccountAction({ type: "copy-my-transfers" });
+                  } else if (selectionAction.type === "all-copy") {
+                    handleRequestAccountAction({ type: "copy-all-transfers" });
+                  } else if (selectionAction.type === "all-share") {
+                    handleRequestAccountAction({ type: "share-all-transfers" });
+                  }
+                  setSelectionAction(null);
+                }}
+              >
+                계좌 포함 {selectionAction.type === "all-share" ? "공유" : "복사"}
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
     </AppShell>
   );
 }

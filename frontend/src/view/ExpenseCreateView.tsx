@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Info } from "lucide-react";
 import { subscribeOcrResult } from "@/api/ocrapi";
@@ -30,6 +30,7 @@ import {
 } from "@/components/receipt/ReceiptPhotoPreviewDialog";
 import { ReceiptOcrReviewDialog } from "@/components/receipt/ReceiptOcrReviewDialog";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
 import { createInitialExpenseForm } from "@/mocks/expense.mock";
 import { useAuthStore } from "@/stores/auth.store";
@@ -46,6 +47,7 @@ import type {
   ReceiptUploadResponse,
 } from "@/types/expense";
 import { resolveOcrJobId, SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
+import { splitAmount } from "@/lib/expenseUtils";
 
 
 const CATEGORY_LABEL_BY_VALUE: Record<ExpenseCategoryUiValue, string> = {
@@ -58,20 +60,6 @@ const CATEGORY_LABEL_BY_VALUE: Record<ExpenseCategoryUiValue, string> = {
   OTHER: "기타",
 };
 
-function splitAmount(totalAmount: number, memberIds: number[]) {
-  if (memberIds.length === 0 || totalAmount <= 0) {
-    return [];
-  }
-
-  // 균등 분할 시 정수 나눗셈 오차가 생기지 않도록 나머지를 마지막 멤버에 보정합니다.
-  const baseAmount = Math.floor(totalAmount / memberIds.length);
-  const remainder = totalAmount % memberIds.length;
-
-  return memberIds.map((memberId, index) => ({
-    memberId,
-    amount: baseAmount + (index === memberIds.length - 1 ? remainder : 0),
-  }));
-}
 
 function toNumberAmount(totalAmount: ExpenseFormState["totalAmount"]) {
   return parseAmountInput(totalAmount);
@@ -99,9 +87,22 @@ export function ExpenseCreateView() {
   const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>([]);
   const [payerAmounts, setPayerAmounts] = useState<Record<number, string>>({});
   const [isPayerAmountOpen, setIsPayerAmountOpen] = useState(false);
+  const [isManualPayerSplit, setIsManualPayerSplit] = useState(false);
   const [memo, setMemo] = useState("");
   const [isPrivateView, setIsPrivateView] = useState(false);
   const [showDiscountTooltip, setShowDiscountTooltip] = useState(false);
+
+  useEffect(() => {
+    if (!showDiscountTooltip) return;
+
+    const timer = window.setTimeout(() => {
+      setShowDiscountTooltip(false);
+    }, 5000);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [showDiscountTooltip]);
   const [showPrivateTooltip, setShowPrivateTooltip] = useState(false);
 
   const togglePrivateView = () => {
@@ -131,8 +132,101 @@ export function ExpenseCreateView() {
   const participantSectionRef = useRef<HTMLElement>(null);
   const itemsSectionRef = useRef<HTMLElement>(null);
   const itemCardRefs = useRef<(HTMLDivElement | null)[]>([]);
+  
+  // ─── 이탈 경고 관련 상태 및 로직 ───────────────────────────────────────────
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const [initialDate] = useState(form.expenseDate);
+  const [isLeavingAfterSubmit, setIsLeavingAfterSubmit] = useState(false);
+
+  const isDirty = useMemo(() => {
+    if (isLeavingAfterSubmit) return false;
+
+    // 1. 기본 텍스트 및 금액 필드
+    if (form.title.trim() !== "") return true;
+    if (form.totalAmount !== "" && form.totalAmount !== "0") return true;
+    if (form.totalDiscountAmount !== 0) return true;
+    if (form.locationName.trim() !== "") return true;
+    if (memo.trim() !== "") return true;
+
+    // 2. 카테고리 및 지출 타입 (초기값과 비교)
+    if (form.category !== "") return true;
+    if (form.expenseType !== "SHARED") return true;
+
+    // 3. 날짜/시간 (초기 렌더링 시점과 달라진 경우)
+    if (form.expenseDate !== initialDate) return true;
+
+    // 4. 영수증 및 OCR 관련
+    if (selectedReceiptFile !== null) return true;
+    if (form.receiptKey || form.ocrJobId) return true;
+
+    // 5. 세부 항목
+    if (form.items.length > 0) return true;
+
+    // 6. 결제자/참여자 (본인 1명인 기본 상태 이외의 변경)
+    const isSameIdArray = (a: number[], b: number[]) => {
+      if (a.length !== b.length) return false;
+      const sortedA = [...a].sort((x, y) => x - y);
+      const sortedB = [...b].sort((x, y) => x - y);
+      return sortedA.every((value, index) => value === sortedB[index]);
+    };
+
+    if (currentMemberId !== null) {
+      const initialIds = [currentMemberId];
+      const isPayerDirty = !isSameIdArray(selectedPayerIds, initialIds);
+      const isParticipantDirty = !isSameIdArray(selectedParticipantIds, initialIds);
+
+      if (isPayerDirty || isParticipantDirty) return true;
+    } else {
+      // 멤버 로딩 전([])
+      if (selectedPayerIds.length > 0 || selectedParticipantIds.length > 0) return true;
+    }
+
+    // 7. 수동 분할 여부
+    if (isManualPayerSplit) return true;
+
+    return false;
+  }, [
+    form.title,
+    form.totalAmount,
+    form.totalDiscountAmount,
+    form.locationName,
+    form.category,
+    form.expenseDate,
+    form.expenseType,
+    form.receiptKey,
+    form.ocrJobId,
+    form.items,
+    memo,
+    selectedReceiptFile,
+    selectedPayerIds,
+    selectedParticipantIds,
+    isManualPayerSplit,
+    currentMemberId,
+    initialDate,
+    isLeavingAfterSubmit,
+  ]);
+
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (isDirty) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isDirty]);
+
   const handleBackToPlanDetail = () => {
-    // 플랜 하위 작업 화면은 플랜 상세로 고정 복귀합니다.
+    if (isDirty) {
+      setShowLeaveConfirm(true);
+    } else {
+      router.push(`/plans/${safePlanId}`);
+    }
+  };
+
+  const handleConfirmLeave = () => {
+    setShowLeaveConfirm(false);
     router.push(`/plans/${safePlanId}`);
   };
 
@@ -159,7 +253,7 @@ export function ExpenseCreateView() {
       }));
       const currentPayerSum = nextPayers.reduce((sum, payer) => sum + payer.amount, 0);
       const finalPayers =
-        currentPayerSum !== totalAmount && !isPayerAmountOpen
+        currentPayerSum !== totalAmount && !isPayerAmountOpen && !isManualPayerSplit
           ? splitAmount(totalAmount, nextPayerIds)
           : nextPayers;
 
@@ -207,7 +301,7 @@ export function ExpenseCreateView() {
         participants: finalParticipants,
       }));
     },
-    [form.items, isPayerAmountOpen, payerAmounts],
+    [form.items, isPayerAmountOpen, isManualPayerSplit, payerAmounts],
   );
 
   const handleOcrCompleted = useCallback((event: OcrSseEvent, receiptUrl?: string) => {
@@ -418,23 +512,41 @@ export function ExpenseCreateView() {
 
     if (nextIsPayerAmountOpen && !isPayerAmountOpen) {
       setIsPayerAmountOpen(true);
-      const split = splitAmount(parseAmountInput(form.totalAmount), nextSelectedIds);
-      const nextAmounts: Record<number, string> = {};
-      split.forEach((splitItem) => {
-        nextAmounts[splitItem.memberId] = String(splitItem.amount);
-      });
-      setPayerAmounts(nextAmounts);
-      updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, nextAmounts);
+      // 처음 열릴 때만 1/N로 초기화 (기존에 수동 수정 중이었다면 유지)
+      if (!isManualPayerSplit) {
+        const split = splitAmount(parseAmountInput(form.totalAmount), nextSelectedIds);
+        const nextAmounts: Record<number, string> = {};
+        split.forEach((splitItem) => {
+          nextAmounts[splitItem.memberId] = String(splitItem.amount);
+        });
+        setPayerAmounts(nextAmounts);
+        updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, nextAmounts);
+      } else {
+        // 수동 모드면 기존 금액 중 빠진 멤버만 제거하고 유지
+        const nextAmounts: Record<number, string> = {};
+        nextSelectedIds.forEach((id) => {
+          nextAmounts[id] = payerAmounts[id] ?? "0";
+        });
+        setPayerAmounts(nextAmounts);
+        updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, nextAmounts);
+      }
     } else {
-      updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, payerAmounts);
+      // 이미 열려있거나 닫힌 상태에서 멤버만 바뀐 경우
+      if (isManualPayerSplit) {
+        const nextAmounts: Record<number, string> = {};
+        nextSelectedIds.forEach((id) => {
+          nextAmounts[id] = payerAmounts[id] ?? "0";
+        });
+        setPayerAmounts(nextAmounts);
+        updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, nextAmounts);
+      } else {
+        // 자동 분할 상태면 즉시 1/N 재계산
+        updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds);
+      }
     }
   };
 
-  const handleParticipantToggle = (memberId: number) => {
-    const nextSelectedIds = selectedParticipantIds.includes(memberId)
-      ? selectedParticipantIds.filter((id) => id !== memberId)
-      : [...selectedParticipantIds, memberId];
-
+  const updateParticipants = (nextSelectedIds: number[]) => {
     setSelectedParticipantIds(nextSelectedIds);
     if (nextSelectedIds.length > 0) setFieldErrors((prev) => ({ ...prev, participants: undefined }));
     
@@ -455,11 +567,19 @@ export function ExpenseCreateView() {
         }
 
         const finalItemIds = nextItemIds.length > 0 ? nextItemIds : nextSelectedIds;
-        const split = splitAmount(parseAmountInput(item.totalPrice), finalItemIds);
+        
         const nextAmounts: Record<number, string> = {};
-        split.forEach((splitItem) => {
-          nextAmounts[splitItem.memberId] = String(splitItem.amount);
-        });
+        if (item.isManualSplit) {
+          // 수동 분할인 경우 기존 금액 유지, 새 참여자는 0원
+          finalItemIds.forEach(id => {
+            nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
+          });
+        } else {
+          const split = splitAmount(parseAmountInput(item.totalPrice), finalItemIds);
+          split.forEach((splitItem) => {
+            nextAmounts[splitItem.memberId] = String(splitItem.amount);
+          });
+        }
 
         return {
           ...item,
@@ -468,20 +588,56 @@ export function ExpenseCreateView() {
         };
       }
 
-      const split = splitAmount(parseAmountInput(item.totalPrice), nextSelectedIds);
       const nextAmounts: Record<number, string> = {};
-      split.forEach((splitItem) => {
-        nextAmounts[splitItem.memberId] = String(splitItem.amount);
-      });
+      if (item.isManualSplit) {
+        nextSelectedIds.forEach(id => {
+          nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
+        });
+      } else {
+        const split = splitAmount(parseAmountInput(item.totalPrice), nextSelectedIds);
+        split.forEach((splitItem) => {
+          nextAmounts[splitItem.memberId] = String(splitItem.amount);
+        });
+      }
+      
       return {
         ...item,
         participantMemberIds: nextSelectedIds,
-        // 열려있으면 1/n 재계산, 닫혀있으면 stale amounts 초기화
         participantAmounts: item.isParticipantAmountOpen ? nextAmounts : {},
       };
     });
 
     updateDistribution(form.totalAmount, selectedPayerIds, nextSelectedIds, payerAmounts, nextItems);
+  };
+
+  const selectableMemberIds = useMemo(() =>
+    members
+      .filter((m) => m.memberId !== SHARED_BUDGET_MEMBER_ID)
+      .map((m) => m.memberId),
+    [members]
+  );
+
+  const isAllParticipantsSelected = useMemo(() =>
+    selectableMemberIds.length > 0 &&
+    selectableMemberIds.every((id) => selectedParticipantIds.includes(id)),
+    [selectableMemberIds, selectedParticipantIds]
+  );
+
+  const handleParticipantToggle = (memberId: number) => {
+    const nextSelectedIds = selectedParticipantIds.includes(memberId)
+      ? selectedParticipantIds.filter((id) => id !== memberId)
+      : [...selectedParticipantIds, memberId];
+    updateParticipants(nextSelectedIds);
+  };
+
+  const handleToggleAllParticipants = () => {
+    if (selectableMemberIds.length === 0) return;
+
+    if (isAllParticipantsSelected) {
+      updateParticipants([]);
+    } else {
+      updateParticipants(selectableMemberIds);
+    }
   };
 
   useEffect(() => {
@@ -529,6 +685,7 @@ export function ExpenseCreateView() {
       | "participantMemberIds"
       | "participantAmounts"
       | "isParticipantAmountOpen"
+      | "isManualSplit"
       | "isEditingMeta",
     value: string | number | "" | number[] | Record<number, string> | boolean,
   ) => {
@@ -549,13 +706,17 @@ export function ExpenseCreateView() {
       // 세부 금액 보기가 열릴 때 기본 1/n 적용, 닫힐 때 stale amounts 초기화
       if (field === "isParticipantAmountOpen") {
         if (value === true) {
+          // 이미 수동 분할된 데이터가 있으면 덮어쓰지 않고 유지합니다.
+          if (item.isManualSplit && item.participantAmounts && Object.keys(item.participantAmounts).length > 0) {
+            return { ...item, isParticipantAmountOpen: true };
+          }
           const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
           const split = splitAmount(parseAmountInput(item.totalPrice), itemMemberIds);
           const nextAmounts: Record<number, string> = {};
           split.forEach((splitItem) => { nextAmounts[splitItem.memberId] = String(splitItem.amount); });
-          return { ...item, isParticipantAmountOpen: true, participantAmounts: nextAmounts };
+          return { ...item, isParticipantAmountOpen: true, participantAmounts: nextAmounts, isManualSplit: false };
         }
-        return { ...item, isParticipantAmountOpen: false, participantAmounts: {} };
+        return { ...item, isParticipantAmountOpen: false };
       }
 
       // participantMemberIds 변경 시:
@@ -564,18 +725,46 @@ export function ExpenseCreateView() {
       if (field === "participantMemberIds") {
         const newIds = value as number[];
         if (item.isParticipantAmountOpen) {
-          const split = splitAmount(parseAmountInput(item.totalPrice), newIds);
           const nextAmounts: Record<number, string> = {};
-          split.forEach((s) => { nextAmounts[s.memberId] = String(s.amount); });
+          if (item.isManualSplit) {
+            newIds.forEach(id => {
+              nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
+            });
+          } else {
+            const split = splitAmount(parseAmountInput(item.totalPrice), newIds);
+            split.forEach((s) => { nextAmounts[s.memberId] = String(s.amount); });
+          }
           return { ...item, participantMemberIds: newIds, participantAmounts: nextAmounts };
         }
-        return { ...item, participantMemberIds: newIds, participantAmounts: {} };
+        return { ...item, participantMemberIds: newIds };
+      }
+
+      if (field === "participantAmounts") {
+        return { ...item, participantAmounts: value as Record<number, string>, isManualSplit: true };
       }
 
       return { ...item, [field]: value };
     });
 
     setFieldErrors((prev) => ({ ...prev, items: undefined }));
+    updateDistribution(form.totalAmount, selectedPayerIds, nextGlobalParticipantIds, payerAmounts, nextItems);
+  };
+
+  const handlePatchItem = (index: number, patch: Partial<ExpenseItemFormDto>) => {
+    setFieldErrors((prev) => ({ ...prev, items: undefined }));
+    let nextGlobalParticipantIds = selectedParticipantIds;
+
+    if (patch.participantMemberIds) {
+      const missingIds = patch.participantMemberIds.filter((id) => !selectedParticipantIds.includes(id));
+      if (missingIds.length > 0) {
+        nextGlobalParticipantIds = [...selectedParticipantIds, ...missingIds];
+        setSelectedParticipantIds(nextGlobalParticipantIds);
+      }
+    }
+
+    const nextItems = form.items.map((item, i) =>
+      i === index ? { ...item, ...patch } : item
+    );
     updateDistribution(form.totalAmount, selectedPayerIds, nextGlobalParticipantIds, payerAmounts, nextItems);
   };
 
@@ -769,6 +958,7 @@ export function ExpenseCreateView() {
       const response = await createExpense(requestBody);
       console.log("ExpenseCreateResponse", response);
       setFormError(null);
+      setIsLeavingAfterSubmit(true);
       router.back();
       router.refresh();
     } catch (error) {
@@ -920,16 +1110,19 @@ export function ExpenseCreateView() {
                     const nextState = !isPayerAmountOpen;
                     if (nextState) {
                       setIsPayerAmountOpen(true);
-                      const split = splitAmount(parseAmountInput(form.totalAmount), selectedPayerIds);
-                      const nextAmounts: Record<number, string> = {};
-                      split.forEach((splitItem) => {
-                        nextAmounts[splitItem.memberId] = String(splitItem.amount);
-                      });
-                      setPayerAmounts(nextAmounts);
-                      updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
+                      // 수동 분할 상태가 아닐 때만 1/N 재계산
+                      if (!isManualPayerSplit) {
+                        const split = splitAmount(parseAmountInput(form.totalAmount), selectedPayerIds);
+                        const nextAmounts: Record<number, string> = {};
+                        split.forEach((splitItem) => {
+                          nextAmounts[splitItem.memberId] = String(splitItem.amount);
+                        });
+                        setPayerAmounts(nextAmounts);
+                        updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
+                      }
                     } else {
                       setIsPayerAmountOpen(false);
-                      updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, payerAmounts);
+                      // 닫을 때는 금액을 초기화하지 않고 UI만 닫음
                     }
                   }}
                   className="text-xs font-medium text-[#364153]"
@@ -962,6 +1155,7 @@ export function ExpenseCreateView() {
                   onChangeAmount={(memberId, value) => {
                     const nextAmounts = { ...payerAmounts, [memberId]: value };
                     setPayerAmounts(nextAmounts);
+                    setIsManualPayerSplit(true);
                     updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
                   }}
                   onSplitEvenly={() => {
@@ -971,6 +1165,7 @@ export function ExpenseCreateView() {
                       nextAmounts[splitItem.memberId] = String(splitItem.amount);
                     });
                     setPayerAmounts(nextAmounts);
+                    setIsManualPayerSplit(false);
                     updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
                   }}
                 />
@@ -980,7 +1175,18 @@ export function ExpenseCreateView() {
 
           <section ref={participantSectionRef} className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-[20px] font-bold text-[#101828]">함께한 사람 <span className="text-[#fb2c36]">*</span></h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-[20px] font-bold text-[#101828]">함께한 사람 <span className="text-[#fb2c36]">*</span></h2>
+                {selectableMemberIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleToggleAllParticipants}
+                    className="text-xs font-medium text-[#55d2c3] hover:text-[#44b1a4]"
+                  >
+                    {isAllParticipantsSelected ? "전체 해제" : "모두 선택"}
+                  </button>
+                )}
+              </div>
               <p className="text-sm text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
             </div>
             {membersLoading ? (
@@ -1015,6 +1221,7 @@ export function ExpenseCreateView() {
               onAddItem={handleAddItem}
               onRemoveItem={handleRemoveItem}
               onChangeItem={handleChangeItem}
+              onPatchItem={handlePatchItem}
             />
           </section>
 
@@ -1024,10 +1231,9 @@ export function ExpenseCreateView() {
               <div className="relative">
                 <button
                   type="button"
-                  onMouseEnter={() => setShowDiscountTooltip(true)}
-                  onMouseLeave={() => setShowDiscountTooltip(false)}
                   onClick={() => setShowDiscountTooltip(!showDiscountTooltip)}
                   className="flex items-center text-[#9aa1ae]"
+                  aria-label="전체 할인 금액 안내"
                 >
                   <Info className="size-3.5" />
                 </button>
@@ -1147,6 +1353,17 @@ export function ExpenseCreateView() {
         onClose={() => setIsOcrReviewOpen(false)}
         onConfirm={handleConfirmOcrDraft}
         onChangeCategory={handleCategoryChange}
+      />
+
+      <ConfirmDialog
+        open={showLeaveConfirm}
+        title="작성 중인 내용이 사라질 수 있습니다."
+        description="페이지를 나가시겠습니까?"
+        confirmLabel="나가기"
+        cancelLabel="계속 작성"
+        confirmVariant="danger"
+        onConfirm={handleConfirmLeave}
+        onCancel={() => setShowLeaveConfirm(false)}
       />
     </AppShell>
   );

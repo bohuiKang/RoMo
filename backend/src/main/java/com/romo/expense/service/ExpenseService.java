@@ -474,9 +474,10 @@ public class ExpenseService {
      */
     @Transactional
     public ExpenseSettlementCompleteResponse completeSettlement(Long planId, ExpenseSettlementRequest request, Long userId) {
-        validatePlanAccess(planId, userId);
         Plan plan = planRepository.findById(planId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 플랜입니다."));
+                .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+
+        validatePlanOwner(plan, userId);
         validatePlanNotClosed(plan);
         return completeSettlementInternal(planId, request);
     }
@@ -762,13 +763,19 @@ public class ExpenseService {
      */
     private void validatePlanAccess(Long planId, Long userId) {
         Plan plan = planRepository.findById(planId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 플랜입니다."));
+                .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
 
         boolean isOwner = plan.getOwnerId().equals(userId);
         boolean isActiveMember = memberRepository.existsByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE);
 
         if (!isOwner && !isActiveMember) {
             throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+        }
+    }
+
+    private void validatePlanOwner(Plan plan, Long userId) {
+        if (!plan.getOwnerId().equals(userId)) {
+            throw new CustomException(ErrorCode.OWNER_REQUIRED);
         }
     }
 

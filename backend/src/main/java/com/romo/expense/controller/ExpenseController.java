@@ -248,7 +248,7 @@ public class ExpenseController {
      * @param planId 플랜 ID
      * @param request 정산 완료 처리 대상 일자 요청 데이터
      */
-    @Operation(summary = "정산 완료 처리", description = "선택한 일자의 미정산 공동 지출을 정산 완료 처리합니다.")
+    @Operation(summary = "정산 완료 처리 (오너 전용)", description = "선택한 일자의 미정산 공동 지출을 정산 완료 처리합니다. 플랜 오너만 호출 가능합니다.")
     @PatchMapping("/plan/{planId}/settlement/complete")
     public ResponseEntity<ApiResponse<ExpenseSettlementCompleteResponse>> completeSettlement(
             Authentication authentication,

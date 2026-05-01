@@ -643,12 +643,12 @@ class ExpenseServiceTest {
                 planRepository,
                 memberRepository,
                 userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
                 null,
-                null,
-                null,
-                null,
-                null,
-                null,
+                profileImageService,
+                budgetContributionRepository,
                 null
         );
         Expense expense = expense(LocalDate.of(2026, 4, 1), 10000);
@@ -656,17 +656,93 @@ class ExpenseServiceTest {
         closedPlan.changeStatus(PlanStatus.CLOSED);
 
         when(planRepository.findById(1L)).thenReturn(Optional.of(closedPlan));
-        when(memberRepository.existsByPlanIdAndUserIdAndStatus(1L, 10L, MemberStatus.ACTIVE)).thenReturn(true);
 
-        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
-                service,
-                "completeSettlement",
-                1L,
-                settlementRequest(LocalDate.of(2026, 4, 1)),
-                10L
-        ))
+        assertThatThrownBy(() -> service.completeSettlement(1L, settlementRequest(LocalDate.of(2026, 4, 1)), 10L))
                 .isInstanceOf(CustomException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PLAN_CLOSED);
+    }
+
+    @Test
+    void calculateSettlementAllowsActiveMember() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan(); // ownerId is 10L
+        Expense expense = expense(LocalDate.of(2026, 4, 1), 10000);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+        // User 20L is an active member but not the owner
+        when(memberRepository.existsByPlanIdAndUserIdAndStatus(1L, 20L, MemberStatus.ACTIVE)).thenReturn(true);
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(expense));
+
+        ExpenseSettlementPreviewResponse response = service.calculateSettlement(1L, settlementRequest(LocalDate.of(2026, 4, 1)), 20L);
+
+        assertThat(response).isNotNull();
+        assertThat(response.getExpenseCount()).isEqualTo(1);
+    }
+
+    @Test
+    void completeSettlementAllowsOwner() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan(); // ownerId is 10L
+        Expense expense = expense(LocalDate.of(2026, 4, 1), 10000);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(expense));
+
+        ExpenseSettlementCompleteResponse response = service.completeSettlement(1L, settlementRequest(LocalDate.of(2026, 4, 1)), 10L);
+
+        assertThat(response).isNotNull();
+        assertThat(expense.isSettled()).isTrue();
+    }
+
+    @Test
+    void completeSettlementThrowsWhenNotOwner() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan(); // ownerId is 10L
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+
+        // User 20L is an active member but not the owner
+        assertThatThrownBy(() -> service.completeSettlement(1L, settlementRequest(LocalDate.of(2026, 4, 1)), 20L))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.OWNER_REQUIRED);
     }
 
     private Expense expense() {

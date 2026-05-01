@@ -799,14 +799,15 @@ export function ExpenseCreateView() {
             {fieldErrors.totalAmount ? <p className="text-xs text-[#fb2c36]">총 금액을 입력해 주세요.</p> : null}
           </section>
 
-          <section className="grid grid-cols-2 gap-4">
+          <section className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium text-[#364153]">날짜/시간</p>
               <input
                 type="datetime-local"
                 value={form.expenseDate}
+                onClick={(event) => event.currentTarget.showPicker?.()}
                 onChange={(event) => setForm((prev) => ({ ...prev, expenseDate: event.target.value }))}
-                className="h-12 w-full min-w-0 rounded-2xl bg-[#f3f3f5] px-2 text-[12px] text-[#364153] outline-none"
+                className="h-12 w-full min-w-0 rounded-2xl bg-[#f3f3f5] px-2 text-[12px] text-[#364153] outline-none [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none"
               />
             </div>
 

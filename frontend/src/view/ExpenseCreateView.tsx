@@ -47,6 +47,7 @@ import type {
   ReceiptUploadResponse,
 } from "@/types/expense";
 import { resolveOcrJobId, SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
+import { splitAmount } from "@/lib/expenseUtils";
 
 
 const CATEGORY_LABEL_BY_VALUE: Record<ExpenseCategoryUiValue, string> = {
@@ -59,20 +60,6 @@ const CATEGORY_LABEL_BY_VALUE: Record<ExpenseCategoryUiValue, string> = {
   OTHER: "기타",
 };
 
-function splitAmount(totalAmount: number, memberIds: number[]) {
-  if (memberIds.length === 0 || totalAmount <= 0) {
-    return [];
-  }
-
-  // 균등 분할 시 정수 나눗셈 오차가 생기지 않도록 나머지를 마지막 멤버에 보정합니다.
-  const baseAmount = Math.floor(totalAmount / memberIds.length);
-  const remainder = totalAmount % memberIds.length;
-
-  return memberIds.map((memberId, index) => ({
-    memberId,
-    amount: baseAmount + (index === memberIds.length - 1 ? remainder : 0),
-  }));
-}
 
 function toNumberAmount(totalAmount: ExpenseFormState["totalAmount"]) {
   return parseAmountInput(totalAmount);
@@ -765,10 +752,20 @@ export function ExpenseCreateView() {
 
   const handlePatchItem = (index: number, patch: Partial<ExpenseItemFormDto>) => {
     setFieldErrors((prev) => ({ ...prev, items: undefined }));
+    let nextGlobalParticipantIds = selectedParticipantIds;
+
+    if (patch.participantMemberIds) {
+      const missingIds = patch.participantMemberIds.filter((id) => !selectedParticipantIds.includes(id));
+      if (missingIds.length > 0) {
+        nextGlobalParticipantIds = [...selectedParticipantIds, ...missingIds];
+        setSelectedParticipantIds(nextGlobalParticipantIds);
+      }
+    }
+
     const nextItems = form.items.map((item, i) =>
       i === index ? { ...item, ...patch } : item
     );
-    updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, payerAmounts, nextItems);
+    updateDistribution(form.totalAmount, selectedPayerIds, nextGlobalParticipantIds, payerAmounts, nextItems);
   };
 
   const handleReceiptFileSelected = async (file: File | null) => {
@@ -1236,6 +1233,7 @@ export function ExpenseCreateView() {
                   type="button"
                   onClick={() => setShowDiscountTooltip(!showDiscountTooltip)}
                   className="flex items-center text-[#9aa1ae]"
+                  aria-label="전체 할인 금액 안내"
                 >
                   <Info className="size-3.5" />
                 </button>

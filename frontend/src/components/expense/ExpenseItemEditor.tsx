@@ -3,9 +3,11 @@ import { Info, Pencil, X } from "lucide-react";
 import { ExpenseItemParticipantAmountEditor } from "@/components/expense/ExpenseItemParticipantAmountEditor";
 import type { ExpenseMemberOption } from "@/components/expense/PayerSelector";
 import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
+import { splitAmount } from "@/lib/expenseUtils";
 import type { ExpenseItemFormDto } from "@/types/expense";
 
 type ItemError = { nameError?: boolean; priceError?: boolean; participantError?: boolean };
+
 
 type ExpenseItemEditorProps = {
   items: ExpenseItemFormDto[];
@@ -63,12 +65,30 @@ export function ExpenseItemEditor({
     if (readOnly) {
       return;
     }
-    // 항목별 참여자는 전체 참여자와 별개 상태로 유지하되, 초기값은 전체 참여자 선택을 따릅니다.
     const current = item.participantMemberIds ?? defaultParticipantIds;
     const nextIds = current.includes(memberId)
       ? current.filter((id) => id !== memberId)
       : [...current, memberId];
-    onChangeItem(index, "participantMemberIds", nextIds);
+    
+    // 참여자 목록 변경 시 수동/자동 모드 정책에 따라 금액을 미리 계산해 patch로 넘깁니다.
+    const nextAmounts: Record<number, string> = {};
+    if (item.isManualSplit) {
+      // 수동 분할 모드: 기존 금액 유지, 삭제된 멤버 제거, 새 멤버 0원
+      nextIds.forEach(id => {
+        nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
+      });
+    } else {
+      // 자동 분할 모드: 현재 참여자 기준 즉시 1/N 재계산
+      const split = splitAmount(parseAmountInput(item.totalPrice), nextIds);
+      split.forEach(s => {
+        nextAmounts[s.memberId] = String(s.amount);
+      });
+    }
+
+    onPatchItem(index, {
+      participantMemberIds: nextIds,
+      participantAmounts: nextAmounts
+    });
   };
 
   const splitItemAmountEvenly = (item: ExpenseItemFormDto, index: number) => {
@@ -83,15 +103,10 @@ export function ExpenseItemEditor({
     if (!Number.isFinite(total) || total <= 0) {
       return;
     }
-    const base = Math.floor(total / memberIds.length);
-    const remainder = total - base * memberIds.length;
-
-    // 항목별 균등 분할 시 나머지는 마지막 참여자에 보정해 합계 오차를 방지합니다.
+    const split = splitAmount(total, memberIds);
     const nextAmounts: Record<number, string> = {};
-    memberIds.forEach((memberId, memberIndex) => {
-      nextAmounts[memberId] = String(
-        base + (memberIndex === memberIds.length - 1 ? remainder : 0),
-      );
+    split.forEach((s) => {
+      nextAmounts[s.memberId] = String(s.amount);
     });
     
     onPatchItem(index, {

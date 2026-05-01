@@ -21,6 +21,7 @@ import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } fr
 import { useAuthStore } from "@/stores/auth.store";
 import type { ExpenseFormState, ExpenseItemFormDto, ExpenseParticipantDto } from "@/types/expense";
 import { SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
+import { splitAmount } from "@/lib/expenseUtils";
 
 type ExpenseDetailViewProps = {
   initialEditMode?: boolean;
@@ -38,15 +39,6 @@ type ExpenseDetailSnapshot = {
   isManualPayerSplit: boolean;
 };
 
-function splitAmount(totalAmount: number, memberIds: number[]) {
-  if (memberIds.length === 0 || totalAmount <= 0) return [];
-  const baseAmount = Math.floor(totalAmount / memberIds.length);
-  const remainder = totalAmount % memberIds.length;
-  return memberIds.map((memberId, index) => ({
-    memberId,
-    amount: baseAmount + (index === memberIds.length - 1 ? remainder : 0),
-  }));
-}
 
 function toDateTimeLocalInputValue(value?: string | null): string {
   if (typeof value !== "string" || value.length === 0) {
@@ -334,10 +326,20 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const handlePatchItem = (index: number, patch: Partial<ExpenseItemFormDto>) => {
     if (!form) return;
     setFieldErrors((prev) => ({ ...prev, items: undefined }));
+    let nextGlobalParticipantIds = selectedParticipantIds;
+
+    if (patch.participantMemberIds) {
+      const missingIds = patch.participantMemberIds.filter((id) => !selectedParticipantIds.includes(id));
+      if (missingIds.length > 0) {
+        nextGlobalParticipantIds = [...selectedParticipantIds, ...missingIds];
+        setSelectedParticipantIds(nextGlobalParticipantIds);
+      }
+    }
+
     const nextItems = form.items.map((item, i) =>
       i === index ? { ...item, ...patch } : item
     );
-    updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, payerAmounts, nextItems);
+    updateDistribution(form.totalAmount, selectedPayerIds, nextGlobalParticipantIds, payerAmounts, nextItems);
   };
 
   const handleChangeItem = (
@@ -1061,6 +1063,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                   type="button"
                   onClick={() => setShowDiscountTooltip(!showDiscountTooltip)}
                   className="flex items-center text-[#9aa1ae]"
+                  aria-label="전체 할인 금액 안내"
                 >
                   <Info className="size-3.5" />
                 </button>

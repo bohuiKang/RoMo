@@ -14,6 +14,7 @@ import {
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Input } from "@/components/ui/Input";
+import { ENABLE_SHARED_BUDGET_SETTING } from "@/lib/features";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
 import type { PlanMember } from "@/components/plan/create/PlanMemberForm";
 import type { PlanMemberResponse } from "@/types/plan";
@@ -102,6 +103,11 @@ export function BudgetView() {
       return;
     }
 
+    if (!ENABLE_SHARED_BUDGET_SETTING) {
+      router.replace(`/plans/${planId}`);
+      return;
+    }
+
     let cancelled = false;
 
     async function load() {
@@ -160,7 +166,7 @@ export function BudgetView() {
     return () => {
       cancelled = true;
     };
-  }, [isValidId, planId]);
+  }, [isValidId, planId, router]);
 
   const totalNum = parseAmountInput(totalBudget);
   const allocatedSum = Object.values(memberBudgets).reduce(
@@ -229,6 +235,10 @@ export function BudgetView() {
     } finally {
       setSaving(false);
     }
+  }
+
+  if (!ENABLE_SHARED_BUDGET_SETTING) {
+    return null;
   }
 
   return (

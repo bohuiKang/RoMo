@@ -6,6 +6,7 @@ import { X, Users, Calculator, Wallet, Settings, LogOut, PiggyBank } from "lucid
 import { ApiError } from "@/api/client";
 import { leavePlan } from "@/api/memberapi";
 import { getPlanDetail, updatePlan } from "@/api/planapi";
+import { ENABLE_SHARED_BUDGET_SETTING } from "@/lib/features";
 import { cn } from "@/lib/utils/cn";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
@@ -47,6 +48,10 @@ export function PlanMenuSheet({
   }
 
   function handleBudgetClick() {
+    if (!ENABLE_SHARED_BUDGET_SETTING) {
+      return;
+    }
+
     if (!sharedBudgetEnabled) {
       setBudgetSetupConfirmOpen(true);
       return;
@@ -164,7 +169,7 @@ export function PlanMenuSheet({
               <span className="text-[16px] font-medium leading-[24px] text-[#101828]">정산 관리</span>
             </button>
 
-            {isOwner && (
+            {ENABLE_SHARED_BUDGET_SETTING && isOwner && (
               <button
                 type="button"
                 onClick={handleBudgetClick}
@@ -289,4 +294,3 @@ export function PlanMenuSheet({
     </>
   );
 }
-

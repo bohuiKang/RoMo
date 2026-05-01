@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Info } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ENABLE_SHARED_BUDGET_SETTING } from "@/lib/features";
 import { formatAmountInput, onlyDigits } from "@/lib/numberFormat";
 import { PlanSettingRow } from "./PlanSettingRow";
 import { PlanBudgetAllocation } from "./PlanBudgetAllocation";
@@ -46,14 +47,16 @@ export function PlanSettingsForm({
 
   return (
     <Card className="overflow-hidden shadow-none">
+      {ENABLE_SHARED_BUDGET_SETTING && (
       <PlanSettingRow
         title="공금 사용"
         description="공동 자금을 별도 관리"
         checked={useSharedFund}
         onCheckedChange={onUseSharedFundChange}
       />
+      )}
 
-      {useSharedFund && (
+      {ENABLE_SHARED_BUDGET_SETTING && useSharedFund && (
         <div className="flex flex-col gap-4 border-t border-border px-5 py-4">
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">

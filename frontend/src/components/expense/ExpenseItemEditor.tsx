@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Info, Pencil, X } from "lucide-react";
 import { ExpenseItemParticipantAmountEditor } from "@/components/expense/ExpenseItemParticipantAmountEditor";
 import type { ExpenseMemberOption } from "@/components/expense/PayerSelector";
@@ -45,8 +45,19 @@ export function ExpenseItemEditor({
   onChangeItem,
   onPatchItem,
 }: ExpenseItemEditorProps) {
-  const [hoveredDiscountInfoIndex, setHoveredDiscountInfoIndex] = useState<number | null>(null);
   const [pinnedDiscountInfoIndex, setPinnedDiscountInfoIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (pinnedDiscountInfoIndex === null) return;
+
+    const timer = window.setTimeout(() => {
+      setPinnedDiscountInfoIndex(null);
+    }, 5000);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [pinnedDiscountInfoIndex]);
 
   const toggleItemParticipant = (item: ExpenseItemFormDto, index: number, memberId: number) => {
     if (readOnly) {
@@ -153,7 +164,10 @@ export function ExpenseItemEditor({
                 </div>
                 <button
                   type="button"
-                  onClick={() => onRemoveItem(index)}
+                  onClick={() => {
+                    setPinnedDiscountInfoIndex(null);
+                    onRemoveItem(index);
+                  }}
                   className="text-[#9ca3af]"
                   aria-label="항목 삭제"
                   disabled={readOnly}
@@ -248,8 +262,6 @@ export function ExpenseItemEditor({
                   <div className="relative">
                     <button
                       type="button"
-                      onMouseEnter={() => setHoveredDiscountInfoIndex(index)}
-                      onMouseLeave={() => setHoveredDiscountInfoIndex(null)}
                       onClick={() =>
                         setPinnedDiscountInfoIndex((current) => (current === index ? null : index))
                       }
@@ -258,7 +270,7 @@ export function ExpenseItemEditor({
                     >
                       <Info className="size-3.5" />
                     </button>
-                    {(hoveredDiscountInfoIndex === index || pinnedDiscountInfoIndex === index) && (
+                    {pinnedDiscountInfoIndex === index && (
                       <div className="absolute left-0 top-6 z-10 w-64 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
                         <p className="mb-1 font-bold">항목 할인은 이렇게 계산돼요</p>
                         <p className="leading-relaxed opacity-90">

@@ -104,6 +104,18 @@ export function ExpenseCreateView() {
   const [memo, setMemo] = useState("");
   const [isPrivateView, setIsPrivateView] = useState(false);
   const [showDiscountTooltip, setShowDiscountTooltip] = useState(false);
+
+  useEffect(() => {
+    if (!showDiscountTooltip) return;
+
+    const timer = window.setTimeout(() => {
+      setShowDiscountTooltip(false);
+    }, 5000);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [showDiscountTooltip]);
   const [showPrivateTooltip, setShowPrivateTooltip] = useState(false);
 
   const togglePrivateView = () => {
@@ -1218,8 +1230,6 @@ export function ExpenseCreateView() {
               <div className="relative">
                 <button
                   type="button"
-                  onMouseEnter={() => setShowDiscountTooltip(true)}
-                  onMouseLeave={() => setShowDiscountTooltip(false)}
                   onClick={() => setShowDiscountTooltip(!showDiscountTooltip)}
                   className="flex items-center text-[#9aa1ae]"
                 >

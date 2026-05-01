@@ -112,6 +112,18 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showDiscountTooltip, setShowDiscountTooltip] = useState(false);
+
+  useEffect(() => {
+    if (!showDiscountTooltip) return;
+
+    const timer = window.setTimeout(() => {
+      setShowDiscountTooltip(false);
+    }, 5000);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [showDiscountTooltip]);
   const [showPrivateTooltip, setShowPrivateTooltip] = useState(false);
   const [isTitleExpanded, setIsTitleExpanded] = useState(false);
   const [isPlaceExpanded, setIsPlaceExpanded] = useState(false);
@@ -1034,8 +1046,6 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               <div className="relative">
                 <button
                   type="button"
-                  onMouseEnter={() => setShowDiscountTooltip(true)}
-                  onMouseLeave={() => setShowDiscountTooltip(false)}
                   onClick={() => setShowDiscountTooltip(!showDiscountTooltip)}
                   className="flex items-center text-[#9aa1ae]"
                 >

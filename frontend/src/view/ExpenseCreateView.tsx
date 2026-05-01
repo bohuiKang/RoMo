@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Info } from "lucide-react";
 import { subscribeOcrResult } from "@/api/ocrapi";
@@ -30,6 +30,7 @@ import {
 } from "@/components/receipt/ReceiptPhotoPreviewDialog";
 import { ReceiptOcrReviewDialog } from "@/components/receipt/ReceiptOcrReviewDialog";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
 import { createInitialExpenseForm } from "@/mocks/expense.mock";
 import { useAuthStore } from "@/stores/auth.store";
@@ -131,8 +132,97 @@ export function ExpenseCreateView() {
   const participantSectionRef = useRef<HTMLElement>(null);
   const itemsSectionRef = useRef<HTMLElement>(null);
   const itemCardRefs = useRef<(HTMLDivElement | null)[]>([]);
+  
+  // ─── 이탈 경고 관련 상태 및 로직 ───────────────────────────────────────────
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const [initialDate] = useState(form.expenseDate);
+  const [isLeavingAfterSubmit, setIsLeavingAfterSubmit] = useState(false);
+
+  const isDirty = useMemo(() => {
+    if (isLeavingAfterSubmit) return false;
+
+    // 1. 기본 텍스트 및 금액 필드
+    if (form.title.trim() !== "") return true;
+    if (form.totalAmount !== "" && form.totalAmount !== "0") return true;
+    if (form.totalDiscountAmount !== 0) return true;
+    if (form.locationName.trim() !== "") return true;
+    if (memo.trim() !== "") return true;
+
+    // 2. 카테고리 및 지출 타입 (초기값과 비교)
+    if (form.category !== "") return true;
+    if (form.expenseType !== "SHARED") return true;
+
+    // 3. 날짜/시간 (초기 렌더링 시점과 달라진 경우)
+    if (form.expenseDate !== initialDate) return true;
+
+    // 4. 영수증 및 OCR 관련
+    if (selectedReceiptFile !== null) return true;
+    if (form.receiptKey || form.ocrJobId) return true;
+
+    // 5. 세부 항목
+    if (form.items.length > 0) return true;
+
+    // 6. 결제자/참여자 (본인 1명인 기본 상태 이외의 변경)
+    const isSameIdArray = (a: number[], b: number[]) => {
+      if (a.length !== b.length) return false;
+      const sortedA = [...a].sort((x, y) => x - y);
+      const sortedB = [...b].sort((x, y) => x - y);
+      return sortedA.every((value, index) => value === sortedB[index]);
+    };
+
+    if (currentMemberId !== null) {
+      const initialIds = [currentMemberId];
+      const isPayerDirty = !isSameIdArray(selectedPayerIds, initialIds);
+      const isParticipantDirty = !isSameIdArray(selectedParticipantIds, initialIds);
+
+      if (isPayerDirty || isParticipantDirty) return true;
+    } else {
+      // 멤버 로딩 전([])
+      if (selectedPayerIds.length > 0 || selectedParticipantIds.length > 0) return true;
+    }
+
+    return false;
+  }, [
+    form.title,
+    form.totalAmount,
+    form.totalDiscountAmount,
+    form.locationName,
+    form.category,
+    form.expenseDate,
+    form.expenseType,
+    form.receiptKey,
+    form.ocrJobId,
+    form.items,
+    memo,
+    selectedReceiptFile,
+    selectedPayerIds,
+    selectedParticipantIds,
+    currentMemberId,
+    initialDate,
+    isLeavingAfterSubmit,
+  ]);
+
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (isDirty) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isDirty]);
+
   const handleBackToPlanDetail = () => {
-    // 플랜 하위 작업 화면은 플랜 상세로 고정 복귀합니다.
+    if (isDirty) {
+      setShowLeaveConfirm(true);
+    } else {
+      router.push(`/plans/${safePlanId}`);
+    }
+  };
+
+  const handleConfirmLeave = () => {
+    setShowLeaveConfirm(false);
     router.push(`/plans/${safePlanId}`);
   };
 
@@ -769,6 +859,7 @@ export function ExpenseCreateView() {
       const response = await createExpense(requestBody);
       console.log("ExpenseCreateResponse", response);
       setFormError(null);
+      setIsLeavingAfterSubmit(true);
       router.back();
       router.refresh();
     } catch (error) {
@@ -1147,6 +1238,17 @@ export function ExpenseCreateView() {
         onClose={() => setIsOcrReviewOpen(false)}
         onConfirm={handleConfirmOcrDraft}
         onChangeCategory={handleCategoryChange}
+      />
+
+      <ConfirmDialog
+        open={showLeaveConfirm}
+        title="작성 중인 내용이 사라질 수 있습니다."
+        description="페이지를 나가시겠습니까?"
+        confirmLabel="나가기"
+        cancelLabel="계속 작성"
+        confirmVariant="danger"
+        onConfirm={handleConfirmLeave}
+        onCancel={() => setShowLeaveConfirm(false)}
       />
     </AppShell>
   );

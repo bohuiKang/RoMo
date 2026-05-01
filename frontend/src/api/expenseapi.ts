@@ -62,6 +62,13 @@ export interface ExpenseSettlementCompleteResponse {
   planClosed: boolean;
 }
 
+export interface ExpenseSettlementCancelResponse {
+  planId: number;
+  expenseDates: string[];
+  cancelledExpenseCount: number;
+  cancelledAmount: number;
+}
+
 export const expenseApi = {
   // 1. 정산 일자별 완료/미정산 요약 조회
   getSettlementDateSummaries: async (planId: number, inviteToken?: string | null) => {
@@ -79,6 +86,14 @@ export const expenseApi = {
   // 3. 정산 완료 처리
   completeSettlement: async (planId: number, expenseDates: string[], settlementType: string, inviteToken?: string | null) => {
     return apiRequest<ExpenseSettlementCompleteResponse>(withInviteToken(`/api/expense/plan/${planId}/settlement/complete`, inviteToken), {
+      method: "PATCH",
+      body: { expenseDates, settlementType }
+    });
+  },
+
+  // 4. 정산 취소 처리 (오너 전용)
+  cancelSettlement: async (planId: number, expenseDates: string[], settlementType: string) => {
+    return apiRequest<ExpenseSettlementCancelResponse>(`/api/expense/plan/${planId}/settlement/cancel`, {
       method: "PATCH",
       body: { expenseDates, settlementType }
     });

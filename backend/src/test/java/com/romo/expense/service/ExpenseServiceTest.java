@@ -6,6 +6,7 @@ import com.romo.expense.dto.ExpenseItemDto;
 import com.romo.expense.dto.ExpensePayerDto;
 import com.romo.expense.dto.ExpenseParticipantDto;
 import com.romo.expense.dto.ExpenseSettlementMemberSummaryDto;
+import com.romo.expense.dto.ExpenseSettlementCancelResponse;
 import com.romo.expense.dto.ExpenseSettlementCompleteResponse;
 import com.romo.expense.dto.ExpenseSettlementPreviewResponse;
 import com.romo.expense.dto.ExpenseSettlementRequest;
@@ -603,7 +604,7 @@ class ExpenseServiceTest {
     }
 
     @Test
-    void completeSettlementDoesNotClosePlanWhenOnlySomeUnsettledSharedExpensesAreSelected() {
+    void completeMidSettlementDoesNotClosePlanWhenOnlySomeUnsettledSharedExpensesAreSelected() {
         ExpenseService service = new ExpenseService(
                 expenseRepository,
                 planRepository,
@@ -643,6 +644,501 @@ class ExpenseServiceTest {
                 planRepository,
                 memberRepository,
                 userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Expense expense = expense(LocalDate.of(2026, 4, 1), 10000);
+        Plan closedPlan = plan();
+        closedPlan.changeStatus(PlanStatus.CLOSED);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(closedPlan));
+
+        assertThatThrownBy(() -> service.completeSettlement(1L, settlementRequest(LocalDate.of(2026, 4, 1)), 10L))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PLAN_CLOSED);
+    }
+
+    @Test
+    void calculateSettlementAllowsActiveMember() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan(); // ownerId is 10L
+        Expense expense = expense(LocalDate.of(2026, 4, 1), 10000);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+        // User 20L is an active member but not the owner
+        when(memberRepository.existsByPlanIdAndUserIdAndStatus(1L, 20L, MemberStatus.ACTIVE)).thenReturn(true);
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(expense));
+
+        ExpenseSettlementPreviewResponse response = service.calculateSettlement(1L, settlementRequest(LocalDate.of(2026, 4, 1)), 20L);
+
+        assertThat(response).isNotNull();
+        assertThat(response.getExpenseCount()).isEqualTo(1);
+    }
+
+    @Test
+    void completeSettlementAllowsOwner() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan(); // ownerId is 10L
+        Expense expense = expense(LocalDate.of(2026, 4, 1), 10000);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(expense));
+
+        ExpenseSettlementCompleteResponse response = service.completeSettlement(1L, settlementRequest(LocalDate.of(2026, 4, 1)), 10L);
+
+        assertThat(response).isNotNull();
+        assertThat(expense.isSettled()).isTrue();
+    }
+
+    @Test
+    void completeSettlementThrowsWhenNotOwner() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan(); // ownerId is 10L
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+
+        // User 20L is an active member but not the owner
+        assertThatThrownBy(() -> service.completeSettlement(1L, settlementRequest(LocalDate.of(2026, 4, 1)), 20L))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.OWNER_REQUIRED);
+    }
+
+    @Test
+    void completeFinalSettlementSucceedsWithAllExpenses() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan();
+        Expense unsettledExpense1 = expense(LocalDate.of(2026, 4, 1), 10000);
+        Expense unsettledExpense2 = expense(LocalDate.of(2026, 4, 2), 20000);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(unsettledExpense1, unsettledExpense2));
+
+        // Request ALL dates for FINAL
+        ExpenseSettlementRequest request = settlementRequest(LocalDate.of(2026, 4, 1), LocalDate.of(2026, 4, 2));
+        ReflectionTestUtils.setField(request, "settlementType", ExpenseSettlementType.FINAL);
+
+        ExpenseSettlementCompleteResponse response = service.completeSettlement(1L, request, 10L);
+
+        assertThat(response.isPlanClosed()).isTrue();
+        assertThat(plan.getStatus()).isEqualTo(PlanStatus.CLOSED);
+        assertThat(unsettledExpense1.isSettled()).isTrue();
+        assertThat(unsettledExpense2.isSettled()).isTrue();
+    }
+
+    @Test
+    void completeFinalSettlementThrowsWithPartialExpenses() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan();
+        Expense unsettledExpense1 = expense(LocalDate.of(2026, 4, 1), 10000);
+        Expense unsettledExpense2 = expense(LocalDate.of(2026, 4, 2), 20000);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(unsettledExpense1, unsettledExpense2));
+
+        // Request only ONE date for FINAL
+        ExpenseSettlementRequest request = settlementRequest(LocalDate.of(2026, 4, 1));
+        ReflectionTestUtils.setField(request, "settlementType", ExpenseSettlementType.FINAL);
+
+        assertThatThrownBy(() -> service.completeSettlement(1L, request, 10L))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.FINAL_SETTLEMENT_REQUIRES_ALL_UNSETTLED_EXPENSES);
+
+        // Status should still be ACTIVE
+        assertThat(plan.getStatus()).isEqualTo(PlanStatus.ACTIVE);
+        assertThat(unsettledExpense1.isSettled()).isFalse();
+    }
+
+    @Test
+    void completeMidSettlementStaysActiveEvenWithAllExpenses() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan();
+        Expense unsettledExpense1 = expense(LocalDate.of(2026, 4, 1), 10000);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(unsettledExpense1));
+
+        // Request ALL dates for MID
+        ExpenseSettlementRequest request = settlementRequest(LocalDate.of(2026, 4, 1));
+        ReflectionTestUtils.setField(request, "settlementType", ExpenseSettlementType.MID);
+
+        ExpenseSettlementCompleteResponse response = service.completeSettlement(1L, request, 10L);
+
+        assertThat(response.isPlanClosed()).isFalse();
+        assertThat(plan.getStatus()).isEqualTo(PlanStatus.ACTIVE);
+        assertThat(unsettledExpense1.isSettled()).isTrue();
+    }
+
+    @Test
+    void completeSettlementWithSingleRemainingExpense() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan();
+        Expense unsettledExpense = expense(LocalDate.of(2026, 4, 1), 10000);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(unsettledExpense));
+
+        // Case 1: MID
+        ExpenseSettlementRequest midRequest = settlementRequest(LocalDate.of(2026, 4, 1));
+        ReflectionTestUtils.setField(midRequest, "settlementType", ExpenseSettlementType.MID);
+        service.completeSettlement(1L, midRequest, 10L);
+        assertThat(plan.getStatus()).isEqualTo(PlanStatus.ACTIVE);
+
+        // Reset for Case 2
+        unsettledExpense.setSettled(false);
+
+        // Case 2: FINAL
+        ExpenseSettlementRequest finalRequest = settlementRequest(LocalDate.of(2026, 4, 1));
+        ReflectionTestUtils.setField(finalRequest, "settlementType", ExpenseSettlementType.FINAL);
+        service.completeSettlement(1L, finalRequest, 10L);
+        assertThat(plan.getStatus()).isEqualTo(PlanStatus.CLOSED);
+    }
+
+    @Test
+    void cancelSettlementAllowsOwner() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan();
+        Expense settledExpense = expense(LocalDate.of(2026, 4, 1), 10000);
+        settledExpense.setSettled(true);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(settledExpense));
+
+        ExpenseSettlementCancelResponse response = service.cancelSettlement(1L, settlementRequest(LocalDate.of(2026, 4, 1)), 10L);
+
+        assertThat(response).isNotNull();
+        assertThat(settledExpense.isSettled()).isFalse();
+        assertThat(response.getCancelledExpenseCount()).isEqualTo(1);
+    }
+
+    @Test
+    void cancelSettlementThrowsWhenNotOwner() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan();
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+
+        assertThatThrownBy(() -> service.cancelSettlement(1L, settlementRequest(LocalDate.of(2026, 4, 1)), 20L))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.OWNER_REQUIRED);
+    }
+
+    @Test
+    void cancelSettlementThrowsInClosedPlan() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan closedPlan = plan();
+        closedPlan.changeStatus(PlanStatus.CLOSED);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(closedPlan));
+
+        assertThatThrownBy(() -> service.cancelSettlement(1L, settlementRequest(LocalDate.of(2026, 4, 1)), 10L))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PLAN_CLOSED);
+    }
+
+    @Test
+    void cancelSettlementOnlyCancelsSelectedDates() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan();
+        Expense settledExpense1 = expense(LocalDate.of(2026, 4, 1), 10000);
+        settledExpense1.setSettled(true);
+        Expense settledExpense2 = expense(LocalDate.of(2026, 4, 2), 20000);
+        settledExpense2.setSettled(true);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(settledExpense1, settledExpense2));
+
+        // Cancel only April 1st
+        service.cancelSettlement(1L, settlementRequest(LocalDate.of(2026, 4, 1)), 10L);
+
+        assertThat(settledExpense1.isSettled()).isFalse();
+        assertThat(settledExpense2.isSettled()).isTrue();
+    }
+
+    @Test
+    void cancelSettlementThrowsWhenNoTargetFound() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan();
+        Expense settledExpense = expense(LocalDate.of(2026, 4, 1), 10000);
+        settledExpense.setSettled(true);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(settledExpense));
+
+        // Requesting April 2nd which is not settled or not exists
+        assertThatThrownBy(() -> service.cancelSettlement(1L, settlementRequest(LocalDate.of(2026, 4, 2)), 10L))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.SETTLEMENT_CANCEL_TARGET_NOT_FOUND);
+    }
+
+    @Test
+    void cancelSettlementThrowsWhenFinalSettlementRequestedInActivePlan() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan(); // Status is ACTIVE by default
+        ExpenseSettlementRequest request = settlementRequest(LocalDate.of(2026, 4, 1));
+        ReflectionTestUtils.setField(request, "settlementType", ExpenseSettlementType.FINAL);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+
+        assertThatThrownBy(() -> service.cancelSettlement(1L, request, 10L))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PLAN_NOT_CLOSED);
+    }
+
+    @Test
+    void cancelFinalSettlementAllowsOwnerAndRestoresActiveStatus() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan closedPlan = plan();
+        closedPlan.changeStatus(PlanStatus.CLOSED);
+
+        Expense settledExpense1 = expense(LocalDate.of(2026, 4, 1), 10000);
+        settledExpense1.setSettled(true);
+        Expense settledExpense2 = expense(LocalDate.of(2026, 4, 2), 20000);
+        settledExpense2.setSettled(true);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(closedPlan));
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(settledExpense1, settledExpense2));
+
+        // FINAL cancel with EMPTY dates should be allowed
+        ExpenseSettlementRequest request = settlementRequest();
+        ReflectionTestUtils.setField(request, "settlementType", ExpenseSettlementType.FINAL);
+        ReflectionTestUtils.setField(request, "expenseDates", List.of());
+
+        ExpenseSettlementCancelResponse response = service.cancelSettlement(1L, request, 10L);
+
+        assertThat(response).isNotNull();
+        assertThat(closedPlan.getStatus()).isEqualTo(PlanStatus.ACTIVE);
+        assertThat(settledExpense1.isSettled()).isFalse();
+        assertThat(settledExpense2.isSettled()).isFalse();
+        assertThat(response.getCancelledExpenseCount()).isEqualTo(2);
+    }
+
+    @Test
+    void cancelFinalSettlementIgnoresExpenseDatesAndCancelsAll() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan closedPlan = plan();
+        closedPlan.changeStatus(PlanStatus.CLOSED);
+
+        Expense settledExpense1 = expense(LocalDate.of(2026, 4, 1), 10000);
+        settledExpense1.setSettled(true);
+        Expense settledExpense2 = expense(LocalDate.of(2026, 4, 2), 20000);
+        settledExpense2.setSettled(true);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(closedPlan));
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(settledExpense1, settledExpense2));
+
+        // Request only April 1st, but FINAL should cancel ALL
+        ExpenseSettlementRequest request = settlementRequest(LocalDate.of(2026, 4, 1));
+        ReflectionTestUtils.setField(request, "settlementType", ExpenseSettlementType.FINAL);
+
+        service.cancelSettlement(1L, request, 10L);
+
+        assertThat(settledExpense1.isSettled()).isFalse();
+        assertThat(settledExpense2.isSettled()).isFalse();
+    }
+
+    @Test
+    void calculateSettlement_shouldThrowWhenExpenseDatesIsNull() {
+        ExpenseService service = new ExpenseService(
+                null,
+                null,
+                null,
+                null,
                 null,
                 null,
                 null,
@@ -651,22 +1147,203 @@ class ExpenseServiceTest {
                 null,
                 null
         );
-        Expense expense = expense(LocalDate.of(2026, 4, 1), 10000);
+        ExpenseSettlementRequest request = settlementRequest();
+        ReflectionTestUtils.setField(request, "expenseDates", null);
+
+        assertThatThrownBy(() -> service.calculateSettlement(1L, request, 10L))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void calculateSettlement_shouldThrowWhenExpenseDatesIsEmpty() {
+        ExpenseService service = new ExpenseService(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        ExpenseSettlementRequest request = settlementRequest();
+        ReflectionTestUtils.setField(request, "expenseDates", List.of());
+
+        assertThatThrownBy(() -> service.calculateSettlement(1L, request, 10L))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void completeSettlement_shouldThrowWhenExpenseDatesIsNull() {
+        ExpenseService service = new ExpenseService(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        ExpenseSettlementRequest request = settlementRequest();
+        ReflectionTestUtils.setField(request, "expenseDates", null);
+
+        assertThatThrownBy(() -> service.completeSettlement(1L, request, 10L))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void completeSettlement_shouldThrowWhenExpenseDatesIsEmpty() {
+        ExpenseService service = new ExpenseService(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        ExpenseSettlementRequest request = settlementRequest();
+        ReflectionTestUtils.setField(request, "expenseDates", List.of());
+
+        assertThatThrownBy(() -> service.completeSettlement(1L, request, 10L))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void cancelMidSettlementThrowsWhenDatesAreEmpty() {
+        ExpenseService service = new ExpenseService(
+                null,
+                planRepository,
+                null,
+                null,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan();
+        ExpenseSettlementRequest request = settlementRequest();
+        ReflectionTestUtils.setField(request, "expenseDates", List.of());
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+
+        assertThatThrownBy(() -> service.cancelSettlement(1L, request, 10L))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void cancelMidSettlement_shouldThrowWhenExpenseDatesIsNull() {
+        ExpenseService service = new ExpenseService(
+                null,
+                planRepository,
+                null,
+                null,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan plan = plan();
+        ExpenseSettlementRequest request = settlementRequest();
+        ReflectionTestUtils.setField(request, "expenseDates", null);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+
+        assertThatThrownBy(() -> service.cancelSettlement(1L, request, 10L))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void cancelFinalSettlement_shouldAllowNullExpenseDates() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+        Plan closedPlan = plan();
+        closedPlan.changeStatus(PlanStatus.CLOSED);
+
+        Expense settledExpense = expense(LocalDate.of(2026, 4, 1), 10000);
+        settledExpense.setSettled(true);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(closedPlan));
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(settledExpense));
+
+        ExpenseSettlementRequest request = settlementRequest();
+        ReflectionTestUtils.setField(request, "settlementType", ExpenseSettlementType.FINAL);
+        ReflectionTestUtils.setField(request, "expenseDates", null); // NULL dates allowed for FINAL cancel
+
+        ExpenseSettlementCancelResponse response = service.cancelSettlement(1L, request, 10L);
+
+        assertThat(response).isNotNull();
+        assertThat(closedPlan.getStatus()).isEqualTo(PlanStatus.ACTIVE);
+        assertThat(settledExpense.isSettled()).isFalse();
+    }
+
+    @Test
+    void cancelFinalSettlementDoesNotChangeStatusWhenNoTargetFound() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
         Plan closedPlan = plan();
         closedPlan.changeStatus(PlanStatus.CLOSED);
 
         when(planRepository.findById(1L)).thenReturn(Optional.of(closedPlan));
-        when(memberRepository.existsByPlanIdAndUserIdAndStatus(1L, 10L, MemberStatus.ACTIVE)).thenReturn(true);
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of());
 
-        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
-                service,
-                "completeSettlement",
-                1L,
-                settlementRequest(LocalDate.of(2026, 4, 1)),
-                10L
-        ))
+        ExpenseSettlementRequest request = settlementRequest();
+        ReflectionTestUtils.setField(request, "settlementType", ExpenseSettlementType.FINAL);
+        ReflectionTestUtils.setField(request, "expenseDates", List.of());
+
+        assertThatThrownBy(() -> service.cancelSettlement(1L, request, 10L))
                 .isInstanceOf(CustomException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PLAN_CLOSED);
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.SETTLEMENT_CANCEL_TARGET_NOT_FOUND);
+
+        // Status should still be CLOSED
+        assertThat(closedPlan.getStatus()).isEqualTo(PlanStatus.CLOSED);
     }
 
     private Expense expense() {

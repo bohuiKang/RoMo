@@ -4,6 +4,7 @@ import com.romo.common.dto.ApiResponse;
 import com.romo.common.util.SecurityUtil;
 import com.romo.expense.dto.ExpenseCreateRequest;
 import com.romo.expense.dto.ExpenseResponse;
+import com.romo.expense.dto.ExpenseSettlementCancelResponse;
 import com.romo.expense.dto.ExpenseSettlementCompleteResponse;
 import com.romo.expense.dto.ExpenseSettlementDateSummaryResponse;
 import com.romo.expense.dto.ExpenseSettlementPreviewResponse;
@@ -196,7 +197,7 @@ public class ExpenseController {
      * @param planId 플랜 ID
      * @param inviteToken 초대 토큰 (선택)
      */
-    @Operation(summary = "정산 일자별 조회", description = "공동 지출을 일자별로 묶어 정산 완료/미정산 상태를 함께 조회합니다.")
+    @Operation(summary = "정산 일자별 조회", description = "플랜의 지출 내역을 날짜별로 그룹화하여 정산 완료/미정산 상태를 조회합니다. 정산 진행 시 대상 날짜를 선택하기 위한 읽기 전용 API입니다.")
     @GetMapping("/plan/{planId}/settlement/dates")
     public ResponseEntity<ApiResponse<List<ExpenseSettlementDateSummaryResponse>>> getSettlementDateSummaries(
             Authentication authentication,
@@ -222,7 +223,7 @@ public class ExpenseController {
      * @param request 정산 대상 일자 요청 데이터
      * @param inviteToken 초대 토큰 (선택)
      */
-    @Operation(summary = "정산 계산 미리보기", description = "선택한 일자의 미정산 공동 지출을 기준으로 정산 결과를 계산합니다.")
+    @Operation(summary = "정산 계산 미리보기", description = "선택한 일자의 미정산 공동 지출을 기준으로 정산 결과를 미리 계산합니다. DB 상태를 변경하지 않으며, ACTIVE 멤버 이상 호출 가능합니다. (expenseDates 필수)")
     @PostMapping("/plan/{planId}/settlement/calculate")
     public ResponseEntity<ApiResponse<ExpenseSettlementPreviewResponse>> calculateSettlement(
             Authentication authentication,
@@ -248,7 +249,8 @@ public class ExpenseController {
      * @param planId 플랜 ID
      * @param request 정산 완료 처리 대상 일자 요청 데이터
      */
-    @Operation(summary = "정산 완료 처리", description = "선택한 일자의 미정산 공동 지출을 정산 완료 처리합니다.")
+    @Operation(summary = "정산 완료 처리 (오너 전용)", description = "선택한 일자의 미정산 공동 지출을 정산 완료 처리합니다. 플랜 오너만 호출 가능합니다. " +
+            "MID(중간 정산)는 선택한 날짜만 정산하며, FINAL(최종 정산)은 남은 모든 미정산 공동 지출이 포함되어야만 플랜이 마감(CLOSED)됩니다. (expenseDates 필수)")
     @PatchMapping("/plan/{planId}/settlement/complete")
     public ResponseEntity<ApiResponse<ExpenseSettlementCompleteResponse>> completeSettlement(
             Authentication authentication,
@@ -259,5 +261,27 @@ public class ExpenseController {
         ExpenseSettlementCompleteResponse response = expenseService.completeSettlement(planId, request, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 완료 처리 완료", response));
+    }
+
+    /**
+     * [정산 취소 처리]
+     * 정산 완료된 공동 지출을 다시 미정산 상태로 변경
+     * @param authentication 인증 객체
+     * @param planId 플랜 ID
+     * @param request 정산 취소 처리 대상 일자 요청 데이터
+     */
+    @Operation(summary = "정산 취소 처리 (오너 전용)", description = "정산 완료된 공동 지출을 다시 미정산 상태로 되돌립니다. 플랜 오너만 호출 가능합니다. " +
+            "MID 취소는 선택한 날짜의 지출만 취소하며(expenseDates 필수) ACTIVE 플랜에서만 가능합니다. " +
+            "FINAL 취소는 플랜 내 모든 정산 내역을 전체 취소하고 플랜을 다시 ACTIVE 상태로 변경하며(expenseDates 무시), CLOSED 플랜에서만 가능합니다.")
+    @PatchMapping("/plan/{planId}/settlement/cancel")
+    public ResponseEntity<ApiResponse<ExpenseSettlementCancelResponse>> cancelSettlement(
+            Authentication authentication,
+            @PathVariable Long planId,
+            @Valid @RequestBody ExpenseSettlementRequest request) {
+
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        ExpenseSettlementCancelResponse response = expenseService.cancelSettlement(planId, request, userId);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 취소 처리 완료", response));
     }
 }

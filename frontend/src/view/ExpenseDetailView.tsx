@@ -1045,13 +1045,13 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           </section>
 
           <section ref={payerSectionRef} className="flex flex-col gap-3">
-            {/* 제목은 한 줄로 유지하고, 폭이 부족할 때 금액 영역만 먼저 줄바꿈되도록 분리한다. */}
+            {/* 결제 금액 합계는 제목 아래에 배치해 좁은 폭에서도 제목 줄이 밀리지 않게 한다. */}
             <div className="flex items-start justify-between gap-3">
-              <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2">
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <h2 className="shrink-0 whitespace-nowrap text-[20px] font-bold text-[#101828]">
                   결제한 사람{!readOnly ? <span className="text-[#fb2c36]"> *</span> : null} 
                 </h2>
-                <span className="min-w-0 text-sm font-medium leading-6 text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
+                <span className="text-sm font-medium leading-5 text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
               </div>
               {selectedPayerIds.length > 1 && (
                 <button
@@ -1152,25 +1152,27 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           </section>
 
           <section ref={participantSectionRef} className="flex flex-col gap-3">
-            {/* 금액이 먼저 두 줄로 내려가고, 그래도 공간이 부족하면 모두 선택 버튼만 줄바꿈되도록 한다. */}
+            {/* 참여자 금액 합계는 제목 아래에 두고, 모두 선택 버튼은 오른쪽 동작 영역에 유지한다. */}
             <div className="flex items-start justify-between gap-3">
-              <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2">
-                <h2 className="shrink-0 whitespace-nowrap text-[20px] font-bold text-[#101828]">
-                  함께한 사람{!readOnly ? <span className="text-[#fb2c36]"> *</span> : null}
-                </h2>
-                <span className="min-w-0 text-sm font-medium leading-6 text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="flex items-center gap-2">
+                  <h2 className="shrink-0 whitespace-nowrap text-[20px] font-bold text-[#101828]">
+                    함께한 사람{!readOnly ? <span className="text-[#fb2c36]"> *</span> : null}
+                  </h2>
+                  {!readOnly && resolvedMembers.filter(m => m.memberId !== SHARED_BUDGET_MEMBER_ID).length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleToggleAllParticipants}
+                      className="text-xs font-medium text-[#55d2c3] hover:text-[#44b1a4]"
+                    >
+                      {resolvedMembers
+                        .filter(m => m.memberId !== SHARED_BUDGET_MEMBER_ID)
+                        .every(m => selectedParticipantIds.includes(m.memberId)) ? "전체 해제" : "모두 선택"}
+                    </button>
+                  )}
+                </div>
+                <span className="text-sm font-medium leading-5 text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
               </div>
-                {!readOnly && resolvedMembers.filter(m => m.memberId !== SHARED_BUDGET_MEMBER_ID).length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleToggleAllParticipants}
-                    className="min-w-10 max-w-max whitespace-normal break-keep text-center text-xs font-medium leading-tight text-[#55d2c3] hover:text-[#44b1a4]"
-                  >
-                    {resolvedMembers
-                      .filter(m => m.memberId !== SHARED_BUDGET_MEMBER_ID)
-                      .every(m => selectedParticipantIds.includes(m.memberId)) ? "전체 해제" : "모두 선택"}
-                  </button>
-                )}
             </div>
             <div className={fieldErrors.participants ? "rounded-2xl outline outline-2 outline-[#fb2c36] p-2" : ""}>
             <ParticipantSelector

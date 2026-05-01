@@ -1120,7 +1120,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               />
             </div>
             {fieldErrors.payers ? <p className="text-xs text-[#fb2c36]">결제한 사람을 최소 1명 이상 선택해 주세요.</p> : null}
-            {(isPayerAmountOpen || (readOnly && selectedPayerIds.length > 1)) && (
+            {isPayerAmountOpen && (
               <div className="mt-2">
                 <PayerAmountEditor
                   totalAmount={form.totalAmount}
@@ -1153,6 +1153,8 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 <h2 className="text-[20px] font-bold text-[#101828]">
                   함께한 사람{!readOnly ? <span className="text-[#fb2c36]"> *</span> : null}
                 </h2>
+                <span className="text-sm font-medium text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
+              </div>
                 {!readOnly && resolvedMembers.filter(m => m.memberId !== SHARED_BUDGET_MEMBER_ID).length > 0 && (
                   <button
                     type="button"
@@ -1164,8 +1166,6 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                       .every(m => selectedParticipantIds.includes(m.memberId)) ? "전체 해제" : "모두 선택"}
                   </button>
                 )}
-              </div>
-              <span className="text-sm font-medium text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
             </div>
             <div className={fieldErrors.participants ? "rounded-2xl outline outline-2 outline-[#fb2c36] p-2" : ""}>
             <ParticipantSelector

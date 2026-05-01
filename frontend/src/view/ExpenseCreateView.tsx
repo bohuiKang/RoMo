@@ -1242,6 +1242,8 @@ export function ExpenseCreateView() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <h2 className="text-[20px] font-bold text-[#101828]">함께한 사람 <span className="text-[#fb2c36]">*</span></h2>
+                <p className="text-sm text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
+              </div>
                 {selectableMemberIds.length > 0 && (
                   <button
                     type="button"
@@ -1251,8 +1253,6 @@ export function ExpenseCreateView() {
                     {isAllParticipantsSelected ? "전체 해제" : "모두 선택"}
                   </button>
                 )}
-              </div>
-              <p className="text-sm text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
             </div>
             {membersLoading ? (
               <p className="text-sm text-[#6a7282]">멤버 정보를 불러오는 중입니다.</p>

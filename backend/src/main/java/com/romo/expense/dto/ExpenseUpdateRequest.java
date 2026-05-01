@@ -43,6 +43,13 @@ public class ExpenseUpdateRequest {
     @Schema(description = "전체 지출 할인 금액", example = "10000")
     private BigDecimal totalDiscountAmount;
 
+    @Schema(description = "전체 할인금액 배분 방식", example = "RATIO")
+    private DiscountDistributionType discountDistributionType;
+
+    @Schema(description = "참여자별 전체 할인금액 배분 목록(CUSTOM 방식)")
+    @Valid
+    private List<ParticipantDiscountDto> participantDiscounts;
+
     @NotNull(message = "통화단위는 필수입니다.")
     @Schema(description = "통화단위", example = "KRW")
     private Expense.Currency currency;

@@ -1284,16 +1284,20 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                         </button>
                       </div>
                     ) : null}
-                    <div className="flex flex-col gap-3">
-                      <p className="text-[13px] font-bold uppercase tracking-wide text-[#99a1af]">개인별 할인 금액</p>
+                    <div className="flex flex-col gap-2">
                       {discountBreakdown.map((item) => (
-                        <div key={`discount-${item.memberId}`} className="flex items-center justify-between gap-3">
-                          <p className="truncate text-sm font-bold text-[#364153]">{item.username}</p>
+                        <div key={`discount-${item.memberId}`} className="grid grid-cols-[1fr_120px] items-center gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-[#364153]">{item.username}</p>
+                            <p className="text-xs text-[#6a7282]">
+                              항목 {item.grossAmount.toLocaleString()}원 · 최종 {item.finalAmount.toLocaleString()}원
+                            </p>
+                          </div>
                           {readOnly ? (
-                            <p className="shrink-0 text-sm font-black text-[#101828]">-{item.discountAmount.toLocaleString()}원</p>
+                            <p className="text-right text-sm font-black text-[#fb2c36]">-{item.discountAmount.toLocaleString()}원</p>
                           ) : (
                             <div className="flex items-center gap-1">
-                              <span className="text-sm font-bold text-[#101828]">-</span>
+                              <span className="text-sm font-bold text-[#fb2c36]">-</span>
                               <input
                                 type="text"
                                 inputMode="numeric"
@@ -1314,7 +1318,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                                     nextAmounts,
                                   );
                                 }}
-                                className="h-10 w-[112px] rounded-xl bg-[#f3f3f5] px-2 text-right text-sm font-bold text-[#101828] outline-none"
+                                className="h-10 w-full rounded-xl bg-[#f3f3f5] px-2 text-right text-sm font-bold text-[#364153] outline-none"
                               />
                             </div>
                           )}

@@ -216,14 +216,10 @@ export function ExpenseItemEditor({
                 <p className="text-sm font-medium text-[#364153]">이 항목을 함께한 사람</p>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (readOnly) {
-                      return;
-                    }
-                    onChangeItem(index, "isParticipantAmountOpen", !item.isParticipantAmountOpen);
-                  }}
-                  disabled={readOnly}
-                  className="text-xs font-medium text-[#364153] disabled:cursor-default disabled:text-[#b8bec8]"
+                  onClick={() =>
+                    onChangeItem(index, "isParticipantAmountOpen", !item.isParticipantAmountOpen)
+                  }
+                  className="text-xs font-medium text-[#364153]"
                 >
                   {item.isParticipantAmountOpen ? "세부 금액 취소" : "세부 금액 설정"}
                 </button>

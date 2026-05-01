@@ -537,15 +537,23 @@ public class ExpenseService {
 
 
     private ExpenseSettlementCompleteResponse completeSettlementInternal(Long planId, ExpenseSettlementRequest request) {
+        List<Expense> allUnsettledExpenses = getUnsettledSharedExpenses(planId);
         List<Expense> targetExpenses = getUnsettledSharedExpensesByDates(planId, request.getExpenseDates());
+
         if (targetExpenses.isEmpty()) {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
 
-        boolean isFinalSettlement = request.getSettlementType() == ExpenseSettlementType.FINAL
-                && targetExpenses.size() == getUnsettledSharedExpenses(planId).size();
+        // 최종 정산 완료 시 조건 검증: 남은 모든 미정산 공동 지출이 포함되어야 함
+        if (request.getSettlementType() == ExpenseSettlementType.FINAL) {
+            if (targetExpenses.size() != allUnsettledExpenses.size()) {
+                throw new CustomException(ErrorCode.FINAL_SETTLEMENT_REQUIRES_ALL_UNSETTLED_EXPENSES);
+            }
+        }
+
         targetExpenses.forEach(expense -> expense.setSettled(true));
 
+        boolean isFinalSettlement = request.getSettlementType() == ExpenseSettlementType.FINAL;
         if (isFinalSettlement) {
             Plan plan = planRepository.findById(planId)
                     .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));

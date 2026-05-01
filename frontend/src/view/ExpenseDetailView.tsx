@@ -314,7 +314,8 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const payerTotal = form?.payers.reduce((sum, p) => sum + p.amount, 0) ?? 0;
   const participantTotal = form?.participants.reduce((sum, p) => sum + p.amount, 0) ?? 0;
   const itemTotal = form?.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0) ?? 0;
-  const expectedItemTotal = totalAmountValue + Number(form?.totalDiscountAmount ?? 0);
+  // 세부내역 합계 표시는 할인 후 실제 결제금액 기준으로 비교한다.
+  const expectedItemTotal = totalAmountValue;
   const readOnly = !isEditMode || isGuestView;
 
   const formattedExpenseDateTime = formatDateTimeDisplay(form?.expenseDate);
@@ -1233,7 +1234,8 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                         return participantSum !== parseAmountInput(item.totalPrice);
                       });
                       const currentItemTotal = form.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0);
-                      const currentExpectedItemTotal = parseAmountInput(form.totalAmount) + Number(form.totalDiscountAmount ?? 0);
+                      // 전체 할인금액은 세부내역 금액에 이미 반영된 값이므로, 저장 전 검증 기준은 총 결제금액만 사용한다.
+                      const currentExpectedItemTotal = parseAmountInput(form.totalAmount);
                       if (hasEmptyNameItem || hasZeroAmountItem || hasParticipantMismatch || currentItemTotal !== currentExpectedItemTotal) {
                         errors.items = true;
                       }

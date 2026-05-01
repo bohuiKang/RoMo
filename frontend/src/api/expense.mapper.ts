@@ -111,7 +111,8 @@ function validateExpenseForm(form: ExpenseFormState) {
       }
     }
 
-    const expectedItemTotal = totalAmount + Number(form.totalDiscountAmount ?? 0);
+    // 전체 할인금액은 이미 세부내역 금액에 반영된 값으로 보고, 합계 검증에는 다시 더하지 않는다.
+    const expectedItemTotal = totalAmount;
     if (itemTotal !== expectedItemTotal) {
       throw new Error("세부 내역의 총합이 총 금액과 일치하지 않습니다.");
     }

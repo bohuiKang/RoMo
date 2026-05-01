@@ -1164,10 +1164,14 @@ export function ExpenseCreateView() {
           </section>
 
           <section ref={payerSectionRef} className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[20px] font-bold text-[#101828]">
-                결제한 사람 <span className="text-[#fb2c36]">*</span> <span className="text-sm font-medium text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
-              </h2>
+            {/* 제목은 한 줄로 유지하고, 폭이 부족할 때 금액 영역만 먼저 줄바꿈되도록 분리한다. */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2">
+                <h2 className="shrink-0 whitespace-nowrap text-[20px] font-bold text-[#101828]">
+                  결제한 사람 <span className="text-[#fb2c36]">*</span>
+                </h2>
+                <span className="min-w-0 text-sm font-medium leading-6 text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
+              </div>
               {selectedPayerIds.length > 1 && (
                 <button
                   type="button"
@@ -1190,7 +1194,7 @@ export function ExpenseCreateView() {
                       // 닫을 때는 금액을 초기화하지 않고 UI만 닫음
                     }
                   }}
-                  className="text-xs font-medium text-[#364153]"
+                  className="shrink-0 whitespace-nowrap text-xs font-medium text-[#364153]"
                 >
                   {isPayerAmountOpen ? "세부 금액 닫기" : "세부 금액 보기"}
                 </button>
@@ -1239,16 +1243,17 @@ export function ExpenseCreateView() {
           </section>
 
           <section ref={participantSectionRef} className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <h2 className="text-[20px] font-bold text-[#101828]">함께한 사람 <span className="text-[#fb2c36]">*</span></h2>
-                <p className="text-sm text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
+            {/* 금액이 먼저 두 줄로 내려가고, 그래도 공간이 부족하면 모두 선택 버튼만 줄바꿈되도록 한다. */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2">
+                <h2 className="shrink-0 whitespace-nowrap text-[20px] font-bold text-[#101828]">함께한 사람 <span className="text-[#fb2c36]">*</span></h2>
+                <p className="min-w-0 text-sm leading-6 text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
               </div>
                 {selectableMemberIds.length > 0 && (
                   <button
                     type="button"
                     onClick={handleToggleAllParticipants}
-                    className="text-xs font-medium text-[#55d2c3] hover:text-[#44b1a4]"
+                    className="min-w-10 max-w-max whitespace-normal break-keep text-center text-xs font-medium leading-tight text-[#55d2c3] hover:text-[#44b1a4]"
                   >
                     {isAllParticipantsSelected ? "전체 해제" : "모두 선택"}
                   </button>

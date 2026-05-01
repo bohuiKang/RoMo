@@ -18,10 +18,10 @@ import java.util.List;
 @Schema(description = "정산할 일자 목록 요청")
 public class ExpenseSettlementRequest {
 
-    @Schema(description = "정산 대상으로 선택한 지출 일자 목록", example = "[\"2026-04-23\", \"2026-04-24\"]")
+    @Schema(description = "정산 대상으로 선택한 지출 일자 목록. (계산/완료/중간 취소 시 필수, 최종 취소 시 무시됨)", example = "[\"2026-04-23\", \"2026-04-24\"]")
     private List<LocalDate> expenseDates;
 
     @NotNull
-    @Schema(description = "정산 유형", example = "중간 정산")
+    @Schema(description = "정산 유형 (MID: 중간 정산, FINAL: 최종 정산)", example = "중간 정산")
     private ExpenseSettlementType settlementType;
 }

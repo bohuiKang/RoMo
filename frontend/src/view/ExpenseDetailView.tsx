@@ -21,7 +21,7 @@ import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } fr
 import { useAuthStore } from "@/stores/auth.store";
 import type { ExpenseFormState, ExpenseItemFormDto, ExpenseParticipantDto } from "@/types/expense";
 import { SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
-import { splitAmount } from "@/lib/expenseUtils";
+import { applyProportionalDiscount, splitAmount } from "@/lib/expenseUtils";
 
 type ExpenseDetailViewProps = {
   initialEditMode?: boolean;
@@ -524,6 +524,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     nextParticipantIds: number[],
     nextPayerAmounts: Record<number, string> = payerAmounts,
     nextItems: ExpenseItemFormDto[] = form?.items ?? [],
+    nextTotalDiscountAmount: number = form?.totalDiscountAmount ?? 0,
   ) => {
     const totalAmount = parseAmountInput(nextTotalAmount);
     
@@ -563,12 +564,17 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           });
         }
       });
-      finalParticipants = Array.from(memberSums.entries()).map(([memberId, amount]) => ({ memberId, amount }));
+      // 세부 항목 기준으로 모은 할인 전 부담액에 전체 할인금액을 비율 적용한다.
+      finalParticipants = applyProportionalDiscount(
+        Array.from(memberSums.entries()).map(([memberId, amount]) => ({ memberId, amount })),
+        nextTotalDiscountAmount,
+      );
     }
 
     updateForm((prev) => ({
       ...prev,
       totalAmount: nextTotalAmount,
+      totalDiscountAmount: nextTotalDiscountAmount,
       items: nextItems,
       payers: finalPayers,
       participants: finalParticipants,
@@ -1085,7 +1091,18 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               readOnly={readOnly}
               maxLength={12}
               placeholder="할인받은 금액 (원)"
-              onChange={(e) => updateForm((prev) => ({ ...prev, totalDiscountAmount: Number(stripLeadingZeros(onlyDigits(e.target.value)) || "0") }))} 
+              onChange={(e) => {
+                const nextDiscountAmount = Number(stripLeadingZeros(onlyDigits(e.target.value)) || "0");
+                // 할인금액이 바뀌면 함께한 사람의 최종 부담액도 즉시 다시 계산한다.
+                updateDistribution(
+                  form.totalAmount,
+                  selectedPayerIds,
+                  selectedParticipantIds,
+                  payerAmounts,
+                  form.items,
+                  nextDiscountAmount,
+                );
+              }} 
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]" 
             />
           </section>

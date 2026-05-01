@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -832,13 +832,11 @@ export function ExpenseCreateView() {
           <ReceiptScanButton
             fileName={receiptFileName}
             onFileSelected={handleReceiptFileSelected}
+            hasUploadedReceipt={hasUploadedReceipt}
             openRequestKey={receiptScanOpenRequestKey}
           />
           {receiptUploadError && !isReceiptPreviewOpen ? (
             <p className="text-sm text-[#fb2c36]">{receiptUploadError}</p>
-          ) : null}
-          {hasUploadedReceipt ? (
-            <p className="px-1 text-xs text-muted-foreground">영수증 업로드 및 OCR 분석 요청이 완료되었습니다.</p>
           ) : null}
           {currentOcrJobId && receiptAnalyzeStep === "waiting-result" ? (
             <p className="px-1 text-xs text-muted-foreground">

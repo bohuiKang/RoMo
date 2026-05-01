@@ -59,7 +59,9 @@ export function SettlementView() {
   const [isCalculating, setIsCalculating] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [isCancellingFinal, setIsCancellingFinal] = useState(false);
   const [cancelTargetDate, setCancelTargetDate] = useState<string | null>(null);
+  const [showFinalCancelConfirm, setShowFinalCancelConfirm] = useState(false);
 
   const [plan, setPlan] = useState<PlanDetailResponse | null>(null);
 
@@ -265,6 +267,10 @@ export function SettlementView() {
       await expenseApi.cancelSettlement(planId, [cancelTargetDate], "MID");
       
       await fetchData();
+      // 플랜 정보도 갱신 (상태 확인 등을 위해)
+      const updatedPlan = await getPlanDetail(planId, inviteToken);
+      setPlan(updatedPlan);
+      
       triggerToast(`${cancelTargetDate} 정산 취소가 완료되었습니다.`);
     } catch (error) {
       console.error("정산 취소 실패", error);
@@ -272,6 +278,27 @@ export function SettlementView() {
     } finally {
       setIsCancelling(false);
       setCancelTargetDate(null);
+    }
+  };
+
+  const handleCancelFinalSettlement = async () => {
+    if (isCancellingFinal || !planId) return;
+
+    try {
+      setIsCancellingFinal(true);
+      await expenseApi.cancelSettlement(planId, [], "FINAL");
+      
+      await fetchData();
+      const updatedPlan = await getPlanDetail(planId, inviteToken);
+      setPlan(updatedPlan);
+      
+      triggerToast("최종 정산이 취소되고 플랜이 활성화되었습니다.");
+      setShowFinalCancelConfirm(false);
+    } catch (error) {
+      console.error("최종 정산 취소 실패", error);
+      alert("최종 정산 취소 처리에 실패했습니다.");
+    } finally {
+      setIsCancellingFinal(false);
     }
   };
 
@@ -423,18 +450,41 @@ export function SettlementView() {
         {/* 1. 총 미정산 금액 헤더 - 프리미엄 스타일 */}
         <div className="relative overflow-hidden bg-white px-6 py-10 shadow-sm mb-6 border-b border-[#f3f4f6]">
           <div className="relative z-10 flex flex-col items-center text-center">
-            <p className="text-[14px] text-[#6a7282] font-semibold uppercase tracking-widest mb-3">총 미정산 누적 금액</p>
+            <p className="text-[14px] text-[#6a7282] font-semibold uppercase tracking-widest mb-3">
+              {plan?.status === "CLOSED" ? "최종 정산 완료 금액" : "총 미정산 누적 금액"}
+            </p>
             <div className="flex items-baseline gap-2">
               <span className="text-[44px] font-semibold text-[#101828] leading-none tracking-tight">
-                {totalUnsettledAmount.toLocaleString()}
+                {(plan?.status === "CLOSED" 
+                  ? summaries.reduce((acc, curr) => acc + curr.settledAmount, 0)
+                  : totalUnsettledAmount
+                ).toLocaleString()}
               </span>
               <span className="text-[18px] font-medium text-[#101828]">원</span>
             </div>
             
-            <div className="mt-6 flex items-center justify-center gap-3 rounded-full bg-[#55d2c3]/5 px-4 py-2 border border-[#55d2c3]/10">
-              <div className="size-2 rounded-full bg-[#55d2c3] animate-pulse" />
-              <span className="text-[13px] font-semibold text-[#55d2c3]">정산 대기 중인 일정이 {priorityList.length}건 있어요</span>
-            </div>
+            {plan?.status === "CLOSED" ? (
+              <div className="mt-6 flex flex-col items-center gap-4">
+                <div className="flex items-center gap-3 rounded-full bg-gray-100 px-4 py-2 border border-gray-200">
+                  <Check size={14} className="text-gray-500" />
+                  <span className="text-[13px] font-semibold text-gray-600">이 플랜은 정산이 완료되어 마감되었습니다.</span>
+                </div>
+                {isOwner && (
+                  <button
+                    onClick={() => setShowFinalCancelConfirm(true)}
+                    disabled={isCancellingFinal}
+                    className="text-[13px] font-semibold text-[#6a7282] hover:text-[#da4346] transition-colors flex items-center gap-1.5 px-4 py-2 rounded-xl hover:bg-red-50"
+                  >
+                    최종 정산 취소하고 플랜 복구하기
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="mt-6 flex items-center justify-center gap-3 rounded-full bg-[#55d2c3]/5 px-4 py-2 border border-[#55d2c3]/10">
+                <div className="size-2 rounded-full bg-[#55d2c3] animate-pulse" />
+                <span className="text-[13px] font-semibold text-[#55d2c3]">정산 대기 중인 일정이 {priorityList.length}건 있어요</span>
+              </div>
+            )}
           </div>
           {/* 배경 장식 */}
           <div className="absolute -left-20 -top-20 size-60 rounded-full bg-[#55d2c3]/5 blur-[80px]" />
@@ -959,7 +1009,7 @@ export function SettlementView() {
           </div>
         </>
       )}
-      {/* 정산 취소 확인 다이얼로그 */}
+      {/* 중간 정산 취소 확인 다이얼로그 */}
       <ConfirmDialog
         open={!!cancelTargetDate}
         title="정산 취소 확인"
@@ -971,6 +1021,22 @@ export function SettlementView() {
         }}
         onCancel={() => {
           if (!isCancelling) setCancelTargetDate(null);
+        }}
+        confirmVariant="danger"
+      />
+
+      {/* 최종 정산 취소 확인 다이얼로그 */}
+      <ConfirmDialog
+        open={showFinalCancelConfirm}
+        title="최종 정산 취소"
+        description={"최종 정산을 취소하시겠습니까?\n\n취소하면 플랜이 다시 진행 중 상태로 복구되고, 모든 지출이 정산 대상에 포함됩니다. 이미 공유된 송금 정보와 이후 정산 결과가 달라질 수 있습니다."}
+        confirmLabel={isCancellingFinal ? "취소 중..." : "최종 정산 취소하기"}
+        cancelLabel="닫기"
+        onConfirm={() => {
+          if (!isCancellingFinal) void handleCancelFinalSettlement();
+        }}
+        onCancel={() => {
+          if (!isCancellingFinal) setShowFinalCancelConfirm(false);
         }}
         confirmVariant="danger"
       />

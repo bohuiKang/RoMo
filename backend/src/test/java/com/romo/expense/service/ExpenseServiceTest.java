@@ -286,11 +286,10 @@ class ExpenseServiceTest {
 
     @Test
     void validateExpenseAmountConsistencyAllowsItemTotalWithTotalDiscountAmount() {
-        // 변경된 정책: 할인금액은 참고용이며, 항목 합계는 지출 총액과 일치해야 함
         assertThatCode(() -> validateExpenseAmountConsistency(
                 10000,
                 2000,
-                List.of(itemDto("item1", 10000)),
+                List.of(itemDto("item1", 12000)),
                 List.of(payerDto(1L, 10000)),
                 List.of(participantDto(1L, 10000))
         )).doesNotThrowAnyException();

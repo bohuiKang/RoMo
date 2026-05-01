@@ -41,6 +41,7 @@ import type {
 
 type Member = {
   id: string;
+  userId?: number | null;
   name: string;
   fullName?: string;
   variant?: AvatarVariant;
@@ -183,6 +184,7 @@ function buildMemberMap(members: PlanMemberResponse[]): Map<number, Member> {
   members.forEach((member, index) => {
     map.set(member.memberId, {
       id: String(member.memberId),
+      userId: member.userId,
       name: member.username.charAt(0) || "멤",
       fullName: member.username,
       variant: AVATAR_VARIANTS[index % AVATAR_VARIANTS.length],
@@ -193,6 +195,43 @@ function buildMemberMap(members: PlanMemberResponse[]): Map<number, Member> {
   });
 
   return map;
+}
+
+function getCurrentMemberId(
+  members: PlanMemberResponse[],
+  userId?: number | null,
+): number | null {
+  if (userId == null) return null;
+  return members.find((member) => member.userId === userId)?.memberId ?? null;
+}
+
+function isVisibleExpenseForMember(
+  expense: ExpenseResponse,
+  currentMemberId: number | null,
+): boolean {
+  // 개인 지출은 백엔드가 아직 전체 목록에 포함해 내려주므로,
+  // 프론트 목록에서는 현재 사용자 본인 지출만 남깁니다.
+  if (expense.expenseType !== "PERSONAL") {
+    return true;
+  }
+
+  if (currentMemberId == null) {
+    return false;
+  }
+
+  return (
+    expense.payers.some((payer) => payer.memberId === currentMemberId) ||
+    expense.participants.some((participant) => participant.memberId === currentMemberId)
+  );
+}
+
+function filterVisibleExpenses(
+  expenses: ExpenseResponse[],
+  members: PlanMemberResponse[],
+  userId?: number | null,
+): ExpenseResponse[] {
+  const currentMemberId = getCurrentMemberId(members, userId);
+  return expenses.filter((expense) => isVisibleExpenseForMember(expense, currentMemberId));
 }
 
 function groupExpensesByDate(
@@ -490,9 +529,14 @@ export function PlanDetailView() {
       const expensesData =
         expensesRes.status === "fulfilled" ? expensesRes.value ?? [] : [];
 
+      const visibleExpenses = filterVisibleExpenses(
+        expensesData,
+        membersData,
+        inviteToken ? null : user?.userId,
+      );
       const memberMap = buildMemberMap(membersData);
 
-      const totalExpensesSpent = expensesData.reduce(
+      const totalExpensesSpent = visibleExpenses.reduce(
         (sum, expense) => sum + expense.convertedAmount,
         0,
       );
@@ -508,10 +552,10 @@ export function PlanDetailView() {
           personalBudget:
             personalRes.status === "fulfilled" ? personalRes.value : null,
           members: Array.from(memberMap.values()),
-          expenseGroups: groupExpensesByDate(expensesData, memberMap),
-          categoryStats: buildCategoryStats(expensesData),
-          memberStats: buildMemberStats(expensesData, memberMap),
-          sharedBudgetAmount: expensesData.reduce((sum, expense) => {
+          expenseGroups: groupExpensesByDate(visibleExpenses, memberMap),
+          categoryStats: buildCategoryStats(visibleExpenses),
+          memberStats: buildMemberStats(visibleExpenses, memberMap),
+          sharedBudgetAmount: visibleExpenses.reduce((sum, expense) => {
             const sharedPayer = expense.payers.find(p => p.memberId === -1);
             return sum + (sharedPayer?.amount ?? 0);
           }, 0),

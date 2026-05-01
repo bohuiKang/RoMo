@@ -133,15 +133,16 @@ export function ExpenseItemEditor({
                       <span className="text-sm text-[#6a7282]">x {item.quantity === "" ? 1 : item.quantity ?? 1}</span>
                     </>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => !readOnly && onChangeItem(index, "isEditingMeta", !item.isEditingMeta)}
-                    className="text-[#9ca3af]"
-                    aria-label="항목명/수량 수정"
-                    disabled={readOnly}
-                  >
-                    <Pencil className="size-3.5" />
-                  </button>
+                  {!readOnly ? (
+                    <button
+                      type="button"
+                      onClick={() => onChangeItem(index, "isEditingMeta", !item.isEditingMeta)}
+                      className="text-[#9ca3af]"
+                      aria-label="항목명/수량 수정"
+                    >
+                      <Pencil className="size-3.5" />
+                    </button>
+                  ) : null}
                 </div>
                 <button
                   type="button"

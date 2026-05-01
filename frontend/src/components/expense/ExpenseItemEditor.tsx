@@ -177,7 +177,8 @@ export function ExpenseItemEditor({
                     </button>
                   ) : null}
                 </div>
-                <button
+                {!readOnly && (
+                  <button
                   type="button"
                   onClick={() => {
                     setPinnedDiscountInfoIndex(null);
@@ -185,10 +186,11 @@ export function ExpenseItemEditor({
                   }}
                   className="text-[#9ca3af]"
                   aria-label="항목 삭제"
-                  disabled={readOnly}
-                >
-                  <X className="size-4" />
-                </button>
+                  
+                  >
+                    <X className="size-4" />
+                  </button>
+                )}
               </div>
 
               <div className="flex flex-col gap-1">

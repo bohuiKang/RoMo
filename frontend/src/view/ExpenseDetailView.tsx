@@ -247,7 +247,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
             unitPrice: item.unitPrice,
             participantMemberIds: memberIds,
             participantAmounts: amounts,
-            isParticipantAmountOpen: false,
+            isParticipantAmountOpen: true,
             isEditingMeta: false,
           };
         });
@@ -302,7 +302,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           selectedPayerIds: response.payers.map((p) => p.memberId),
           selectedParticipantIds: response.participants.map((p) => p.memberId),
           payerAmounts: initialPayerAmounts,
-          isPayerAmountOpen: false,
+          isPayerAmountOpen: true,
           isManualPayerSplit: initialIsManualPayerSplit,
           isDiscountDetailOpen: true,
         };

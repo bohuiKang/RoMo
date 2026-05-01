@@ -19,6 +19,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
 import { mockExpenseMembers } from "@/mocks/expense.mock";
+import { useAuthStore } from "@/stores/auth.store";
 import type { ExpenseFormState, ExpenseItemFormDto, ExpenseParticipantDto, ExpensePayerDto } from "@/types/expense";
 import { SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
 
@@ -85,6 +86,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const expenseId = Number(Array.isArray(params.expenseId) ? params.expenseId[0] : params.expenseId);
   const inviteToken = searchParams.get("inviteToken");
   const isGuestView = Boolean(inviteToken);
+  const { user, isLoading: isAuthLoading } = useAuthStore();
 
   const [members, setMembers] = useState<ExpenseMemberOption[]>([]);
   const [plan, setPlan] = useState<PlanDetailResponse | null>(null);
@@ -164,6 +166,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         ]);
         setMembers(memberRes.map((member) => ({
           memberId: member.memberId,
+          userId: member.userId,
           username: member.username ?? `멤버${member.memberId}`,
           owner: member.owner ?? false,
           profileImageUrl: member.profileImageUrl ?? null,
@@ -179,8 +182,33 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
   useEffect(() => {
     const load = async () => {
+      if (!isGuestView && isAuthLoading) {
+        return;
+      }
+
       try {
         const response = await getExpenseDetail(expenseId, inviteToken);
+        if (response.expenseType === "PERSONAL") {
+          // 상세 URL로 직접 접근하는 경우에도 개인 지출은 본인에게만 노출합니다.
+          if (isGuestView) {
+            throw new Error("개인 지출은 작성자만 확인할 수 있습니다.");
+          }
+
+          if (members.length === 0) {
+            return;
+          }
+
+          const currentMemberId = members.find((member) => member.userId === user?.userId)?.memberId ?? null;
+          const canViewPersonalExpense =
+            currentMemberId != null &&
+            (response.payers.some((payer) => payer.memberId === currentMemberId) ||
+              response.participants.some((participant) => participant.memberId === currentMemberId));
+
+          if (!canViewPersonalExpense) {
+            throw new Error("개인 지출은 작성자만 확인할 수 있습니다.");
+          }
+        }
+
         const nextItems: ExpenseItemFormDto[] = response.items.map((item) => {
           const amounts: Record<number, string> = {};
           let memberIds: number[];
@@ -242,7 +270,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       }
     };
     if (Number.isFinite(expenseId) && expenseId > 0) void load();
-  }, [expenseId, inviteToken, planId]);
+  }, [expenseId, inviteToken, isAuthLoading, isGuestView, members, planId, user?.userId]);
 
   const resolvedMembers = useMemo(() => {
     const base: ExpenseMemberOption[] = members.length > 0

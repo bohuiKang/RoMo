@@ -22,7 +22,8 @@ import {
   ExpenseSettlementPreviewResponse,
 } from "@/api/expenseapi";
 import { useAuthStore } from "@/stores/auth.store";
-import { getPlanMembers } from "@/api/planapi";
+import { getPlanMembers, getPlanDetail } from "@/api/planapi";
+import type { PlanDetailResponse } from "@/types/plan";
 import { cn } from "@/lib/utils/cn";
 import { copyText } from "@/lib/utils/clipboard";
 import { shareText } from "@/lib/utils/share";
@@ -57,6 +58,10 @@ export function SettlementView() {
   const [settlementType, setSettlementType] = useState<"중간 정산" | "최종 정산" | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelTargetDate, setCancelTargetDate] = useState<string | null>(null);
+
+  const [plan, setPlan] = useState<PlanDetailResponse | null>(null);
 
   // 계좌 정보 포함 액션 상태
   type AccountAction = 
@@ -145,12 +150,17 @@ export function SettlementView() {
 
   // 현재 로그인 사용자의 userId를 플랜 멤버 목록과 매칭하여 memberId와 오너 여부를 찾습니다.
   useEffect(() => {
-    const loadMemberInfo = async () => {
+    const loadInfo = async () => {
       if (!planId) return;
 
       try {
-        const members = await getPlanMembers(planId, inviteToken);
+        const [members, planData] = await Promise.all([
+          getPlanMembers(planId, inviteToken),
+          getPlanDetail(planId, inviteToken)
+        ]);
         
+        setPlan(planData);
+
         if (user?.userId) {
           const me = members.find(m => m.userId === user.userId);
           setMyMemberId(me?.memberId ?? null);
@@ -160,13 +170,13 @@ export function SettlementView() {
           setIsOwner(false);
         }
       } catch (error) {
-        console.warn("[정산] 멤버 정보 조회 실패:", error);
+        console.warn("[정산] 정보 조회 실패:", error);
         setMyMemberId(null);
         setIsOwner(false);
       }
     };
 
-    void loadMemberInfo();
+    void loadInfo();
   }, [planId, user?.userId, inviteToken]);
 
   // 로직: 총 미정산 금액
@@ -225,7 +235,8 @@ export function SettlementView() {
     try {
       setIsCompleting(true);
       const datesArray = Array.from(selectedDates);
-      const result = await expenseApi.completeSettlement(planId, datesArray, settlementType, inviteToken);
+      const type = settlementType === "중간 정산" ? "MID" : "FINAL";
+      const result = await expenseApi.completeSettlement(planId, datesArray, type, inviteToken);
 
       await fetchData();
       setIsPreviewModalOpen(false);
@@ -243,6 +254,24 @@ export function SettlementView() {
       alert("정산 완료 처리에 실패했습니다.");
     } finally {
       setIsCompleting(false);
+    }
+  };
+
+  const handleCancelMidSettlement = async () => {
+    if (isCancelling || !cancelTargetDate || !planId) return;
+
+    try {
+      setIsCancelling(true);
+      await expenseApi.cancelSettlement(planId, [cancelTargetDate], "MID");
+      
+      await fetchData();
+      triggerToast(`${cancelTargetDate} 정산 취소가 완료되었습니다.`);
+    } catch (error) {
+      console.error("정산 취소 실패", error);
+      alert("정산 취소 처리에 실패했습니다.");
+    } finally {
+      setIsCancelling(false);
+      setCancelTargetDate(null);
     }
   };
 
@@ -495,24 +524,40 @@ export function SettlementView() {
             <section>
               <h2 className="text-[14px] font-semibold text-[#99a1af] mb-4 ml-1 uppercase tracking-wider">이미 정산된 일정</h2>
               <div className="flex flex-col gap-3">
-                {completedList.map(summary => (
-                  <div 
-                    key={summary.expenseDate}
-                    className="flex items-center justify-between rounded-[20px] border border-[#f3f4f6] bg-[#f9fafb]/50 p-4 grayscale opacity-70"
-                  >
-                    <div className="flex flex-col gap-1">
-                      <span className="text-[13px] font-medium text-[#99a1af]">
-                        {summary.expenseDate}
-                      </span>
-                      <span className="text-[15px] font-semibold text-[#99a1af]">
-                        {Math.floor(summary.settledAmount).toLocaleString()}원
-                      </span>
+                {completedList.map(summary => {
+                  const showCancelBtn = isOwner && plan?.status !== "CLOSED";
+
+                  return (
+                    <div 
+                      key={summary.expenseDate}
+                      className="flex items-center justify-between rounded-[20px] border border-[#f3f4f6] bg-[#f9fafb]/50 p-4"
+                    >
+                      <div className="flex flex-col gap-1">
+                        <span className="text-[13px] font-medium text-[#99a1af]">
+                          {summary.expenseDate}
+                        </span>
+                        <span className="text-[15px] font-semibold text-[#101828]">
+                          {Math.floor(summary.settledAmount).toLocaleString()}원
+                        </span>
+                      </div>
+                      
+                      <div className="flex items-center gap-3">
+                        {showCancelBtn && (
+                          <button
+                            onClick={() => setCancelTargetDate(summary.expenseDate)}
+                            disabled={isCancelling}
+                            className="text-[12px] font-semibold text-[#6a7282] hover:text-[#101828] underline underline-offset-2"
+                          >
+                            취소
+                          </button>
+                        )}
+                        <div className="flex size-7 items-center justify-center rounded-full bg-[#f3f4f6] text-[#99a1af]">
+                          <Check size={14} strokeWidth={3} />
+                        </div>
+                      </div>
                     </div>
-                    <div className="flex size-7 items-center justify-center rounded-full bg-[#f3f4f6] text-[#99a1af]">
-                      <Check size={14} strokeWidth={3} />
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           )}
@@ -914,6 +959,21 @@ export function SettlementView() {
           </div>
         </>
       )}
+      {/* 정산 취소 확인 다이얼로그 */}
+      <ConfirmDialog
+        open={!!cancelTargetDate}
+        title="정산 취소 확인"
+        description={`${cancelTargetDate}의 정산 완료를 취소하시겠습니까?\n취소하면 해당 날짜의 지출이 다시 정산 대상에 포함됩니다.`}
+        confirmLabel={isCancelling ? "취소 중..." : "정산 취소하기"}
+        cancelLabel="닫기"
+        onConfirm={() => {
+          if (!isCancelling) void handleCancelMidSettlement();
+        }}
+        onCancel={() => {
+          if (!isCancelling) setCancelTargetDate(null);
+        }}
+        confirmVariant="danger"
+      />
     </AppShell>
   );
 }

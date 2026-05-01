@@ -26,9 +26,11 @@ type ExpenseItemEditorProps = {
       | "participantMemberIds"
       | "participantAmounts"
       | "isParticipantAmountOpen"
+      | "isManualSplit"
       | "isEditingMeta",
     value: string | number | "" | number[] | Record<number, string> | boolean,
   ) => void;
+  onPatchItem: (index: number, patch: Partial<ExpenseItemFormDto>) => void;
 };
 
 export function ExpenseItemEditor({
@@ -41,6 +43,7 @@ export function ExpenseItemEditor({
   onAddItem,
   onRemoveItem,
   onChangeItem,
+  onPatchItem,
 }: ExpenseItemEditorProps) {
   const [hoveredDiscountInfoIndex, setHoveredDiscountInfoIndex] = useState<number | null>(null);
   const [pinnedDiscountInfoIndex, setPinnedDiscountInfoIndex] = useState<number | null>(null);
@@ -79,7 +82,11 @@ export function ExpenseItemEditor({
         base + (memberIndex === memberIds.length - 1 ? remainder : 0),
       );
     });
-    onChangeItem(index, "participantAmounts", nextAmounts);
+    
+    onPatchItem(index, {
+      participantAmounts: nextAmounts,
+      isManualSplit: false,
+    });
   };
 
   return (

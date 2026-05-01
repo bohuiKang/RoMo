@@ -76,6 +76,7 @@ export interface ExpenseItemFormDto {
   participantMemberIds?: number[];
   participantAmounts?: Record<number, string>;
   isParticipantAmountOpen?: boolean;
+  isManualSplit?: boolean;
   isEditingMeta?: boolean;
 }
 

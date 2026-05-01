@@ -65,9 +65,9 @@ export function ExpenseItemParticipantAmountEditor({
         type="button"
         disabled={readOnly}
         onClick={onSplitEvenly}
-        className={`mt-3 h-[30px] w-full rounded border border-[#d1d5dc] bg-white text-xs font-medium text-[#364153] ${readOnly ? "hidden" : ""}`}
+        className={`mt-3 h-[28px] w-full rounded border border-[#e5e7eb] bg-white text-[10px] font-medium text-[#6a7282] hover:bg-[#f9fafb] ${readOnly ? "hidden" : ""}`}
       >
-        균등 분할
+        1/N 재계산
       </button>
     </div>
   );

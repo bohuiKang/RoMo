@@ -35,6 +35,7 @@ type ExpenseDetailSnapshot = {
   selectedParticipantIds: number[];
   payerAmounts: Record<number, string>;
   isPayerAmountOpen: boolean;
+  isManualPayerSplit: boolean;
 };
 
 function splitAmount(totalAmount: number, memberIds: number[]) {
@@ -95,6 +96,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>([]);
   const [payerAmounts, setPayerAmounts] = useState<Record<number, string>>({});
   const [isPayerAmountOpen, setIsPayerAmountOpen] = useState(false);
+  const [isManualPayerSplit, setIsManualPayerSplit] = useState(false);
   const [isEditMode, setIsEditMode] = useState(initialEditMode);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -152,6 +154,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     setSelectedParticipantIds(snapshot.selectedParticipantIds);
     setPayerAmounts(snapshot.payerAmounts);
     setIsPayerAmountOpen(snapshot.isPayerAmountOpen);
+    setIsManualPayerSplit(snapshot.isManualPayerSplit ?? false);
   };
 
   useEffect(() => {
@@ -232,6 +235,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           selectedParticipantIds: response.participants.map((p) => p.memberId),
           payerAmounts: initialPayerAmounts,
           isPayerAmountOpen: false,
+          isManualPayerSplit: false,
         };
         // 최초 로드 결과를 현재 상태 + 원본 스냅샷으로 동기화
         applySnapshot(nextSnapshot);
@@ -272,6 +276,91 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const placeName = form?.locationName.trim() ?? "";
   const placeDisplayText = placeName || "장소 정보 없음";
 
+  const handlePatchItem = (index: number, patch: Partial<ExpenseItemFormDto>) => {
+    if (!form) return;
+    setFieldErrors((prev) => ({ ...prev, items: undefined }));
+    const nextItems = form.items.map((item, i) =>
+      i === index ? { ...item, ...patch } : item
+    );
+    updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, payerAmounts, nextItems);
+  };
+
+  const handleChangeItem = (
+    index: number,
+    field:
+      | "itemName"
+      | "totalPrice"
+      | "quantity"
+      | "discountAmount"
+      | "participantMemberIds"
+      | "participantAmounts"
+      | "isParticipantAmountOpen"
+      | "isManualSplit"
+      | "isEditingMeta",
+    value: string | number | "" | number[] | Record<number, string> | boolean,
+  ) => {
+    if (!form) return;
+    setFieldErrors((prev) => ({ ...prev, items: undefined }));
+    let nextGlobalParticipantIds = selectedParticipantIds;
+
+    if (field === "participantMemberIds") {
+      const newIds = value as number[];
+      const missingIds = newIds.filter((id) => !selectedParticipantIds.includes(id));
+      if (missingIds.length > 0) {
+        nextGlobalParticipantIds = [...selectedParticipantIds, ...missingIds];
+        setSelectedParticipantIds(nextGlobalParticipantIds);
+      }
+    }
+
+    const nextItems = form.items.map((item, idx) => {
+      if (idx !== index) return item;
+
+      if (field === "isParticipantAmountOpen" && value === true) {
+        if (item.isManualSplit && item.participantAmounts && Object.keys(item.participantAmounts).length > 0) {
+          return { ...item, isParticipantAmountOpen: true };
+        }
+        const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
+        const split = splitAmount(parseAmountInput(item.totalPrice), itemMemberIds);
+        const nextAmounts: Record<number, string> = {};
+        split.forEach((s) => {
+          nextAmounts[s.memberId] = String(s.amount);
+        });
+        return { ...item, isParticipantAmountOpen: true, participantAmounts: nextAmounts, isManualSplit: false };
+      }
+
+      if (field === "isParticipantAmountOpen" && value === false) {
+        return { ...item, isParticipantAmountOpen: false };
+      }
+
+      if (field === "participantMemberIds") {
+        const newIds = value as number[];
+        if (item.isParticipantAmountOpen) {
+          const nextAmounts: Record<number, string> = {};
+          if (item.isManualSplit) {
+            newIds.forEach((id) => {
+              nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
+            });
+          } else {
+            const split = splitAmount(parseAmountInput(item.totalPrice), newIds);
+            split.forEach((s) => {
+              nextAmounts[s.memberId] = String(s.amount);
+            });
+          }
+          return { ...item, participantMemberIds: newIds, participantAmounts: nextAmounts };
+        }
+        return { ...item, participantMemberIds: newIds };
+      }
+
+      if (field === "participantAmounts") {
+        return { ...item, participantAmounts: value as Record<number, string>, isManualSplit: true };
+      }
+
+      return { ...item, [field]: value };
+    });
+
+    updateDistribution(form.totalAmount, selectedPayerIds, nextGlobalParticipantIds, payerAmounts, nextItems);
+  };
+
   useEffect(() => {
     const measureTextOverflow = () => {
       const titleElement = titleTextRef.current;
@@ -311,7 +400,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     // 1. 결제자 금액 계산
     const nextPayers = nextPayerIds.map(id => ({ memberId: id, amount: parseAmountInput(nextPayerAmounts[id] ?? "0") }));
     const currentPayerSum = nextPayers.reduce((sum, p) => sum + p.amount, 0);
-    const finalPayers = (currentPayerSum !== totalAmount && !isPayerAmountOpen) ? splitAmount(totalAmount, nextPayerIds) : nextPayers;
+    const finalPayers = (currentPayerSum !== totalAmount && !isPayerAmountOpen && !isManualPayerSplit) ? splitAmount(totalAmount, nextPayerIds) : nextPayers;
 
     // 2. 참여자 금액 계산: 세부 금액이 입력됐거나, 품목별 참여자가 전체와 다르면 항목 기반 계산
     const globalIdsSorted = [...nextParticipantIds].sort((a, b) => a - b);
@@ -710,13 +799,27 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
                   if (nextIsPayerAmountOpen && !isPayerAmountOpen) {
                     setIsPayerAmountOpen(true);
-                    const split = splitAmount(parseAmountInput(form.totalAmount), nextPayers);
-                    const nextAmounts: Record<number, string> = {};
-                    split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
-                    setPayerAmounts(nextAmounts);
-                    updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds, nextAmounts);
+                    if (!isManualPayerSplit) {
+                      const split = splitAmount(parseAmountInput(form.totalAmount), nextPayers);
+                      const nextAmounts: Record<number, string> = {};
+                      split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
+                      setPayerAmounts(nextAmounts);
+                      updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds, nextAmounts);
+                    } else {
+                      const nextAmounts: Record<number, string> = {};
+                      nextPayers.forEach(id => { nextAmounts[id] = payerAmounts[id] ?? "0"; });
+                      setPayerAmounts(nextAmounts);
+                      updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds, nextAmounts);
+                    }
                   } else {
-                    updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds);
+                    if (isManualPayerSplit) {
+                      const nextAmounts: Record<number, string> = {};
+                      nextPayers.forEach(id => { nextAmounts[id] = payerAmounts[id] ?? "0"; });
+                      setPayerAmounts(nextAmounts);
+                      updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds, nextAmounts);
+                    } else {
+                      updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds);
+                    }
                   }
                 }}
               />
@@ -733,6 +836,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                   onChangeAmount={(id, val) => {
                     const next = { ...payerAmounts, [id]: val };
                     setPayerAmounts(next);
+                    setIsManualPayerSplit(true);
                     updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, next);
                   }}
                   onSplitEvenly={() => {
@@ -740,6 +844,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     const next: Record<number, string> = {};
                     split.forEach(s => next[s.memberId] = String(s.amount));
                     setPayerAmounts(next);
+                    setIsManualPayerSplit(false);
                     updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, next);
                   }}
                 />
@@ -780,11 +885,14 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     }
 
                     const finalItemIds = nextItemIds.length > 0 ? nextItemIds : next;
-                    const split = splitAmount(parseAmountInput(item.totalPrice), finalItemIds);
+                    
                     const nextAmounts: Record<number, string> = {};
-                    split.forEach((s) => {
-                      nextAmounts[s.memberId] = String(s.amount);
-                    });
+                    if (item.isManualSplit) {
+                      finalItemIds.forEach(id => { nextAmounts[id] = item.participantAmounts?.[id] ?? "0"; });
+                    } else {
+                      const split = splitAmount(parseAmountInput(item.totalPrice), finalItemIds);
+                      split.forEach((s) => { nextAmounts[s.memberId] = String(s.amount); });
+                    }
 
                     return {
                       ...item,
@@ -793,9 +901,13 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     };
                   }
 
-                  const split = splitAmount(parseAmountInput(item.totalPrice), next);
                   const nextAmounts: Record<number, string> = {};
-                  split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
+                  if (item.isManualSplit) {
+                    next.forEach(id => { nextAmounts[id] = item.participantAmounts?.[id] ?? "0"; });
+                  } else {
+                    const split = splitAmount(parseAmountInput(item.totalPrice), next);
+                    split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
+                  }
                   return {
                     ...item,
                     participantMemberIds: next,
@@ -823,10 +935,15 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               defaultParticipantIds={selectedParticipantIds}
               readOnly={readOnly}
               itemErrors={itemErrors}
-              onItemRef={(index, el) => { itemCardRefs.current[index] = el; }}
+              onItemRef={(index, el) => {
+                itemCardRefs.current[index] = el;
+              }}
               onAddItem={() => {
                 setFieldErrors((prev) => ({ ...prev, items: undefined }));
-                const nextItems = [...form.items, { itemName: "", totalPrice: "", quantity: 1, isEditingMeta: true }];
+                const nextItems = [
+                  ...form.items,
+                  { itemName: "", totalPrice: "", quantity: 1, isEditingMeta: true },
+                ];
                 updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, payerAmounts, nextItems);
               }}
               onRemoveItem={(i) => {
@@ -834,52 +951,8 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 const nextItems = form.items.filter((_, idx) => idx !== i);
                 updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, payerAmounts, nextItems);
               }}
-              onChangeItem={(i, f, v) => {
-                setFieldErrors((prev) => ({ ...prev, items: undefined }));
-                let nextGlobalParticipantIds = selectedParticipantIds;
-
-                if (f === "participantMemberIds") {
-                  const newIds = v as number[];
-                  const missingIds = newIds.filter(id => !selectedParticipantIds.includes(id));
-                  if (missingIds.length > 0) {
-                    nextGlobalParticipantIds = [...selectedParticipantIds, ...missingIds];
-                    setSelectedParticipantIds(nextGlobalParticipantIds);
-                  }
-                }
-
-                const nextItems = form.items.map((item, idx) => {
-                  if (idx !== i) return item;
-
-                  if (f === "isParticipantAmountOpen" && v === true) {
-                    const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
-                    const split = splitAmount(parseAmountInput(item.totalPrice), itemMemberIds);
-                    const nextAmounts: Record<number, string> = {};
-                    split.forEach(s => { nextAmounts[s.memberId] = String(s.amount); });
-                    return { ...item, [f]: v, participantAmounts: nextAmounts };
-                  }
-
-                  if (f === "isParticipantAmountOpen" && v === false) {
-                    return { ...item, isParticipantAmountOpen: false, participantAmounts: {} };
-                  }
-
-                  // participantMemberIds 변경 시:
-                  // - 열려 있으면 새 참여자 기준 즉시 균등 재계산
-                  // - 닫혀 있으면 stale amounts 초기화
-                  if (f === "participantMemberIds") {
-                    const newIds = v as number[];
-                    if (item.isParticipantAmountOpen) {
-                      const split = splitAmount(parseAmountInput(item.totalPrice), newIds);
-                      const nextAmounts: Record<number, string> = {};
-                      split.forEach(s => { nextAmounts[s.memberId] = String(s.amount); });
-                      return { ...item, participantMemberIds: newIds, participantAmounts: nextAmounts };
-                    }
-                    return { ...item, participantMemberIds: newIds, participantAmounts: {} };
-                  }
-
-                  return { ...item, [f]: v };
-                });
-                updateDistribution(form.totalAmount, selectedPayerIds, nextGlobalParticipantIds, payerAmounts, nextItems);
-              }}
+              onChangeItem={handleChangeItem}
+              onPatchItem={handlePatchItem}
             />
           </section>
 
@@ -1111,6 +1184,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                         selectedParticipantIds,
                         payerAmounts,
                         isPayerAmountOpen,
+                        isManualPayerSplit,
                       });
                       setIsEditMode(false);
                       setErrorMessage(null);

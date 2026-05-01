@@ -75,9 +75,9 @@ export function PayerAmountEditor({
         <button
           type="button"
           onClick={onSplitEvenly}
-          className="mt-4 h-10 w-full rounded-xl border border-[#e5e7eb] bg-white text-sm font-medium text-[#364153] active:bg-[#f3f4f6] transition-colors"
+          className="mt-4 h-9 w-full rounded-xl border border-[#e5e7eb] bg-white text-xs font-medium text-[#6a7282] hover:bg-[#f9fafb] active:bg-[#f3f4f6] transition-colors"
         >
-          균등 분할
+          1/N 재계산
         </button>
       )}
     </div>

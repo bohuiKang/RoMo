@@ -100,6 +100,7 @@ export function ExpenseCreateView() {
   const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>([]);
   const [payerAmounts, setPayerAmounts] = useState<Record<number, string>>({});
   const [isPayerAmountOpen, setIsPayerAmountOpen] = useState(false);
+  const [isManualPayerSplit, setIsManualPayerSplit] = useState(false);
   const [memo, setMemo] = useState("");
   const [isPrivateView, setIsPrivateView] = useState(false);
   const [showDiscountTooltip, setShowDiscountTooltip] = useState(false);
@@ -181,6 +182,9 @@ export function ExpenseCreateView() {
       if (selectedPayerIds.length > 0 || selectedParticipantIds.length > 0) return true;
     }
 
+    // 7. 수동 분할 여부
+    if (isManualPayerSplit) return true;
+
     return false;
   }, [
     form.title,
@@ -197,6 +201,7 @@ export function ExpenseCreateView() {
     selectedReceiptFile,
     selectedPayerIds,
     selectedParticipantIds,
+    isManualPayerSplit,
     currentMemberId,
     initialDate,
     isLeavingAfterSubmit,
@@ -249,7 +254,7 @@ export function ExpenseCreateView() {
       }));
       const currentPayerSum = nextPayers.reduce((sum, payer) => sum + payer.amount, 0);
       const finalPayers =
-        currentPayerSum !== totalAmount && !isPayerAmountOpen
+        currentPayerSum !== totalAmount && !isPayerAmountOpen && !isManualPayerSplit
           ? splitAmount(totalAmount, nextPayerIds)
           : nextPayers;
 
@@ -297,7 +302,7 @@ export function ExpenseCreateView() {
         participants: finalParticipants,
       }));
     },
-    [form.items, isPayerAmountOpen, payerAmounts],
+    [form.items, isPayerAmountOpen, isManualPayerSplit, payerAmounts],
   );
 
   const handleOcrCompleted = useCallback((event: OcrSseEvent, receiptUrl?: string) => {
@@ -508,15 +513,36 @@ export function ExpenseCreateView() {
 
     if (nextIsPayerAmountOpen && !isPayerAmountOpen) {
       setIsPayerAmountOpen(true);
-      const split = splitAmount(parseAmountInput(form.totalAmount), nextSelectedIds);
-      const nextAmounts: Record<number, string> = {};
-      split.forEach((splitItem) => {
-        nextAmounts[splitItem.memberId] = String(splitItem.amount);
-      });
-      setPayerAmounts(nextAmounts);
-      updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, nextAmounts);
+      // 처음 열릴 때만 1/N로 초기화 (기존에 수동 수정 중이었다면 유지)
+      if (!isManualPayerSplit) {
+        const split = splitAmount(parseAmountInput(form.totalAmount), nextSelectedIds);
+        const nextAmounts: Record<number, string> = {};
+        split.forEach((splitItem) => {
+          nextAmounts[splitItem.memberId] = String(splitItem.amount);
+        });
+        setPayerAmounts(nextAmounts);
+        updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, nextAmounts);
+      } else {
+        // 수동 모드면 기존 금액 중 빠진 멤버만 제거하고 유지
+        const nextAmounts: Record<number, string> = {};
+        nextSelectedIds.forEach((id) => {
+          nextAmounts[id] = payerAmounts[id] ?? "0";
+        });
+        setPayerAmounts(nextAmounts);
+        updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, nextAmounts);
+      }
     } else {
-      updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, payerAmounts);
+      // 이미 열려있거나 닫힌 상태에서 멤버만 바뀐 경우
+      if (isManualPayerSplit) {
+        const nextAmounts: Record<number, string> = {};
+        nextSelectedIds.forEach((id) => {
+          nextAmounts[id] = payerAmounts[id] ?? "0";
+        });
+        setPayerAmounts(nextAmounts);
+        updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, nextAmounts);
+      } else {
+        updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, payerAmounts);
+      }
     }
   };
 
@@ -545,11 +571,19 @@ export function ExpenseCreateView() {
         }
 
         const finalItemIds = nextItemIds.length > 0 ? nextItemIds : nextSelectedIds;
-        const split = splitAmount(parseAmountInput(item.totalPrice), finalItemIds);
+        
         const nextAmounts: Record<number, string> = {};
-        split.forEach((splitItem) => {
-          nextAmounts[splitItem.memberId] = String(splitItem.amount);
-        });
+        if (item.isManualSplit) {
+          // 수동 분할인 경우 기존 금액 유지, 새 참여자는 0원
+          finalItemIds.forEach(id => {
+            nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
+          });
+        } else {
+          const split = splitAmount(parseAmountInput(item.totalPrice), finalItemIds);
+          split.forEach((splitItem) => {
+            nextAmounts[splitItem.memberId] = String(splitItem.amount);
+          });
+        }
 
         return {
           ...item,
@@ -558,15 +592,21 @@ export function ExpenseCreateView() {
         };
       }
 
-      const split = splitAmount(parseAmountInput(item.totalPrice), nextSelectedIds);
       const nextAmounts: Record<number, string> = {};
-      split.forEach((splitItem) => {
-        nextAmounts[splitItem.memberId] = String(splitItem.amount);
-      });
+      if (item.isManualSplit) {
+        nextSelectedIds.forEach(id => {
+          nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
+        });
+      } else {
+        const split = splitAmount(parseAmountInput(item.totalPrice), nextSelectedIds);
+        split.forEach((splitItem) => {
+          nextAmounts[splitItem.memberId] = String(splitItem.amount);
+        });
+      }
+      
       return {
         ...item,
         participantMemberIds: nextSelectedIds,
-        // 열려있으면 1/n 재계산, 닫혀있으면 stale amounts 초기화
         participantAmounts: item.isParticipantAmountOpen ? nextAmounts : {},
       };
     });
@@ -619,6 +659,7 @@ export function ExpenseCreateView() {
       | "participantMemberIds"
       | "participantAmounts"
       | "isParticipantAmountOpen"
+      | "isManualSplit"
       | "isEditingMeta",
     value: string | number | "" | number[] | Record<number, string> | boolean,
   ) => {
@@ -639,13 +680,17 @@ export function ExpenseCreateView() {
       // 세부 금액 보기가 열릴 때 기본 1/n 적용, 닫힐 때 stale amounts 초기화
       if (field === "isParticipantAmountOpen") {
         if (value === true) {
+          // 이미 수동 분할된 데이터가 있으면 덮어쓰지 않고 유지합니다.
+          if (item.isManualSplit && item.participantAmounts && Object.keys(item.participantAmounts).length > 0) {
+            return { ...item, isParticipantAmountOpen: true };
+          }
           const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
           const split = splitAmount(parseAmountInput(item.totalPrice), itemMemberIds);
           const nextAmounts: Record<number, string> = {};
           split.forEach((splitItem) => { nextAmounts[splitItem.memberId] = String(splitItem.amount); });
-          return { ...item, isParticipantAmountOpen: true, participantAmounts: nextAmounts };
+          return { ...item, isParticipantAmountOpen: true, participantAmounts: nextAmounts, isManualSplit: false };
         }
-        return { ...item, isParticipantAmountOpen: false, participantAmounts: {} };
+        return { ...item, isParticipantAmountOpen: false };
       }
 
       // participantMemberIds 변경 시:
@@ -654,12 +699,22 @@ export function ExpenseCreateView() {
       if (field === "participantMemberIds") {
         const newIds = value as number[];
         if (item.isParticipantAmountOpen) {
-          const split = splitAmount(parseAmountInput(item.totalPrice), newIds);
           const nextAmounts: Record<number, string> = {};
-          split.forEach((s) => { nextAmounts[s.memberId] = String(s.amount); });
+          if (item.isManualSplit) {
+            newIds.forEach(id => {
+              nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
+            });
+          } else {
+            const split = splitAmount(parseAmountInput(item.totalPrice), newIds);
+            split.forEach((s) => { nextAmounts[s.memberId] = String(s.amount); });
+          }
           return { ...item, participantMemberIds: newIds, participantAmounts: nextAmounts };
         }
-        return { ...item, participantMemberIds: newIds, participantAmounts: {} };
+        return { ...item, participantMemberIds: newIds };
+      }
+
+      if (field === "participantAmounts") {
+        return { ...item, participantAmounts: value as Record<number, string>, isManualSplit: true };
       }
 
       return { ...item, [field]: value };
@@ -667,6 +722,14 @@ export function ExpenseCreateView() {
 
     setFieldErrors((prev) => ({ ...prev, items: undefined }));
     updateDistribution(form.totalAmount, selectedPayerIds, nextGlobalParticipantIds, payerAmounts, nextItems);
+  };
+
+  const handlePatchItem = (index: number, patch: Partial<ExpenseItemFormDto>) => {
+    setFieldErrors((prev) => ({ ...prev, items: undefined }));
+    const nextItems = form.items.map((item, i) =>
+      i === index ? { ...item, ...patch } : item
+    );
+    updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, payerAmounts, nextItems);
   };
 
   const handleReceiptFileSelected = async (file: File | null) => {
@@ -1053,6 +1116,7 @@ export function ExpenseCreateView() {
                   onChangeAmount={(memberId, value) => {
                     const nextAmounts = { ...payerAmounts, [memberId]: value };
                     setPayerAmounts(nextAmounts);
+                    setIsManualPayerSplit(true);
                     updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
                   }}
                   onSplitEvenly={() => {
@@ -1062,6 +1126,7 @@ export function ExpenseCreateView() {
                       nextAmounts[splitItem.memberId] = String(splitItem.amount);
                     });
                     setPayerAmounts(nextAmounts);
+                    setIsManualPayerSplit(false);
                     updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
                   }}
                 />
@@ -1106,6 +1171,7 @@ export function ExpenseCreateView() {
               onAddItem={handleAddItem}
               onRemoveItem={handleRemoveItem}
               onChangeItem={handleChangeItem}
+              onPatchItem={handlePatchItem}
             />
           </section>
 

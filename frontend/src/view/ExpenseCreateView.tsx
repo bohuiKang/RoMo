@@ -553,7 +553,8 @@ export function ExpenseCreateView() {
         setPayerAmounts(nextAmounts);
         updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, nextAmounts);
       } else {
-        updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, payerAmounts);
+        // 자동 분할 상태면 즉시 1/N 재계산
+        updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds);
       }
     }
   };
@@ -1112,16 +1113,19 @@ export function ExpenseCreateView() {
                     const nextState = !isPayerAmountOpen;
                     if (nextState) {
                       setIsPayerAmountOpen(true);
-                      const split = splitAmount(parseAmountInput(form.totalAmount), selectedPayerIds);
-                      const nextAmounts: Record<number, string> = {};
-                      split.forEach((splitItem) => {
-                        nextAmounts[splitItem.memberId] = String(splitItem.amount);
-                      });
-                      setPayerAmounts(nextAmounts);
-                      updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
+                      // 수동 분할 상태가 아닐 때만 1/N 재계산
+                      if (!isManualPayerSplit) {
+                        const split = splitAmount(parseAmountInput(form.totalAmount), selectedPayerIds);
+                        const nextAmounts: Record<number, string> = {};
+                        split.forEach((splitItem) => {
+                          nextAmounts[splitItem.memberId] = String(splitItem.amount);
+                        });
+                        setPayerAmounts(nextAmounts);
+                        updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
+                      }
                     } else {
                       setIsPayerAmountOpen(false);
-                      updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, payerAmounts);
+                      // 닫을 때는 금액을 초기화하지 않고 UI만 닫음
                     }
                   }}
                   className="text-xs font-medium text-[#364153]"

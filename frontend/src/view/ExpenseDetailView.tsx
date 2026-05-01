@@ -255,6 +255,15 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         const initialPayerAmounts: Record<number, string> = {};
         response.payers.forEach(p => initialPayerAmounts[p.memberId] = String(p.amount));
 
+        // 서버에서 불러온 결제자별 금액이 현재 총액 기준 1/N 균등 분할 상태인지 판별합니다.
+        // 불균등할 경우 사용자가 과거에 직접 설정한 값으로 보고 수동 분할(isManualPayerSplit) 상태를 true로 시작합니다.
+        const payerIds = response.payers.map(p => p.memberId);
+        const expectedPayerSplits = splitAmount(response.totalAmount, payerIds);
+        const initialIsManualPayerSplit = payerIds.length > 0 && response.payers.some((p, idx) => {
+          const expected = expectedPayerSplits[idx];
+          return expected ? p.amount !== expected.amount : true;
+        });
+
         const nextForm: ExpenseFormState = {
           planId: response.planId || planId,
           title: response.title,
@@ -281,7 +290,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           selectedParticipantIds: response.participants.map((p) => p.memberId),
           payerAmounts: initialPayerAmounts,
           isPayerAmountOpen: false,
-          isManualPayerSplit: false,
+          isManualPayerSplit: initialIsManualPayerSplit,
         };
         // 최초 로드 결과를 현재 상태 + 원본 스냅샷으로 동기화
         applySnapshot(nextSnapshot);
@@ -884,14 +893,17 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     const nextState = !isPayerAmountOpen;
                     if (nextState) {
                       setIsPayerAmountOpen(true);
-                      const split = splitAmount(parseAmountInput(form.totalAmount), selectedPayerIds);
-                      const nextAmounts: Record<number, string> = {};
-                      split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
-                      setPayerAmounts(nextAmounts);
-                      updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
+                      // 수동 분할 상태가 아닐 때만 1/N 재계산
+                      if (!isManualPayerSplit) {
+                        const split = splitAmount(parseAmountInput(form.totalAmount), selectedPayerIds);
+                        const nextAmounts: Record<number, string> = {};
+                        split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
+                        setPayerAmounts(nextAmounts);
+                        updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
+                      }
                     } else {
                       setIsPayerAmountOpen(false);
-                      updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds);
+                      // 닫을 때는 금액을 초기화하지 않고 UI만 닫음
                     }
                   }}
                   className="text-xs font-medium text-[#364153]"
@@ -937,6 +949,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                       setPayerAmounts(nextAmounts);
                       updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds, nextAmounts);
                     } else {
+                      // 자동 분할 상태면 즉시 1/N 재계산
                       updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds);
                     }
                   }

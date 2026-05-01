@@ -256,15 +256,58 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         response.payers.forEach(p => initialPayerAmounts[p.memberId] = String(p.amount));
         // 서버가 저장해 둔 개인별 할인액을 수정 폼의 초기값으로 복원한다.
         // 구버전 데이터처럼 participantDiscounts가 없으면 participants.discountAmount를 fallback으로 사용한다.
-        const initialParticipantDiscountAmounts = Object.fromEntries(
-          (response.participantDiscounts && response.participantDiscounts.length > 0
-            ? response.participantDiscounts
-            : response.participants.map((participant) => ({
-              memberId: participant.memberId,
-              discountAmount: participant.discountAmount ?? 0,
-            })))
-            .map((discount) => [discount.memberId, String(discount.discountAmount ?? 0)]),
+        const storedParticipantDiscounts = response.participantDiscounts && response.participantDiscounts.length > 0
+          ? response.participantDiscounts
+          : response.participants.map((participant) => ({
+            memberId: participant.memberId,
+            discountAmount: participant.discountAmount ?? 0,
+          }));
+        const storedParticipantDiscountTotal = storedParticipantDiscounts.reduce(
+          (sum, discount) => sum + Number(discount.discountAmount ?? 0),
+          0,
         );
+        let initialParticipantDiscountAmounts = Object.fromEntries(
+          storedParticipantDiscounts.map((discount) => [discount.memberId, String(discount.discountAmount ?? 0)]),
+        );
+        const totalDiscountAmount = Number(response.totalDiscountAmount ?? 0);
+
+        if (totalDiscountAmount > 0 && storedParticipantDiscountTotal === 0) {
+          const grossByMember = new Map<number, number>();
+
+          // 저장된 개인별 할인금액이 없는 기존 데이터는 항목별 할인 전 부담액 기준으로 비율 배분한다.
+          if (nextItems.length > 0) {
+            nextItems.forEach((expenseItem) => {
+              const itemMemberIds = expenseItem.participantMemberIds ?? response.participants.map((participant) => participant.memberId);
+
+              if (expenseItem.participantAmounts && Object.keys(expenseItem.participantAmounts).length > 0) {
+                itemMemberIds.forEach((memberId) => {
+                  const amount = parseAmountInput(expenseItem.participantAmounts?.[memberId] ?? "0");
+                  grossByMember.set(memberId, (grossByMember.get(memberId) ?? 0) + amount);
+                });
+                return;
+              }
+
+              splitAmount(parseAmountInput(expenseItem.totalPrice), itemMemberIds).forEach((split) => {
+                grossByMember.set(split.memberId, (grossByMember.get(split.memberId) ?? 0) + split.amount);
+              });
+            });
+          } else {
+            splitAmount(
+              response.totalAmount + totalDiscountAmount,
+              response.participants.map((participant) => participant.memberId),
+            ).forEach((split) => {
+              grossByMember.set(split.memberId, split.amount);
+            });
+          }
+
+          const ratioDiscounts = distributeDiscountProportionally(
+            Array.from(grossByMember.entries()).map(([memberId, amount]) => ({ memberId, amount })),
+            totalDiscountAmount,
+          );
+          initialParticipantDiscountAmounts = Object.fromEntries(
+            ratioDiscounts.map((discount) => [discount.memberId, String(discount.amount)]),
+          );
+        }
 
         // 서버에서 불러온 결제자별 금액이 현재 총액 기준 1/N 균등 분할 상태인지 판별합니다.
         // 불균등할 경우 사용자가 과거에 직접 설정한 값으로 보고 수동 분할(isManualPayerSplit) 상태를 true로 시작합니다.
@@ -280,7 +323,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           title: response.title,
           category: response.category,
           totalAmount: String(response.totalAmount),
-          totalDiscountAmount: Number(response.totalDiscountAmount ?? 0),
+          totalDiscountAmount,
           discountDistributionType: response.discountDistributionType ?? "RATIO",
           participantDiscountAmounts: initialParticipantDiscountAmounts,
           currency: response.currency ?? "KRW",
@@ -1223,50 +1266,53 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
             />
           </section>
 
-          <section className="flex flex-col gap-2 relative">
-            <div className="flex items-center gap-1">
-              <p className="text-sm font-medium text-[#364153]">전체 할인 금액</p>
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setShowDiscountTooltip(!showDiscountTooltip)}
-                  className="flex items-center text-[#9aa1ae]"
-                  aria-label="전체 할인 금액 안내"
-                >
-                  <Info className="size-3.5" />
-                </button>
-                {showDiscountTooltip && (
-                  <div className="absolute left-0 top-6 z-10 w-64 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
-                    <p className="font-bold mb-1">전체 할인을 진행하셨나요?</p>
-                    <p className="leading-relaxed opacity-90">
-                      상단 [총 금액] 필드에는 할인 후 실제 결제한 금액을, 이곳에는 전체에서 할인받은 금액만 입력해 주세요.
-                    </p>
-                    <div className="absolute -top-1 left-1.5 size-2 rotate-45 bg-[#364153]" />
-                  </div>
-                )}
+          {/* 조회 모드에서는 전체 할인금액이 없으면 전체 할인 영역을 숨긴다. */}
+          {(!readOnly || form.totalDiscountAmount > 0) ? (
+            <section className="flex flex-col gap-2 relative">
+              <div className="flex items-center gap-1">
+                <p className="text-sm font-medium text-[#364153]">전체 할인 금액</p>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setShowDiscountTooltip(!showDiscountTooltip)}
+                    className="flex items-center text-[#9aa1ae]"
+                    aria-label="전체 할인 금액 안내"
+                  >
+                    <Info className="size-3.5" />
+                  </button>
+                  {showDiscountTooltip && (
+                    <div className="absolute left-0 top-6 z-10 w-64 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
+                      <p className="font-bold mb-1">전체 할인을 진행하셨나요?</p>
+                      <p className="leading-relaxed opacity-90">
+                        상단 [총 금액] 필드에는 할인 후 실제 결제한 금액을, 이곳에는 전체에서 할인받은 금액만 입력해 주세요.
+                      </p>
+                      <div className="absolute -top-1 left-1.5 size-2 rotate-45 bg-[#364153]" />
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-            <input 
-              type="text" 
-              inputMode="numeric" 
-              value={formatAmountInput(String(form.totalDiscountAmount || ""))} 
-              readOnly={readOnly}
-              maxLength={12}
-              placeholder="할인받은 금액 (원)"
-              onChange={(e) => {
-                const nextDiscountAmount = Number(stripLeadingZeros(onlyDigits(e.target.value)) || "0");
-                // 할인금액이 바뀌면 함께한 사람의 최종 부담액도 즉시 다시 계산한다.
-                updateDistribution(
-                  form.totalAmount,
-                  selectedPayerIds,
-                  selectedParticipantIds,
-                  payerAmounts,
-                  form.items,
-                  nextDiscountAmount,
-                );
-              }} 
-              className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]" 
-            />
+              <input
+                type="text"
+                inputMode="numeric"
+                value={formatAmountInput(String(form.totalDiscountAmount || ""))}
+                readOnly={readOnly}
+                maxLength={12}
+                placeholder="할인받은 금액 (원)"
+                onChange={(e) => {
+                  const nextDiscountAmount = Number(stripLeadingZeros(onlyDigits(e.target.value)) || "0");
+                  // 할인금액이 바뀌면 함께한 사람의 최종 부담액도 즉시 다시 계산한다.
+                  updateDistribution(
+                    form.totalAmount,
+                    selectedPayerIds,
+                    selectedParticipantIds,
+                    payerAmounts,
+                    form.items,
+                    nextDiscountAmount,
+                  );
+                }}
+                className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
+              />
+            {/* 조회 모드에서는 저장된 개인별 할인금액이 없으면 빈 세부 할인 박스를 숨긴다. */}
             {form.totalDiscountAmount > 0 && selectedParticipantIds.length > 0 ? (
               <div className="flex flex-col gap-3 rounded-2xl border border-[#e5e7eb] bg-[#f9fafb] p-4">
                 <div className="flex items-center justify-between gap-3">
@@ -1378,7 +1424,8 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 ) : null}
               </div>
             ) : null}
-          </section>
+            </section>
+          ) : null}
 
           <section className="flex flex-col gap-2 rounded-2xl bg-white p-4 border border-[#e5e7eb]">
             <div className="flex items-center justify-between">

@@ -1121,19 +1121,21 @@ export function ExpenseCreateView() {
           <section ref={totalAmountSectionRef} className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium text-[#364153]">총 금액 <span className="text-[#fb2c36]">*</span></p>
+            </div>
+            <div className="flex items-center gap-3">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={formatAmountInput(form.totalAmount)}
+                placeholder="예: 40,000"
+                maxLength={12}
+                onChange={(event) => handleTotalAmountChange(event.target.value)}
+                className={`h-12 min-w-0 flex-1 rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8] ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
+              />
               {originalTotalAmount ? (
-                <p className="text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()})</p>
+                <p className="shrink-0 text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()})</p>
               ) : null}
             </div>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={formatAmountInput(form.totalAmount)}
-              placeholder="예: 40,000"
-              maxLength={12}
-              onChange={(event) => handleTotalAmountChange(event.target.value)}
-              className={`h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8] ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
-            />
             {fieldErrors.totalAmount ? <p className="text-xs text-[#fb2c36]">총 금액을 입력해 주세요.</p> : null}
           </section>
 

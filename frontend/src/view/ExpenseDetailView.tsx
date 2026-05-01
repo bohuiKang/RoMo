@@ -965,27 +965,32 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           <section ref={totalAmountSectionRef} className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium text-[#364153]">총 금액{!readOnly ? <span className="text-[#fb2c36]"> *</span> : null}</p>
-              {originalTotalAmount ? <p className="text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()})</p> : null}
             </div>
             {readOnly ? (
-              <p className="text-base font-medium leading-relaxed text-[#364153]">
-                {formatAmountInput(form.totalAmount)}원
-              </p>
+              <div className="flex items-center gap-3">
+                <p className="min-w-0 flex-1 text-base font-medium leading-relaxed text-[#364153]">
+                  {formatAmountInput(form.totalAmount)}원
+                </p>
+                {originalTotalAmount ? <p className="shrink-0 text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()})</p> : null}
+              </div>
             ) : (
               <>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={formatAmountInput(form.totalAmount)}
-                  readOnly={readOnly}
-                  maxLength={12}
-                  onChange={(e) => {
-                    const next = stripLeadingZeros(onlyDigits(e.target.value));
-                    if (parseAmountInput(next) > 0) setFieldErrors((prev) => ({ ...prev, totalAmount: undefined }));
-                    updateDistribution(next, selectedPayerIds, selectedParticipantIds);
-                  }}
-                  className={`h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
-                />
+                <div className="flex items-center gap-3">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={formatAmountInput(form.totalAmount)}
+                    readOnly={readOnly}
+                    maxLength={12}
+                    onChange={(e) => {
+                      const next = stripLeadingZeros(onlyDigits(e.target.value));
+                      if (parseAmountInput(next) > 0) setFieldErrors((prev) => ({ ...prev, totalAmount: undefined }));
+                      updateDistribution(next, selectedPayerIds, selectedParticipantIds);
+                    }}
+                    className={`h-12 min-w-0 flex-1 rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
+                  />
+                  {originalTotalAmount ? <p className="shrink-0 text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()})</p> : null}
+                </div>
                 {fieldErrors.totalAmount ? <p className="text-xs text-[#fb2c36]">총 금액을 입력해 주세요.</p> : null}
               </>
             )}

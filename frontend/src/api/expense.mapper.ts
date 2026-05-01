@@ -16,7 +16,7 @@ import { parseAmountInput } from "@/lib/numberFormat";
  * 이 검증은 백엔드 요청 전에 프론트에서 먼저 사용자 입력 누락을 막기 위한 용도입니다.
  * 백엔드 검증을 대체하지 않습니다.
  */
-function validateExpenseForm(form: ExpenseFormState) {
+export function validateExpenseForm(form: ExpenseFormState) {
   if (!form.planId) {
     throw new Error("플랜 정보가 올바르지 않습니다.");
   }
@@ -111,7 +111,7 @@ function validateExpenseForm(form: ExpenseFormState) {
       }
     }
 
-    const expectedItemTotal = totalAmount + Number(form.totalDiscountAmount ?? 0);
+    const expectedItemTotal = totalAmount;
     if (itemTotal !== expectedItemTotal) {
       throw new Error("세부 내역의 총합이 총 금액과 일치하지 않습니다.");
     }
@@ -455,7 +455,7 @@ export function mapOcrEventToReceiptDraft(
   const fallbackExpectedTotal = items.reduce(
     (sum, item) => sum + item.totalPrice,
     0,
-  ) - totalDiscountAmount;
+  );
   const totalAmount = Number.isFinite(totalAmountFromRaw)
     ? totalAmountFromRaw
     : Math.max(0, fallbackExpectedTotal);
@@ -503,5 +503,5 @@ export function mapOcrEventToReceiptDraft(
  * (확인 모달에서 [확인] 비활성화)
  *
  * 3) 총 금액 없음 + 품목 합계 있음
- * totalAmount -> sum(item.totalPrice - item.discountAmount) - totalDiscountAmount
+ * totalAmount -> item.totalPrice 합계 (할인금액/전체할인금액을 차감하지 않음)
  */

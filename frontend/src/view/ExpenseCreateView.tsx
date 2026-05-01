@@ -914,7 +914,7 @@ export function ExpenseCreateView() {
         0,
       );
       const currentExpectedItemTotal =
-        parseAmountInput(form.totalAmount) + Number(form.totalDiscountAmount ?? 0);
+        parseAmountInput(form.totalAmount);
       if (hasEmptyNameItem || hasZeroAmountItem || hasParticipantMismatch || currentItemTotal !== currentExpectedItemTotal) {
         errors.items = true;
       }
@@ -975,7 +975,7 @@ export function ExpenseCreateView() {
   const payerTotal = form.payers.reduce((sum, payer) => sum + payer.amount, 0);
   const participantTotal = form.participants.reduce((sum, participant) => sum + participant.amount, 0);
   const itemTotal = form.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0);
-  const expectedItemTotal = totalAmountValue + Number(form.totalDiscountAmount ?? 0);
+  const expectedItemTotal = totalAmountValue;
   const hasUploadedReceipt = Boolean(receiptUploadResult?.receiptKey);
   const shouldShowItemMismatchWarning = !fieldErrors.items && form.items.length > 0 && itemTotal !== expectedItemTotal;
   const itemErrors = fieldErrors.items

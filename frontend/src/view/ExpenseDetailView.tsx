@@ -314,7 +314,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const payerTotal = form?.payers.reduce((sum, p) => sum + p.amount, 0) ?? 0;
   const participantTotal = form?.participants.reduce((sum, p) => sum + p.amount, 0) ?? 0;
   const itemTotal = form?.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0) ?? 0;
-  const expectedItemTotal = totalAmountValue + Number(form?.totalDiscountAmount ?? 0);
+  const expectedItemTotal = totalAmountValue;
   const readOnly = !isEditMode || isGuestView;
 
   const formattedExpenseDateTime = formatDateTimeDisplay(form?.expenseDate);
@@ -1233,7 +1233,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                         return participantSum !== parseAmountInput(item.totalPrice);
                       });
                       const currentItemTotal = form.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0);
-                      const currentExpectedItemTotal = parseAmountInput(form.totalAmount) + Number(form.totalDiscountAmount ?? 0);
+                      const currentExpectedItemTotal = parseAmountInput(form.totalAmount);
                       if (hasEmptyNameItem || hasZeroAmountItem || hasParticipantMismatch || currentItemTotal !== currentExpectedItemTotal) {
                         errors.items = true;
                       }

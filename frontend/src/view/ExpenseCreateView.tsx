@@ -913,8 +913,8 @@ export function ExpenseCreateView() {
         (sum, item) => sum + parseAmountInput(item.totalPrice),
         0,
       );
-      // 전체 할인금액은 세부내역 금액에 이미 반영된 값이므로, 저장 전 검증 기준은 총 결제금액만 사용한다.
-      const currentExpectedItemTotal = parseAmountInput(form.totalAmount);
+      const currentExpectedItemTotal =
+        parseAmountInput(form.totalAmount) + Number(form.totalDiscountAmount ?? 0);
       if (hasEmptyNameItem || hasZeroAmountItem || hasParticipantMismatch || currentItemTotal !== currentExpectedItemTotal) {
         errors.items = true;
       }
@@ -975,8 +975,7 @@ export function ExpenseCreateView() {
   const payerTotal = form.payers.reduce((sum, payer) => sum + payer.amount, 0);
   const participantTotal = form.participants.reduce((sum, participant) => sum + participant.amount, 0);
   const itemTotal = form.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0);
-  // 세부내역 합계 표시는 할인 후 실제 결제금액 기준으로 비교한다.
-  const expectedItemTotal = totalAmountValue;
+  const expectedItemTotal = totalAmountValue + Number(form.totalDiscountAmount ?? 0);
   const hasUploadedReceipt = Boolean(receiptUploadResult?.receiptKey);
   const shouldShowItemMismatchWarning = !fieldErrors.items && form.items.length > 0 && itemTotal !== expectedItemTotal;
   const itemErrors = fieldErrors.items

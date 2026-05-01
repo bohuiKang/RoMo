@@ -1,6 +1,9 @@
 package com.romo.member.service;
 
+import com.romo.common.exception.CustomException;
+import com.romo.common.exception.ErrorCode;
 import com.romo.member.dto.InvitePreviewResponse;
+import com.romo.member.dto.TempMemberCreateRequest;
 import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
@@ -24,6 +27,10 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -93,6 +100,41 @@ class MemberInvitePreviewServiceTest {
         assertThat(response.getCurrentUser().getMemberStatus()).isEqualTo(MemberStatus.ACTIVE.name());
         assertThat(response.getCurrentUser().isAlreadyJoined()).isTrue();
         assertThat(response.getCurrentUser().isCanJoin()).isFalse();
+    }
+
+    @Test
+    void joinPlanRejectsNewMemberWhenPlanAlreadyHas10ActiveMembers() {
+        Long userId = 200L;
+        Plan plan = plan(1L, 100L, PlanStatus.ACTIVE);
+        User user = user(userId, "member");
+
+        when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(memberRepository.findByPlanIdAndUserId(plan.getId(), userId)).thenReturn(Optional.empty());
+        when(memberRepository.countByPlanIdAndStatus(plan.getId(), MemberStatus.ACTIVE)).thenReturn(10L);
+
+        assertThatThrownBy(() -> memberService.joinPlan(userId, "invite-token", null))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.MEMBER_LIMIT_EXCEEDED);
+
+        verify(memberRepository, never()).save(any(Member.class));
+    }
+
+    @Test
+    void createTempMemberRejectsWhenPlanAlreadyHas10ActiveMembers() {
+        Long ownerId = 100L;
+        Plan plan = plan(1L, ownerId, PlanStatus.ACTIVE);
+        TempMemberCreateRequest request = new TempMemberCreateRequest();
+        ReflectionTestUtils.setField(request, "displayName", "temp");
+
+        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(memberRepository.countByPlanIdAndStatus(plan.getId(), MemberStatus.ACTIVE)).thenReturn(10L);
+
+        assertThatThrownBy(() -> memberService.createTempMember(ownerId, plan.getId(), request))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.MEMBER_LIMIT_EXCEEDED);
+
+        verify(memberRepository, never()).save(any(Member.class));
     }
 
     private Plan plan(Long planId, Long ownerId, PlanStatus status) {

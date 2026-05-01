@@ -177,7 +177,7 @@ public class Expense {
     @Getter @RequiredArgsConstructor
     public enum LocationSource { NONE("없음"), GPS("GPS 수신"); private final String displayName; }
     @Getter @RequiredArgsConstructor
-    public enum ExpenseCategory { FOOD("식비"), TRANSPORT("교통"), LODGING("숙박"), SHOPPING("쇼핑"), ATTRACTION("관광"), OTHER("기타"); private final String displayName; }
+    public enum ExpenseCategory { FOOD("식비"), AVIATION("항공"), TRANSPORT("교통"), LODGING("숙박"), SHOPPING("쇼핑"), ATTRACTION("관광"), OTHER("기타"); private final String displayName; }
     @Getter @RequiredArgsConstructor
     public enum Currency { KRW("₩"), USD("$"), JPY("¥"), EUR("€"), GBP("£"), CNY("¥"), VND("₫"), THB("฿"), PHP("₱"), ETC("-"); private final String symbol; }
 }

@@ -23,16 +23,26 @@ export interface ExpenseSettlementMemberSummary {
   paidAmount: number;
   usedAmount: number;
   balanceAmount: number;
+  memberType?: "REAL" | "TEMP" | string | null;
+  memberStatus?: "ACTIVE" | "LEFT" | "REMOVED" | string | null;
+  bankName?: string | null;
+  accountNumber?: string | null;
 }
 
 export interface ExpenseSettlementTransfer {
   fromMemberId: number;
   fromNickname: string;
   fromProfileImageUrl: string | null;
+  fromMemberType?: "REAL" | "TEMP" | string | null;
+  fromMemberStatus?: "ACTIVE" | "LEFT" | "REMOVED" | string | null;
   toMemberId: number;
   toNickname: string;
   toProfileImageUrl: string | null;
   amount: number;
+  toMemberType?: "REAL" | "TEMP" | string | null;
+  toMemberStatus?: "ACTIVE" | "LEFT" | "REMOVED" | string | null;
+  toBankName?: string | null;
+  toAccountNumber?: string | null;
 }
 
 export interface ExpenseSettlementPreviewResponse {
@@ -46,9 +56,10 @@ export interface ExpenseSettlementPreviewResponse {
 
 export interface ExpenseSettlementCompleteResponse {
   planId: number;
-  settledDates: string[];
+  expenseDates: string[];
   settledExpenseCount: number;
-  totalSettledAmount: number;
+  settledAmount: number;
+  planClosed: boolean;
 }
 
 export const expenseApi = {
@@ -58,18 +69,18 @@ export const expenseApi = {
   },
 
   // 2. 정산 계산 미리보기 (누가 누구에게 얼마를 보내야 하는지)
-  calculateSettlement: async (planId: number, expenseDates: string[], inviteToken?: string | null) => {
+  calculateSettlement: async (planId: number, expenseDates: string[], settlementType: string, inviteToken?: string | null) => {
     return apiRequest<ExpenseSettlementPreviewResponse>(withInviteToken(`/api/expense/plan/${planId}/settlement/calculate`, inviteToken), {
       method: "POST",
-      body: { expenseDates }
+      body: { expenseDates, settlementType }
     });
   },
 
   // 3. 정산 완료 처리
-  completeSettlement: async (planId: number, expenseDates: string[], inviteToken?: string | null) => {
+  completeSettlement: async (planId: number, expenseDates: string[], settlementType: string, inviteToken?: string | null) => {
     return apiRequest<ExpenseSettlementCompleteResponse>(withInviteToken(`/api/expense/plan/${planId}/settlement/complete`, inviteToken), {
       method: "PATCH",
-      body: { expenseDates }
+      body: { expenseDates, settlementType }
     });
   }
 };
@@ -106,6 +117,10 @@ export function updateExpense(
     method: "PUT",
     body: request,
   });
+}
+
+export function deleteExpense(expenseId: number): Promise<void> {
+  return apiRequest<void>(`/api/expense/${expenseId}`, { method: "DELETE" });
 }
 
 /**

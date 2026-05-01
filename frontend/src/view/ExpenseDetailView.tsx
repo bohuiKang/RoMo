@@ -1,9 +1,9 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Info, Receipt } from "lucide-react";
-import { getExpenseDetail, updateExpense } from "@/api/expenseapi";
+import { Info, Receipt, Trash2 } from "lucide-react";
+import { deleteExpense, getExpenseDetail, updateExpense } from "@/api/expenseapi";
 import { getPlanDetail, getPlanMembers } from "@/api/planapi";
 import type { PlanDetailResponse } from "@/types/plan";
 import { toExpenseUpdateRequest } from "@/api/expense.mapper";
@@ -16,6 +16,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
 import { mockExpenseMembers } from "@/mocks/expense.mock";
 import type { ExpenseFormState, ExpenseItemFormDto, ExpenseParticipantDto, ExpensePayerDto } from "@/types/expense";
@@ -103,8 +104,17 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const [isPlaceExpanded, setIsPlaceExpanded] = useState(false);
   const [canShowTitleToggle, setCanShowTitleToggle] = useState(false);
   const [canShowPlaceToggle, setCanShowPlaceToggle] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{ title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean; items?: boolean }>({});
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const titleTextRef = useRef<HTMLParagraphElement>(null);
   const placeTextRef = useRef<HTMLParagraphElement>(null);
+  const titleSectionRef = useRef<HTMLElement>(null);
+  const totalAmountSectionRef = useRef<HTMLElement>(null);
+  const payerSectionRef = useRef<HTMLElement>(null);
+  const participantSectionRef = useRef<HTMLElement>(null);
+  const itemsSectionRef = useRef<HTMLElement>(null);
+  const itemCardRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   // 취소 버튼 클릭 시 복원할 원본 상태
   const [originalSnapshot, setOriginalSnapshot] = useState<ExpenseDetailSnapshot | null>(null);
@@ -453,6 +463,42 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   }
 
   const originalTotalAmount = form.totalDiscountAmount > 0 ? totalAmountValue + form.totalDiscountAmount : null;
+  const shouldShowItemMismatchWarning = !fieldErrors.items && form.items.length > 0 && itemTotal !== expectedItemTotal;
+  const itemErrors = fieldErrors.items
+    ? form.items.map((item) => ({
+        nameError: !item.itemName?.trim(),
+        priceError: !item.totalPrice || parseAmountInput(item.totalPrice) <= 0,
+        participantError: item.isParticipantAmountOpen
+          ? Object.values(item.participantAmounts ?? {}).reduce((sum, v) => sum + parseAmountInput(String(v)), 0) !== parseAmountInput(item.totalPrice)
+          : false,
+      }))
+    : undefined;
+  const itemsErrorMessage = fieldErrors.items
+    ? form.items.some((item) => !item.itemName?.trim())
+      ? "항목명이 입력되지 않은 항목이 있습니다."
+      : form.items.some((item) => !item.totalPrice || parseAmountInput(item.totalPrice) <= 0)
+      ? "금액이 입력되지 않은 항목이 있습니다."
+      : form.items.some((item) => {
+          if (!item.isParticipantAmountOpen) return false;
+          return Object.values(item.participantAmounts ?? {}).reduce((sum, v) => sum + parseAmountInput(String(v)), 0) !== parseAmountInput(item.totalPrice);
+        })
+      ? "참가자별 금액 합계가 맞지 않는 항목이 있습니다."
+      : "세부 내역 합계가 총 금액과 맞지 않습니다."
+    : null;
+
+  const handleDeleteConfirm = async () => {
+    if (isDeleting) return;
+    try {
+      setIsDeleting(true);
+      await deleteExpense(expenseId);
+      handleBackToPlanDetail();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "지출 삭제에 실패했습니다.");
+      setIsDeleteConfirmOpen(false);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   return (
     <AppShell className="bg-[#f9fafb]">
@@ -460,6 +506,27 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         title={isEditMode ? "지출 수정" : "지출 상세"}
         className="h-[61px] border-b border-[#e5e7eb] bg-white"
         onBack={handleBackToPlanDetail}
+        right={
+          !isGuestView && !isEditMode ? (
+            <button
+              type="button"
+              disabled={isDeleting}
+              onClick={() => setIsDeleteConfirmOpen(true)}
+              className="flex items-center justify-center p-2 text-[#9aa1ae] hover:text-[#da4346] transition-colors disabled:opacity-40"
+              aria-label="지출 삭제"
+            >
+              <Trash2 className="size-5" />
+            </button>
+          ) : null
+        }
+      />
+      <ConfirmDialog
+        open={isDeleteConfirmOpen}
+        title="지출을 삭제할까요?"
+        description={"삭제된 지출은 복구할 수 없습니다."}
+        confirmLabel={isDeleting ? "삭제 중..." : "삭제"}
+        onConfirm={() => { void handleDeleteConfirm(); }}
+        onCancel={() => setIsDeleteConfirmOpen(false)}
       />
       <main className="flex-1 overflow-y-auto px-5 py-8">
         <div className="mx-auto flex w-full max-w-[var(--app-max-width)] flex-col gap-8 pb-32">
@@ -485,8 +552,8 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
             />
           </section>
 
-          <section className="flex flex-col gap-2">
-            <p className="text-sm font-medium text-[#364153]">제목</p>
+          <section ref={titleSectionRef} className="flex flex-col gap-2">
+            <p className="text-sm font-medium text-[#364153]">제목{!readOnly ? <span className="text-[#fb2c36]"> *</span> : null}</p>
             {readOnly ? (
               <div className="text-base font-medium text-[#364153]">
                 {/* 긴 제목은 기본 1줄만 보여주고 사용자가 필요할 때 전체를 펼쳐봅니다. */}
@@ -504,19 +571,25 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 ) : null}
               </div>
             ) : (
-              <input 
-                value={form.title} 
-                readOnly={readOnly}
-                maxLength={20}
-                onChange={(e) => updateForm((prev) => ({ ...prev, title: e.target.value }))} 
-                className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none" 
-              />
+              <>
+                <input
+                  value={form.title}
+                  readOnly={readOnly}
+                  maxLength={20}
+                  onChange={(e) => {
+                    if (e.target.value.trim()) setFieldErrors((prev) => ({ ...prev, title: undefined }));
+                    updateForm((prev) => ({ ...prev, title: e.target.value }));
+                  }}
+                  className={`h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none ${fieldErrors.title ? "ring-2 ring-[#fb2c36]" : ""}`}
+                />
+                {fieldErrors.title ? <p className="text-xs text-[#fb2c36]">제목을 입력해 주세요.</p> : null}
+              </>
             )}
           </section>
 
-          <section className="flex flex-col gap-2">
+          <section ref={totalAmountSectionRef} className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-[#364153]">총 금액</p>
+              <p className="text-sm font-medium text-[#364153]">총 금액{!readOnly ? <span className="text-[#fb2c36]"> *</span> : null}</p>
               {originalTotalAmount ? <p className="text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()})</p> : null}
             </div>
             {readOnly ? (
@@ -524,15 +597,22 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 {formatAmountInput(form.totalAmount)}원
               </p>
             ) : (
-              <input 
-                type="text" 
-                inputMode="numeric" 
-                value={formatAmountInput(form.totalAmount)} 
-                readOnly={readOnly}
-                maxLength={12}
-                onChange={(e) => updateDistribution(stripLeadingZeros(onlyDigits(e.target.value)), selectedPayerIds, selectedParticipantIds)} 
-                className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none" 
-              />
+              <>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={formatAmountInput(form.totalAmount)}
+                  readOnly={readOnly}
+                  maxLength={12}
+                  onChange={(e) => {
+                    const next = stripLeadingZeros(onlyDigits(e.target.value));
+                    if (parseAmountInput(next) > 0) setFieldErrors((prev) => ({ ...prev, totalAmount: undefined }));
+                    updateDistribution(next, selectedPayerIds, selectedParticipantIds);
+                  }}
+                  className={`h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
+                />
+                {fieldErrors.totalAmount ? <p className="text-xs text-[#fb2c36]">총 금액을 입력해 주세요.</p> : null}
+              </>
             )}
           </section>
 
@@ -584,10 +664,10 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
             </div>
           </section>
 
-          <section className="flex flex-col gap-3">
+          <section ref={payerSectionRef} className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <h2 className="text-[20px] font-bold text-[#101828]">
-                결제한 사람 <span className="text-sm font-medium text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
+                결제한 사람{!readOnly ? <span className="text-[#fb2c36]"> *</span> : null} <span className="text-sm font-medium text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
               </h2>
               {selectedPayerIds.length > 1 && (
                 <button
@@ -612,32 +692,36 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 </button>
               )}
             </div>
-            <PayerSelector
-              members={readOnly ? resolvedMembers.filter(m => selectedPayerIds.includes(m.memberId)) : resolvedMembers}
-              selectedMemberIds={selectedPayerIds}
-              disabled={readOnly}
-              showSharedBudget={plan?.sharedBudgetEnabled ?? false}
-              onToggle={(id) => {
-                const nextPayers = selectedPayerIds.includes(id) ? selectedPayerIds.filter(i => i !== id) : [...selectedPayerIds, id];
-                setSelectedPayerIds(nextPayers);
-                
-                let nextIsPayerAmountOpen = isPayerAmountOpen;
-                if (nextPayers.includes(SHARED_BUDGET_MEMBER_ID) && nextPayers.length > 1) {
-                  nextIsPayerAmountOpen = true;
-                }
-                
-                if (nextIsPayerAmountOpen && !isPayerAmountOpen) {
-                  setIsPayerAmountOpen(true);
-                  const split = splitAmount(parseAmountInput(form.totalAmount), nextPayers);
-                  const nextAmounts: Record<number, string> = {};
-                  split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
-                  setPayerAmounts(nextAmounts);
-                  updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds, nextAmounts);
-                } else {
-                  updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds);
-                }
-              }}
-            />
+            <div className={fieldErrors.payers ? "rounded-2xl outline outline-2 outline-[#fb2c36] p-2" : ""}>
+              <PayerSelector
+                members={readOnly ? resolvedMembers.filter(m => selectedPayerIds.includes(m.memberId)) : resolvedMembers}
+                selectedMemberIds={selectedPayerIds}
+                disabled={readOnly}
+                showSharedBudget={plan?.sharedBudgetEnabled ?? false}
+                onToggle={(id) => {
+                  const nextPayers = selectedPayerIds.includes(id) ? selectedPayerIds.filter(i => i !== id) : [...selectedPayerIds, id];
+                  setSelectedPayerIds(nextPayers);
+                  if (nextPayers.length > 0) setFieldErrors((prev) => ({ ...prev, payers: undefined }));
+
+                  let nextIsPayerAmountOpen = isPayerAmountOpen;
+                  if (nextPayers.includes(SHARED_BUDGET_MEMBER_ID) && nextPayers.length > 1) {
+                    nextIsPayerAmountOpen = true;
+                  }
+
+                  if (nextIsPayerAmountOpen && !isPayerAmountOpen) {
+                    setIsPayerAmountOpen(true);
+                    const split = splitAmount(parseAmountInput(form.totalAmount), nextPayers);
+                    const nextAmounts: Record<number, string> = {};
+                    split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
+                    setPayerAmounts(nextAmounts);
+                    updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds, nextAmounts);
+                  } else {
+                    updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds);
+                  }
+                }}
+              />
+            </div>
+            {fieldErrors.payers ? <p className="text-xs text-[#fb2c36]">결제한 사람을 최소 1명 이상 선택해 주세요.</p> : null}
             {(isPayerAmountOpen || (readOnly && selectedPayerIds.length > 1)) && (
               <div className="mt-2">
                 <PayerAmountEditor
@@ -663,12 +747,13 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
             )}
           </section>
 
-          <section className="flex flex-col gap-3">
+          <section ref={participantSectionRef} className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <h2 className="text-[20px] font-bold text-[#101828]">
-                함께한 사람 <span className="text-sm font-medium text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
+                함께한 사람{!readOnly ? <span className="text-[#fb2c36]"> *</span> : null} <span className="text-sm font-medium text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
               </h2>
             </div>
+            <div className={fieldErrors.participants ? "rounded-2xl outline outline-2 outline-[#fb2c36] p-2" : ""}>
             <ParticipantSelector
               members={readOnly ? resolvedMembers.filter(m => selectedParticipantIds.includes(m.memberId)) : resolvedMembers}
               selectedMemberIds={selectedParticipantIds}
@@ -676,6 +761,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               onToggle={(id) => {
                 const next = selectedParticipantIds.includes(id) ? selectedParticipantIds.filter(i => i !== id) : [...selectedParticipantIds, id];
                 setSelectedParticipantIds(next);
+                if (next.length > 0) setFieldErrors((prev) => ({ ...prev, participants: undefined }));
                 
                 // 함께한 사람 설정 시 세부내역에도 반영.
                 // 단, 이미 품목별로 개별 설정된(전체 목록과 다른) 품목은 덮어쓰지 않습니다.
@@ -687,8 +773,24 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     !currentItemIds.every(id => prevGlobalIds.includes(id));
 
                   if (isCustomized) {
-                    // 개별 설정된 품목은 그대로 유지
-                    return item;
+                    // 개별 설정된 품목은 그대로 유지하되, 전체 참여자에서 빠진 사람은 제외
+                    const nextItemIds = currentItemIds.filter((id) => next.includes(id));
+                    if (nextItemIds.length === currentItemIds.length) {
+                      return item;
+                    }
+
+                    const finalItemIds = nextItemIds.length > 0 ? nextItemIds : next;
+                    const split = splitAmount(parseAmountInput(item.totalPrice), finalItemIds);
+                    const nextAmounts: Record<number, string> = {};
+                    split.forEach((s) => {
+                      nextAmounts[s.memberId] = String(s.amount);
+                    });
+
+                    return {
+                      ...item,
+                      participantMemberIds: finalItemIds,
+                      participantAmounts: item.isParticipantAmountOpen ? nextAmounts : {},
+                    };
                   }
 
                   const split = splitAmount(parseAmountInput(item.totalPrice), next);
@@ -703,28 +805,39 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 updateDistribution(form.totalAmount, selectedPayerIds, next, payerAmounts, nextItems);
               }}
             />
+            </div>
+            {fieldErrors.participants ? <p className="text-xs text-[#fb2c36]">함께한 사람을 최소 1명 이상 선택해 주세요.</p> : null}
           </section>
 
-          <section className="flex flex-col gap-3">
+          <section ref={itemsSectionRef} className="flex flex-col gap-3">
             <h2 className="text-[20px] font-bold text-[#101828]">
-              세부 내역 <span className="text-sm font-medium text-[#6a7282]">{itemTotal.toLocaleString()}원 / {expectedItemTotal.toLocaleString()}원</span>
+              세부 내역 <span className={`text-sm font-medium ${fieldErrors.items && itemTotal !== expectedItemTotal ? "text-[#fb2c36]" : "text-[#6a7282]"}`}>{itemTotal.toLocaleString()}원 / {expectedItemTotal.toLocaleString()}원</span>
             </h2>
+            {shouldShowItemMismatchWarning ? (
+              <p className="text-xs text-[#f79009]">세부 내역 합계와 총 금액이 다릅니다. 저장 전 금액을 다시 확인해 주세요.</p>
+            ) : null}
+            {itemsErrorMessage ? <p className="text-xs text-[#fb2c36]">{itemsErrorMessage}</p> : null}
             <ExpenseItemEditor
               items={form.items}
               members={resolvedMembers}
               defaultParticipantIds={selectedParticipantIds}
               readOnly={readOnly}
+              itemErrors={itemErrors}
+              onItemRef={(index, el) => { itemCardRefs.current[index] = el; }}
               onAddItem={() => {
+                setFieldErrors((prev) => ({ ...prev, items: undefined }));
                 const nextItems = [...form.items, { itemName: "", totalPrice: "", quantity: 1, isEditingMeta: true }];
                 updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, payerAmounts, nextItems);
               }}
               onRemoveItem={(i) => {
+                setFieldErrors((prev) => ({ ...prev, items: undefined }));
                 const nextItems = form.items.filter((_, idx) => idx !== i);
                 updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, payerAmounts, nextItems);
               }}
               onChangeItem={(i, f, v) => {
+                setFieldErrors((prev) => ({ ...prev, items: undefined }));
                 let nextGlobalParticipantIds = selectedParticipantIds;
-                
+
                 if (f === "participantMemberIds") {
                   const newIds = v as number[];
                   const missingIds = newIds.filter(id => !selectedParticipantIds.includes(id));
@@ -743,6 +856,10 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     const nextAmounts: Record<number, string> = {};
                     split.forEach(s => { nextAmounts[s.memberId] = String(s.amount); });
                     return { ...item, [f]: v, participantAmounts: nextAmounts };
+                  }
+
+                  if (f === "isParticipantAmountOpen" && v === false) {
+                    return { ...item, isParticipantAmountOpen: false, participantAmounts: {} };
                   }
 
                   // participantMemberIds 변경 시:
@@ -919,6 +1036,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                       // 취소 시 편집 중 변경값을 버리고 마지막 원본 스냅샷으로 복원
                       applySnapshot(originalSnapshot);
                     }
+                    setFieldErrors({});
                     setErrorMessage(null);
                     setIsEditMode(false);
                   }}
@@ -927,9 +1045,60 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 </Button>
                 <Button disabled={isSubmitting} className="h-12 flex-[2] rounded-2xl bg-[#55d2c3] text-white font-bold shadow-none" onClick={() => {
                   void (async () => {
+                    if (!form) return;
+
+                    const errors: { title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean; items?: boolean } = {};
+                    if (!form.title.trim()) errors.title = true;
+                    if (!form.totalAmount || parseAmountInput(form.totalAmount) <= 0) errors.totalAmount = true;
+                    if (selectedPayerIds.length === 0) errors.payers = true;
+                    if (selectedParticipantIds.length === 0) errors.participants = true;
+
+                    if (form.items.length > 0) {
+                      const hasEmptyNameItem = form.items.some((item) => !item.itemName?.trim());
+                      const hasZeroAmountItem = form.items.some((item) => !item.totalPrice || parseAmountInput(item.totalPrice) <= 0);
+                      const hasParticipantMismatch = form.items.some((item) => {
+                        if (!item.isParticipantAmountOpen) return false;
+                        const participantSum = Object.values(item.participantAmounts ?? {}).reduce((sum, v) => sum + parseAmountInput(String(v)), 0);
+                        return participantSum !== parseAmountInput(item.totalPrice);
+                      });
+                      const currentItemTotal = form.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0);
+                      const currentExpectedItemTotal = parseAmountInput(form.totalAmount) + Number(form.totalDiscountAmount ?? 0);
+                      if (hasEmptyNameItem || hasZeroAmountItem || hasParticipantMismatch || currentItemTotal !== currentExpectedItemTotal) {
+                        errors.items = true;
+                      }
+                    }
+
+                    if (Object.keys(errors).length > 0) {
+                      setFieldErrors(errors);
+                      if (errors.title) {
+                        titleSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      } else if (errors.totalAmount) {
+                        totalAmountSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      } else if (errors.payers) {
+                        payerSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      } else if (errors.participants) {
+                        participantSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      } else if (errors.items) {
+                        const firstErrorIdx = form.items.findIndex((item) =>
+                          !item.itemName?.trim() ||
+                          !item.totalPrice ||
+                          parseAmountInput(item.totalPrice) <= 0 ||
+                          (item.isParticipantAmountOpen &&
+                            Object.values(item.participantAmounts ?? {}).reduce((s, v) => s + parseAmountInput(String(v)), 0) !== parseAmountInput(item.totalPrice))
+                        );
+                        if (firstErrorIdx >= 0) {
+                          itemCardRefs.current[firstErrorIdx]?.scrollIntoView({ behavior: "smooth", block: "center" });
+                        } else {
+                          itemsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        }
+                      }
+                      return;
+                    }
+
+                    setFieldErrors({});
+
                     try {
                       setIsSubmitting(true);
-                      if (!form) return;
                       const requestBody = toExpenseUpdateRequest(form, version);
                       const response = await updateExpense(expenseId, requestBody);
                       setVersion(response.version);

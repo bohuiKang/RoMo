@@ -9,10 +9,14 @@ import com.romo.expense.repository.ExpenseOcrRepository;
 import com.romo.expense.repository.ExpenseRepository;
 import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
+import com.romo.member.entity.MemberType;
 import com.romo.member.repository.MemberRepository;
 import com.romo.notification.service.NotificationService;
 import com.romo.plan.entity.Plan;
+import com.romo.plan.entity.PlanStatus;
 import com.romo.plan.repository.PlanRepository;
+import com.romo.budget.repository.BudgetContributionRepository;
+import com.romo.budget.entity.BudgetContribution;
 import com.romo.user.entity.User;
 import com.romo.user.repository.UserRepository;
 import com.romo.user.service.ProfileImageService;
@@ -46,6 +50,8 @@ public class ExpenseService {
     private final ExpensePostCommitTaskExecutor postCommitTaskExecutor;
     private final ExpenseOcrRepository expenseOcrRepository;
     private final ProfileImageService profileImageService;
+    private final BudgetContributionRepository budgetContributionRepository;
+    private final ReceiptStorageService receiptStorageService;
 
     private static final Long PUBLIC_FUNDS_ID = -1L;
     private static final String PUBLIC_FUNDS_NAME = "공금";
@@ -60,12 +66,14 @@ public class ExpenseService {
             List<ExpensePayerDto> payers,
             List<ExpenseParticipantDto> participants
     ) {
+        BigDecimal discount = totalDiscountAmount != null ? totalDiscountAmount : BigDecimal.ZERO;
+
         // 1. 항목 합계 검증 (항목 합계 - 총 할인액 = 지출 총액)
         if (items != null && !items.isEmpty()) {
             BigDecimal itemSum = items.stream()
                     .map(item -> item.getTotalPrice() != null ? item.getTotalPrice() : BigDecimal.ZERO)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
-            validateAmountEquals(itemSum.subtract(totalDiscountAmount), totalAmount, "항목 합계가 지출 총액과 일치하지 않습니다.");
+            validateAmountEquals(itemSum.subtract(discount), totalAmount, "항목 합계가 지출 총액과 일치하지 않습니다.");
         }
 
         // 2. 결제자 금액 합계 검증
@@ -75,26 +83,41 @@ public class ExpenseService {
         validateAmountEquals(payerSum, totalAmount, "결제자 금액 합계가 지출 총액과 일치하지 않습니다.");
 
         // 3. 사용자 금액 합계 검증
-        boolean hasItemParticipants = items != null && items.stream()
-                .anyMatch(item -> item.getParticipants() != null && !item.getParticipants().isEmpty());
-
-        if (hasItemParticipants) {
-            // 항목별 참여자가 있는 경우, 항목별 참여자 금액의 총합이 지출 총액과 일치해야 함
-            BigDecimal itemParticipantSum = items.stream()
-                    .filter(item -> item.getParticipants() != null)
-                    .flatMap(item -> item.getParticipants().stream())
-                    .map(p -> p.getAmount() != null ? p.getAmount() : BigDecimal.ZERO)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-            
-            validateAmountEquals(itemParticipantSum, totalAmount, "사용자별 금액 합계가 지출 총액과 일치하지 않습니다.");
+        if (items != null && !items.isEmpty()) {
             validateItemParticipantAmounts(items);
+
+            boolean hasItemParticipants = items.stream()
+                    .anyMatch(item -> item.getParticipants() != null && !item.getParticipants().isEmpty());
+
+            if (hasItemParticipants) {
+                // 모든 항목에 참여자가 지정된 경우에만 전체 합계 검증 (할인액 고려)
+                boolean allItemsHaveParticipants = items.stream()
+                        .allMatch(item -> item.getParticipants() != null && !item.getParticipants().isEmpty());
+
+                if (allItemsHaveParticipants) {
+                    BigDecimal itemParticipantSum = items.stream()
+                            .flatMap(item -> item.getParticipants().stream())
+                            .map(p -> p.getAmount() != null ? p.getAmount() : BigDecimal.ZERO)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+                    validateAmountEquals(itemParticipantSum.subtract(discount), totalAmount,
+                            "사용자별 금액 합계가 지출 총액과 일치하지 않습니다.");
+                }
+            } else {
+                // 항목별 참여자가 아예 없는 경우, 전체 참여자 금액 합계 검증
+                validateTotalParticipantSum(participants, totalAmount);
+            }
         } else {
-            // 항목별 참여자가 없는 경우, 전체 참여자 금액 합계 검증
-            BigDecimal participantSum = participants.stream()
-                    .map(p -> p.getAmount() != null ? p.getAmount() : BigDecimal.ZERO)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-            validateAmountEquals(participantSum, totalAmount, "사용자 금액 합계가 지출 총액과 일치하지 않습니다.");
+            // 항목이 없는 경우, 전체 참여자 금액 합계 검증
+            validateTotalParticipantSum(participants, totalAmount);
         }
+    }
+
+    private void validateTotalParticipantSum(List<ExpenseParticipantDto> participants, BigDecimal totalAmount) {
+        BigDecimal participantSum = participants.stream()
+                .map(p -> p.getAmount() != null ? p.getAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        validateAmountEquals(participantSum, totalAmount, "사용자 금액 합계가 지출 총액과 일치하지 않습니다.");
     }
 
     private void validateItemParticipantAmounts(List<ExpenseItemDto> items) {
@@ -115,6 +138,31 @@ public class ExpenseService {
         }
     }
 
+    private void validatePublicFundsPaymentWithinBudget(Long planId, List<ExpensePayerDto> payers, Long excludedExpenseId) {
+        BigDecimal requestedPublicFundsAmount = payers.stream()
+                .filter(payer -> PUBLIC_FUNDS_ID.equals(payer.getMemberId()))
+                .map(payer -> payer.getAmount() != null ? payer.getAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        if (requestedPublicFundsAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+
+        BigDecimal totalBudget = budgetContributionRepository.findAllByPlanIdWithMember(planId).stream()
+                .map(BudgetContribution::getContributionAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal usedPublicFundsAmount = expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(
+                planId,
+                PUBLIC_FUNDS_ID,
+                excludedExpenseId
+        );
+        BigDecimal remainingBudget = totalBudget.subtract(usedPublicFundsAmount);
+
+        if (requestedPublicFundsAmount.compareTo(remainingBudget) > 0) {
+            throw new CustomException(ErrorCode.PUBLIC_FUNDS_BUDGET_EXCEEDED);
+        }
+    }
+
     /**
      * [지출 생성]
      */
@@ -123,6 +171,7 @@ public class ExpenseService {
         Plan plan = planRepository.findById(request.getPlanId())
                 .orElseThrow(() -> new IllegalArgumentException("조회 대상 플랜을 찾을 수 없습니다."));
         validatePlanAccess(plan.getId(), userId);
+        validatePlanNotClosed(plan);
         Long currentMemberId = getRequiredCurrentMemberId(plan.getId(), userId);
 
         User creator = userRepository.findById(userId)
@@ -156,6 +205,7 @@ public class ExpenseService {
                 request.getPayers(),
                 request.getParticipants()
         );
+        validatePublicFundsPaymentWithinBudget(plan.getId(), request.getPayers(), null);
 
         ExpenseOcr ocr = null;
         if (request.getOcrJobId() != null) {
@@ -213,6 +263,7 @@ public class ExpenseService {
                 .orElseThrow(() -> new IllegalArgumentException("지출 정보를 찾을 수 없습니다."));
         validatePlanAccess(expense.getPlan().getId(), userId);
         Long currentMemberId = getRequiredCurrentMemberId(expense.getPlan().getId(), userId);
+        validatePlanNotClosed(expense.getPlan());
         validateExpenseNotSettled(expense);
 
         validateActiveMemberIds(expense.getPlan().getId(), request.getPayers().stream()
@@ -229,6 +280,7 @@ public class ExpenseService {
                 request.getPayers(),
                 request.getParticipants()
         );
+        validatePublicFundsPaymentWithinBudget(expense.getPlan().getId(), request.getPayers(), expense.getId());
 
         User creator = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("사용자 정보를 찾을 수 없습니다."));
@@ -275,6 +327,7 @@ public class ExpenseService {
         Expense expense = expenseRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("지출 정보를 찾을 수 없습니다."));
         validatePlanAccess(expense.getPlan().getId(), userId);
+        validatePlanNotClosed(expense.getPlan());
         validateExpenseNotSettled(expense);
 
         expenseRepository.delete(expense);
@@ -394,21 +447,25 @@ public class ExpenseService {
      */
     public ExpenseSettlementPreviewResponse calculateSettlement(Long planId, ExpenseSettlementRequest request, Long userId) {
         validatePlanAccess(planId, userId);
-        return calculateSettlementInternal(planId, request);
+        Plan plan = planRepository.findById(planId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 플랜입니다."));
+        validatePlanNotClosed(plan);
+        return calculateSettlementInternal(planId, request, true);
     }
 
     public ExpenseSettlementPreviewResponse calculateSettlement(Long planId, ExpenseSettlementRequest request, String inviteToken) {
-        validateInviteTokenAccess(planId, inviteToken);
-        return calculateSettlementInternal(planId, request);
+        Plan plan = validateInviteTokenAccess(planId, inviteToken);
+        validatePlanNotClosed(plan);
+        return calculateSettlementInternal(planId, request, false);
     }
 
-    private ExpenseSettlementPreviewResponse calculateSettlementInternal(Long planId, ExpenseSettlementRequest request) {
+    private ExpenseSettlementPreviewResponse calculateSettlementInternal(Long planId, ExpenseSettlementRequest request, boolean includeAccountInfo) {
         List<Expense> targetExpenses = getUnsettledSharedExpensesByDates(planId, request.getExpenseDates());
         if (targetExpenses.isEmpty()) {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
 
-        return buildSettlementPreview(planId, request.getExpenseDates(), targetExpenses);
+        return buildSettlementPreview(planId, request.getExpenseDates(), targetExpenses, includeAccountInfo);
     }
 
     /**
@@ -418,6 +475,9 @@ public class ExpenseService {
     @Transactional
     public ExpenseSettlementCompleteResponse completeSettlement(Long planId, ExpenseSettlementRequest request, Long userId) {
         validatePlanAccess(planId, userId);
+        Plan plan = planRepository.findById(planId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 플랜입니다."));
+        validatePlanNotClosed(plan);
         return completeSettlementInternal(planId, request);
     }
 
@@ -428,7 +488,15 @@ public class ExpenseService {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
 
+        boolean isFinalSettlement = request.getSettlementType() == ExpenseSettlementType.FINAL
+                && targetExpenses.size() == getUnsettledSharedExpenses(planId).size();
         targetExpenses.forEach(expense -> expense.setSettled(true));
+
+        if (isFinalSettlement) {
+            Plan plan = planRepository.findById(planId)
+                    .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+            plan.changeStatus(PlanStatus.CLOSED);
+        }
 
         return ExpenseSettlementCompleteResponse.builder()
                 .planId(planId)
@@ -437,6 +505,7 @@ public class ExpenseService {
                 .settledAmount(targetExpenses.stream()
                         .map(Expense::getTotalAmount)
                         .reduce(BigDecimal.ZERO, BigDecimal::add))
+                .planClosed(isFinalSettlement)
                 .build();
     }
 
@@ -464,6 +533,7 @@ public class ExpenseService {
         }
 
         validatePlanAccess(planIds.iterator().next(), userId);
+        validatePlanNotClosed(expenses.get(0).getPlan());
 
         for (int i = 0; i < expenseIds.size(); i++) {
             Long expenseId = expenseIds.get(i);
@@ -495,7 +565,7 @@ public class ExpenseService {
                 .sourceType(expense.getSourceType())
                 .expenseType(expense.getExpenseType())
                 .expenseDate(expense.getExpenseDate())
-                .receiptUrl(expense.getReceiptUrl())
+                .receiptUrl(receiptStorageService.getPresignedReceiptUrl(expense.getReceiptUrl()))
                 .locationName(expense.getLocationName())
                 .latitude(expense.getLatitude())
                 .longitude(expense.getLongitude())
@@ -685,6 +755,11 @@ public class ExpenseService {
                 .toList();
     }
 
+    /**
+     * [플랜 접근 권한 검증]
+     * 플랜 소유자이거나 활성화된 멤버인 경우에만 접근을 허용합니다.
+     * 이 검증을 통과한 사용자에게만 정산 결과(수취인 계좌 정보 포함)가 노출됩니다.
+     */
     private void validatePlanAccess(Long planId, Long userId) {
         Plan plan = planRepository.findById(planId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 플랜입니다."));
@@ -828,6 +903,12 @@ public class ExpenseService {
         }
     }
 
+    private void validatePlanNotClosed(Plan plan) {
+        if (PlanStatus.CLOSED.equals(plan.getStatus())) {
+            throw new CustomException(ErrorCode.PLAN_CLOSED);
+        }
+    }
+
     /**
      * [공동 지출 목록 조회]
      * 플랜의 공동 지출만 날짜 순으로 조회
@@ -842,9 +923,15 @@ public class ExpenseService {
      */
     private List<Expense> getUnsettledSharedExpensesByDates(Long planId, List<LocalDate> expenseDates) {
         Set<LocalDate> selectedDates = Set.copyOf(expenseDates);
-        return getSharedExpenses(planId).stream()
-                .filter(expense -> !expense.isSettled())
+        return getUnsettledSharedExpenses(planId).stream()
                 .filter(expense -> selectedDates.contains(expense.getExpenseDate().toLocalDate()))
+                .collect(Collectors.toList());
+    }
+
+    private List<Expense> getUnsettledSharedExpenses(Long planId) {
+        return getSharedExpenses(planId).stream()
+                .filter(expense -> expense.getDeletedAt() == null)
+                .filter(expense -> !expense.isSettled())
                 .collect(Collectors.toList());
     }
 
@@ -852,18 +939,97 @@ public class ExpenseService {
      * [정산 미리보기 응답 생성]
      * 멤버별 결제/부담 금액과 송금 결과를 계산해 미리보기 응답으로 변환
      */
-    private ExpenseSettlementPreviewResponse buildSettlementPreview(Long planId, List<LocalDate> expenseDates, List<Expense> targetExpenses) {
+    private ExpenseSettlementPreviewResponse buildSettlementPreview(Long planId, List<LocalDate> expenseDates, List<Expense> targetExpenses, boolean includeAccountInfo) {
         Map<Long, BigDecimal> paidAmounts = new HashMap<>();
         Map<Long, BigDecimal> usedAmounts = new HashMap<>();
 
+        // 1. 실제 지출 내역 1차 합산 (공금 포함)
         targetExpenses.forEach(expense -> {
             expense.getPayers().forEach(payer -> paidAmounts.merge(payer.getMemberId(), payer.getAmount(), BigDecimal::add));
             expense.getParticipants().forEach(participant -> usedAmounts.merge(participant.getMemberId(), participant.getAmount(), BigDecimal::add));
         });
 
+        // 2. 중간 정산 여부 확인 및 누적 정산 데이터 계산
+        List<Expense> allSharedExpenses = expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(planId, Expense.ExpenseType.SHARED).stream()
+                .filter(e -> e.getDeletedAt() == null)
+                .toList();
+        
+        List<Expense> unsettledExpenses = allSharedExpenses.stream()
+                .filter(e -> !e.isSettled())
+                .toList();
+                
+        List<Expense> settledExpenses = allSharedExpenses.stream()
+                .filter(Expense::isSettled)
+                .toList();
+
+        // 이전에 이미 정산 완료된 지출들에서 공금이 결제한 총액
+        BigDecimal prevSettledPfPaid = settledExpenses.stream()
+                .flatMap(e -> e.getPayers().stream())
+                .filter(p -> PUBLIC_FUNDS_ID.equals(p.getMemberId()))
+                .map(ExpensePayer::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        // 이번 정산이 '마지막 남은 모든 지출'을 정산하는 것인지 (최종 정산)
+        boolean isFinalSettlement = (targetExpenses.size() == unsettledExpenses.size());
+
+        List<BudgetContribution> budgetContributions = budgetContributionRepository.findAllByPlanIdWithMember(planId);
+        BigDecimal totalBudget = budgetContributions.stream()
+                .map(BudgetContribution::getContributionAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal selectedPfPaidTotal = paidAmounts.getOrDefault(PUBLIC_FUNDS_ID, BigDecimal.ZERO);
+        paidAmounts.remove(PUBLIC_FUNDS_ID); // 재계산을 위해 일단 제거
+
+        // 이전에 이미 소진한 예산 계산
+        BigDecimal prevDistributedBudget = prevSettledPfPaid.min(totalBudget);
+        // 이번 정산에 사용할 수 있는 남은 예산
+        BigDecimal remainingBudget = totalBudget.subtract(prevDistributedBudget);
+
+        if (totalBudget.compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal amountToDistribute;
+            if (isFinalSettlement) {
+                // [최종 정산] 남은 예산을 전액 분배 (환급분 포함)
+                amountToDistribute = remainingBudget;
+            } else {
+                // [중간 정산] 선택된 공금 결제액과 남은 예산 중 작은 값만 분배 (환급 방지)
+                amountToDistribute = selectedPfPaidTotal.min(remainingBudget);
+            }
+
+            // 예산 분배 (기여 비율대로)
+            if (amountToDistribute.compareTo(BigDecimal.ZERO) > 0) {
+                for (BudgetContribution bc : budgetContributions) {
+                    BigDecimal ratioAmount = amountToDistribute.multiply(bc.getContributionAmount())
+                            .divide(totalBudget, 2, java.math.RoundingMode.HALF_UP);
+                    paidAmounts.merge(bc.getMember().getId(), ratioAmount, BigDecimal::add);
+                }
+            }
+
+            // 공금 통장 잔액 계산 (적자면 +, 환급이면 - 값이 되어 송금 관계 생성)
+            BigDecimal pfBalanceAdjustment = selectedPfPaidTotal.subtract(amountToDistribute);
+            if (pfBalanceAdjustment.compareTo(BigDecimal.ZERO) != 0) {
+                paidAmounts.put(PUBLIC_FUNDS_ID, pfBalanceAdjustment);
+            }
+        } else if (selectedPfPaidTotal.compareTo(BigDecimal.ZERO) > 0) {
+            // 예산이 아예 없는데 공금으로 결제한 경우 (전액 적자)
+            paidAmounts.put(PUBLIC_FUNDS_ID, selectedPfPaidTotal);
+        }
+
         Set<Long> memberIds = Stream.concat(paidAmounts.keySet().stream(), usedAmounts.keySet().stream())
                 .collect(Collectors.toSet());
-        Map<Long, User> userMap = getMemberUserMap(memberIds);
+
+        // 멤버 및 유저 정보 일괄 조회 (공금 제외)
+        List<Member> members = memberRepository.findAllById(memberIds.stream()
+                .filter(id -> !PUBLIC_FUNDS_ID.equals(id))
+                .collect(Collectors.toSet()));
+        Map<Long, Member> memberMap = members.stream()
+                .collect(Collectors.toMap(Member::getId, Function.identity()));
+
+        Set<Long> userIds = members.stream()
+                .map(Member::getUserId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, User> userMap = userRepository.findAllById(userIds).stream()
+                .collect(Collectors.toMap(User::getId, Function.identity()));
 
         List<ExpenseSettlementMemberSummaryDto> memberSummaries = memberIds.stream()
                 .map(memberId -> {
@@ -877,17 +1043,34 @@ public class ExpenseService {
                                 .paidAmount(paidAmount)
                                 .usedAmount(usedAmount)
                                 .balanceAmount(paidAmount.subtract(usedAmount))
+                                .memberType(null)
+                                .memberStatus(null)
                                 .build();
                     }
 
-                    User user = userMap.get(memberId);
+                    Member member = memberMap.get(memberId);
+                    User user = (member != null && member.getUserId() != null) ? userMap.get(member.getUserId()) : null;
+
+                    String nickname = "Unknown user";
+                    if (member != null) {
+                        if (member.getDisplayName() != null && !member.getDisplayName().isEmpty()) {
+                            nickname = member.getDisplayName();
+                        } else if (user != null) {
+                            nickname = user.getUsername();
+                        }
+                    }
+
                     return ExpenseSettlementMemberSummaryDto.builder()
                             .memberId(memberId)
-                            .nickname(user != null ? user.getUsername() : "Unknown user")
+                            .nickname(nickname)
                             .profileImageUrl(user != null ? profileImageService.getPresignedUrl(user.getProfileImageUrl()) : null)
                             .paidAmount(paidAmount)
                             .usedAmount(usedAmount)
                             .balanceAmount(paidAmount.subtract(usedAmount))
+                            .memberType(member != null && member.getType() != null ? member.getType().name() : null)
+                            .memberStatus(member != null && member.getStatus() != null ? member.getStatus().name() : null)
+                            .bankName(includeAccountInfo && user != null ? user.getBankName() : null)
+                            .accountNumber(includeAccountInfo && user != null ? user.getAccountNumber() : null)
                             .build();
                 })
                 .sorted(Comparator.comparing(ExpenseSettlementMemberSummaryDto::getMemberId))
@@ -935,13 +1118,21 @@ public class ExpenseService {
             BigDecimal debtorBalance = debtorBalances.get(debtorIndex);
             BigDecimal transferAmount = creditorBalance.min(debtorBalance);
 
+            ExpenseSettlementMemberSummaryDto creditor = creditors.get(creditorIndex);
+            ExpenseSettlementMemberSummaryDto debtor = debtors.get(debtorIndex);
             transfers.add(ExpenseSettlementTransferDto.builder()
-                    .fromMemberId(debtors.get(debtorIndex).getMemberId())
-                    .fromNickname(debtors.get(debtorIndex).getNickname())
-                    .fromProfileImageUrl(debtors.get(debtorIndex).getProfileImageUrl())
-                    .toMemberId(creditors.get(creditorIndex).getMemberId())
-                    .toNickname(creditors.get(creditorIndex).getNickname())
-                    .toProfileImageUrl(creditors.get(creditorIndex).getProfileImageUrl())
+                    .fromMemberId(debtor.getMemberId())
+                    .fromNickname(debtor.getNickname())
+                    .fromProfileImageUrl(debtor.getProfileImageUrl())
+                    .fromMemberType(debtor.getMemberType())
+                    .fromMemberStatus(debtor.getMemberStatus())
+                    .toMemberId(creditor.getMemberId())
+                    .toNickname(creditor.getNickname())
+                    .toProfileImageUrl(creditor.getProfileImageUrl())
+                    .toMemberType(creditor.getMemberType())
+                    .toMemberStatus(creditor.getMemberStatus())
+                    .toBankName(creditor.getBankName())
+                    .toAccountNumber(creditor.getAccountNumber())
                     .amount(transferAmount)
                     .build());
 

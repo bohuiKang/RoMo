@@ -1,0 +1,118 @@
+groups:
+  # 서비스 가용성 관련 알림 그룹입니다.
+  # 공통 TargetDown은 전용 rule이 없는 타겟만 담당하고,
+  # backend, nginx, redis는 각각 별도 rule에서 더 명확하게 감지합니다.
+  - name: service-availability
+    rules:
+      # backend, nginx, redis를 제외한 Prometheus scrape 대상이 5분 이상 DOWN이면 발생합니다.
+      # 예: ai, ai-worker, ocr-consumer, prometheus, alertmanager, node, cadvisor 등
+      - alert: TargetDown
+        expr: up{job!~"backend|nginx|redis"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }} target is down"
+          description: "Prometheus cannot scrape {{ $labels.job }} target {{ $labels.instance }} for more than 5 minutes."
+
+      # backend blue/green 인스턴스 중 하나라도 1분 이상 metrics 수집이 안 되면 발생합니다.
+      # API 핵심 경로이므로 공통 TargetDown보다 빠르게 critical로 분리합니다.
+      - alert: BackendInstanceDown
+        expr: up{job="backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: backend
+        annotations:
+          summary: "Backend instance {{ $labels.color }} is down"
+          description: "The {{ $labels.color }} backend instance at {{ $labels.instance }} is not exposing metrics."
+
+      # nginx exporter가 죽었거나 nginx_status를 읽지 못하면 발생합니다.
+      # 사용자 요청 진입점 상태를 확인하는 중요한 알림입니다.
+      - alert: NginxExporterDown
+        expr: up{job="nginx"} == 0 or nginx_up{job="nginx"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: nginx
+        annotations:
+          summary: "Nginx monitoring is down"
+          description: "Nginx exporter is unreachable or cannot read nginx_status."
+
+      # Redis exporter가 죽었거나 Redis 자체가 응답하지 않으면 발생합니다.
+      # 세션, 캐시, 큐 의존 기능에 영향을 줄 수 있어 critical로 둡니다.
+      - alert: RedisDown
+        expr: up{job="redis"} == 0 or redis_up{job="redis"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: redis
+        annotations:
+          summary: "Redis is down"
+          description: "Redis exporter is unreachable or Redis is not responding."
+
+  # 호스트 리소스 압박 관련 알림 그룹입니다.
+  # node-exporter 지표를 기준으로 서버 CPU, 메모리, 디스크 상태를 감지합니다.
+  - name: host-resource-pressure
+    rules:
+      # 호스트 CPU 사용률이 10분 이상 85%를 초과하면 발생합니다.
+      - alert: HostHighCpuUsage
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{job="node",mode="idle"}[5m])) * 100) > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host CPU usage is high"
+          description: "CPU usage on {{ $labels.instance }} has been above 85% for more than 10 minutes."
+
+      # 호스트 메모리 사용률이 10분 이상 85%를 초과하면 발생합니다.
+      - alert: HostHighMemoryUsage
+        expr: (1 - (node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"})) * 100 > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host memory usage is high"
+          description: "Memory usage on {{ $labels.instance }} has been above 85% for more than 10 minutes."
+
+      # 호스트 디스크 사용률이 10분 이상 85%를 초과하면 발생합니다.
+      # tmpfs, overlay, Docker 내부 mount처럼 운영 판단에 노이즈가 큰 파일시스템은 제외합니다.
+      - alert: HostDiskSpaceLow
+        expr: (1 - (node_filesystem_avail_bytes{job="node",fstype!~"tmpfs|fuse.lxcfs|overlay",mountpoint!~"/run.*|/var/lib/docker.*"} / node_filesystem_size_bytes{job="node",fstype!~"tmpfs|fuse.lxcfs|overlay",mountpoint!~"/run.*|/var/lib/docker.*"})) * 100 > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host disk usage is high"
+          description: "Disk usage on {{ $labels.instance }} mount {{ $labels.mountpoint }} has been above 85% for more than 10 minutes."
+
+  # 컨테이너 상태 관련 알림 그룹입니다.
+  # cAdvisor 지표를 기준으로 컨테이너 재시작과 메모리 사용량을 감지합니다.
+  - name: container-health
+    rules:
+      # 주요 컨테이너가 최근 10분 안에 재시작되면 발생합니다.
+      # 배포 중에도 발생할 수 있으므로 warning으로 둡니다.
+      - alert: ContainerRestarting
+        expr: changes(container_start_time_seconds{job="cadvisor",image!="",name=~"nginx|frontend|backend-blue|backend-green|ai|ai-worker|ocr-consumer|deploy-redis|n8n|jenkins|prometheus|grafana|alertmanager|redis-exporter|node-exporter|cadvisor"}[10m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Container {{ $labels.name }} restarted"
+          description: "Container {{ $labels.name }} restarted within the last 10 minutes."
+
+      # 주요 컨테이너가 호스트 메모리의 80% 이상을 10분 이상 사용하면 발생합니다.
+      # 특정 컨테이너가 서버 전체 메모리를 압박하는 상황을 빠르게 확인하기 위한 보조 알림입니다.
+      - alert: ContainerHighMemoryUsage
+        expr: |
+          (
+            container_memory_working_set_bytes{job="cadvisor",image!="",name=~"nginx|frontend|backend-blue|backend-green|ai|ai-worker|ocr-consumer|deploy-redis|n8n|jenkins|prometheus|grafana|alertmanager|redis-exporter|node-exporter|cadvisor"}
+            / ignoring (container, image, id, name) group_left
+            machine_memory_bytes{job="cadvisor"}
+          ) * 100 > 80
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Container {{ $labels.name }} memory usage is high"
+          description: "Container {{ $labels.name }} is using more than 80% of host memory for more than 10 minutes."

@@ -1,19 +1,35 @@
 package com.romo.expense.service;
 
+import com.romo.common.exception.CustomException;
+import com.romo.common.exception.ErrorCode;
 import com.romo.expense.dto.ExpenseItemDto;
 import com.romo.expense.dto.ExpensePayerDto;
 import com.romo.expense.dto.ExpenseParticipantDto;
+import com.romo.expense.dto.ExpenseSettlementMemberSummaryDto;
+import com.romo.expense.dto.ExpenseSettlementCompleteResponse;
+import com.romo.expense.dto.ExpenseSettlementPreviewResponse;
+import com.romo.expense.dto.ExpenseSettlementRequest;
+import com.romo.expense.dto.ExpenseSettlementType;
 import com.romo.expense.dto.ItemParticipantDto;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseItem;
 import com.romo.expense.entity.ExpenseParticipant;
 import com.romo.expense.entity.ExpensePayer;
 import com.romo.expense.entity.ItemParticipant;
+import com.romo.budget.entity.BudgetContribution;
+import com.romo.budget.repository.BudgetContributionRepository;
 import com.romo.member.entity.Member;
+import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
 import com.romo.notification.service.NotificationService;
+import com.romo.expense.repository.ExpenseRepository;
+import com.romo.plan.entity.Plan;
+import com.romo.plan.entity.PlanStatus;
+import com.romo.plan.entity.PlanType;
+import com.romo.plan.repository.PlanRepository;
 import com.romo.user.entity.User;
 import com.romo.user.repository.UserRepository;
+import com.romo.user.service.ProfileImageService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -23,10 +39,12 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -52,6 +70,18 @@ class ExpenseServiceTest {
     private UserRepository userRepository;
 
     @Mock
+    private ExpenseRepository expenseRepository;
+
+    @Mock
+    private PlanRepository planRepository;
+
+    @Mock
+    private BudgetContributionRepository budgetContributionRepository;
+
+    @Mock
+    private ProfileImageService profileImageService;
+
+    @Mock
     private NotificationService notificationService;
 
     @Mock
@@ -61,6 +91,8 @@ class ExpenseServiceTest {
     private ExpensePostCommitTaskExecutor postCommitTaskExecutor;
 
     private final ExpenseService expenseService = new ExpenseService(
+            null,
+            null,
             null,
             null,
             null,
@@ -105,6 +137,8 @@ class ExpenseServiceTest {
                 null,
                 null,
                 null,
+                null,
+                null,
                 null
         );
         Member realMember = Member.builder()
@@ -138,6 +172,8 @@ class ExpenseServiceTest {
                 null,
                 memberRepository,
                 userRepository,
+                null,
+                null,
                 null,
                 null,
                 null,
@@ -270,6 +306,8 @@ class ExpenseServiceTest {
                 null,
                 postCommitTaskExecutor,
                 null,
+                null,
+                null,
                 null
         );
         Expense expense = expense();
@@ -321,6 +359,8 @@ class ExpenseServiceTest {
                 expenseReceiptFinalizeService,
                 null,
                 null,
+                null,
+                null,
                 null
         );
 
@@ -346,6 +386,289 @@ class ExpenseServiceTest {
         }
     }
 
+    @Test
+    void buildSettlementPreviewDistributesSharedBudgetDuringIntermediateSettlement() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                null,
+                memberRepository,
+                userRepository,
+                null,
+                null,
+                null,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+
+        Expense targetExpense = expense(LocalDate.of(2026, 4, 1), 40000);
+        targetExpense.getPayers().add(payer(targetExpense, -1L, 40000));
+        targetExpense.getParticipants().add(participant(targetExpense, 1L, 20000));
+        targetExpense.getParticipants().add(participant(targetExpense, 2L, 20000));
+
+        Expense laterExpense = expense(LocalDate.of(2026, 4, 2), 10000);
+        laterExpense.getPayers().add(payer(laterExpense, 1L, 10000));
+        laterExpense.getParticipants().add(participant(laterExpense, 1L, 5000));
+        laterExpense.getParticipants().add(participant(laterExpense, 2L, 5000));
+
+        Member member1 = member(1L, 10L);
+        Member member2 = member(2L, 20L);
+        User user1 = user(10L, "A");
+        User user2 = user(20L, "B");
+
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(targetExpense, laterExpense));
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
+                .thenReturn(List.of(contribution(member1, 50000), contribution(member2, 50000)));
+        when(memberRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(member1, member2));
+        when(userRepository.findAllById(Set.of(10L, 20L))).thenReturn(List.of(user1, user2));
+
+        ExpenseSettlementPreviewResponse response = ReflectionTestUtils.invokeMethod(
+                service,
+                "buildSettlementPreview",
+                1L,
+                List.of(LocalDate.of(2026, 4, 1)),
+                List.of(targetExpense),
+                true
+        );
+
+        assertThat(response.getTransfers()).isEmpty();
+        assertThat(response.getMemberSummaries())
+                .extracting(
+                        ExpenseSettlementMemberSummaryDto::getMemberId,
+                        ExpenseSettlementMemberSummaryDto::getPaidAmount,
+                        ExpenseSettlementMemberSummaryDto::getUsedAmount,
+                        ExpenseSettlementMemberSummaryDto::getBalanceAmount
+                )
+                .containsExactlyInAnyOrder(
+                        tuple(1L, new BigDecimal("20000.00"), BigDecimal.valueOf(20000), new BigDecimal("0.00")),
+                        tuple(2L, new BigDecimal("20000.00"), BigDecimal.valueOf(20000), new BigDecimal("0.00"))
+                );
+    }
+
+    @Test
+    void buildSettlementPreviewHidesAccountInfoWhenIncludeAccountInfoIsFalse() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                null,
+                memberRepository,
+                userRepository,
+                null,
+                null,
+                null,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                null
+        );
+
+        Expense targetExpense = expense(LocalDate.of(2026, 4, 1), 40000);
+        targetExpense.getPayers().add(payer(targetExpense, 1L, 40000));
+        targetExpense.getParticipants().add(participant(targetExpense, 2L, 40000));
+
+        Member member1 = member(1L, 10L);
+        Member member2 = member(2L, 20L);
+        User user1 = user(10L, "A");
+        user1.updateAccountInfo("BankA", "111");
+        User user2 = user(20L, "B");
+        user2.updateAccountInfo("BankB", "222");
+
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(targetExpense));
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L)).thenReturn(List.of());
+        when(memberRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(member1, member2));
+        when(userRepository.findAllById(Set.of(10L, 20L))).thenReturn(List.of(user1, user2));
+
+        // includeAccountInfo = false (초대 토큰 경로 상황)
+        ExpenseSettlementPreviewResponse response = ReflectionTestUtils.invokeMethod(
+                service,
+                "buildSettlementPreview",
+                1L,
+                List.of(LocalDate.of(2026, 4, 1)),
+                List.of(targetExpense),
+                false
+        );
+
+        // MemberSummary 확인
+        assertThat(response.getMemberSummaries()).allSatisfy(summary -> {
+            assertThat(summary.getBankName()).isNull();
+            assertThat(summary.getAccountNumber()).isNull();
+        });
+
+        // Transfer 확인
+        assertThat(response.getTransfers()).allSatisfy(transfer -> {
+            assertThat(transfer.getToBankName()).isNull();
+            assertThat(transfer.getToAccountNumber()).isNull();
+        });
+    }
+
+    @Test
+    void validatePublicFundsPaymentWithinBudgetRejectsAmountOverRemainingBudget() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                budgetContributionRepository,
+                null
+        );
+
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
+                .thenReturn(List.of(contribution(member(1L, 10L), 50000), contribution(member(2L, 20L), 50000)));
+        when(expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(1L, -1L, null))
+                .thenReturn(BigDecimal.valueOf(80000));
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                service,
+                "validatePublicFundsPaymentWithinBudget",
+                1L,
+                List.of(payerDto(-1L, 30000)),
+                null
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PUBLIC_FUNDS_BUDGET_EXCEEDED);
+    }
+
+    @Test
+    void validatePublicFundsPaymentWithinBudgetAllowsAmountWithinRemainingBudgetOnUpdate() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                budgetContributionRepository,
+                null
+        );
+
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
+                .thenReturn(List.of(contribution(member(1L, 10L), 50000), contribution(member(2L, 20L), 50000)));
+        when(expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(1L, -1L, 99L))
+                .thenReturn(BigDecimal.valueOf(70000));
+
+        assertThatCode(() -> ReflectionTestUtils.invokeMethod(
+                service,
+                "validatePublicFundsPaymentWithinBudget",
+                1L,
+                List.of(payerDto(-1L, 30000)),
+                99L
+        )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void completeSettlementClosesPlanWhenAllUnsettledSharedExpensesAreSelected() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        Expense expense = expense(LocalDate.of(2026, 4, 1), 10000);
+        Plan plan = plan();
+
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(expense));
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+
+        ExpenseSettlementRequest request = settlementRequest(LocalDate.of(2026, 4, 1));
+        ReflectionTestUtils.setField(request, "settlementType", ExpenseSettlementType.FINAL);
+
+        ExpenseSettlementCompleteResponse response = ReflectionTestUtils.invokeMethod(
+                service,
+                "completeSettlementInternal",
+                1L,
+                request
+        );
+
+        assertThat(expense.isSettled()).isTrue();
+        assertThat(plan.getStatus()).isEqualTo(PlanStatus.CLOSED);
+        assertThat(response.isPlanClosed()).isTrue();
+    }
+
+    @Test
+    void completeSettlementDoesNotClosePlanWhenOnlySomeUnsettledSharedExpensesAreSelected() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        Expense selectedExpense = expense(LocalDate.of(2026, 4, 1), 10000);
+        Expense remainingExpense = expense(LocalDate.of(2026, 4, 2), 20000);
+
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(selectedExpense, remainingExpense));
+
+        ExpenseSettlementCompleteResponse response = ReflectionTestUtils.invokeMethod(
+                service,
+                "completeSettlementInternal",
+                1L,
+                settlementRequest(LocalDate.of(2026, 4, 1))
+        );
+
+        assertThat(selectedExpense.isSettled()).isTrue();
+        assertThat(remainingExpense.isSettled()).isFalse();
+        assertThat(response.isPlanClosed()).isFalse();
+        verify(planRepository, never()).findById(1L);
+    }
+
+    @Test
+    void completeSettlementThrowsWhenPlanIsClosed() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        Expense expense = expense(LocalDate.of(2026, 4, 1), 10000);
+        Plan closedPlan = plan();
+        closedPlan.changeStatus(PlanStatus.CLOSED);
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(closedPlan));
+        when(memberRepository.existsByPlanIdAndUserIdAndStatus(1L, 10L, MemberStatus.ACTIVE)).thenReturn(true);
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                service,
+                "completeSettlement",
+                1L,
+                settlementRequest(LocalDate.of(2026, 4, 1)),
+                10L
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PLAN_CLOSED);
+    }
+
     private Expense expense() {
         return Expense.builder()
                 .title("expense")
@@ -358,6 +681,43 @@ class ExpenseServiceTest {
                 .locationSource(Expense.LocationSource.NONE)
                 .creatorId(1L)
                 .build();
+    }
+
+    private Expense expense(LocalDate expenseDate, int totalAmount) {
+        return Expense.builder()
+                .title("expense")
+                .totalAmount(BigDecimal.valueOf(totalAmount))
+                .currency(Expense.Currency.KRW)
+                .exchangeRate(BigDecimal.ONE)
+                .amountInKrw(BigDecimal.valueOf(totalAmount))
+                .expenseType(Expense.ExpenseType.SHARED)
+                .expenseDate(expenseDate.atStartOfDay())
+                .sourceType(Expense.SourceType.MANUAL)
+                .locationSource(Expense.LocationSource.NONE)
+                .creatorId(1L)
+                .build();
+    }
+
+    private Plan plan() {
+        return Plan.builder()
+                .title("plan")
+                .ownerId(10L)
+                .type(PlanType.TRAVEL)
+                .totalBudget(BigDecimal.ZERO)
+                .build();
+    }
+
+    private ExpenseSettlementRequest settlementRequest(LocalDate... dates) {
+        try {
+            var constructor = ExpenseSettlementRequest.class.getDeclaredConstructor();
+            constructor.setAccessible(true);
+            ExpenseSettlementRequest request = constructor.newInstance();
+            ReflectionTestUtils.setField(request, "expenseDates", List.of(dates));
+            ReflectionTestUtils.setField(request, "settlementType", ExpenseSettlementType.MID);
+            return request;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private ExpenseItem item(Expense expense, String itemName, int totalPrice) {
@@ -381,6 +741,39 @@ class ExpenseServiceTest {
                 .expense(expense)
                 .memberId(memberId)
                 .amount(BigDecimal.valueOf(amount))
+                .build();
+    }
+
+    private ExpenseParticipant participant(Expense expense, Long memberId, int amount) {
+        return ExpenseParticipant.builder()
+                .expense(expense)
+                .memberId(memberId)
+                .amount(BigDecimal.valueOf(amount))
+                .build();
+    }
+
+    private Member member(Long memberId, Long userId) {
+        Member member = Member.builder()
+                .planId(1L)
+                .userId(userId)
+                .build();
+        ReflectionTestUtils.setField(member, "id", memberId);
+        return member;
+    }
+
+    private User user(Long userId, String username) {
+        User user = User.builder()
+                .email(username + "@romo.com")
+                .username(username)
+                .build();
+        ReflectionTestUtils.setField(user, "id", userId);
+        return user;
+    }
+
+    private BudgetContribution contribution(Member member, int amount) {
+        return BudgetContribution.builder()
+                .member(member)
+                .contributionAmount(BigDecimal.valueOf(amount))
                 .build();
     }
 

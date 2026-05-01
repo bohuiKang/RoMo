@@ -27,6 +27,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -246,6 +248,21 @@ class PlanServiceTest {
             verify(planRepository, never()).save(any());
             verify(budgetService, never()).createBudget(anyLong(), anyLong(), any());
         }
+
+        @Test
+        @DisplayName("실패: 방장을 포함해 활성 멤버가 10명을 초과하면 통합 플랜을 생성할 수 없다.")
+        void createUnifiedPlan_ThrowsException_WhenMemberLimitExceeded() {
+            Long userId = 1L;
+            UnifiedPlanCreateRequest request = createUnifiedRequest(PlanType.TRAVEL, false, null);
+            ReflectionTestUtils.setField(request, "members", createMemberRequests(10));
+
+            assertThatThrownBy(() -> planService.createUnifiedPlan(userId, request))
+                    .isInstanceOf(CustomException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.MEMBER_LIMIT_EXCEEDED);
+
+            verify(planRepository, never()).save(any());
+            verify(budgetService, never()).createBudget(anyLong(), anyLong(), any());
+        }
     }
 
     private UnifiedPlanCreateRequest createUnifiedRequest(PlanType type, boolean sharedEnabled, BigDecimal amount) {
@@ -262,6 +279,16 @@ class PlanServiceTest {
         ReflectionTestUtils.setField(request, "budgetAmount", amount);
         ReflectionTestUtils.setField(request, "ownerAmount", amount != null ? amount : BigDecimal.ZERO);
         return request;
+    }
+
+    private List<UnifiedPlanCreateRequest.MemberContributionRequest> createMemberRequests(int count) {
+        List<UnifiedPlanCreateRequest.MemberContributionRequest> members = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            UnifiedPlanCreateRequest.MemberContributionRequest member = new UnifiedPlanCreateRequest.MemberContributionRequest();
+            ReflectionTestUtils.setField(member, "name", "member" + i);
+            members.add(member);
+        }
+        return members;
     }
 
     private Plan plan(Long planId, Long ownerId) {

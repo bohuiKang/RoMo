@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
@@ -11,8 +11,9 @@ import {
   ArrowUpRight, 
   MinusCircle, 
   Check, 
-  Circle, 
-  ArrowRight 
+  ArrowRight,
+  Copy,
+  Share2
 } from "lucide-react";
 
 import { 
@@ -21,7 +22,22 @@ import {
   ExpenseSettlementPreviewResponse,
 } from "@/api/expenseapi";
 import { useAuthStore } from "@/stores/auth.store";
+import { getPlanMembers } from "@/api/memberapi";
 import { cn } from "@/lib/utils/cn";
+import { copyText } from "@/lib/utils/clipboard";
+import { shareText } from "@/lib/utils/share";
+import { 
+  hasReceiverAccount,
+  formatSettlementMemberName,
+  formatIndividualTransferWithoutAccount, 
+  formatIndividualTransferWithAccount, 
+  formatMyTransfersWithoutAccount, 
+  formatMyTransfersWithAccount,
+  formatAllTransfersWithoutAccount,
+  formatAllTransfersWithAccount
+} from "@/lib/utils/settlementShare";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import type { ExpenseSettlementTransfer } from "@/api/expenseapi";
 
 export function SettlementView() {
   const router = useRouter();
@@ -38,8 +54,59 @@ export function SettlementView() {
   // 정산 모달 상태
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
   const [previewData, setPreviewData] = useState<ExpenseSettlementPreviewResponse | null>(null);
+  const [settlementType, setSettlementType] = useState<"중간 정산" | "최종 정산" | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
+
+  // 계좌 정보 포함 액션 상태
+  type AccountAction = 
+    | { type: "copy-my-transfers" }
+    | { type: "copy-all-transfers" }
+    | { type: "share-all-transfers" }
+    | { type: "copy-individual"; transfer: ExpenseSettlementTransfer }
+    | null;
+  const [accountAction, setAccountAction] = useState<AccountAction>(null);
+
+  // 복사/공유 방식 선택 액션 상태
+  type SelectionAction =
+    | { type: "my-copy" }
+    | { type: "all-copy" }
+    | { type: "all-share" }
+    | null;
+  const [selectionAction, setSelectionAction] = useState<SelectionAction>(null);
+
+  // 현재 플랜에서의 내 멤버 ID (userId와 매칭하여 식별)
+  const [myMemberId, setMyMemberId] = useState<number | null>(null);
+
+  // 토스트 상태 및 타이머 관리
+  const [toastMessage, setToastMessage] = useState("");
+  const [showToast, setShowToast] = useState(false);
+  const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // 토스트 표시 함수
+  const triggerToast = useCallback((message: string) => {
+    // 기존 타이머가 있다면 제거
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    
+    setToastMessage(message);
+    setShowToast(true);
+    
+    toastTimerRef.current = setTimeout(() => {
+      setShowToast(false);
+      toastTimerRef.current = null;
+    }, 2000);
+  }, []);
+
+  // 언마운트 시 타이머 정리
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
   const handleBackToPlanDetail = () => {
     // 비회원 링크 진입 시 inviteToken을 유지한 상세 경로로 복귀합니다.
     const targetPath = inviteToken
@@ -73,6 +140,28 @@ export function SettlementView() {
       });
     }
   }, [planId, fetchData]);
+  
+  // 현재 로그인 사용자의 userId를 플랜 멤버 목록과 매칭하여 memberId를 찾습니다.
+  // 정산 데이터는 userId가 아닌 memberId 기준으로 처리되기 때문에 이 매칭 과정이 필요합니다.
+  useEffect(() => {
+    const loadMyMemberId = async () => {
+      if (!planId || !user?.userId) {
+        setMyMemberId(null);
+        return;
+      }
+
+      try {
+        const members = await getPlanMembers(planId);
+        const me = members.find(m => m.userId === user.userId);
+        setMyMemberId(me?.memberId ?? null);
+      } catch (error) {
+        console.warn("[정산] 내 멤버 정보 조회 실패:", error);
+        setMyMemberId(null);
+      }
+    };
+
+    void loadMyMemberId();
+  }, [planId, user?.userId]);
 
   // 로직: 총 미정산 금액
   const totalUnsettledAmount = useMemo(() => {
@@ -89,6 +178,13 @@ export function SettlementView() {
   // 목록 분리
   const priorityList = summaries.filter(s => !s.completed);
   const completedList = summaries.filter(s => s.completed);
+  const unsettledDates = useMemo(
+    () => summaries.filter(s => !s.completed && s.unsettledAmount > 0).map(s => s.expenseDate),
+    [summaries],
+  );
+  const isFinalSettlement = unsettledDates.length > 0
+    && selectedDates.size === unsettledDates.length
+    && unsettledDates.every(date => selectedDates.has(date));
 
   const toggleSelectDate = (date: string) => {
     const newSet = new Set(selectedDates);
@@ -100,34 +196,42 @@ export function SettlementView() {
     setSelectedDates(newSet);
   };
 
-  const handleCalculate = async () => {
+  const handleCalculate = async (type: "중간 정산" | "최종 정산") => {
     if (selectedDates.size === 0) return;
     try {
       setIsCalculating(true);
+      setSettlementType(type);
       const datesArray = Array.from(selectedDates);
-      const data = await expenseApi.calculateSettlement(planId, datesArray, inviteToken);
+      const data = await expenseApi.calculateSettlement(planId, datesArray, type, inviteToken);
       setPreviewData(data);
       setIsPreviewModalOpen(true);
     } catch (error) {
       console.error("정산 계산 실패", error);
       alert("정산 계산에 실패했습니다.");
+      setSettlementType(null);
     } finally {
       setIsCalculating(false);
     }
   };
 
-  const handleComplete = async () => {
-    if (selectedDates.size === 0) return;
+  const handleConfirmSettlement = async () => {
+    if (selectedDates.size === 0 || !settlementType) return;
     try {
       setIsCompleting(true);
       const datesArray = Array.from(selectedDates);
-      await expenseApi.completeSettlement(planId, datesArray, inviteToken);
-      
-      // 완료 후 리스트 새로고침
+      const result = await expenseApi.completeSettlement(planId, datesArray, settlementType, inviteToken);
+
       await fetchData();
       setIsPreviewModalOpen(false);
       setPreviewData(null);
-      alert("정산이 완료되었습니다!");
+      setSettlementType(null);
+
+      if (result.planClosed) {
+        alert("최종 정산이 완료되어 플랜이 종료되었습니다.");
+        handleBackToPlanDetail();
+      } else {
+        alert(`${settlementType}이 완료되었습니다.`);
+      }
     } catch (error) {
       console.error("정산 완료 실패", error);
       alert("정산 완료 처리에 실패했습니다.");
@@ -135,6 +239,135 @@ export function SettlementView() {
       setIsCompleting(false);
     }
   };
+
+  const handleCopyIndividual = useCallback(async (transfer: ExpenseSettlementTransfer) => {
+    try {
+      const text = formatIndividualTransferWithoutAccount(transfer);
+      await copyText(text);
+      triggerToast("송금 정보를 복사했어요.");
+    } catch {
+      triggerToast("복사에 실패했어요. 다시 시도해주세요.");
+    }
+  }, [triggerToast]);
+
+  const handleCopyMyTransfers = useCallback(async (myTransfers: ExpenseSettlementTransfer[]) => {
+    try {
+      const text = formatMyTransfersWithoutAccount(myTransfers);
+      await copyText(text);
+      triggerToast("보낼 송금 정보를 복사했어요.");
+    } catch {
+      triggerToast("복사에 실패했어요. 다시 시도해주세요.");
+    }
+  }, [triggerToast]);
+
+  const handleCopyAllTransfers = useCallback(async (transfers: ExpenseSettlementTransfer[]) => {
+    try {
+      const text = formatAllTransfersWithoutAccount(transfers);
+      await copyText(text);
+      triggerToast("정산 결과를 복사했어요.");
+    } catch {
+      triggerToast("복사에 실패했어요. 다시 시도해주세요.");
+    }
+  }, [triggerToast]);
+
+  const handleShareAllTransfers = useCallback(async (transfers: ExpenseSettlementTransfer[]) => {
+    try {
+      const text = formatAllTransfersWithoutAccount(transfers);
+      const result = await shareText({
+        title: "ROMO 정산 결과",
+        text,
+      });
+      if (result === "shared") {
+        triggerToast("정산 결과 공유를 열었어요.");
+      } else if (result === "copied") {
+        triggerToast("공유를 지원하지 않는 환경이라 정산 결과를 복사했어요.");
+      }
+    } catch (error) {
+      console.warn("공유 실패:", error);
+    }
+  }, [triggerToast]);
+
+  // 정산 미리보기 관련 데이터 가공
+  const { mySummary, myTransfers, otherTransfers, hasOutgoingTransfers } = useMemo(() => {
+    if (!previewData) return { mySummary: null, myTransfers: [], otherTransfers: [], hasOutgoingTransfers: false };
+
+    const mySum = myMemberId !== null
+      ? previewData.memberSummaries.find(m => String(m.memberId) === String(myMemberId))
+      : null;
+
+    const myTrs = myMemberId !== null
+      ? previewData.transfers.filter(
+          t => String(t.fromMemberId) === String(myMemberId)
+        )
+      : [];
+
+    const otherTrs = previewData.transfers.filter(
+      t => !myTrs.includes(t)
+    );
+
+    const hasOutgoing = myTrs.length > 0;
+
+    return { mySummary: mySum, myTransfers: myTrs, otherTransfers: otherTrs, hasOutgoingTransfers: hasOutgoing };
+  }, [previewData, myMemberId]);
+
+  // 계좌 포함 복사/공유 핸들러
+  const handleRequestAccountAction = useCallback((action: AccountAction) => {
+    // 내 송금 정보 복사인 경우 방어 로직 추가
+    if (action?.type === "copy-my-transfers") {
+      if (myMemberId === null) {
+        triggerToast("보낼 송금 정보를 확인 중입니다. 잠시 후 다시 시도해주세요.");
+        return;
+      }
+      if (!hasOutgoingTransfers) {
+        triggerToast("보낼 송금 정보가 없습니다.");
+        return;
+      }
+    }
+    setAccountAction(action);
+  }, [myMemberId, hasOutgoingTransfers, triggerToast]);
+
+  const handleConfirmAccountAction = useCallback(async () => {
+    if (!previewData || !accountAction) return;
+
+    try {
+      const { transfers } = previewData;
+
+      if (accountAction.type === "copy-my-transfers") {
+        // 이미 계산된 myTransfers 재사용
+        if (myTransfers.length === 0) {
+          triggerToast("보낼 송금 정보가 없습니다.");
+          return;
+        }
+        const text = formatMyTransfersWithAccount(myTransfers);
+        await copyText(text);
+        triggerToast("보낼 송금 정보(계좌 포함)를 복사했어요.");
+      } else if (accountAction.type === "copy-all-transfers") {
+        const text = formatAllTransfersWithAccount(transfers);
+        await copyText(text);
+        triggerToast("정산 결과(계좌 포함)를 복사했어요.");
+      } else if (accountAction.type === "share-all-transfers") {
+        const text = formatAllTransfersWithAccount(transfers);
+        const result = await shareText({
+          title: "ROMO 정산 결과 (계좌 포함)",
+          text,
+        });
+        if (result === "shared") {
+          triggerToast("계좌 정보를 포함해 공유를 열었어요.");
+        } else if (result === "copied") {
+          triggerToast("공유를 지원하지 않는 환경이라 계좌 정보를 포함해 복사했어요.");
+        }
+      } else if (accountAction.type === "copy-individual") {
+        const text = formatIndividualTransferWithAccount(accountAction.transfer);
+        await copyText(text);
+        triggerToast(`${accountAction.transfer.toNickname}님의 송금 정보(계좌 포함)를 복사했어요.`);
+      }
+    } catch (error) {
+      console.error("계좌 포함 작업 실패:", error);
+      triggerToast("작업에 실패했어요. 다시 시도해주세요.");
+    } finally {
+      setAccountAction(null);
+    }
+  }, [previewData, accountAction, myTransfers, triggerToast]);
 
   if (isLoading) {
     return (
@@ -298,170 +531,384 @@ export function SettlementView() {
               {selectedUnsettledAmount.toLocaleString()}원
             </span>
           </div>
-          <Button 
-            className="w-full text-[16px] h-14 rounded-[16px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
-            onClick={handleCalculate}
-            disabled={isCalculating}
-          >
-            {isCalculating ? "계산 중..." : "정산 결과 확인하기"}
-          </Button>
+          <div className="flex gap-3">
+            <Button
+              variant="outline"
+              className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold"
+              onClick={() => void handleCalculate("중간 정산")}
+              disabled={isCalculating || isCompleting}
+            >
+              {isCalculating && settlementType === "중간 정산" ? "계산 중..." : "중간 정산"}
+            </Button>
+            <Button
+              className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
+              onClick={() => void handleCalculate("최종 정산")}
+              disabled={isCalculating || isCompleting || !isFinalSettlement}
+            >
+              {isCalculating && settlementType === "최종 정산" ? "계산 중..." : "최종 정산"}
+            </Button>
+          </div>
+          {!isFinalSettlement && (
+            <p className="mt-3 text-[12px] text-center text-[#99a1af] font-medium">
+              전체 미정산 일정이 선택되어야 최종 정산 버튼을 사용할 수 있습니다.
+            </p>
+          )}
         </div>
       )}
 
-      {/* 정산 모달 (Preview) */}
-      {isPreviewModalOpen && previewData && (() => {
-        const mySummary = user 
-          ? previewData.memberSummaries.find(m => m.nickname.trim() === user.username.trim()) 
-          : null;
+      {/* 정산 미리보기 모달 섹션 */}
+      {isPreviewModalOpen && previewData && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center bg-black/60 backdrop-blur-md p-0 sm:p-4 transition-all duration-300">
+          <div className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[32px] bg-white shadow-2xl animate-in slide-in-from-bottom-full duration-500 sm:rounded-[32px]">
+            <div className="flex justify-center pt-3 pb-1 sm:hidden">
+              <div className="h-1.5 w-12 rounded-full bg-slate-200" />
+            </div>
 
-        const myTransfers = mySummary 
-          ? previewData.transfers.filter(
-              t => String(t.fromMemberId) === String(mySummary.memberId) || 
-                   String(t.toMemberId) === String(mySummary.memberId)
-            )
-          : [];
+            <div className="flex-1 overflow-y-auto px-6 py-5 sm:px-8">
+              <header className="mb-5 text-center">
+                <h3 className="text-[20px] font-semibold text-[#101828] mb-1.5">
+                  정산 미리보기{settlementType ? ` (${settlementType})` : ""}
+                </h3>
+                <p className="text-[13px] font-medium text-[#6a7282]">송금 내역을 확인하고 정산을 확정하세요</p>
+              </header>
+              {settlementType === "최종 정산" && (
+                <div className="mb-5 rounded-[16px] border border-[#55d2c3]/20 bg-[#55d2c3]/5 px-4 py-3">
+                  <p className="text-[13px] font-semibold leading-5 text-[#22998d]">
+                    최종 정산 완료 시 플랜이 종료되고 지출 수정이 막힙니다.
+                  </p>
+                </div>
+              )}
 
-        const otherTransfers = previewData.transfers.filter(
-          t => !myTransfers.includes(t)
-        );
-
-        return (
-          <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center bg-black/60 backdrop-blur-md p-0 sm:p-4 transition-all duration-300">
-            <div className="w-full max-w-md overflow-hidden rounded-t-[32px] sm:rounded-[32px] bg-white shadow-2xl animate-in slide-in-from-bottom-full duration-500">
-              <div className="flex justify-center pt-3 pb-1 sm:hidden">
-                <div className="h-1.5 w-12 rounded-full bg-slate-200" />
-              </div>
-
-              <div className="px-6 py-6 sm:px-8">
-                <header className="mb-10 text-center">
-                  <h3 className="text-[20px] font-semibold text-[#101828] mb-1.5">정산 미리보기</h3>
-                  <p className="text-[13px] font-medium text-[#6a7282]">송금 내역을 확인하고 정산을 완료하세요</p>
-                </header>
-
-                {mySummary ? (
-                  <div className="mb-10 overflow-hidden rounded-[24px] border border-[#f3f4f6] bg-white">
-                    <div className="flex items-center justify-between border-b border-[#f3f4f6] px-5 py-4">
-                      <span className="text-[13px] font-medium text-[#6a7282]">내가 지불한 돈</span>
-                      <span className="text-[15px] font-semibold text-[#101828]">{Math.floor(mySummary.paidAmount).toLocaleString()}원</span>
+              {mySummary ? (
+                <div className="mb-5 overflow-hidden rounded-[24px] border border-[#f3f4f6] bg-white">
+                  <div className="flex items-center justify-between border-b border-[#f3f4f6] px-5 py-5 bg-[#55d2c3]/5">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[13px] font-medium text-[#6a7282]">내 정산 요약</span>
+                      <span className="text-[15px] font-bold text-[#101828]">
+                        {formatSettlementMemberName(mySummary.nickname, mySummary.memberType)}
+                      </span>
                     </div>
-                    <div className="flex items-center justify-between border-b border-[#f3f4f6] px-5 py-4">
-                      <span className="text-[13px] font-medium text-[#6a7282]">내가 사용한 돈</span>
-                      <span className="text-[15px] font-semibold text-[#101828]">{Math.floor(mySummary.usedAmount).toLocaleString()}원</span>
-                    </div>
-                    <div className="flex items-center justify-between px-5 py-5 bg-[#55d2c3]/5">
+                    <div className="flex flex-col items-end gap-0.5">
                       <span className="text-[14px] font-semibold text-[#101828]">
                         {mySummary.balanceAmount > 0 ? "받을 금액" : "보낼 금액"}
                       </span>
-                      <span className="text-[20px] font-semibold text-[#55d2c3]">
+                      <span className="text-[20px] font-bold text-[#55d2c3]">
                         {Math.floor(Math.abs(mySummary.balanceAmount)).toLocaleString()}원
                       </span>
                     </div>
                   </div>
-                ) : (
-                  <div className="mb-8 rounded-2xl bg-slate-50 p-4 border border-dashed border-slate-200 text-center">
-                    <p className="text-[13px] font-medium text-slate-500">내 지출 내역이 포함되지 않았습니다.</p>
+                  <div className="flex items-center justify-between border-b border-[#f3f4f6] px-5 py-4">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[13px] font-medium text-[#6a7282]">내가 낸 돈</span>
+                      <span className="text-[11px] font-medium text-[#99a1af]">직접 결제 + 예산 반영</span>
+                    </div>
+                    <span className="text-[15px] font-semibold text-[#101828]">{Math.floor(mySummary.paidAmount).toLocaleString()}원</span>
+                  </div>
+                  <div className="flex items-center justify-between px-5 py-4">
+                    <span className="text-[13px] font-medium text-[#6a7282]">내가 사용한 돈</span>
+                    <span className="text-[15px] font-semibold text-[#101828]">{Math.floor(mySummary.usedAmount).toLocaleString()}원</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="mb-8 rounded-2xl bg-slate-50 p-4 border border-dashed border-slate-200 text-center">
+                  <p className="text-[13px] font-medium text-slate-500">내 지출 내역이 포함되지 않았습니다.</p>
+                </div>
+              )}
+
+              <div className="space-y-4 pb-4">
+                {myTransfers.length > 0 && (
+                  <div className="space-y-3">
+                    {myTransfers.map((transfer, idx) => {
+                      const isISend = String(transfer.fromMemberId) === String(myMemberId);
+                      return (
+                        <div key={`my-${idx}`} className="group rounded-[18px] bg-white border border-[#f3f4f6] p-4">
+                          <div className="flex items-start gap-3">
+                            <div className="flex size-10 items-center justify-center rounded-full bg-[#55d2c3]/10 text-[#55d2c3]">
+                              {isISend ? <ArrowUpRight size={18} /> : <ArrowDownLeft size={18} />}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-[12px] font-medium text-[#6a7282]">
+                                {isISend ? "내가 보내기" : "나에게 보내기"}
+                              </p>
+                              <p className="break-keep text-[15px] font-semibold leading-5 text-[#101828]">
+                                {isISend
+                                   ? formatSettlementMemberName(transfer.toNickname, transfer.toMemberType)
+                                   : formatSettlementMemberName(transfer.fromNickname, transfer.fromMemberType)
+                                 }
+                              </p>
+                            </div>
+                            <p className="shrink-0 text-[15px] font-semibold text-[#55d2c3]">
+                              {Math.floor(transfer.amount).toLocaleString()}원
+                            </p>
+                          </div>
+                          <div className="mt-3 flex flex-wrap justify-end gap-2">
+                                <button
+                                  onClick={() => void handleCopyIndividual(transfer)}
+                                  className="flex items-center gap-1 rounded-md bg-gray-50 px-2.5 py-1.5 text-[11px] font-medium text-[#6a7282] hover:bg-gray-100"
+                                >
+                                  <Copy size={10} />
+                                  송금 정보 복사
+                                </button>
+                                {hasReceiverAccount(transfer) && (
+                                  <button
+                                    onClick={() => handleRequestAccountAction({ type: "copy-individual", transfer })}
+                                    className="flex items-center gap-1 rounded-md bg-[#55d2c3]/5 px-2.5 py-1.5 text-[11px] font-semibold text-[#22998d] hover:bg-[#55d2c3]/10"
+                                  >
+                                    <Copy size={10} />
+                                    수취 계좌 복사
+                                  </button>
+                                )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
-                <div className="max-h-[320px] overflow-y-auto pr-1 space-y-4 custom-scrollbar pb-4">
-                  {myTransfers.length > 0 && (
-                    <div className="space-y-3">
-                      {myTransfers.map((transfer, idx) => {
-                        const isISend = String(transfer.fromMemberId) === String(mySummary?.memberId);
-                        const partnerName = isISend ? transfer.toNickname : transfer.fromNickname;
-                        return (
-                          <div key={`my-${idx}`} className="group flex items-center justify-between rounded-[20px] bg-white border border-[#f3f4f6] p-4">
-                            <div className="flex items-center gap-3">
-                              <div className="flex size-10 items-center justify-center rounded-full bg-[#55d2c3]/10 text-[#55d2c3]">
-                                {isISend ? <ArrowUpRight size={18} /> : <ArrowDownLeft size={18} />}
-                              </div>
-                              <div>
-                                <p className="text-[12px] font-medium text-[#6a7282]">
-                                  {isISend ? "내가 보내기" : "나에게 보내기"}
-                                </p>
-                                <p className="text-[15px] font-semibold text-[#101828]">
-                                  {partnerName}
-                                </p>
-                              </div>
+                {otherTransfers.length > 0 && (
+                  <div className="pt-2 border-t border-[#f3f4f6]">
+                    <p className="text-[12px] font-semibold text-[#99a1af] uppercase tracking-wider mb-3 px-1">멤버 간 송금 ({otherTransfers.length})</p>
+                    <div className="space-y-2">
+                      {otherTransfers.map((transfer, idx) => (
+                        <div key={`other-${idx}`} className="rounded-xl bg-[#f9fafb] px-4 py-3 border border-[#f3f4f6]">
+                          <div className="flex items-start gap-2">
+                            <div className="min-w-0 flex flex-1 items-center gap-2">
+                              <span className="min-w-0 break-keep text-[13px] font-semibold leading-5 text-[#344054]">
+                                {formatSettlementMemberName(transfer.fromNickname, transfer.fromMemberType)}
+                              </span>
+                              <ArrowRight size={12} className="shrink-0 text-[#99a1af]" />
+                              <span className="min-w-0 break-keep text-[13px] font-semibold leading-5 text-[#344054]">
+                                {formatSettlementMemberName(transfer.toNickname, transfer.toMemberType)}
+                              </span>
                             </div>
-                            <div className="text-right">
-                              <p className="text-[15px] font-semibold text-[#55d2c3]">
-                                {Math.floor(transfer.amount).toLocaleString()}원
-                              </p>
-                            </div>
+                            <span className="shrink-0 text-[13px] font-semibold text-[#55d2c3]">{Math.floor(transfer.amount).toLocaleString()}원</span>
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {otherTransfers.length > 0 && (
-                    <div className="pt-2 border-t border-[#f3f4f6]">
-                      <p className="text-[12px] font-semibold text-[#99a1af] uppercase tracking-wider mb-3 px-1">멤버 간 송금 ({otherTransfers.length})</p>
-                      <div className="space-y-2">
-                        {otherTransfers.map((transfer, idx) => (
-                          <div key={`other-${idx}`} className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-4 py-3 border border-[#f3f4f6]">
-                            <div className="flex items-center gap-3">
-                              <span className="text-[13px] font-semibold text-[#344054]">{transfer.fromNickname}</span>
-                              <ArrowRight size={12} className="text-[#99a1af]" />
-                              <span className="text-[13px] font-semibold text-[#344054]">{transfer.toNickname}</span>
-                            </div>
-                            <span className="text-[13px] font-semibold text-[#55d2c3]">{Math.floor(transfer.amount).toLocaleString()}원</span>
+                          <div className="mt-3 flex flex-wrap justify-end gap-2">
+                              <button
+                                onClick={() => void handleCopyIndividual(transfer)}
+                                className="flex items-center gap-1 rounded-md bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#6a7282] hover:bg-gray-100"
+                              >
+                                <Copy size={10} />
+                                송금 정보 복사
+                              </button>
+                              {hasReceiverAccount(transfer) && (
+                                <button
+                                  onClick={() => handleRequestAccountAction({ type: "copy-individual", transfer })}
+                                  className="flex items-center gap-1 rounded-md bg-[#55d2c3]/5 px-2.5 py-1.5 text-[11px] font-semibold text-[#22998d] hover:bg-[#55d2c3]/10"
+                                >
+                                  <Copy size={10} />
+                                  수취 계좌 복사
+                                </button>
+                              )}
                           </div>
-                        ))}
-                      </div>
+                        </div>
+                      ))}
                     </div>
-                  )}
+                  </div>
+                )}
 
-                  {previewData.transfers.length === 0 && (
-                    <div className="py-12 text-center">
-                      <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-slate-50">
-                        <MinusCircle className="text-slate-200" size={32} />
-                      </div>
-                      <p className="text-[15px] font-semibold text-[#101828]">송금할 내역이 없어요</p>
-                      <p className="text-[13px] text-slate-400 mt-1">모든 지출 비율이 완벽하게 일치합니다!</p>
+                {previewData.transfers.length === 0 && (
+                  <div className="py-12 text-center">
+                    <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-slate-50">
+                      <MinusCircle className="text-slate-200" size={32} />
                     </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-3 bg-[#fafbfc] border-t border-[#f3f4f6] px-6 py-6 sm:px-8 pb-12 sm:pb-8">
-                <div className="flex gap-3">
-                  <Button 
-                    variant="outline" 
-                    className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold border-[#e5e7eb] bg-white text-[#4a5565]"
-                    onClick={() => setIsPreviewModalOpen(false)}
-                    disabled={isCompleting}
-                  >
-                    닫기
-                  </Button>
-                  {user ? (
-                    <Button 
-                      className="flex-[2] h-14 rounded-[16px] text-[15px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
-                      onClick={handleComplete}
-                      disabled={isCompleting}
-                    >
-                      {isCompleting ? "완료 중..." : "정산 완료"}
-                    </Button>
-                  ) : (
-                    <Button 
-                      className="flex-[2] h-14 rounded-[16px] text-[15px] font-semibold bg-gray-200 text-gray-500 cursor-not-allowed"
-                      onClick={() => alert("정산 완료는 로그인 후 이용 가능합니다.")}
-                    >
-                      로그인 후 완료 가능
-                    </Button>
-                  )}
-                </div>
-                {!user && (
-                  <p className="text-[12px] text-center text-[#99a1af] mt-1 font-medium">
-                    결과 조회만 가능하며, 상태 변경은 로그인이 필요합니다.
-                  </p>
+                    <p className="text-[15px] font-semibold text-[#101828]">송금할 내역이 없어요</p>
+                    <p className="text-[13px] text-slate-400 mt-1">모든 지출 비율이 완벽하게 일치합니다!</p>
+                  </div>
                 )}
               </div>
+
+                {/* 복사/공유 버튼 영역 */}
+                <div className="mt-4 space-y-4 px-1">
+                  {hasOutgoingTransfers && (
+                    <Button
+                      variant="outline"
+                      className="w-full h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
+                      onClick={() => setSelectionAction({ type: "my-copy" })}
+                      leftIcon={<Copy size={14} />}
+                    >
+                      보낼 정보 복사
+                    </Button>
+                  )}
+
+                  <div className="space-y-2 pt-2 border-t border-[#f3f4f6]">
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        className="flex-1 h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
+                        onClick={() => setSelectionAction({ type: "all-copy" })}
+                        disabled={previewData.transfers.length === 0}
+                        leftIcon={<Copy size={14} />}
+                      >
+                        전체 정산 결과 복사
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className="flex-1 h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
+                        onClick={() => setSelectionAction({ type: "all-share" })}
+                        disabled={previewData.transfers.length === 0}
+                        leftIcon={<Share2 size={14} />}
+                      >
+                        전체 정산 결과 공유
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+            </div>
+
+            <div className="shrink-0 flex gap-3 bg-[#fafbfc] border-t border-[#f3f4f6] px-6 py-6 sm:px-8 pb-12 sm:pb-8">
+              <Button 
+                variant="outline" 
+                className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold border-[#e5e7eb] bg-white text-[#4a5565]"
+                onClick={() => {
+                  setIsPreviewModalOpen(false);
+                  setSettlementType(null);
+                  setPreviewData(null);
+                }}
+                disabled={isCompleting}
+              >
+                닫기
+              </Button>
+              {user ? (
+                <Button 
+                  className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
+                  onClick={() => void handleConfirmSettlement()}
+                  disabled={isCompleting}
+                >
+                  {isCompleting ? "확정 중..." : "확정"}
+                </Button>
+              ) : (
+                <Button 
+                  className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold bg-gray-200 text-gray-500 cursor-not-allowed"
+                  onClick={() => alert("정산 완료는 로그인 후 이용 가능합니다.")}
+                >
+                  로그인 후 완료 가능
+                </Button>
+              )}
             </div>
           </div>
-        );
-      })()}
+        </div>
+      )}
+
+      {/* 토스트 피드백 */}
+      {showToast && (
+        <div className="fixed bottom-24 left-1/2 z-[60] -translate-x-1/2 animate-in fade-in slide-in-from-bottom-4">
+          <div className="rounded-full bg-[#101828]/90 px-6 py-3 text-[14px] font-medium text-white shadow-xl backdrop-blur-sm">
+            {toastMessage}
+          </div>
+        </div>
+      )}
+      {/* 계좌 정보 포함 확인 다이얼로그 */}
+      <ConfirmDialog
+        open={accountAction !== null}
+        title="계좌정보를 포함할까요?"
+        description={"계좌정보가 외부 메신저나 클립보드에 공유될 수 있습니다.\n플랜 멤버가 있는 대화방에만 공유해주세요."}
+        confirmLabel={
+          accountAction?.type === "share-all-transfers" 
+            ? "계좌 포함해서 공유" 
+            : "계좌 포함해서 복사"
+        }
+        confirmVariant="primary"
+        onConfirm={() => void handleConfirmAccountAction()}
+        onCancel={() => setAccountAction(null)}
+      />
+
+      {/* 복사/공유 방식 선택 다이얼로그 */}
+      {selectionAction && (
+        <>
+          <div
+            className="fixed inset-0 z-[70] bg-black/50 transition-opacity duration-200"
+            onClick={() => setSelectionAction(null)}
+            aria-hidden="true"
+          />
+          <div className="fixed left-1/2 top-1/2 z-[71] w-[calc(100%-48px)] max-w-[320px] -translate-x-1/2 -translate-y-1/2 rounded-[24px] bg-white p-6 shadow-xl animate-in zoom-in-95 duration-200">
+            <h3 className="mb-2 text-center text-[17px] font-bold text-[#101828]">
+              {selectionAction.type === "my-copy" ? "보낼 정보 복사" :
+               selectionAction.type === "all-copy" ? "전체 정산 결과 복사" : "전체 정산 결과 공유"}
+            </h3>
+            <p className="mb-6 text-center text-[13px] text-[#6a7282]">
+              {selectionAction.type === "all-share" ? "공유할" : "복사할"} 형식을 선택해주세요.
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button
+                variant="outline"
+                className="w-full h-12 rounded-[14px] bg-[#f3f4f6] border-none text-[#364153] hover:bg-[#e5e7eb] font-semibold"
+                onClick={() => {
+                  // my-copy는 previewData 의존을 줄이고 myMemberId/hasOutgoingTransfers 우선 검증
+                  if (selectionAction.type === "my-copy") {
+                    if (myMemberId === null) {
+                      setSelectionAction(null);
+                      triggerToast("내 송금 정보를 확인 중입니다. 잠시 후 다시 시도해주세요.");
+                      return;
+                    }
+                    if (!hasOutgoingTransfers) {
+                      setSelectionAction(null);
+                      triggerToast("보낼 송금 정보가 없습니다.");
+                      return;
+                    }
+                    void handleCopyMyTransfers(myTransfers);
+                    setSelectionAction(null);
+                    return;
+                  }
+
+                  // all-copy / all-share 경로는 previewData 필수
+                  if (!previewData) {
+                    setSelectionAction(null);
+                    triggerToast("정산 정보를 찾을 수 없습니다. 다시 시도해주세요.");
+                    return;
+                  }
+
+                  if (selectionAction.type === "all-copy") {
+                    void handleCopyAllTransfers(previewData.transfers);
+                  } else if (selectionAction.type === "all-share") {
+                    void handleShareAllTransfers(previewData.transfers);
+                  }
+                  setSelectionAction(null);
+                }}
+              >
+                금액만 {selectionAction.type === "all-share" ? "공유" : "복사"}
+              </Button>
+              <Button
+                className="w-full h-12 rounded-[14px] bg-[#55d2c3] text-white font-semibold"
+                onClick={() => {
+                  // my-copy는 previewData 의존을 줄이고 myMemberId/hasOutgoingTransfers 우선 검증
+                  if (selectionAction.type === "my-copy") {
+                    if (myMemberId === null) {
+                      setSelectionAction(null);
+                      triggerToast("내 송금 정보를 확인 중입니다. 잠시 후 다시 시도해주세요.");
+                      return;
+                    }
+                    if (!hasOutgoingTransfers) {
+                      setSelectionAction(null);
+                      triggerToast("보낼 송금 정보가 없습니다.");
+                      return;
+                    }
+                    handleRequestAccountAction({ type: "copy-my-transfers" });
+                    setSelectionAction(null);
+                    return;
+                  }
+
+                  // all-copy / all-share 경로는 previewData 필수
+                  if (!previewData) {
+                    setSelectionAction(null);
+                    triggerToast("정산 정보를 찾을 수 없습니다. 다시 시도해주세요.");
+                    return;
+                  }
+
+                  if (selectionAction.type === "all-copy") {
+                    handleRequestAccountAction({ type: "copy-all-transfers" });
+                  } else if (selectionAction.type === "all-share") {
+                    handleRequestAccountAction({ type: "share-all-transfers" });
+                  }
+                  setSelectionAction(null);
+                }}
+              >
+                계좌 포함 {selectionAction.type === "all-share" ? "공유" : "복사"}
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
     </AppShell>
   );
 }

@@ -5,7 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Info, Receipt, Trash2 } from "lucide-react";
 import { deleteExpense, getExpenseDetail, updateExpense } from "@/api/expenseapi";
 import { getPlanDetail, getPlanMembers } from "@/api/planapi";
-import type { PlanDetailResponse } from "@/types/plan";
+import type { PlanDetailResponse, PlanMemberResponse } from "@/types/plan";
 import { toExpenseUpdateRequest } from "@/api/expense.mapper";
 import { CategorySelector, type ExpenseCategoryUiValue } from "@/components/expense/CategorySelector";
 import { ExpenseItemEditor } from "@/components/expense/ExpenseItemEditor";
@@ -18,9 +18,8 @@ import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
-import { mockExpenseMembers } from "@/mocks/expense.mock";
 import { useAuthStore } from "@/stores/auth.store";
-import type { ExpenseFormState, ExpenseItemFormDto, ExpenseParticipantDto, ExpensePayerDto } from "@/types/expense";
+import type { ExpenseFormState, ExpenseItemFormDto, ExpenseParticipantDto } from "@/types/expense";
 import { SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
 
 type ExpenseDetailViewProps = {
@@ -78,6 +77,16 @@ function formatDateTimeDisplay(value?: string | null): string {
   return `${date} ${period} ${String(displayHour).padStart(2, "0")}:${minuteText.padStart(2, "0")}`;
 }
 
+function toExpenseMemberOptions(members: PlanMemberResponse[]): ExpenseMemberOption[] {
+  return members.map((member) => ({
+    memberId: member.memberId,
+    userId: member.userId,
+    username: member.username ?? `멤버${member.memberId}`,
+    owner: member.owner ?? false,
+    profileImageUrl: member.profileImageUrl ?? null,
+  }));
+}
+
 export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailViewProps) {
   const router = useRouter();
   const params = useParams<{ planId: string; expenseId: string }>();
@@ -129,12 +138,6 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     router.push(targetPath);
   };
 
-
-  const defaultMeId = useMemo(
-    () => members.find((member) => member.username === "나")?.memberId ?? members[0]?.memberId,
-    [members],
-  );
-
   const isPrivateView = form?.expenseType === "PERSONAL";
 
   const togglePrivateView = () => {
@@ -160,21 +163,10 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     const loadPlan = async () => {
       if (!Number.isFinite(planId) || planId <= 0) return;
       try {
-        const [memberRes, planRes] = await Promise.all([
-          getPlanMembers(planId, inviteToken),
-          getPlanDetail(planId, inviteToken)
-        ]);
-        setMembers(memberRes.map((member) => ({
-          memberId: member.memberId,
-          userId: member.userId,
-          username: member.username ?? `멤버${member.memberId}`,
-          owner: member.owner ?? false,
-          profileImageUrl: member.profileImageUrl ?? null,
-        })));
+        const planRes = await getPlanDetail(planId, inviteToken);
         setPlan(planRes);
       } catch (error) {
         console.error("플랜 정보 조회 실패", error);
-        setMembers(mockExpenseMembers as ExpenseMemberOption[]);
       }
     };
     void loadPlan();
@@ -187,18 +179,32 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       }
 
       try {
-        const response = await getExpenseDetail(expenseId, inviteToken);
+        // 개인 지출 권한 판단에는 멤버 정보가 필요하므로 상세와 멤버 목록을 함께 확보합니다.
+        const [response, memberOptions] = await Promise.all([
+          getExpenseDetail(expenseId, inviteToken),
+          getPlanMembers(planId, inviteToken)
+            .then(toExpenseMemberOptions)
+            .catch((error) => {
+              console.error("멤버 정보 조회 실패", error);
+              return null;
+            }),
+        ]);
+
+        if (memberOptions) {
+          setMembers(memberOptions);
+        }
+
         if (response.expenseType === "PERSONAL") {
           // 상세 URL로 직접 접근하는 경우에도 개인 지출은 본인에게만 노출합니다.
           if (isGuestView) {
             throw new Error("개인 지출은 작성자만 확인할 수 있습니다.");
           }
 
-          if (members.length === 0) {
-            return;
+          if (!memberOptions) {
+            throw new Error("개인 지출 권한 확인에 필요한 멤버 정보를 불러오지 못했습니다.");
           }
 
-          const currentMemberId = members.find((member) => member.userId === user?.userId)?.memberId ?? null;
+          const currentMemberId = memberOptions.find((member) => member.userId === user?.userId)?.memberId ?? null;
           const canViewPersonalExpense =
             currentMemberId != null &&
             (response.payers.some((payer) => payer.memberId === currentMemberId) ||
@@ -270,7 +276,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       }
     };
     if (Number.isFinite(expenseId) && expenseId > 0) void load();
-  }, [expenseId, inviteToken, isAuthLoading, isGuestView, members, planId, user?.userId]);
+  }, [expenseId, inviteToken, isAuthLoading, isGuestView, planId, user?.userId]);
 
   const resolvedMembers = useMemo(() => {
     const base: ExpenseMemberOption[] = members.length > 0

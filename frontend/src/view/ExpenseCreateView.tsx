@@ -546,11 +546,7 @@ export function ExpenseCreateView() {
     }
   };
 
-  const handleParticipantToggle = (memberId: number) => {
-    const nextSelectedIds = selectedParticipantIds.includes(memberId)
-      ? selectedParticipantIds.filter((id) => id !== memberId)
-      : [...selectedParticipantIds, memberId];
-
+  const updateParticipants = (nextSelectedIds: number[]) => {
     setSelectedParticipantIds(nextSelectedIds);
     if (nextSelectedIds.length > 0) setFieldErrors((prev) => ({ ...prev, participants: undefined }));
     
@@ -612,6 +608,36 @@ export function ExpenseCreateView() {
     });
 
     updateDistribution(form.totalAmount, selectedPayerIds, nextSelectedIds, payerAmounts, nextItems);
+  };
+
+  const selectableMemberIds = useMemo(() =>
+    members
+      .filter((m) => m.memberId !== SHARED_BUDGET_MEMBER_ID)
+      .map((m) => m.memberId),
+    [members]
+  );
+
+  const isAllParticipantsSelected = useMemo(() =>
+    selectableMemberIds.length > 0 &&
+    selectableMemberIds.every((id) => selectedParticipantIds.includes(id)),
+    [selectableMemberIds, selectedParticipantIds]
+  );
+
+  const handleParticipantToggle = (memberId: number) => {
+    const nextSelectedIds = selectedParticipantIds.includes(memberId)
+      ? selectedParticipantIds.filter((id) => id !== memberId)
+      : [...selectedParticipantIds, memberId];
+    updateParticipants(nextSelectedIds);
+  };
+
+  const handleToggleAllParticipants = () => {
+    if (selectableMemberIds.length === 0) return;
+
+    if (isAllParticipantsSelected) {
+      updateParticipants([]);
+    } else {
+      updateParticipants(selectableMemberIds);
+    }
   };
 
   useEffect(() => {
@@ -1136,7 +1162,18 @@ export function ExpenseCreateView() {
 
           <section ref={participantSectionRef} className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-[20px] font-bold text-[#101828]">함께한 사람 <span className="text-[#fb2c36]">*</span></h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-[20px] font-bold text-[#101828]">함께한 사람 <span className="text-[#fb2c36]">*</span></h2>
+                {selectableMemberIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleToggleAllParticipants}
+                    className="text-xs font-medium text-[#55d2c3] hover:text-[#44b1a4]"
+                  >
+                    {isAllParticipantsSelected ? "전체 해제" : "모두 선택"}
+                  </button>
+                )}
+              </div>
               <p className="text-sm text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
             </div>
             {membersLoading ? (

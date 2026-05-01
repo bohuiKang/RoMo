@@ -239,7 +239,11 @@ public class ExpenseService {
         replaceExpenseItems(expense, request.getItems());
         replaceExpensePayers(expense, request.getPayers());
         replaceExpenseParticipants(expense, request.getParticipants());
-        recalculateParticipantAmountsIfNeeded(expense);
+        recalculateParticipantAmountsIfNeeded(
+                expense,
+                request.getDiscountDistributionType(),
+                request.getParticipantDiscounts()
+        );
 
         Expense savedExpense = expenseRepository.save(expense);
         scheduleReceiptFinalizeAfterCommit(
@@ -306,7 +310,11 @@ public class ExpenseService {
         replaceExpenseItems(expense, request.getItems());
         replaceExpensePayers(expense, request.getPayers());
         replaceExpenseParticipants(expense, request.getParticipants());
-        recalculateParticipantAmountsIfNeeded(expense);
+        recalculateParticipantAmountsIfNeeded(
+                expense,
+                request.getDiscountDistributionType(),
+                request.getParticipantDiscounts()
+        );
 
         Expense savedExpense = expenseRepository.saveAndFlush(expense);
         scheduleReceiptFinalizeAfterCommit(
@@ -746,6 +754,14 @@ public class ExpenseService {
      * 항목별 참여자가 하나라도 있으면 나머지 항목들에 대해서도 규칙을 따른다.
      */
     private void recalculateParticipantAmountsIfNeeded(Expense expense) {
+        recalculateParticipantAmountsIfNeeded(expense, DiscountDistributionType.RATIO, null);
+    }
+
+    private void recalculateParticipantAmountsIfNeeded(
+            Expense expense,
+            DiscountDistributionType discountDistributionType,
+            List<ParticipantDiscountDto> participantDiscounts
+    ) {
         List<ExpenseItem> items = expense.getItems();
         if (items.isEmpty()) return;
 
@@ -787,6 +803,14 @@ public class ExpenseService {
             }
         }
 
+        // 항목별 참여자 금액은 할인 전 금액이므로, 선택된 방식으로 전체 할인금액을 차감한다.
+        applyTotalDiscountToMemberAmounts(
+                memberAmounts,
+                expense.getTotalDiscountAmount(),
+                discountDistributionType,
+                participantDiscounts
+        );
+
         expense.getParticipants().clear();
         memberAmounts.forEach((memberId, amount) ->
                 expense.getParticipants().add(ExpenseParticipant.builder()
@@ -796,6 +820,139 @@ public class ExpenseService {
                         .build()));
 
         log.info("[정산 금액 재계산] 항목별 참여자 금액 기준으로 expense_participants 재구성 완료");
+    }
+
+    private void applyTotalDiscountToMemberAmounts(
+            Map<Long, BigDecimal> memberAmounts,
+            BigDecimal totalDiscountAmount,
+            DiscountDistributionType discountDistributionType,
+            List<ParticipantDiscountDto> participantDiscounts
+    ) {
+        if (memberAmounts.isEmpty() || totalDiscountAmount == null || totalDiscountAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+
+        // 할인 배분 기준은 항목별 참여자 금액을 모두 더한 할인 전 총 부담액이다.
+        BigDecimal grossTotal = memberAmounts.values().stream()
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (grossTotal.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+
+        BigDecimal discountToDistribute = totalDiscountAmount.min(grossTotal);
+        List<Long> memberIds = memberAmounts.keySet().stream()
+                .sorted()
+                .toList();
+        List<Long> positiveMemberIds = memberIds.stream()
+                .filter(memberId -> memberAmounts.getOrDefault(memberId, BigDecimal.ZERO).compareTo(BigDecimal.ZERO) > 0)
+                .toList();
+
+        DiscountDistributionType type = discountDistributionType != null ? discountDistributionType : DiscountDistributionType.RATIO;
+        // 사용자가 직접 수정한 경우에는 프론트에서 보낸 사람별 할인액을 검증한 뒤 그대로 적용한다.
+        if (DiscountDistributionType.CUSTOM.equals(type)) {
+            applyCustomDiscountToMemberAmounts(memberAmounts, memberIds, totalDiscountAmount, participantDiscounts);
+            return;
+        }
+        // 1/N 방식은 부담액이 있는 참여자에게 동일하게 할인액을 나눈다.
+        if (DiscountDistributionType.EQUAL.equals(type)) {
+            applyEqualDiscountToMemberAmounts(memberAmounts, positiveMemberIds, discountToDistribute);
+            return;
+        }
+
+        Map<Long, BigDecimal> discounts = new HashMap<>();
+        BigDecimal allocated = BigDecimal.ZERO;
+        for (Long memberId : positiveMemberIds) {
+            BigDecimal amount = memberAmounts.get(memberId);
+            // 원 단위 정산을 위해 우선 내림하고, 남은 금액은 아래에서 마지막 참여자부터 채운다.
+            BigDecimal discount = discountToDistribute.multiply(amount)
+                    .divide(grossTotal, 0, java.math.RoundingMode.DOWN);
+            discounts.put(memberId, discount);
+            allocated = allocated.add(discount);
+        }
+
+        BigDecimal remainder = discountToDistribute.subtract(allocated);
+        // 내림 처리로 남은 할인액을 뒤쪽 참여자부터 1원 단위로 보정해 전체 할인액 합계를 맞춘다.
+        for (int idx = positiveMemberIds.size() - 1; idx >= 0 && remainder.compareTo(BigDecimal.ZERO) > 0; idx--) {
+            Long memberId = positiveMemberIds.get(idx);
+            BigDecimal currentAmount = memberAmounts.get(memberId);
+            BigDecimal currentDiscount = discounts.getOrDefault(memberId, BigDecimal.ZERO);
+            BigDecimal room = currentAmount.subtract(currentDiscount);
+            if (room.compareTo(BigDecimal.ZERO) <= 0) {
+                continue;
+            }
+
+            BigDecimal extra = remainder.min(room);
+            discounts.put(memberId, currentDiscount.add(extra));
+            remainder = remainder.subtract(extra);
+        }
+
+        for (Long memberId : memberIds) {
+            BigDecimal amount = memberAmounts.getOrDefault(memberId, BigDecimal.ZERO);
+            BigDecimal discount = discounts.getOrDefault(memberId, BigDecimal.ZERO);
+            memberAmounts.put(memberId, amount.subtract(discount));
+        }
+    }
+
+    private void applyEqualDiscountToMemberAmounts(
+            Map<Long, BigDecimal> memberAmounts,
+            List<Long> positiveMemberIds,
+            BigDecimal discountToDistribute
+    ) {
+        if (positiveMemberIds.isEmpty()) {
+            return;
+        }
+
+        BigDecimal perPerson = discountToDistribute
+                .divide(BigDecimal.valueOf(positiveMemberIds.size()), 0, java.math.RoundingMode.DOWN);
+        BigDecimal remainder = discountToDistribute
+                .subtract(perPerson.multiply(BigDecimal.valueOf(positiveMemberIds.size())));
+
+        for (int idx = 0; idx < positiveMemberIds.size(); idx++) {
+            Long memberId = positiveMemberIds.get(idx);
+            BigDecimal discount = idx == positiveMemberIds.size() - 1
+                    ? perPerson.add(remainder)
+                    : perPerson;
+            BigDecimal amount = memberAmounts.getOrDefault(memberId, BigDecimal.ZERO);
+            memberAmounts.put(memberId, amount.subtract(discount.min(amount)));
+        }
+    }
+
+    private void applyCustomDiscountToMemberAmounts(
+            Map<Long, BigDecimal> memberAmounts,
+            List<Long> memberIds,
+            BigDecimal totalDiscountAmount,
+            List<ParticipantDiscountDto> participantDiscounts
+    ) {
+        if (participantDiscounts == null || participantDiscounts.isEmpty()) {
+            throw new IllegalArgumentException("직접 입력한 참여자별 할인금액이 필요합니다.");
+        }
+
+        Map<Long, BigDecimal> discountMap = participantDiscounts.stream()
+                .collect(Collectors.toMap(
+                        ParticipantDiscountDto::getMemberId,
+                        dto -> dto.getDiscountAmount() != null ? dto.getDiscountAmount() : BigDecimal.ZERO,
+                        BigDecimal::add
+                ));
+
+        BigDecimal discountSum = discountMap.values().stream()
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // CUSTOM은 입력한 사람별 할인액 합계가 전체 할인액과 정확히 같아야 저장한다.
+        validateAmountEquals(discountSum, totalDiscountAmount, "참여자별 할인금액 합계가 전체 할인금액과 일치하지 않습니다.");
+
+        for (Long memberId : discountMap.keySet()) {
+            if (!memberAmounts.containsKey(memberId)) {
+                throw new IllegalArgumentException("할인금액이 지정된 참여자가 지출 참여자에 포함되어 있지 않습니다.");
+            }
+        }
+
+        for (Long memberId : memberIds) {
+            BigDecimal amount = memberAmounts.getOrDefault(memberId, BigDecimal.ZERO);
+            BigDecimal discount = discountMap.getOrDefault(memberId, BigDecimal.ZERO);
+            if (discount.compareTo(amount) > 0) {
+                throw new IllegalArgumentException("참여자별 할인금액은 할인 전 부담액보다 클 수 없습니다.");
+            }
+            memberAmounts.put(memberId, amount.subtract(discount));
+        }
     }
 
     private List<Long> resolveFallbackParticipantIds(Expense expense, List<ExpenseItem> items) {

@@ -49,8 +49,14 @@ export function PayerAmountEditor({
           return (
             <div key={memberId} className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="flex size-8 items-center justify-center rounded-full bg-[#eefaf8] text-[#55d2c3] font-bold text-xs">
-                  {member.username.slice(0, 1)}
+                <div className="flex size-8 items-center justify-center overflow-hidden rounded-full bg-[#eefaf8] text-[#55d2c3] font-bold text-xs">
+                  {member.profileImageUrl ? (
+                    // 기존 원형 박스 크기(32px)에 맞춰 프로필 이미지를 채운다.
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={member.profileImageUrl} alt="" className="size-full object-cover" />
+                  ) : (
+                    member.username.slice(0, 1)
+                  )}
                 </div>
                 <span className="text-sm font-medium text-[#364153]">{member.username}</span>
               </div>

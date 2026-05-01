@@ -109,6 +109,13 @@ export interface ExpenseParticipantDto {
   itemIds?: number[];
 }
 
+export type DiscountDistributionType = "RATIO" | "EQUAL" | "CUSTOM";
+
+export interface ExpenseParticipantDiscountDto {
+  memberId: number;
+  discountAmount: number;
+}
+
 /**
  * 지출 생성 요청 타입입니다.
  * POST /api/expense 요청 바디와 맞춥니다.
@@ -119,6 +126,8 @@ export interface ExpenseCreateRequest {
   category: ExpenseCategory;
   totalAmount: number;
   totalDiscountAmount?: number;
+  discountDistributionType?: DiscountDistributionType;
+  participantDiscounts?: ExpenseParticipantDiscountDto[];
   currency: ExpenseCurrency;
   exchangeRate: number;
   expenseType: ExpenseType;
@@ -145,6 +154,8 @@ export interface ExpenseUpdateRequest {
   category?: ExpenseCategory;
   totalAmount: number;
   totalDiscountAmount?: number;
+  discountDistributionType?: DiscountDistributionType;
+  participantDiscounts?: ExpenseParticipantDiscountDto[];
   currency: ExpenseCurrency;
   exchangeRate: number;
   expenseType: ExpenseType;
@@ -343,6 +354,8 @@ export interface ExpenseFormState {
   category: ExpenseCategory | "";
   totalAmount: string;
   totalDiscountAmount: number;
+  discountDistributionType: DiscountDistributionType;
+  participantDiscountAmounts: Record<number, string>;
   currency: ExpenseCurrency;
   exchangeRate: number;
   expenseType: ExpenseType;

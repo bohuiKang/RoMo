@@ -19,9 +19,14 @@ import { Avatar } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
 import { useAuthStore } from "@/stores/auth.store";
-import type { ExpenseFormState, ExpenseItemFormDto, ExpenseParticipantDto } from "@/types/expense";
+import type { ExpenseFormState, ExpenseItemFormDto } from "@/types/expense";
 import { SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
-import { splitAmount } from "@/lib/expenseUtils";
+import {
+  calculateFinalAmounts,
+  distributeDiscountEqually,
+  distributeDiscountProportionally,
+  splitAmount,
+} from "@/lib/expenseUtils";
 
 type ExpenseDetailViewProps = {
   initialEditMode?: boolean;
@@ -37,6 +42,7 @@ type ExpenseDetailSnapshot = {
   payerAmounts: Record<number, string>;
   isPayerAmountOpen: boolean;
   isManualPayerSplit: boolean;
+  isDiscountDetailOpen: boolean;
 };
 
 
@@ -100,6 +106,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const [payerAmounts, setPayerAmounts] = useState<Record<number, string>>({});
   const [isPayerAmountOpen, setIsPayerAmountOpen] = useState(false);
   const [isManualPayerSplit, setIsManualPayerSplit] = useState(false);
+  const [isDiscountDetailOpen, setIsDiscountDetailOpen] = useState(true);
   const [isEditMode, setIsEditMode] = useState(initialEditMode);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -164,6 +171,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     setPayerAmounts(snapshot.payerAmounts);
     setIsPayerAmountOpen(snapshot.isPayerAmountOpen);
     setIsManualPayerSplit(snapshot.isManualPayerSplit ?? false);
+    setIsDiscountDetailOpen(snapshot.isDiscountDetailOpen);
   };
 
   useEffect(() => {
@@ -262,6 +270,8 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           category: response.category,
           totalAmount: String(response.totalAmount),
           totalDiscountAmount: Number(response.totalDiscountAmount ?? 0),
+          discountDistributionType: "RATIO",
+          participantDiscountAmounts: {},
           currency: response.currency ?? "KRW",
           exchangeRate: 1,
           expenseType: response.expenseType ?? "SHARED",
@@ -283,6 +293,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           payerAmounts: initialPayerAmounts,
           isPayerAmountOpen: false,
           isManualPayerSplit: initialIsManualPayerSplit,
+          isDiscountDetailOpen: true,
         };
         // 최초 로드 결과를 현재 상태 + 원본 스냅샷으로 동기화
         applySnapshot(nextSnapshot);
@@ -313,6 +324,9 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const totalAmountValue = form ? parseAmountInput(form.totalAmount) : 0;
   const payerTotal = form?.payers.reduce((sum, p) => sum + p.amount, 0) ?? 0;
   const participantTotal = form?.participants.reduce((sum, p) => sum + p.amount, 0) ?? 0;
+  const participantDiscountTotal = form
+    ? Object.values(form.participantDiscountAmounts).reduce((sum, value) => sum + parseAmountInput(value), 0)
+    : 0;
   const itemTotal = form?.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0) ?? 0;
   const expectedItemTotal = totalAmountValue + Number(form?.totalDiscountAmount ?? 0);
   const readOnly = !isEditMode || isGuestView;
@@ -524,6 +538,9 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     nextParticipantIds: number[],
     nextPayerAmounts: Record<number, string> = payerAmounts,
     nextItems: ExpenseItemFormDto[] = form?.items ?? [],
+    nextTotalDiscountAmount: number = form?.totalDiscountAmount ?? 0,
+    nextDiscountDistributionType = form?.discountDistributionType ?? "RATIO",
+    nextParticipantDiscountAmounts = form?.participantDiscountAmounts ?? {},
   ) => {
     const totalAmount = parseAmountInput(nextTotalAmount);
     
@@ -541,12 +558,18 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       return JSON.stringify(itemIdsSorted) !== JSON.stringify(globalIdsSorted);
     });
 
-    let finalParticipants: ExpenseParticipantDto[];
-
-    if (!hasItemDetails) {
-      finalParticipants = splitAmount(totalAmount, nextParticipantIds);
+    const memberSums = new Map<number, number>();
+    if (nextItems.length === 0) {
+      splitAmount(totalAmount + nextTotalDiscountAmount, nextParticipantIds).forEach((split) => {
+        memberSums.set(split.memberId, split.amount);
+      });
+    } else if (!hasItemDetails) {
+      nextItems.forEach(item => {
+        splitAmount(parseAmountInput(item.totalPrice), nextParticipantIds).forEach(s => {
+          memberSums.set(s.memberId, (memberSums.get(s.memberId) || 0) + s.amount);
+        });
+      });
     } else {
-      const memberSums = new Map<number, number>();
       nextItems.forEach(item => {
         const itemPrice = parseAmountInput(item.totalPrice);
         const itemMemberIds = item.participantMemberIds ?? nextParticipantIds;
@@ -563,12 +586,30 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           });
         }
       });
-      finalParticipants = Array.from(memberSums.entries()).map(([memberId, amount]) => ({ memberId, amount }));
     }
+    const grossParticipants = Array.from(memberSums.entries()).map(([memberId, amount]) => ({ memberId, amount }));
+    // 수정 모드에서는 create와 같은 계산 규칙으로 사람별 할인액과 최종 부담액을 다시 만든다.
+    const participantDiscounts =
+      nextDiscountDistributionType === "CUSTOM"
+        ? nextParticipantIds.map((memberId) => ({
+            memberId,
+            amount: parseAmountInput(nextParticipantDiscountAmounts[memberId] ?? "0"),
+          }))
+        : nextDiscountDistributionType === "EQUAL"
+          ? distributeDiscountEqually(grossParticipants, nextTotalDiscountAmount)
+          : distributeDiscountProportionally(grossParticipants, nextTotalDiscountAmount);
+    // 정산 요약은 participants의 최종 부담액을 사용하므로 할인 적용 후 금액으로 유지한다.
+    const finalParticipants = calculateFinalAmounts(grossParticipants, participantDiscounts);
+    const finalParticipantDiscountAmounts = Object.fromEntries(
+      participantDiscounts.map((discount) => [discount.memberId, String(discount.amount)]),
+    );
 
     updateForm((prev) => ({
       ...prev,
       totalAmount: nextTotalAmount,
+      totalDiscountAmount: nextTotalDiscountAmount,
+      discountDistributionType: nextDiscountDistributionType,
+      participantDiscountAmounts: finalParticipantDiscountAmounts,
       items: nextItems,
       payers: finalPayers,
       participants: finalParticipants,
@@ -666,6 +707,54 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     return transfers;
   }, [settlementSummary]);
 
+  const discountBreakdown = useMemo(() => {
+    if (!form) return [];
+
+    const grossByMember = new Map<number, number>();
+    // 조회 모드에서는 저장된 최종 부담액과 항목별 할인 전 부담액의 차이로 할인 내역을 복원한다.
+    if (form.items.length > 0) {
+      form.items.forEach((expenseItem) => {
+        const itemMemberIds = expenseItem.participantMemberIds ?? selectedParticipantIds;
+        if (expenseItem.participantAmounts && Object.keys(expenseItem.participantAmounts).length > 0) {
+          itemMemberIds.forEach((memberId) => {
+            const amount = parseAmountInput(expenseItem.participantAmounts?.[memberId] ?? "0");
+            grossByMember.set(memberId, (grossByMember.get(memberId) ?? 0) + amount);
+          });
+          return;
+        }
+
+        splitAmount(parseAmountInput(expenseItem.totalPrice), itemMemberIds).forEach((split) => {
+          grossByMember.set(split.memberId, (grossByMember.get(split.memberId) ?? 0) + split.amount);
+        });
+      });
+    } else {
+      splitAmount(totalAmountValue + Number(form.totalDiscountAmount ?? 0), selectedParticipantIds).forEach((split) => {
+        grossByMember.set(split.memberId, split.amount);
+      });
+    }
+
+    return selectedParticipantIds.map((memberId) => {
+      const member = resolvedMembers.find((item) => item.memberId === memberId);
+      const finalAmount = form.participants.find((item) => item.memberId === memberId)?.amount ?? 0;
+      const stateDiscountAmount = parseAmountInput(form.participantDiscountAmounts[memberId] ?? "0");
+      const fallbackGross = grossByMember.get(memberId) ?? finalAmount;
+      const discountAmount = stateDiscountAmount > 0 ? stateDiscountAmount : Math.max(0, fallbackGross - finalAmount);
+      return {
+        memberId,
+        username: member?.username ?? `멤버 ${memberId}`,
+        profileImageUrl: member?.profileImageUrl ?? null,
+        discountAmount,
+        finalAmount,
+        grossAmount: finalAmount + discountAmount,
+      };
+    });
+  }, [
+    form,
+    resolvedMembers,
+    selectedParticipantIds,
+    totalAmountValue,
+  ]);
+
   if (!form) {
     return (
       <AppShell className="bg-[#f9fafb]">
@@ -683,6 +772,46 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
   const originalTotalAmount = form.totalDiscountAmount > 0 ? totalAmountValue + form.totalDiscountAmount : null;
   const shouldShowItemMismatchWarning = !fieldErrors.items && form.items.length > 0 && itemTotal !== expectedItemTotal;
+  (() => {
+    if (!form) return [];
+
+    const grossByMember = new Map<number, number>();
+    if (form.items.length > 0) {
+      form.items.forEach((expenseItem) => {
+        const itemMemberIds = expenseItem.participantMemberIds ?? selectedParticipantIds;
+        if (expenseItem.participantAmounts && Object.keys(expenseItem.participantAmounts).length > 0) {
+          itemMemberIds.forEach((memberId) => {
+            const amount = parseAmountInput(expenseItem.participantAmounts?.[memberId] ?? "0");
+            grossByMember.set(memberId, (grossByMember.get(memberId) ?? 0) + amount);
+          });
+          return;
+        }
+
+        splitAmount(parseAmountInput(expenseItem.totalPrice), itemMemberIds).forEach((split) => {
+          grossByMember.set(split.memberId, (grossByMember.get(split.memberId) ?? 0) + split.amount);
+        });
+      });
+    } else {
+      splitAmount(totalAmountValue + Number(form.totalDiscountAmount ?? 0), selectedParticipantIds).forEach((split) => {
+        grossByMember.set(split.memberId, split.amount);
+      });
+    }
+
+    return selectedParticipantIds.map((memberId) => {
+      const member = resolvedMembers.find((item) => item.memberId === memberId);
+      const finalAmount = form.participants.find((item) => item.memberId === memberId)?.amount ?? 0;
+      const stateDiscountAmount = parseAmountInput(form.participantDiscountAmounts[memberId] ?? "0");
+      const fallbackGross = grossByMember.get(memberId) ?? finalAmount;
+      const discountAmount = stateDiscountAmount > 0 ? stateDiscountAmount : Math.max(0, fallbackGross - finalAmount);
+      return {
+        memberId,
+        username: member?.username ?? `멤버 ${memberId}`,
+        discountAmount,
+        finalAmount,
+        grossAmount: finalAmount + discountAmount,
+      };
+    });
+  })();
   const itemErrors = fieldErrors.items
     ? form.items.map((item) => ({
         nameError: !item.itemName?.trim(),
@@ -1085,9 +1214,131 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               readOnly={readOnly}
               maxLength={12}
               placeholder="할인받은 금액 (원)"
-              onChange={(e) => updateForm((prev) => ({ ...prev, totalDiscountAmount: Number(stripLeadingZeros(onlyDigits(e.target.value)) || "0") }))} 
+              onChange={(e) => {
+                const nextDiscountAmount = Number(stripLeadingZeros(onlyDigits(e.target.value)) || "0");
+                // 할인금액이 바뀌면 함께한 사람의 최종 부담액도 즉시 다시 계산한다.
+                updateDistribution(
+                  form.totalAmount,
+                  selectedPayerIds,
+                  selectedParticipantIds,
+                  payerAmounts,
+                  form.items,
+                  nextDiscountAmount,
+                );
+              }} 
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]" 
             />
+            {form.totalDiscountAmount > 0 && selectedParticipantIds.length > 0 ? (
+              <div className="flex flex-col gap-3 rounded-2xl border border-[#e5e7eb] bg-[#f9fafb] p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsDiscountDetailOpen((prev) => !prev)}
+                    className="text-sm font-bold text-[#364153]"
+                  >
+                    {isDiscountDetailOpen ? "세부 할인 내역 닫기" : "세부 할인 내역 보기"}
+                  </button>
+                  {!readOnly ? (
+                    <span className={`text-xs font-semibold ${participantDiscountTotal === form.totalDiscountAmount ? "text-[#55d2c3]" : "text-[#fb2c36]"}`}>
+                      {participantDiscountTotal.toLocaleString()}원 / {form.totalDiscountAmount.toLocaleString()}원
+                    </span>
+                  ) : null}
+                </div>
+
+                {isDiscountDetailOpen ? (
+                  <>
+                    {!readOnly ? (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateDistribution(
+                              form.totalAmount,
+                              selectedPayerIds,
+                              selectedParticipantIds,
+                              payerAmounts,
+                              form.items,
+                              form.totalDiscountAmount,
+                              "RATIO",
+                            )
+                          }
+                          className={`h-9 rounded-full px-3 text-xs font-bold ${form.discountDistributionType === "RATIO" ? "bg-[#55d2c3] text-white" : "bg-[#f3f4f6] text-[#364153]"}`}
+                        >
+                          비율 적용
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateDistribution(
+                              form.totalAmount,
+                              selectedPayerIds,
+                              selectedParticipantIds,
+                              payerAmounts,
+                              form.items,
+                              form.totalDiscountAmount,
+                              "EQUAL",
+                            )
+                          }
+                          className={`h-9 rounded-full px-3 text-xs font-bold ${form.discountDistributionType === "EQUAL" ? "bg-[#55d2c3] text-white" : "bg-[#f3f4f6] text-[#364153]"}`}
+                        >
+                          1/N 적용
+                        </button>
+                      </div>
+                    ) : null}
+                    <div className="flex flex-col gap-3">
+                      <p className="text-[13px] font-bold uppercase tracking-wide text-[#99a1af]">개인별 할인 금액</p>
+                      {discountBreakdown.map((item) => (
+                        <div key={`discount-${item.memberId}`} className="flex items-center justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#eefaf8] text-xs font-bold text-[#55d2c3]">
+                              {item.profileImageUrl ? (
+                                // 원형 프로필 영역과 같은 32px 크기로 이미지를 채운다.
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={item.profileImageUrl} alt="" className="size-full object-cover" />
+                              ) : (
+                                item.username.slice(0, 1)
+                              )}
+                            </div>
+                            <span className="truncate text-sm font-medium text-[#364153]">{item.username}</span>
+                          </div>
+                          {readOnly ? (
+                            <div className="flex h-10 w-32 shrink-0 items-center justify-end rounded-xl border border-[#e5e7eb] bg-white px-3 text-right text-sm text-[#101828]">
+                              -{item.discountAmount.toLocaleString()}
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1">
+                              <span className="text-sm font-bold text-[#101828]">-</span>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                value={formatAmountInput(form.participantDiscountAmounts[item.memberId] ?? "")}
+                                onChange={(event) => {
+                                  const nextAmounts = {
+                                    ...form.participantDiscountAmounts,
+                                    [item.memberId]: onlyDigits(event.target.value),
+                                  };
+                                  updateDistribution(
+                                    form.totalAmount,
+                                    selectedPayerIds,
+                                    selectedParticipantIds,
+                                    payerAmounts,
+                                    form.items,
+                                    form.totalDiscountAmount,
+                                    "CUSTOM",
+                                    nextAmounts,
+                                  );
+                                }}
+                                className="h-10 w-32 rounded-xl border border-[#e5e7eb] bg-white px-3 text-right text-sm text-[#101828] outline-none transition-colors focus:border-[#55d2c3]"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
           </section>
 
           <section className="flex flex-col gap-2 rounded-2xl bg-white p-4 border border-[#e5e7eb]">
@@ -1283,6 +1534,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                         payerAmounts,
                         isPayerAmountOpen,
                         isManualPayerSplit,
+                        isDiscountDetailOpen,
                       });
                       setIsEditMode(false);
                       setErrorMessage(null);

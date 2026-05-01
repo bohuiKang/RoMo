@@ -139,6 +139,8 @@ export function toExpenseCreateRequest(
     category: form.category as ExpenseCreateRequest["category"],
     totalAmount: parseAmountInput(form.totalAmount),
     totalDiscountAmount: form.totalDiscountAmount,
+    discountDistributionType: form.discountDistributionType,
+    participantDiscounts: mapParticipantDiscounts(form),
     currency: safeCurrency,
     exchangeRate: Number.isFinite(safeExchangeRate) && safeExchangeRate > 0 ? safeExchangeRate : 1,
     expenseType: safeExpenseType,
@@ -185,6 +187,8 @@ export function toExpenseUpdateRequest(
     category: form.category as ExpenseUpdateRequest["category"],
     totalAmount: parseAmountInput(form.totalAmount),
     totalDiscountAmount: form.totalDiscountAmount,
+    discountDistributionType: form.discountDistributionType,
+    participantDiscounts: mapParticipantDiscounts(form),
     currency: safeCurrency,
     exchangeRate: Number.isFinite(safeExchangeRate) && safeExchangeRate > 0 ? safeExchangeRate : 1,
     expenseType: safeExpenseType,
@@ -202,6 +206,18 @@ export function toExpenseUpdateRequest(
     })),
     ocrJobId: form.ocrJobId,
   };
+}
+
+function mapParticipantDiscounts(form: ExpenseFormState) {
+  // 백엔드가 CUSTOM 할인 배분을 검증할 수 있도록 사람별 할인액을 요청 payload에 포함한다.
+  const discounts = Object.entries(form.participantDiscountAmounts)
+    .map(([memberId, rawAmount]) => ({
+      memberId: Number(memberId),
+      discountAmount: parseAmountInput(rawAmount),
+    }))
+    .filter((item) => Number.isFinite(item.memberId) && item.discountAmount >= 0);
+
+  return discounts.length > 0 ? discounts : undefined;
 }
 
 function mapItemParticipants(item: ExpenseFormState["items"][number]) {

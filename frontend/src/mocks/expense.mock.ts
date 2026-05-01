@@ -64,6 +64,8 @@ export function createInitialExpenseForm(planId: number): ExpenseFormState {
     category: "",
     totalAmount: "",
     totalDiscountAmount: 0,
+    discountDistributionType: "RATIO",
+    participantDiscountAmounts: {},
     currency: "KRW",
     exchangeRate: 1,
     expenseType: "SHARED",

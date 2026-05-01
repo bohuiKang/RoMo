@@ -128,6 +128,27 @@ class ExpenseServiceTest {
     }
 
     @Test
+    void recalculateParticipantAmountsIfNeededAppliesTotalDiscountByParticipantRatio() {
+        Expense expense = expense();
+        expense.setTotalAmount(BigDecimal.valueOf(18000));
+        expense.setTotalDiscountAmount(BigDecimal.valueOf(2000));
+
+        ExpenseItem item = item(expense, "item", 20000);
+        item.getParticipants().add(itemParticipant(item, 10L, 8000));
+        item.getParticipants().add(itemParticipant(item, 20L, 12000));
+        expense.getItems().add(item);
+
+        ReflectionTestUtils.invokeMethod(expenseService, "recalculateParticipantAmountsIfNeeded", expense);
+
+        assertThat(expense.getParticipants())
+                .extracting(ExpenseParticipant::getMemberId, ExpenseParticipant::getAmount)
+                .containsExactlyInAnyOrder(
+                        tuple(10L, BigDecimal.valueOf(7200)),
+                        tuple(20L, BigDecimal.valueOf(10800))
+                );
+    }
+
+    @Test
     void getMemberUserMapIgnoresTempMembersWithoutUserId() {
         ExpenseService service = new ExpenseService(
                 null,

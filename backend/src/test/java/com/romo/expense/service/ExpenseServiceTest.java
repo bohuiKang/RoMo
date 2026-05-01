@@ -1156,6 +1156,29 @@ class ExpenseServiceTest {
     }
 
     @Test
+    void calculateSettlement_shouldThrowWhenExpenseDatesIsEmpty() {
+        ExpenseService service = new ExpenseService(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        ExpenseSettlementRequest request = settlementRequest();
+        ReflectionTestUtils.setField(request, "expenseDates", List.of());
+
+        assertThatThrownBy(() -> service.calculateSettlement(1L, request, 10L))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
     void completeSettlement_shouldThrowWhenExpenseDatesIsNull() {
         ExpenseService service = new ExpenseService(
                 null,
@@ -1172,6 +1195,29 @@ class ExpenseServiceTest {
         );
         ExpenseSettlementRequest request = settlementRequest();
         ReflectionTestUtils.setField(request, "expenseDates", null);
+
+        assertThatThrownBy(() -> service.completeSettlement(1L, request, 10L))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void completeSettlement_shouldThrowWhenExpenseDatesIsEmpty() {
+        ExpenseService service = new ExpenseService(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        ExpenseSettlementRequest request = settlementRequest();
+        ReflectionTestUtils.setField(request, "expenseDates", List.of());
 
         assertThatThrownBy(() -> service.completeSettlement(1L, request, 10L))
                 .isInstanceOf(CustomException.class)

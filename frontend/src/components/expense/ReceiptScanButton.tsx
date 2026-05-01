@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { Camera, ImageIcon, X } from "lucide-react";
@@ -121,7 +121,9 @@ export function ReceiptScanButton({
         <p className="px-1 text-xs text-muted-foreground">영수증 업로드 및 OCR 분석 요청이 완료되었습니다.</p>
       ) : null}
 
-      <p className="px-1 text-xs text-muted-foreground">영수증을 찍으면 항목이 자동으로 채워져요.</p>
+      {!hasUploadedReceipt ? (
+        <p className="px-1 text-xs text-muted-foreground">영수증을 찍으면 항목이 자동으로 채워져요.</p>
+      ) : null}
 
       {/* 딤 영역입니다.
           항상 렌더링하고 opacity와 pointer-events만 변경해 자연스럽게 fade-in/out 처리합니다. */}

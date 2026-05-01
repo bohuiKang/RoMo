@@ -61,6 +61,22 @@ function toDateTimeLocalInputValue(value?: string | null): string {
   return "";
 }
 
+function formatDateTimeDisplay(value?: string | null): string {
+  if (!value) return "날짜 정보 없음";
+
+  const [date, time] = value.split("T");
+  if (!time) return date;
+
+  const [hourText, minuteText = "00"] = time.split(":");
+  const hour = Number(hourText);
+  if (!Number.isFinite(hour)) return value.replace("T", " ");
+
+  const period = hour < 12 ? "오전" : "오후";
+  const displayHour = hour % 12 || 12;
+
+  return `${date} ${period} ${String(displayHour).padStart(2, "0")}:${minuteText.padStart(2, "0")}`;
+}
+
 export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailViewProps) {
   const router = useRouter();
   const params = useParams<{ planId: string; expenseId: string }>();
@@ -84,9 +100,15 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showDiscountTooltip, setShowDiscountTooltip] = useState(false);
   const [showPrivateTooltip, setShowPrivateTooltip] = useState(false);
+  const [isTitleExpanded, setIsTitleExpanded] = useState(false);
+  const [isPlaceExpanded, setIsPlaceExpanded] = useState(false);
+  const [canShowTitleToggle, setCanShowTitleToggle] = useState(false);
+  const [canShowPlaceToggle, setCanShowPlaceToggle] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean; items?: boolean }>({});
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const titleTextRef = useRef<HTMLParagraphElement>(null);
+  const placeTextRef = useRef<HTMLParagraphElement>(null);
   const titleSectionRef = useRef<HTMLElement>(null);
   const totalAmountSectionRef = useRef<HTMLElement>(null);
   const payerSectionRef = useRef<HTMLElement>(null);
@@ -243,6 +265,39 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const itemTotal = form?.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0) ?? 0;
   const expectedItemTotal = totalAmountValue + Number(form?.totalDiscountAmount ?? 0);
   const readOnly = !isEditMode || isGuestView;
+
+  const formattedExpenseDateTime = formatDateTimeDisplay(form?.expenseDate);
+  const titleText = form?.title.trim() ?? "";
+  const titleDisplayText = titleText || "제목 정보 없음";
+  const placeName = form?.locationName.trim() ?? "";
+  const placeDisplayText = placeName || "장소 정보 없음";
+
+  useEffect(() => {
+    const measureTextOverflow = () => {
+      const titleElement = titleTextRef.current;
+      const placeElement = placeTextRef.current;
+
+      if (!isTitleExpanded) {
+        setCanShowTitleToggle(
+          Boolean(titleElement && titleElement.scrollHeight > titleElement.clientHeight + 1),
+        );
+      }
+
+      if (!isPlaceExpanded) {
+        setCanShowPlaceToggle(
+          Boolean(placeElement && placeElement.scrollHeight > placeElement.clientHeight + 1),
+        );
+      }
+    };
+
+    const frameId = window.requestAnimationFrame(measureTextOverflow);
+    window.addEventListener("resize", measureTextOverflow);
+
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      window.removeEventListener("resize", measureTextOverflow);
+    };
+  }, [isPlaceExpanded, isTitleExpanded, placeDisplayText, readOnly, titleDisplayText]);
 
   const updateDistribution = (
     nextTotalAmount: string,
@@ -499,17 +554,37 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
           <section ref={titleSectionRef} className="flex flex-col gap-2">
             <p className="text-sm font-medium text-[#364153]">제목{!readOnly ? <span className="text-[#fb2c36]"> *</span> : null}</p>
-            <input
-              value={form.title}
-              readOnly={readOnly}
-              maxLength={20}
-              onChange={(e) => {
-                if (e.target.value.trim()) setFieldErrors((prev) => ({ ...prev, title: undefined }));
-                updateForm((prev) => ({ ...prev, title: e.target.value }));
-              }}
-              className={`h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none ${fieldErrors.title ? "ring-2 ring-[#fb2c36]" : ""}`}
-            />
-            {fieldErrors.title ? <p className="text-xs text-[#fb2c36]">제목을 입력해 주세요.</p> : null}
+            {readOnly ? (
+              <div className="text-base font-medium text-[#364153]">
+                {/* 긴 제목은 기본 1줄만 보여주고 사용자가 필요할 때 전체를 펼쳐봅니다. */}
+                <p ref={titleTextRef} className={`${isTitleExpanded ? "whitespace-pre-wrap" : "line-clamp-1"} break-words leading-relaxed`}>
+                  {titleDisplayText}
+                </p>
+                {canShowTitleToggle || isTitleExpanded ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsTitleExpanded((prev) => !prev)}
+                    className="mt-2 text-sm font-semibold text-primary"
+                  >
+                    {isTitleExpanded ? "접기" : "더보기"}
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                <input
+                  value={form.title}
+                  readOnly={readOnly}
+                  maxLength={20}
+                  onChange={(e) => {
+                    if (e.target.value.trim()) setFieldErrors((prev) => ({ ...prev, title: undefined }));
+                    updateForm((prev) => ({ ...prev, title: e.target.value }));
+                  }}
+                  className={`h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none ${fieldErrors.title ? "ring-2 ring-[#fb2c36]" : ""}`}
+                />
+                {fieldErrors.title ? <p className="text-xs text-[#fb2c36]">제목을 입력해 주세요.</p> : null}
+              </>
+            )}
           </section>
 
           <section ref={totalAmountSectionRef} className="flex flex-col gap-2">
@@ -517,42 +592,75 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               <p className="text-sm font-medium text-[#364153]">총 금액{!readOnly ? <span className="text-[#fb2c36]"> *</span> : null}</p>
               {originalTotalAmount ? <p className="text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()})</p> : null}
             </div>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={formatAmountInput(form.totalAmount)}
-              readOnly={readOnly}
-              maxLength={12}
-              onChange={(e) => {
-                const next = stripLeadingZeros(onlyDigits(e.target.value));
-                if (parseAmountInput(next) > 0) setFieldErrors((prev) => ({ ...prev, totalAmount: undefined }));
-                updateDistribution(next, selectedPayerIds, selectedParticipantIds);
-              }}
-              className={`h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
-            />
-            {fieldErrors.totalAmount ? <p className="text-xs text-[#fb2c36]">총 금액을 입력해 주세요.</p> : null}
+            {readOnly ? (
+              <p className="text-base font-medium leading-relaxed text-[#364153]">
+                {formatAmountInput(form.totalAmount)}원
+              </p>
+            ) : (
+              <>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={formatAmountInput(form.totalAmount)}
+                  readOnly={readOnly}
+                  maxLength={12}
+                  onChange={(e) => {
+                    const next = stripLeadingZeros(onlyDigits(e.target.value));
+                    if (parseAmountInput(next) > 0) setFieldErrors((prev) => ({ ...prev, totalAmount: undefined }));
+                    updateDistribution(next, selectedPayerIds, selectedParticipantIds);
+                  }}
+                  className={`h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
+                />
+                {fieldErrors.totalAmount ? <p className="text-xs text-[#fb2c36]">총 금액을 입력해 주세요.</p> : null}
+              </>
+            )}
           </section>
 
-          <section className="grid grid-cols-2 gap-4">
+          <section className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium text-[#364153]">날짜/시간</p>
-              <input 
-                type="datetime-local" 
-                value={form.expenseDate} 
-                readOnly={readOnly}
-                onChange={(e) => updateForm((prev) => ({ ...prev, expenseDate: e.target.value }))} 
-                className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-2 text-[12px] text-[#364153] outline-none" 
-              />
+              {readOnly ? (
+                <p className="text-base font-medium leading-relaxed text-[#364153]">
+                  {formattedExpenseDateTime}
+                </p>
+              ) : (
+                <input 
+                  type="datetime-local" 
+                  value={form.expenseDate} 
+                  readOnly={readOnly}
+                  onClick={(e) => e.currentTarget.showPicker?.()}
+                  onChange={(e) => updateForm((prev) => ({ ...prev, expenseDate: e.target.value }))} 
+                  className="h-12 w-full min-w-0 rounded-2xl bg-[#f3f3f5] px-2 text-[12px] text-[#364153] outline-none [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none" 
+                />
+              )}
             </div>
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium text-[#364153]">장소</p>
-              <input 
-                value={form.locationName} 
-                readOnly={readOnly} 
-                maxLength={50}
-                onChange={(e) => updateForm((prev) => ({ ...prev, locationName: e.target.value }))}
-                className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none" 
-              />
+              {readOnly ? (
+                <div className="text-base font-medium text-[#364153]">
+                  {/* 긴 장소명은 기본 1줄만 보여주고 사용자가 필요할 때 전체를 펼쳐봅니다. */}
+                  <p ref={placeTextRef} className={`${isPlaceExpanded ? "whitespace-pre-wrap" : "line-clamp-1"} break-words leading-relaxed`}>
+                    {placeDisplayText}
+                  </p>
+                  {canShowPlaceToggle || isPlaceExpanded ? (
+                    <button
+                      type="button"
+                      onClick={() => setIsPlaceExpanded((prev) => !prev)}
+                      className="mt-2 text-sm font-semibold text-primary"
+                    >
+                      {isPlaceExpanded ? "접기" : "더보기"}
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                <input 
+                  value={form.locationName} 
+                  readOnly={readOnly} 
+                  maxLength={50}
+                  onChange={(e) => updateForm((prev) => ({ ...prev, locationName: e.target.value }))}
+                  className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none" 
+                />
+              )}
             </div>
           </section>
 

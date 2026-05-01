@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils/cn";
 type ReceiptScanButtonProps = {
   fileName: string | null;
   onFileSelected: (file: File | null) => void;
+  hasUploadedReceipt?: boolean;
 
   /**
    * 부모 컴포넌트에서 BottomSheet 열기를 요청할 때 사용하는 값입니다.
@@ -18,6 +19,7 @@ type ReceiptScanButtonProps = {
 export function ReceiptScanButton({
   fileName,
   onFileSelected,
+  hasUploadedReceipt = false,
   openRequestKey = 0,
 }: ReceiptScanButtonProps) {
   // 사용자가 버튼을 직접 눌러 연 BottomSheet 상태입니다.
@@ -115,9 +117,13 @@ export function ReceiptScanButton({
         <span className="text-sm font-medium">영수증 스캔</span>
       </button>
 
-      <p className="px-1 text-xs text-muted-foreground">
-        영수증을 찍으면 항목이 자동으로 채워져요.
-      </p>
+      {hasUploadedReceipt ? (
+        <p className="px-1 text-xs text-muted-foreground">영수증 업로드 및 OCR 분석 요청이 완료되었습니다.</p>
+      ) : null}
+
+      {!hasUploadedReceipt ? (
+        <p className="px-1 text-xs text-muted-foreground">영수증을 찍으면 항목이 자동으로 채워져요.</p>
+      ) : null}
 
       {/* 딤 영역입니다.
           항상 렌더링하고 opacity와 pointer-events만 변경해 자연스럽게 fade-in/out 처리합니다. */}

@@ -742,6 +742,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       return {
         memberId,
         username: member?.username ?? `멤버 ${memberId}`,
+        profileImageUrl: member?.profileImageUrl ?? null,
         discountAmount,
         finalAmount,
         grossAmount: finalAmount + discountAmount,
@@ -1228,7 +1229,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]" 
             />
             {form.totalDiscountAmount > 0 && selectedParticipantIds.length > 0 ? (
-              <div className="flex flex-col gap-3 rounded-2xl border border-[#e5e7eb] bg-white p-4">
+              <div className="flex flex-col gap-3 rounded-2xl border border-[#e5e7eb] bg-[#f9fafb] p-4">
                 <div className="flex items-center justify-between gap-3">
                   <button
                     type="button"
@@ -1284,20 +1285,29 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                         </button>
                       </div>
                     ) : null}
-                    <div className="flex flex-col gap-2">
+                    <div className="flex flex-col gap-3">
+                      <p className="text-[13px] font-bold uppercase tracking-wide text-[#99a1af]">개인별 할인 금액</p>
                       {discountBreakdown.map((item) => (
-                        <div key={`discount-${item.memberId}`} className="grid grid-cols-[1fr_120px] items-center gap-3">
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-bold text-[#364153]">{item.username}</p>
-                            <p className="text-xs text-[#6a7282]">
-                              항목 {item.grossAmount.toLocaleString()}원 · 최종 {item.finalAmount.toLocaleString()}원
-                            </p>
+                        <div key={`discount-${item.memberId}`} className="flex items-center justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#eefaf8] text-xs font-bold text-[#55d2c3]">
+                              {item.profileImageUrl ? (
+                                // 원형 프로필 영역과 같은 32px 크기로 이미지를 채운다.
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={item.profileImageUrl} alt="" className="size-full object-cover" />
+                              ) : (
+                                item.username.slice(0, 1)
+                              )}
+                            </div>
+                            <span className="truncate text-sm font-medium text-[#364153]">{item.username}</span>
                           </div>
                           {readOnly ? (
-                            <p className="text-right text-sm font-black text-[#fb2c36]">-{item.discountAmount.toLocaleString()}원</p>
+                            <div className="flex h-10 w-32 shrink-0 items-center justify-end rounded-xl border border-[#e5e7eb] bg-white px-3 text-right text-sm text-[#101828]">
+                              -{item.discountAmount.toLocaleString()}
+                            </div>
                           ) : (
                             <div className="flex items-center gap-1">
-                              <span className="text-sm font-bold text-[#fb2c36]">-</span>
+                              <span className="text-sm font-bold text-[#101828]">-</span>
                               <input
                                 type="text"
                                 inputMode="numeric"
@@ -1318,7 +1328,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                                     nextAmounts,
                                   );
                                 }}
-                                className="h-10 w-full rounded-xl bg-[#f3f3f5] px-2 text-right text-sm font-bold text-[#364153] outline-none"
+                                className="h-10 w-32 rounded-xl border border-[#e5e7eb] bg-white px-3 text-right text-sm text-[#101828] outline-none transition-colors focus:border-[#55d2c3]"
                               />
                             </div>
                           )}

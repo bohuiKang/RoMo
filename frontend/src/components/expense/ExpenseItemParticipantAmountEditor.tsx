@@ -43,8 +43,14 @@ export function ExpenseItemParticipantAmountEditor({
           return (
             <div key={memberId} className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <span className="flex size-6 items-center justify-center rounded-full bg-[rgba(85,210,195,0.2)] text-xs font-semibold text-[#55d2c3]">
-                  {member.username.slice(0, 1)}
+                <span className="flex size-6 items-center justify-center overflow-hidden rounded-full bg-[rgba(85,210,195,0.2)] text-xs font-semibold text-[#55d2c3]">
+                  {member.profileImageUrl ? (
+                    // 기존 원형 박스 크기(24px)에 맞춰 프로필 이미지를 채운다.
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={member.profileImageUrl} alt="" className="size-full object-cover" />
+                  ) : (
+                    member.username.slice(0, 1)
+                  )}
                 </span>
                 <span className="text-sm text-[#364153]">{member.username}</span>
               </div>

@@ -22,7 +22,7 @@ import {
   ExpenseSettlementPreviewResponse,
 } from "@/api/expenseapi";
 import { useAuthStore } from "@/stores/auth.store";
-import { getPlanMembers } from "@/api/memberapi";
+import { getPlanMembers } from "@/api/planapi";
 import { cn } from "@/lib/utils/cn";
 import { copyText } from "@/lib/utils/clipboard";
 import { shareText } from "@/lib/utils/share";
@@ -141,27 +141,33 @@ export function SettlementView() {
     }
   }, [planId, fetchData]);
   
-  // 현재 로그인 사용자의 userId를 플랜 멤버 목록과 매칭하여 memberId를 찾습니다.
-  // 정산 데이터는 userId가 아닌 memberId 기준으로 처리되기 때문에 이 매칭 과정이 필요합니다.
+  const [isOwner, setIsOwner] = useState(false);
+
+  // 현재 로그인 사용자의 userId를 플랜 멤버 목록과 매칭하여 memberId와 오너 여부를 찾습니다.
   useEffect(() => {
-    const loadMyMemberId = async () => {
-      if (!planId || !user?.userId) {
-        setMyMemberId(null);
-        return;
-      }
+    const loadMemberInfo = async () => {
+      if (!planId) return;
 
       try {
-        const members = await getPlanMembers(planId);
-        const me = members.find(m => m.userId === user.userId);
-        setMyMemberId(me?.memberId ?? null);
+        const members = await getPlanMembers(planId, inviteToken);
+        
+        if (user?.userId) {
+          const me = members.find(m => m.userId === user.userId);
+          setMyMemberId(me?.memberId ?? null);
+          setIsOwner(me?.owner ?? false);
+        } else {
+          setMyMemberId(null);
+          setIsOwner(false);
+        }
       } catch (error) {
-        console.warn("[정산] 내 멤버 정보 조회 실패:", error);
+        console.warn("[정산] 멤버 정보 조회 실패:", error);
         setMyMemberId(null);
+        setIsOwner(false);
       }
     };
 
-    void loadMyMemberId();
-  }, [planId, user?.userId]);
+    void loadMemberInfo();
+  }, [planId, user?.userId, inviteToken]);
 
   // 로직: 총 미정산 금액
   const totalUnsettledAmount = useMemo(() => {
@@ -538,14 +544,14 @@ export function SettlementView() {
               onClick={() => void handleCalculate("중간 정산")}
               disabled={isCalculating || isCompleting}
             >
-              {isCalculating && settlementType === "중간 정산" ? "계산 중..." : "중간 정산"}
+              {isCalculating && settlementType === "중간 정산" ? "계산 중..." : "중간 정산 미리보기"}
             </Button>
             <Button
               className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
               onClick={() => void handleCalculate("최종 정산")}
               disabled={isCalculating || isCompleting || !isFinalSettlement}
             >
-              {isCalculating && settlementType === "최종 정산" ? "계산 중..." : "최종 정산"}
+              {isCalculating && settlementType === "최종 정산" ? "계산 중..." : "최종 정산 미리보기"}
             </Button>
           </div>
           {!isFinalSettlement && (
@@ -769,21 +775,20 @@ export function SettlementView() {
               >
                 닫기
               </Button>
-              {user ? (
+              {isOwner ? (
                 <Button 
                   className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
                   onClick={() => void handleConfirmSettlement()}
                   disabled={isCompleting}
                 >
-                  {isCompleting ? "확정 중..." : "확정"}
+                  {isCompleting ? "확정 중..." : "정산 확정하기"}
                 </Button>
               ) : (
-                <Button 
-                  className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold bg-gray-200 text-gray-500 cursor-not-allowed"
-                  onClick={() => alert("정산 완료는 로그인 후 이용 가능합니다.")}
-                >
-                  로그인 후 완료 가능
-                </Button>
+                <div className="flex-1 flex items-center justify-center bg-gray-50 rounded-[16px] border border-dashed border-gray-200">
+                  <p className="text-[13px] font-medium text-gray-400">
+                    {user ? "정산 확정은 플랜 오너만 가능합니다." : "로그인 후 정산 확정이 가능합니다."}
+                  </p>
+                </div>
               )}
             </div>
           </div>

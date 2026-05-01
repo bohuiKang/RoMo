@@ -10,6 +10,7 @@ public enum ErrorCode {
     // Plan
     PLAN_NOT_FOUND(404, "플랜을 찾을 수 없습니다."),
     PLAN_CLOSED(400, "이미 종료된 플랜입니다."),
+    PLAN_NOT_CLOSED(400, "종료되지 않은 플랜입니다."),
 
     // Member
     MEMBER_NOT_FOUND(404, "멤버를 찾을 수 없습니다."),
@@ -30,7 +31,6 @@ public enum ErrorCode {
     EXPENSE_VERSION_CONFLICT(409, "이미 다른 사용자가 수정한 지출입니다. 최신 데이터를 확인한 뒤 다시 시도해주세요."),
     EXPENSE_ALREADY_SETTLED(400, "이미 정산 완료된 지출은 수정하거나 삭제할 수 없습니다."),
     SETTLEMENT_CANCEL_TARGET_NOT_FOUND(400, "취소할 정산 내역이 없습니다."),
-    FINAL_SETTLEMENT_CANCEL_NOT_SUPPORTED(400, "최종 정산 취소는 아직 지원하지 않습니다."),
 
     // Notification
     NOTIFICATION_NOT_FOUND(404, "알림 정보를 찾을 수 없습니다."),

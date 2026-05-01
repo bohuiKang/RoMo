@@ -18,7 +18,6 @@ import java.util.List;
 @Schema(description = "정산할 일자 목록 요청")
 public class ExpenseSettlementRequest {
 
-    @NotEmpty
     @Schema(description = "정산 대상으로 선택한 지출 일자 목록", example = "[\"2026-04-23\", \"2026-04-24\"]")
     private List<LocalDate> expenseDates;
 

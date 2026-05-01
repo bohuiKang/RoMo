@@ -446,14 +446,16 @@ public class ExpenseService {
      * 선택한 일자의 미정산 공동 지출을 기준으로 멤버별 정산 결과와 송금 관계를 계산
      */
     public ExpenseSettlementPreviewResponse calculateSettlement(Long planId, ExpenseSettlementRequest request, Long userId) {
+        validateSettlementDatesRequired(request);
         validatePlanAccess(planId, userId);
         Plan plan = planRepository.findById(planId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 플랜입니다."));
+                .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
         validatePlanNotClosed(plan);
         return calculateSettlementInternal(planId, request, true);
     }
 
     public ExpenseSettlementPreviewResponse calculateSettlement(Long planId, ExpenseSettlementRequest request, String inviteToken) {
+        validateSettlementDatesRequired(request);
         Plan plan = validateInviteTokenAccess(planId, inviteToken);
         validatePlanNotClosed(plan);
         return calculateSettlementInternal(planId, request, false);
@@ -474,6 +476,7 @@ public class ExpenseService {
      */
     @Transactional
     public ExpenseSettlementCompleteResponse completeSettlement(Long planId, ExpenseSettlementRequest request, Long userId) {
+        validateSettlementDatesRequired(request);
         Plan plan = planRepository.findById(planId)
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
 
@@ -493,23 +496,38 @@ public class ExpenseService {
 
         validatePlanOwner(plan, userId);
 
-        if (request.getSettlementType() == ExpenseSettlementType.FINAL) {
-            throw new CustomException(ErrorCode.FINAL_SETTLEMENT_CANCEL_NOT_SUPPORTED);
+        List<Expense> targetExpenses;
+        if (request.getSettlementType() == ExpenseSettlementType.MID) {
+            // MID 취소는 ACTIVE 상태에서만 가능 및 날짜 필수
+            validateSettlementDatesRequired(request);
+            validatePlanNotClosed(plan);
+            targetExpenses = getSettledSharedExpensesByDates(planId, request.getExpenseDates());
+        } else {
+            // FINAL 취소는 CLOSED 상태에서만 가능
+            if (plan.getStatus() != PlanStatus.CLOSED) {
+                throw new CustomException(ErrorCode.PLAN_NOT_CLOSED);
+            }
+            // 모든 정산 완료 공동 지출 조회 (날짜 무시)
+            targetExpenses = getSharedExpenses(planId).stream()
+                    .filter(expense -> expense.getDeletedAt() == null)
+                    .filter(Expense::isSettled)
+                    .collect(Collectors.toList());
         }
 
-        // MID 취소는 ACTIVE 상태에서만 가능
-        validatePlanNotClosed(plan);
-
-        List<Expense> targetExpenses = getSettledSharedExpensesByDates(planId, request.getExpenseDates());
         if (targetExpenses.isEmpty()) {
             throw new CustomException(ErrorCode.SETTLEMENT_CANCEL_TARGET_NOT_FOUND);
         }
 
         targetExpenses.forEach(expense -> expense.setSettled(false));
 
+        // FINAL 취소 시에만 플랜 상태 복구 (대상 지출이 있을 때만 실행)
+        if (request.getSettlementType() == ExpenseSettlementType.FINAL) {
+            plan.changeStatus(PlanStatus.ACTIVE);
+        }
+
         return ExpenseSettlementCancelResponse.builder()
                 .planId(planId)
-                .expenseDates(request.getExpenseDates())
+                .expenseDates(request.getSettlementType() == ExpenseSettlementType.MID ? request.getExpenseDates() : List.of())
                 .cancelledExpenseCount(targetExpenses.size())
                 .cancelledAmount(targetExpenses.stream()
                         .map(Expense::getTotalAmount)
@@ -811,6 +829,12 @@ public class ExpenseService {
     private void validatePlanOwner(Plan plan, Long userId) {
         if (!plan.getOwnerId().equals(userId)) {
             throw new CustomException(ErrorCode.OWNER_REQUIRED);
+        }
+    }
+
+    private void validateSettlementDatesRequired(ExpenseSettlementRequest request) {
+        if (request.getExpenseDates() == null || request.getExpenseDates().isEmpty()) {
+            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
     }
 

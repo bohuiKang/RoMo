@@ -269,7 +269,9 @@ public class ExpenseController {
      * @param planId 플랜 ID
      * @param request 정산 취소 처리 대상 일자 요청 데이터
      */
-    @Operation(summary = "정산 취소 처리 (오너 전용)", description = "정산 완료된 공동 지출을 정산 취소 처리합니다. 플랜 오너만 호출 가능합니다.")
+    @Operation(summary = "정산 취소 처리 (오너 전용)", description = "정산 완료된 공동 지출을 정산 취소 처리합니다. 플랜 오너만 호출 가능합니다. " +
+            "MID 취소는 선택한 날짜의 지출만 취소하며 ACTIVE 플랜에서만 가능합니다. " +
+            "FINAL 취소는 플랜 내 모든 정산 내역을 취소하고 플랜을 다시 ACTIVE 상태로 변경하며, CLOSED 플랜에서만 가능합니다.")
     @PatchMapping("/plan/{planId}/settlement/cancel")
     public ResponseEntity<ApiResponse<ExpenseSettlementCancelResponse>> cancelSettlement(
             Authentication authentication,

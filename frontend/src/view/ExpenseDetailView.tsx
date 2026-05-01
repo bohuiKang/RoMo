@@ -382,6 +382,22 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     value: string | number | "" | number[] | Record<number, string> | boolean,
   ) => {
     if (!form) return;
+
+    if (readOnly) {
+      // 조회 화면에서는 세부 금액을 다시 계산하지 않고, 저장된 세부 내역을 열고 닫기만 한다.
+      if (field === "isParticipantAmountOpen") {
+        setForm((current) => current
+          ? {
+              ...current,
+              items: current.items.map((item, idx) =>
+                idx === index ? { ...item, isParticipantAmountOpen: Boolean(value) } : item,
+              ),
+            }
+          : current);
+      }
+      return;
+    }
+
     setFieldErrors((prev) => ({ ...prev, items: undefined }));
     let nextGlobalParticipantIds = selectedParticipantIds;
 

@@ -221,7 +221,7 @@ export function ExpenseItemEditor({
                   }
                   className="text-xs font-medium text-[#364153]"
                 >
-                  {item.isParticipantAmountOpen ? "세부 금액 취소" : "세부 금액 설정"}
+                  {item.isParticipantAmountOpen ? "세부 금액 닫기" : "세부 금액 보기"}
                 </button>
               </div>
 

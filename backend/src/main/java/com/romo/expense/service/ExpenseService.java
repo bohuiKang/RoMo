@@ -482,6 +482,41 @@ public class ExpenseService {
         return completeSettlementInternal(planId, request);
     }
 
+    /**
+     * [정산 취소 처리]
+     * 정산 완료된 공동 지출을 다시 미정산 상태로 변경
+     */
+    @Transactional
+    public ExpenseSettlementCancelResponse cancelSettlement(Long planId, ExpenseSettlementRequest request, Long userId) {
+        Plan plan = planRepository.findById(planId)
+                .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+
+        validatePlanOwner(plan, userId);
+
+        if (request.getSettlementType() == ExpenseSettlementType.FINAL) {
+            throw new CustomException(ErrorCode.FINAL_SETTLEMENT_CANCEL_NOT_SUPPORTED);
+        }
+
+        // MID 취소는 ACTIVE 상태에서만 가능
+        validatePlanNotClosed(plan);
+
+        List<Expense> targetExpenses = getSettledSharedExpensesByDates(planId, request.getExpenseDates());
+        if (targetExpenses.isEmpty()) {
+            throw new CustomException(ErrorCode.SETTLEMENT_CANCEL_TARGET_NOT_FOUND);
+        }
+
+        targetExpenses.forEach(expense -> expense.setSettled(false));
+
+        return ExpenseSettlementCancelResponse.builder()
+                .planId(planId)
+                .expenseDates(request.getExpenseDates())
+                .cancelledExpenseCount(targetExpenses.size())
+                .cancelledAmount(targetExpenses.stream()
+                        .map(Expense::getTotalAmount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add))
+                .build();
+    }
+
 
     private ExpenseSettlementCompleteResponse completeSettlementInternal(Long planId, ExpenseSettlementRequest request) {
         List<Expense> targetExpenses = getUnsettledSharedExpensesByDates(planId, request.getExpenseDates());
@@ -931,6 +966,19 @@ public class ExpenseService {
     private List<Expense> getUnsettledSharedExpensesByDates(Long planId, List<LocalDate> expenseDates) {
         Set<LocalDate> selectedDates = Set.copyOf(expenseDates);
         return getUnsettledSharedExpenses(planId).stream()
+                .filter(expense -> selectedDates.contains(expense.getExpenseDate().toLocalDate()))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * [정산 완료된 공동 지출 필터링]
+     * 선택한 날짜에 해당하는 정산 완료 공동 지출만 추출
+     */
+    private List<Expense> getSettledSharedExpensesByDates(Long planId, List<LocalDate> expenseDates) {
+        Set<LocalDate> selectedDates = Set.copyOf(expenseDates);
+        return getSharedExpenses(planId).stream()
+                .filter(expense -> expense.getDeletedAt() == null)
+                .filter(Expense::isSettled)
                 .filter(expense -> selectedDates.contains(expense.getExpenseDate().toLocalDate()))
                 .collect(Collectors.toList());
     }

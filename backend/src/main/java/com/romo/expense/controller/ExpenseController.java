@@ -4,6 +4,7 @@ import com.romo.common.dto.ApiResponse;
 import com.romo.common.util.SecurityUtil;
 import com.romo.expense.dto.ExpenseCreateRequest;
 import com.romo.expense.dto.ExpenseResponse;
+import com.romo.expense.dto.ExpenseSettlementCancelResponse;
 import com.romo.expense.dto.ExpenseSettlementCompleteResponse;
 import com.romo.expense.dto.ExpenseSettlementDateSummaryResponse;
 import com.romo.expense.dto.ExpenseSettlementPreviewResponse;
@@ -259,5 +260,25 @@ public class ExpenseController {
         ExpenseSettlementCompleteResponse response = expenseService.completeSettlement(planId, request, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 완료 처리 완료", response));
+    }
+
+    /**
+     * [정산 취소 처리]
+     * 정산 완료된 공동 지출을 다시 미정산 상태로 변경
+     * @param authentication 인증 객체
+     * @param planId 플랜 ID
+     * @param request 정산 취소 처리 대상 일자 요청 데이터
+     */
+    @Operation(summary = "정산 취소 처리 (오너 전용)", description = "정산 완료된 공동 지출을 정산 취소 처리합니다. 플랜 오너만 호출 가능합니다.")
+    @PatchMapping("/plan/{planId}/settlement/cancel")
+    public ResponseEntity<ApiResponse<ExpenseSettlementCancelResponse>> cancelSettlement(
+            Authentication authentication,
+            @PathVariable Long planId,
+            @Valid @RequestBody ExpenseSettlementRequest request) {
+
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        ExpenseSettlementCancelResponse response = expenseService.cancelSettlement(planId, request, userId);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 취소 처리 완료", response));
     }
 }

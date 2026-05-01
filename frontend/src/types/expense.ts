@@ -104,6 +104,7 @@ export interface ExpensePayerDto {
 export interface ExpenseParticipantDto {
   memberId: number;
   amount: number;
+  discountAmount?: number;
   nickname?: string;
   profileImageUrl?: string;
   itemIds?: number[];
@@ -179,6 +180,8 @@ export interface ExpenseResponse {
   categoryDisplayName?: string;
   totalAmount: number;
   totalDiscountAmount?: number;
+  discountDistributionType?: DiscountDistributionType;
+  participantDiscounts?: ExpenseParticipantDiscountDto[];
   currency: ExpenseCurrency;
   currencySymbol?: string;
   convertedAmount?: number;

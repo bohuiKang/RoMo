@@ -31,6 +31,11 @@ public class ExpenseParticipant {
     @Column(name = "amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal amount;
 
+    // 수정 화면에서 참여자별 할인 세부 금액을 다시 보여주기 위한 저장값이다.
+    @Builder.Default
+    @Column(name = "discount_amount", precision = 15, scale = 2)
+    private BigDecimal discountAmount = BigDecimal.ZERO;
+
     public enum ShareType {
         EQUAL,
         ITEMIZED

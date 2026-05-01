@@ -125,3 +125,25 @@ B 10,800원
 - `frontend/src/view/ExpenseDetailView.tsx`
 - `frontend/src/api/expense.mapper.ts`
 - `frontend/src/types/expense.ts`
+
+## 조회/수정 화면 복원
+
+할인 배분 방식을 수정 화면에서 그대로 다시 보여주기 위해 계산 결과를 저장한다.
+
+- `expenses.discount_distribution_type`: 저장 당시 선택한 할인 배분 방식
+- `expense_participants.discount_amount`: 각 참여자에게 배분된 전체 할인금액
+
+조회 응답은 다음 값을 포함한다.
+
+```ts
+discountDistributionType?: "RATIO" | "EQUAL" | "CUSTOM";
+participantDiscounts?: {
+  memberId: number;
+  discountAmount: number;
+}[];
+```
+
+수정 화면은 서버 응답의 `discountDistributionType`과 `participantDiscounts`를 초기 폼 상태로 사용한다.
+따라서 저장 후 다시 수정 화면에 들어가도 이전에 적용된 비율/1/N/CUSTOM 방식과 사람별 할인금액을 확인할 수 있다.
+
+기존 데이터처럼 할인 상세 저장값이 없는 경우에는 `discountDistributionType`은 `RATIO`, 참여자별 할인금액은 `0`으로 fallback 된다.

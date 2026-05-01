@@ -254,6 +254,17 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
         const initialPayerAmounts: Record<number, string> = {};
         response.payers.forEach(p => initialPayerAmounts[p.memberId] = String(p.amount));
+        // 서버가 저장해 둔 개인별 할인액을 수정 폼의 초기값으로 복원한다.
+        // 구버전 데이터처럼 participantDiscounts가 없으면 participants.discountAmount를 fallback으로 사용한다.
+        const initialParticipantDiscountAmounts = Object.fromEntries(
+          (response.participantDiscounts && response.participantDiscounts.length > 0
+            ? response.participantDiscounts
+            : response.participants.map((participant) => ({
+              memberId: participant.memberId,
+              discountAmount: participant.discountAmount ?? 0,
+            })))
+            .map((discount) => [discount.memberId, String(discount.discountAmount ?? 0)]),
+        );
 
         // 서버에서 불러온 결제자별 금액이 현재 총액 기준 1/N 균등 분할 상태인지 판별합니다.
         // 불균등할 경우 사용자가 과거에 직접 설정한 값으로 보고 수동 분할(isManualPayerSplit) 상태를 true로 시작합니다.
@@ -270,8 +281,8 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           category: response.category,
           totalAmount: String(response.totalAmount),
           totalDiscountAmount: Number(response.totalDiscountAmount ?? 0),
-          discountDistributionType: "RATIO",
-          participantDiscountAmounts: {},
+          discountDistributionType: response.discountDistributionType ?? "RATIO",
+          participantDiscountAmounts: initialParticipantDiscountAmounts,
           currency: response.currency ?? "KRW",
           exchangeRate: 1,
           expenseType: response.expenseType ?? "SHARED",

@@ -34,6 +34,9 @@ public class ExpenseParticipantDto {
     @Schema(description = "할당된 정산 금액", example = "16500")
     private BigDecimal amount;
 
+    @Schema(description = "참여자별 전체 할인금액 배분액", example = "1200")
+    private BigDecimal discountAmount;
+
     @Schema(description = "개별 참여 아이템 ID 리스트 (정밀 정산용)", example = "[1, 2]")
     private List<Long> itemIds;
 }

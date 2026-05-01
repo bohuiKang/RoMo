@@ -66,14 +66,12 @@ public class ExpenseService {
             List<ExpensePayerDto> payers,
             List<ExpenseParticipantDto> participants
     ) {
-        BigDecimal discount = totalDiscountAmount != null ? totalDiscountAmount : BigDecimal.ZERO;
-
-        // 1. 항목 합계 검증 (항목 합계 - 총 할인액 = 지출 총액)
+        // 1. 항목 합계 검증 (항목 합계 = 지출 총액)
         if (items != null && !items.isEmpty()) {
             BigDecimal itemSum = items.stream()
                     .map(item -> item.getTotalPrice() != null ? item.getTotalPrice() : BigDecimal.ZERO)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
-            validateAmountEquals(itemSum.subtract(discount), totalAmount, "항목 합계가 지출 총액과 일치하지 않습니다.");
+            validateAmountEquals(itemSum, totalAmount, "항목 합계가 지출 총액과 일치하지 않습니다.");
         }
 
         // 2. 결제자 금액 합계 검증
@@ -100,7 +98,7 @@ public class ExpenseService {
                             .map(p -> p.getAmount() != null ? p.getAmount() : BigDecimal.ZERO)
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-                    validateAmountEquals(itemParticipantSum.subtract(discount), totalAmount,
+                    validateAmountEquals(itemParticipantSum, totalAmount,
                             "사용자별 금액 합계가 지출 총액과 일치하지 않습니다.");
                 }
             } else {

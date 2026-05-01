@@ -10,9 +10,11 @@ import { AppShell } from "@/components/layout/AppShell";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { PlanCard } from "@/components/plan/PlanCard";
 import { Button } from "@/components/ui/Button";
+import { useAuthStore } from "@/stores/auth.store";
 import type { PlanCardModel } from "@/types/plan";
 
 export function PlansHomeView() {
+  const { user } = useAuthStore();
   const [plans, setPlans] = useState<PlanCardModel[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -22,7 +24,7 @@ export function PlansHomeView() {
 
     async function loadPlans() {
       try {
-        const data = await getPlanCards();
+        const data = await getPlanCards(user?.userId ?? null);
         if (!isMounted) {
           return;
         }
@@ -47,7 +49,7 @@ export function PlansHomeView() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [user?.userId]);
 
   // 플랜이 하나도 없는 사용자인지 확인합니다.
   // 신규 가입자이거나 아직 플랜을 만들지 않은 경우 true가 됩니다.

@@ -15,6 +15,37 @@ import type {
   PersonalBudgetUpdateRequest,
 } from "@/types/plan";
 
+// 로그인한 사용자와 연결된 플랜 멤버 ID를 찾습니다.
+function getCurrentMemberId(
+  members: Array<{ memberId: number; userId?: number | null }>,
+  userId?: number | null,
+) {
+  if (userId == null) {
+    return null;
+  }
+
+  return members.find((member) => member.userId === userId)?.memberId ?? null;
+}
+
+// 홈 총 지출에는 공유 지출과, 내가 결제자 또는 참여자인 개인 지출만 포함합니다.
+function isVisibleExpenseForMember(
+  expense: ExpenseResponse,
+  currentMemberId: number | null,
+) {
+  if (expense.expenseType !== "PERSONAL") {
+    return true;
+  }
+
+  if (currentMemberId == null) {
+    return false;
+  }
+
+  return (
+    expense.payers.some((payer) => payer.memberId === currentMemberId) ||
+    expense.participants.some((participant) => participant.memberId === currentMemberId)
+  );
+}
+
 export type TempMemberCreateRequest = {
   displayName: string;
 };
@@ -51,7 +82,7 @@ export function getMyPlans() {
  * React Query/SWR 같은 서버 상태 관리 도입 또는 plan store 승격을 검토한다.
  * 현재는 /plans 화면 표시용 데이터이므로 화면 단위 조회로 유지한다.
  */
-export async function getPlanCards(): Promise<PlanCardModel[]> {
+export async function getPlanCards(userId?: number | null): Promise<PlanCardModel[]> {
   const plans = await getMyPlans();
 
   return Promise.all(
@@ -71,11 +102,15 @@ export async function getPlanCards(): Promise<PlanCardModel[]> {
 
       const members = membersResult.status === "fulfilled" ? membersResult.value : [];
 
-      // expenses 합산으로 totalSpent를 계산합니다.
-      // 백엔드 plan.totalSpent가 0으로 내려오는 경우를 보완합니다.
-      let totalSpent = plan.totalSpent ?? 0;
-      if (expensesResult.status === "fulfilled" && expensesResult.value.length > 0) {
-        totalSpent = expensesResult.value.reduce(
+      // plan.totalSpent는 플랜 전체 합계일 수 있어, 홈에서는 실제로 보이는 지출만 다시 합산합니다.
+      let totalSpent = 0;
+      if (expensesResult.status === "fulfilled") {
+        const currentMemberId = getCurrentMemberId(members, userId);
+        const visibleExpenses = expensesResult.value.filter((expense) =>
+          isVisibleExpenseForMember(expense, currentMemberId),
+        );
+
+        totalSpent = visibleExpenses.reduce(
           (sum, expense) => sum + expense.convertedAmount,
           0,
         );

@@ -266,10 +266,10 @@ export function SettlementView() {
       setIsCancelling(true);
       await expenseApi.cancelSettlement(planId, [cancelTargetDate], "MID");
       
-      await fetchData();
-      // 플랜 정보도 갱신 (상태 확인 등을 위해)
-      const updatedPlan = await getPlanDetail(planId, inviteToken);
-      setPlan(updatedPlan);
+      await Promise.all([
+        fetchData(),
+        getPlanDetail(planId, inviteToken).then(setPlan)
+      ]);
       
       triggerToast(`${cancelTargetDate} 정산 취소가 완료되었습니다.`);
     } catch (error) {
@@ -288,9 +288,10 @@ export function SettlementView() {
       setIsCancellingFinal(true);
       await expenseApi.cancelSettlement(planId, [], "FINAL");
       
-      await fetchData();
-      const updatedPlan = await getPlanDetail(planId, inviteToken);
-      setPlan(updatedPlan);
+      await Promise.all([
+        fetchData(),
+        getPlanDetail(planId, inviteToken).then(setPlan)
+      ]);
       
       triggerToast("최종 정산이 취소되고 플랜이 활성화되었습니다.");
       setShowFinalCancelConfirm(false);
@@ -624,7 +625,7 @@ export function SettlementView() {
       </main>
 
       {/* 하단 정산 플로팅 버튼 영역 */}
-      {selectedDates.size > 0 && (
+      {selectedDates.size > 0 && plan?.status !== "CLOSED" && (
         <div className="fixed bottom-0 left-1/2 w-full max-w-[var(--app-max-width)] -translate-x-1/2 bg-white/80 backdrop-blur-md border-t border-[#f3f4f6] p-4 shadow-[0_-4px_12px_rgba(0,0,0,0.03)] z-10 pb-10">
           <div className="flex items-center justify-between mb-4 px-2">
             <span className="text-[14px] font-medium text-[#6a7282]">선택된 정산 예정 금액</span>

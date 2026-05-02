@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { checkEmail, sendEmail, signup, verifyEmail } from "@/api/authapi";
 import { getTerms } from "@/api/termsapi";
 import { cn } from "@/lib/utils/cn";
+import { trackEvent } from "@/lib/analytics";
 import type { TermResponse } from "@/types/term";
 
 type SignupValues = {
@@ -184,6 +185,7 @@ export function SignupForm() {
         ...current,
         verificationCode: undefined,
       }));
+      trackEvent("send_signup_email_code");
       setFormMessage("인증 코드가 발송되었습니다.");
     } catch (error) {
       setFormError(
@@ -217,6 +219,7 @@ export function SignupForm() {
       });
       setIsEmailVerified(true);
       setVerifiedEmail(email);
+      trackEvent("verify_signup_email");
       setFormMessage("이메일 인증이 완료되었습니다.");
     } catch (error) {
       setIsEmailVerified(false);
@@ -256,6 +259,10 @@ export function SignupForm() {
         email,
         password: values.password,
         termIds: requiredTermIds,
+      });
+
+      trackEvent("sign_up", {
+        method: "email",
       });
 
       router.push("/login");

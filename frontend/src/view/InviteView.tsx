@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Check, UserPlus } from "lucide-react";
@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { setPostLoginRedirectPath } from "@/lib/auth/postLoginRedirect";
+import { trackEvent } from "@/lib/analytics";
 
 type ViewState =
   | { status: "loading" }
@@ -41,6 +42,7 @@ export function InviteView() {
   const [viewState, setViewState] = useState<ViewState>(initialViewState);
   const [isJoining, setIsJoining] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const trackedInviteTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!token) {
@@ -54,6 +56,15 @@ export function InviteView() {
         const data = await getInvitePreview(token);
         if (!cancelled) {
           setViewState({ status: "success", data });
+          // StrictMode나 재렌더로 같은 초대 링크 미리보기 이벤트가 중복 전송되지 않도록 token별 1회만 기록합니다.
+          if (trackedInviteTokenRef.current !== token) {
+            trackedInviteTokenRef.current = token;
+            trackEvent("view_invite", {
+              plan_status: data.planStatus,
+              plan_type: data.planType,
+              active_member_count: data.activeMemberCount,
+            });
+          }
         }
       } catch (error) {
         if (!cancelled) {
@@ -100,7 +111,13 @@ export function InviteView() {
   const handleMoveToLogin = () => {
     const nextPath = `/invite/${token}`;
     setPostLoginRedirectPath(nextPath);
+    trackEvent("click_invite_login");
     router.push(`/login?next=${encodeURIComponent(nextPath)}`);
+  };
+
+  const handleMoveToPreview = () => {
+    trackEvent("click_invite_preview");
+    router.push(`/invite/${token}/overview`);
   };
 
   const handleJoin = async (tempMemberId?: number) => {
@@ -115,6 +132,10 @@ export function InviteView() {
       await joinPlanByInvite({
         inviteToken: token,
         ...(tempMemberId ? { tempMemberId } : {}),
+      });
+
+      trackEvent("complete_join_plan", {
+        used_temp_member: Boolean(tempMemberId),
       });
 
       router.replace(`/plans/${preview.planId}`);
@@ -230,7 +251,7 @@ export function InviteView() {
               <Button fullWidth onClick={handleMoveToLogin}>
                 로그인하고 참여하기
               </Button>
-              <Button fullWidth variant="outline" onClick={() => router.push(`/invite/${token}/overview`)}>
+              <Button fullWidth variant="outline" onClick={handleMoveToPreview}>
                 플랜 미리 구경하기
               </Button>
             </div>
@@ -276,7 +297,7 @@ export function InviteView() {
                 fullWidth 
                 variant="outline" 
                 className="mt-2"
-                onClick={() => router.push(`/invite/${token}/overview`)}
+                onClick={handleMoveToPreview}
               >
                 플랜 미리 구경하기
               </Button>
@@ -298,7 +319,7 @@ export function InviteView() {
                 fullWidth 
                 variant="outline" 
                 className="mt-2"
-                onClick={() => router.push(`/invite/${token}/overview`)}
+                onClick={handleMoveToPreview}
               >
                 플랜 미리 구경하기
               </Button>

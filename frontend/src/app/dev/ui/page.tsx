@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { AppShell } from "@/components/layout/AppShell";
 import { BottomActionBar } from "@/components/layout/BottomActionBar";
@@ -9,6 +10,10 @@ import { Card } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
+
+export const metadata: Metadata = {
+  title: "개발 UI | RoMo",
+};
 
 export default function DevUiPage() {
   return (

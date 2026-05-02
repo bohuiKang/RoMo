@@ -31,6 +31,7 @@ public class AuthService {
     private final EmailVerificationService emailVerificationService;
     private final StringRedisTemplate redisTemplate;
     private final TermService termService;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
     @Value("${jwt.refresh.expiration}")
     private long refreshExpiration;
@@ -41,6 +42,55 @@ public class AuthService {
     private boolean isEmailVerificationEnabled;
 
     private static final String RT_PREFIX = "rt:";
+    private static final String LOGIN_CODE_PREFIX = "oauth:login-code:";
+
+    /**
+     * [OAuth 로그인 코드 교환]
+     * 1회용 로그인 코드를 accessToken으로 교환합니다.
+     */
+    @Transactional
+    public AuthTokenResult exchangeOAuthCode(String loginCode, jakarta.servlet.http.HttpServletResponse response) {
+        String key = LOGIN_CODE_PREFIX + loginCode;
+        // Atomic GET and DELETE (Redis 6.2+ & Spring Data Redis 2.6+)
+        String jsonPayload = redisTemplate.opsForValue().getAndDelete(key);
+
+        if (jsonPayload == null) {
+            throw new com.romo.common.exception.CustomException(com.romo.common.exception.ErrorCode.INVALID_OAUTH_LOGIN_CODE);
+        }
+
+        try {
+            com.romo.auth.dto.OAuthLoginCodePayload payload = objectMapper.readValue(jsonPayload, com.romo.auth.dto.OAuthLoginCodePayload.class);
+
+            String accessToken = jwtProvider.createAccessToken(payload.getEmail(), payload.getRole());
+            String refreshToken = jwtProvider.createRefreshToken(payload.getEmail());
+
+            // Refresh Token 저장
+            redisTemplate.opsForValue().set(
+                    RT_PREFIX + payload.getEmail(),
+                    refreshToken,
+                    refreshExpiration,
+                    TimeUnit.MILLISECONDS
+            );
+
+            // 쿠키 설정
+            jwtProvider.setRefreshTokenCookie(response, refreshToken);
+
+            return AuthTokenResult.builder()
+                    .accessToken(accessToken)
+                    .refreshToken(refreshToken)
+                    .username(null)
+                    .email(payload.getEmail())
+                    .role(payload.getRole())
+                    .expiresIn(jwtProvider.getAccessExpiration())
+                    .needsOnboarding(payload.isNeedsOnboarding())
+                    .userId(payload.getUserId())
+                    .build();
+
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            log.error("Failed to parse OAuth login code payload", e);
+            throw new com.romo.common.exception.CustomException(com.romo.common.exception.ErrorCode.INVALID_OAUTH_LOGIN_CODE);
+        }
+    }
 
     /**
      * [이메일 중복 체크]
@@ -123,7 +173,7 @@ public class AuthService {
                 .username(user.getUsername())
                 .email(user.getEmail())
                 .role(user.getRole().name())
-                .expiresIn(refreshExpiration)
+                .expiresIn(jwtProvider.getAccessExpiration())
                 .needsOnboarding(!user.isOnboarded())
                 .userId(user.getId())
                 .build();
@@ -171,7 +221,7 @@ public class AuthService {
                 .username(user.getUsername())
                 .email(user.getEmail())
                 .role(user.getRole().name())
-                .expiresIn(refreshExpiration)
+                .expiresIn(jwtProvider.getAccessExpiration())
                 .userId(user.getId())
                 .build();
     }

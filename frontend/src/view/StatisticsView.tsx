@@ -290,7 +290,7 @@ export function StatisticsView() {
 
         {isLoading ? (
           <p className="mt-10 text-center text-sm text-[#6a7282]">
-            통계를 불러오는 중입니다.
+            정보를 불러오는 중입니다.
           </p>
         ) : null}
 

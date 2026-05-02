@@ -72,37 +72,31 @@ public class SecurityConfig {
 
             // 요청 권한 설정
             .authorizeHttpRequests(auth -> auth
-                // 0. 정산 관련 (게스트는 조회 및 계산 미리보기만 가능)
-                .requestMatchers(HttpMethod.GET, "/api/expense/plan/*/settlement/dates").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/expense/plan/*/settlement/calculate").permitAll()
-
-                // 1. 인증 없이 접근 가능한 정적 리소스
+                // 1. 정적 리소스 및 기본 공개 API
                 .requestMatchers("/", "/index.html", "/signup-test.html", "/expense-test.html", "/static/**", "/css/**", "/js/**", "/images/**", "/favicon.ico").permitAll()
-                
-                // 2. 인증 없이 접근 가능한 API (Auth, Swagger, Actuator)
                 .requestMatchers("/api/auth/**", "/oauth2/**", "/login/**", "/api/login/oauth2/code/**", "/error").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/v1/ocr/webhook").permitAll()
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-resources/**", "/webjars/**").permitAll()
                 .requestMatchers("/actuator/**").permitAll()
-                
-                // 3. 정적 조회 API (필요시 추가 허용)
-                .requestMatchers(HttpMethod.GET,
-                        "/api/notices/**",
-                        "/api/terms",
-                        "/api/faq/**",
-                        "/api/plans/invite/**",
-                        "/api/plans/invites/**",
-                        "/api/plans/*",
-                        "/api/plans/*/members",
-                        "/api/plans/*/budget",
-                        "/api/plans/*/budget/personal",
-                        "/api/expense/*",
-                        "/api/expense/plan/*").permitAll()
-                
-                // 문의 등록은 비회원도 가능하도록 허용
+                .requestMatchers(HttpMethod.POST, "/api/v1/ocr/webhook").permitAll()
+
+                // 2. 공개 도메인 API (공지사항, 약관, FAQ 등)
+                .requestMatchers(HttpMethod.GET, "/api/notices/**", "/api/terms", "/api/faq/**").permitAll()
+
+                // 3. 초대 및 참여 관련 공개 API (로그인 없이 접근 가능해야 함)
+                .requestMatchers(HttpMethod.GET, "/api/plans/invite/**", "/api/plans/invites/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/plans/join").permitAll()
+
+                // 4. 고객문의 (비회원 허용)
                 .requestMatchers(HttpMethod.POST, "/api/inquiry").permitAll()
-                
-                // 그 외 모든 요청은 인증 필요
+
+                // 5. 보호된 도메인 API (인증 필수)
+                .requestMatchers("/api/plans/**").authenticated()
+                .requestMatchers("/api/expense/**").authenticated()
+                .requestMatchers("/api/budget/**").authenticated()
+                .requestMatchers("/api/statistics/**").authenticated()
+                .requestMatchers("/api/settlement/**").authenticated() // 향후 확장 대비
+
+                // 6. 그 외 모든 요청은 인증 필요
                 .anyRequest().authenticated())
 
             // JWT 필터 추가

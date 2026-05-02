@@ -1,5 +1,5 @@
 import { apiRequest } from "@/api/client";
-import type { InvitePreviewResponse, MemberResponse } from "@/types/member";
+import type { InvitePlanOverviewResponse, InvitePreviewResponse, MemberResponse } from "@/types/member";
 
 export type InviteLinkResponse = {
   planId: number;
@@ -33,6 +33,10 @@ export function reissueInviteLink(planId: number) {
 
 export function getInvitePreview(inviteToken: string) {
   return apiRequest<InvitePreviewResponse>(`/api/plans/invites/${inviteToken}`);
+}
+
+export function getInvitePlanOverview(inviteToken: string) {
+  return apiRequest<InvitePlanOverviewResponse>(`/api/plans/invites/${inviteToken}/overview`);
 }
 
 export function joinPlanByInvite(request: JoinPlanRequest) {

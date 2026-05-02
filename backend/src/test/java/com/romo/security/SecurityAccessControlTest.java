@@ -138,6 +138,14 @@ public class SecurityAccessControlTest {
     }
 
     @Test
+    @DisplayName("공개된 플랜 맛보기(Overview) API는 비로그인 사용자도 접근 가능해야 한다")
+    void inviteOverviewAccessibleForGuest() throws Exception {
+        // invites/** 패턴이므로 Security 필터를 통과해야 함
+        mockMvc.perform(get("/api/plans/invites/test-invite-token/overview"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     @WithMockUser(username = "test@example.com")
     @DisplayName("로그인 사용자는 보호된 API에 접근 가능해야 한다")
     void authenticatedUserCanAccess() throws Exception {

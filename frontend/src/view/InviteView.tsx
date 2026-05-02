@@ -230,6 +230,9 @@ export function InviteView() {
               <Button fullWidth onClick={handleMoveToLogin}>
                 로그인하고 참여하기
               </Button>
+              <Button fullWidth variant="outline" onClick={() => router.push(`/invite/${token}/overview`)}>
+                플랜 미리 구경하기
+              </Button>
             </div>
           ) : preview.currentUser.alreadyJoined ? (
             <div className="space-y-3">
@@ -269,6 +272,14 @@ export function InviteView() {
                   </button>
                 ))}
               </div>
+              <Button 
+                fullWidth 
+                variant="outline" 
+                className="mt-2"
+                onClick={() => router.push(`/invite/${token}/overview`)}
+              >
+                플랜 미리 구경하기
+              </Button>
             </div>
           ) : (
             <div className="space-y-3">
@@ -282,6 +293,14 @@ export function InviteView() {
                 leftIcon={<UserPlus className="size-4" />}
               >
                 {isJoining ? "참여 중..." : "내 이름으로 참여하기"}
+              </Button>
+              <Button 
+                fullWidth 
+                variant="outline" 
+                className="mt-2"
+                onClick={() => router.push(`/invite/${token}/overview`)}
+              >
+                플랜 미리 구경하기
               </Button>
             </div>
           )}

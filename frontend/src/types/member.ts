@@ -39,3 +39,31 @@ export interface InvitePreviewResponse {
   selectableTempMembers: InvitePreviewMemberResponse[];
   currentUser: InvitePreviewCurrentUserResponse;
 }
+export interface InvitePlanOverviewMemberResponse {
+  nickname: string;
+  profileImageUrl?: string | null;
+}
+
+export interface InvitePlanOverviewExpenseResponse {
+  title: string;
+  category?: string | null;
+  amount: number;
+  payerNickname: string;
+  payerProfileImageUrl?: string | null;
+  participantCount: number;
+  participantNicknames: string[];
+}
+
+export interface InvitePlanOverviewResponse {
+  title: string;
+  planType: string;
+  planStart: string;
+  planEnd: string;
+  thumbnailUrl?: string | null;
+  totalSpentAmount: number;
+  expenseCount: number;
+  memberCount: number;
+  members: InvitePlanOverviewMemberResponse[];
+  expenses: InvitePlanOverviewExpenseResponse[];
+  canJoin: boolean;
+}

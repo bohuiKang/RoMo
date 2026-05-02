@@ -122,6 +122,38 @@ class ReceiptStorageServiceTest {
                 .isInstanceOf(IllegalStateException.class);
     }
 
+    @Test
+    void uploadTempReceiptPassesValidationForHeic() {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "receipt.heic", "image/heic", heicBytes("heic")
+        );
+
+        assertThatThrownBy(() -> service.uploadTempReceipt(file, 1L))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void uploadTempReceiptPassesValidationForHeif() {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "receipt.heif", "image/heif", heicBytes("mif1")
+        );
+
+        assertThatThrownBy(() -> service.uploadTempReceipt(file, 1L))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void uploadTempReceiptThrowsWhenHeicBrandNotRecognized() {
+        // ftyp box가 있지만 지원하지 않는 brand (e.g. mp41 = MP4)
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "receipt.heic", "image/heic", heicBytes("mp41")
+        );
+
+        assertThatThrownBy(() -> service.uploadTempReceipt(file, 1L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("이미지 형식");
+    }
+
     private byte[] jpegBytes() {
         byte[] b = new byte[20];
         b[0] = (byte) 0xFF; b[1] = (byte) 0xD8; b[2] = (byte) 0xFF;
@@ -132,6 +164,18 @@ class ReceiptStorageServiceTest {
         byte[] b = new byte[20];
         b[0] = (byte) 0x89; b[1] = 0x50; b[2] = 0x4E; b[3] = 0x47;
         b[4] = 0x0D; b[5] = 0x0A; b[6] = 0x1A; b[7] = 0x0A;
+        return b;
+    }
+
+    private byte[] heicBytes(String brand) {
+        byte[] b = new byte[20];
+        // box size (placeholder)
+        b[0] = 0x00; b[1] = 0x00; b[2] = 0x00; b[3] = 0x18;
+        // ftyp
+        b[4] = 0x66; b[5] = 0x74; b[6] = 0x79; b[7] = 0x70;
+        // major brand (4 ASCII chars)
+        byte[] brandBytes = brand.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        b[8] = brandBytes[0]; b[9] = brandBytes[1]; b[10] = brandBytes[2]; b[11] = brandBytes[3];
         return b;
     }
 

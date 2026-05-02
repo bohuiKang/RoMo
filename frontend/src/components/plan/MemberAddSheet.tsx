@@ -303,6 +303,11 @@ export function MemberAddSheet({
           </button>
         </div>
 
+        {/* ── 비소유자 안내 문구 ── */}
+        {!isOwner && (
+          <p className="mb-4 text-[12px] text-[#9ca3af]">멤버 추가는 방장만 가능합니다.</p>
+        )}
+
         {/* ── 이름 입력 행 (소유자에게만 노출) ── */}
         {isOwner && (
           <div className="mb-5">

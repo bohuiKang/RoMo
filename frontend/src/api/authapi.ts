@@ -96,3 +96,10 @@ export function logout() {
     method: "POST",
   });
 }
+
+export function exchangeOAuthCode(code: string) {
+  return apiRequest<LoginResponse>("/api/auth/oauth/exchange", {
+    method: "POST",
+    body: { code },
+  });
+}

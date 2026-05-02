@@ -9,20 +9,38 @@ function OAuthCallbackContent() {
   const searchParams = useSearchParams();
 
   useEffect(() => {
-    const accessToken = searchParams.get("accessToken");
+    const loginCode = searchParams.get("loginCode");
     const error = searchParams.get("error");
-    const role = searchParams.get("role");
-    const needsOnboarding = searchParams.get("needsOnboarding") === "true";
 
-    if (accessToken) {
-      localStorage.setItem("accessToken", accessToken);
-      window.location.replace(
-        consumePostLoginRedirectPath() ?? getPostLoginPath(role, needsOnboarding),
-      );
+    if (error) {
+      window.location.replace(`/login?error=${encodeURIComponent(error)}`);
       return;
     }
 
-    window.location.replace(`/login${error ? `?error=${encodeURIComponent(error)}` : ""}`);
+    if (!loginCode) {
+      window.location.replace("/login");
+      return;
+    }
+
+    // URL에서 loginCode 제거 (보안 및 미관상 목적)
+    window.history.replaceState(null, "", window.location.pathname);
+
+    async function handleExchange() {
+      try {
+        const { exchangeOAuthCode } = await import("@/api/authapi");
+        const data = await exchangeOAuthCode(loginCode as string);
+        
+        localStorage.setItem("accessToken", data.accessToken);
+        
+        const redirectPath = consumePostLoginRedirectPath() ?? getPostLoginPath(data.role, data.needsOnboarding);
+        window.location.replace(redirectPath);
+      } catch (err) {
+        console.error("OAuth exchange failed", err);
+        window.location.replace("/login?error=" + encodeURIComponent("로그인 처리 중 오류가 발생했습니다."));
+      }
+    }
+
+    void handleExchange();
   }, [searchParams]);
 
   return (

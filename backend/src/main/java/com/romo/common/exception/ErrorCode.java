@@ -26,6 +26,7 @@ public enum ErrorCode {
 
     // User
     USER_NOT_FOUND(404, "사용자 정보를 찾을 수 없습니다."),
+    INVALID_OAUTH_LOGIN_CODE(400, "유효하지 않거나 만료된 OAuth 로그인 코드입니다."),
 
     // OCR
     OCR_ACCESS_DENIED(403, "OCR 결과에 접근할 권한이 없습니다."),

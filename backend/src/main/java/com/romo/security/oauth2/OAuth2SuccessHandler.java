@@ -28,11 +28,14 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
     private final JwtProvider jwtProvider;
     private final StringRedisTemplate redisTemplate;
     private final HttpCookieOAuth2AuthorizationRequestRepository httpCookieOAuth2AuthorizationRequestRepository;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
     @Value("${oauth2.redirect-uri:${frontend.url:http://localhost:5173}/oauth/callback}")
     private String oauth2RedirectUri;
 
-    private static final String RT_PREFIX = "rt:";
+    private static final java.security.SecureRandom SECURE_RANDOM = new java.security.SecureRandom();
+    private static final String LOGIN_CODE_PREFIX = "oauth:login-code:";
+    private static final long LOGIN_CODE_TTL = 3; // 3분
 
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
@@ -41,25 +44,36 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         CustomOAuth2User oAuth2User = (CustomOAuth2User) authentication.getPrincipal();
         User user = oAuth2User.getUser();
 
-        // JWT 생성
-        String accessToken = jwtProvider.createAccessToken(user.getEmail(), user.getRole().name());
-        String refreshToken = jwtProvider.createRefreshToken(user.getEmail());
+        // 1회용 로그인 코드 생성
+        byte[] bytes = new byte[32];
+        SECURE_RANDOM.nextBytes(bytes);
+        String loginCode = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
 
-        // Redis 저장 및 쿠키 설정
-        redisTemplate.opsForValue().set(
-                RT_PREFIX + user.getEmail(),
-                refreshToken,
-                jwtProvider.getRefreshExpiration(),
-                TimeUnit.MILLISECONDS);
+        // Redis에 저장할 페이로드 생성
+        com.romo.auth.dto.OAuthLoginCodePayload payload = com.romo.auth.dto.OAuthLoginCodePayload.builder()
+                .userId(user.getId())
+                .email(user.getEmail())
+                .role(user.getRole().name())
+                .needsOnboarding(!user.isOnboarded())
+                .build();
 
-        jwtProvider.setRefreshTokenCookie(response, refreshToken);
+        try {
+            String jsonPayload = objectMapper.writeValueAsString(payload);
+            redisTemplate.opsForValue().set(
+                    LOGIN_CODE_PREFIX + loginCode,
+                    jsonPayload,
+                    LOGIN_CODE_TTL,
+                    TimeUnit.MINUTES);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            log.error("Failed to serialize OAuth login code payload", e);
+            throw new IOException("Internal Server Error");
+        }
+
         httpCookieOAuth2AuthorizationRequestRepository.removeAuthorizationRequestCookies(request, response);
 
-        // 프론트 리다이렉트
+        // 프론트 리다이렉트 (accessToken 제거, loginCode 추가)
         String targetUrl = UriComponentsBuilder.fromUriString(oauth2RedirectUri)
-                .queryParam("accessToken", accessToken)
-                .queryParam("role", user.getRole().name())
-                .queryParam("needsOnboarding", oAuth2User.isNeedsOnboarding())
+                .queryParam("loginCode", loginCode)
                 .build().toUriString();
 
         getRedirectStrategy().sendRedirect(request, response, targetUrl);

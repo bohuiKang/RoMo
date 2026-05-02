@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   Copy,
@@ -24,6 +24,9 @@ export type PlanShareSheetProps = {
 };
 
 type CopyTarget = "plan" | "invite" | null;
+type PlanInvite = { planId: number; inviteUrl: string };
+type CopyState = { planId: number; target: CopyTarget } | null;
+type ErrorState = { planId: number; message: string } | null;
 
 async function copyText(text: string) {
   if (navigator.clipboard?.writeText) {
@@ -56,36 +59,57 @@ export function PlanShareSheet({
   isOwner = false,
   onClose,
 }: PlanShareSheetProps) {
-  const [inviteUrl, setInviteUrl] = useState("");
-  const [loadingInvite, setLoadingInvite] = useState(false);
-  const [copyTarget, setCopyTarget] = useState<CopyTarget>(null);
-  const [errorMessage, setErrorMessage] = useState("");
+  const [invite, setInvite] = useState<PlanInvite | null>(null);
+  const [loadingInvitePlanId, setLoadingInvitePlanId] = useState<number | null>(null);
+  const [copyState, setCopyState] = useState<CopyState>(null);
+  const [errorState, setErrorState] = useState<ErrorState>(null);
+  const prefetchingPlanIds = useRef(new Set<number>());
+  const copyResetTimeoutRef = useRef<number | null>(null);
 
   const planUrl = useMemo(() => `${getOrigin()}/plans/${planId}`, [planId]);
+  const inviteUrl = invite?.planId === planId ? invite.inviteUrl : "";
+  const loadingInvite = loadingInvitePlanId === planId;
+  const copyTarget = copyState?.planId === planId ? copyState.target : null;
+  const errorMessage = errorState?.planId === planId ? errorState.message : "";
 
   useEffect(() => {
-    setInviteUrl("");
-    setErrorMessage("");
-    setCopyTarget(null);
-  }, [planId]);
-
-  useEffect(() => {
-    if (!open || inviteUrl || !Number.isFinite(planId) || planId <= 0) return;
+    if (
+      !open ||
+      inviteUrl ||
+      !Number.isFinite(planId) ||
+      planId <= 0 ||
+      prefetchingPlanIds.current.has(planId)
+    ) {
+      return;
+    }
 
     let cancelled = false;
-    setLoadingInvite(true);
+    prefetchingPlanIds.current.add(planId);
+    // effect 본문에서 동기 setState를 호출하지 않도록 다음 microtask에서 로딩 상태를 켠다.
+    void Promise.resolve().then(() => {
+      if (!cancelled) {
+        setLoadingInvitePlanId(planId);
+      }
+    });
     createInviteLink(planId)
-      .then((response) => { if (!cancelled) setInviteUrl(response.inviteUrl); })
+      .then((response) => { if (!cancelled) setInvite({ planId, inviteUrl: response.inviteUrl }); })
       .catch(() =>
         createInviteLink(planId)
-          .then((response) => { if (!cancelled) setInviteUrl(response.inviteUrl); })
+          .then((response) => { if (!cancelled) setInvite({ planId, inviteUrl: response.inviteUrl }); })
           .catch((error) => {
-            if (!cancelled) setErrorMessage(
+            if (!cancelled) setErrorState({ planId, message:
               error instanceof Error ? error.message : "초대 링크를 가져오지 못했습니다.",
-            );
+            });
           }),
       )
-      .finally(() => { if (!cancelled) setLoadingInvite(false); });
+      .finally(() => {
+        prefetchingPlanIds.current.delete(planId);
+        if (!cancelled) {
+          setLoadingInvitePlanId((currentPlanId) =>
+            currentPlanId === planId ? null : currentPlanId,
+          );
+        }
+      });
 
     return () => { cancelled = true; };
   }, [open, planId, inviteUrl]);
@@ -97,18 +121,36 @@ export function PlanShareSheet({
   }
 
   async function markCopied(target: CopyTarget) {
-    setCopyTarget(target);
-    window.setTimeout(() => setCopyTarget(null), 1600);
+    setCopyState({ planId, target });
+    // 복사 완료 표시 타이머가 여러 번 쌓이거나 언마운트 이후 실행되지 않도록 관리한다.
+    if (copyResetTimeoutRef.current) {
+      window.clearTimeout(copyResetTimeoutRef.current);
+    }
+    copyResetTimeoutRef.current = window.setTimeout(() => {
+      setCopyState((prev) =>
+        prev?.planId === planId && prev.target === target ? null : prev,
+      );
+      copyResetTimeoutRef.current = null;
+    }, 1600);
   }
 
+  useEffect(() => {
+    // 시트가 사라질 때 예약된 복사 상태 초기화를 취소한다.
+    return () => {
+      if (copyResetTimeoutRef.current) {
+        window.clearTimeout(copyResetTimeoutRef.current);
+      }
+    };
+  }, []);
+
   async function handleCopyPlanLink() {
-    setErrorMessage("");
+    setErrorState(null);
     await copyText(planUrl);
     await markCopied("plan");
   }
 
   async function handleSharePlanLink() {
-    setErrorMessage("");
+    setErrorState(null);
 
     if (navigator.share) {
       try {
@@ -135,36 +177,36 @@ export function PlanShareSheet({
       return inviteUrl;
     }
 
-    setLoadingInvite(true);
+    setLoadingInvitePlanId(planId);
     try {
       const response = forceReissue
         ? await reissueInviteLink(planId)
         : await createInviteLink(planId);
-      setInviteUrl(response.inviteUrl);
+      setInvite({ planId, inviteUrl: response.inviteUrl });
       return response.inviteUrl;
     } finally {
-      setLoadingInvite(false);
+      setLoadingInvitePlanId(null);
     }
   }
 
   async function handleCopyInviteLink(forceReissue = false) {
-    setErrorMessage("");
+    setErrorState(null);
 
     try {
       const url = await getInviteUrl(forceReissue);
       await copyText(url);
       await markCopied("invite");
     } catch (error) {
-      setErrorMessage(
+      setErrorState({ planId, message:
         error instanceof Error
           ? error.message
           : "초대 링크를 가져오지 못했습니다.",
-      );
+      });
     }
   }
 
   async function handleShareInviteLink() {
-    setErrorMessage("");
+    setErrorState(null);
 
     try {
       const url = await getInviteUrl(false);
@@ -185,9 +227,9 @@ export function PlanShareSheet({
       await copyText(url);
       await markCopied("invite");
     } catch (error) {
-      setErrorMessage(
+      setErrorState({ planId, message:
         error instanceof Error ? error.message : "초대 링크를 가져오지 못했습니다.",
-      );
+      });
     }
   }
 

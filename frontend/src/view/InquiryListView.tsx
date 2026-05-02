@@ -35,7 +35,7 @@ export function InquiryListView() {
       const detail = await import("@/api/inquiryapi").then(m => m.getInquiryDetail(id));
       setSelectedInquiry(detail);
     } catch (error) {
-      logger.error("문의 상세 조회 실패", error, { inquiryId });
+      logger.error("문의 상세 조회 실패", error, { inquiryId: id });
       alert("상세 정보를 불러오는 데 실패했습니다.");
     } finally {
       setIsDetailLoading(false);

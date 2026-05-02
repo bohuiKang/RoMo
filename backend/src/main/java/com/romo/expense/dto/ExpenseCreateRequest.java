@@ -91,4 +91,7 @@ public class ExpenseCreateRequest {
 
     @Schema(description = "OCR 분석 작업 ID (선택)", example = "ocr_2cdbe03e")
     private String ocrJobId;
+
+    @Schema(description = "메모 (선택, 최대 200자)")
+    private String memo;
 }

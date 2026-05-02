@@ -1036,7 +1036,7 @@ export function ExpenseCreateView() {
 
     try {
       setIsSubmitting(true);
-      const finalForm = { ...form, category: (form.category || "OTHER") as ExpenseCategory };
+      const finalForm = { ...form, category: (form.category || "OTHER") as ExpenseCategory, memo: memo.trim() || undefined };
       const requestBody = toExpenseCreateRequest(finalForm);
       const response = await createExpense(requestBody);
       console.log("ExpenseCreateResponse", response);
@@ -1512,7 +1512,7 @@ export function ExpenseCreateView() {
             <input
               value={memo}
               placeholder="메모를 입력하세요"
-              maxLength={100}
+              maxLength={200}
               onChange={(event) => setMemo(event.target.value)}
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
             />

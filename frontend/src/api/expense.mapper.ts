@@ -32,10 +32,6 @@ function validateExpenseForm(form: ExpenseFormState) {
     throw new Error("지출 제목을 입력해주세요.");
   }
 
-  if (!form.category) {
-    throw new Error("카테고리를 선택해주세요.");
-  }
-
   const totalAmount = parseAmountInput(form.totalAmount);
   if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
     throw new Error("총 금액은 0보다 크게 입력해주세요.");
@@ -134,6 +130,9 @@ function validateExpenseForm(form: ExpenseFormState) {
 export function toExpenseCreateRequest(
   form: ExpenseFormState,
 ): ExpenseCreateRequest {
+  if (!form.category) {
+    throw new Error("카테고리를 선택해주세요.");
+  }
   validateExpenseForm(form);
   const requestForm = normalizeDiscountDistributionForSave(form);
 
@@ -172,6 +171,7 @@ export function toExpenseCreateRequest(
       participants: mapItemParticipants(item),
     })),
     ocrJobId: requestForm.ocrJobId,
+    memo: requestForm.memo?.trim() || undefined,
   };
 }
 
@@ -193,7 +193,7 @@ export function toExpenseUpdateRequest(
   return {
     version,
     title: requestForm.title.trim(),
-    category: requestForm.category as ExpenseUpdateRequest["category"],
+    category: (requestForm.category || "OTHER") as ExpenseUpdateRequest["category"],
     totalAmount: parseAmountInput(requestForm.totalAmount),
     totalDiscountAmount: requestForm.totalDiscountAmount,
     discountDistributionType: requestForm.discountDistributionType,
@@ -214,6 +214,7 @@ export function toExpenseUpdateRequest(
       participants: mapItemParticipants(item),
     })),
     ocrJobId: requestForm.ocrJobId,
+    memo: requestForm.memo?.trim() || undefined,
   };
 }
 

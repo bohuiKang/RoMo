@@ -80,6 +80,9 @@ public class Expense {
     @Column(name = "is_settled", nullable = false)
     private boolean isSettled;
 
+    @Column(name = "memo", length = 200)
+    private String memo;
+
     @Column(name = "location_name", length = 255)
     private String locationName;
 
@@ -156,7 +159,8 @@ public class Expense {
             String receiptUrl,
             String locationName,
             BigDecimal latitude,
-            BigDecimal longitude
+            BigDecimal longitude,
+            String memo
     ) {
         this.title = title;
         this.category = category;
@@ -170,6 +174,7 @@ public class Expense {
         this.locationName = locationName;
         this.latitude = latitude;
         this.longitude = longitude;
+        this.memo = memo;
         this.amountInKrw = calculateKrwAmount();
         this.updatedAt = LocalDateTime.now();
     }

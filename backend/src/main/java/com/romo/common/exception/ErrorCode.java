@@ -63,6 +63,8 @@ public enum ErrorCode {
 
     // Auth
     UNAUTHORIZED(401, "로그인이 필요한 서비스입니다."),
+    INVALID_LOGIN_CREDENTIALS(401, "이메일 또는 비밀번호가 올바르지 않습니다."),
+    RATE_LIMIT_EXCEEDED(429, "요청이 너무 많습니다. 잠시 후 다시 시도해주세요."),
 
     // Inquiry
     INQUIRY_NOT_FOUND(404, "해당 문의를 찾을 수 없습니다."),

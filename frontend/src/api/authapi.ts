@@ -50,7 +50,7 @@ export function login(request: LoginRequest) {
 }
 
 export function checkEmailExists(email: string) {
-  return apiRequest<string>(`/api/auth/check-email?email=${encodeURIComponent(email)}`);
+  return apiRequest<{ registered: boolean }>(`/api/auth/check-email?email=${encodeURIComponent(email)}`);
 }
 
 export function findPassword(request: FindPasswordRequest) {

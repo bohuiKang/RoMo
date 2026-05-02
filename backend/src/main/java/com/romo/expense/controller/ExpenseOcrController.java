@@ -46,6 +46,18 @@ public class ExpenseOcrController {
     private final OcrResultQueryService ocrResultQueryService;
     private final ReceiptStorageService receiptStorageService;
     private final SecurityUtil securityUtil;
+    private final com.romo.common.ratelimit.RateLimitService rateLimitService;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.trust-forwarded-header:false}")
+    private boolean trustForwardedHeader;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.trusted-proxies:127.0.0.1,0:0:0:0:0:0:0:1}")
+    private java.util.List<String> trustedProxies;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.ocr-scan.limit:10}")
+    private int ocrScanLimit;
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.ocr-scan.window-seconds:600}")
+    private int ocrScanWindow;
 
     @Operation(
             summary = "Request receipt OCR scan",
@@ -54,9 +66,13 @@ public class ExpenseOcrController {
     @PostMapping("/scan")
     public ResponseEntity<ApiResponse<Map<String, String>>> scanReceipt(
             @RequestParam("s3Key") String s3Key,
-            Authentication authentication
+            Authentication authentication,
+            jakarta.servlet.http.HttpServletRequest httpRequest
     ) {
         Long userId = getRequiredUserId(authentication);
+
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("ocr-scan", httpRequest, userId.toString(), trustForwardedHeader, trustedProxies);
+        rateLimitService.checkRateLimit(key, ocrScanLimit, ocrScanWindow);
 
         if (!receiptStorageService.isUserOwnedTempKey(s3Key, userId)) {
             throw new CustomException(ErrorCode.OCR_S3_KEY_FORBIDDEN);

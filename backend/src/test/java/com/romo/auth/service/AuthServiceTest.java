@@ -161,4 +161,32 @@ class AuthServiceTest {
                 .isInstanceOf(CustomException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_OAUTH_LOGIN_CODE);
     }
+
+    @Test
+    @DisplayName("로그인 실패 - 존재하지 않는 이메일 시 INVALID_LOGIN_CREDENTIALS 발생")
+    void login_Fail_EmailNotFound() {
+        // given
+        com.romo.auth.dto.LoginRequest request = new com.romo.auth.dto.LoginRequest("missing@test.com", "password");
+        when(userRepository.findByEmail(anyString())).thenReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() -> authService.login(request))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_LOGIN_CREDENTIALS);
+    }
+
+    @Test
+    @DisplayName("로그인 실패 - 비밀번호 불일치 시 INVALID_LOGIN_CREDENTIALS 발생")
+    void login_Fail_PasswordMismatch() {
+        // given
+        com.romo.auth.dto.LoginRequest request = new com.romo.auth.dto.LoginRequest("user@test.com", "wrong-password");
+        User user = User.builder().email("user@test.com").password("encoded").build();
+        when(userRepository.findByEmail(anyString())).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(anyString(), anyString())).thenReturn(false);
+
+        // when & then
+        assertThatThrownBy(() -> authService.login(request))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_LOGIN_CREDENTIALS);
+    }
 }

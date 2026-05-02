@@ -62,12 +62,12 @@ export function LoginHelpView() {
     setIsLoading(true);
 
     try {
-      const provider = await checkEmailExists(trimmedEmail);
-      setSuccessMessage(
-        provider === "LOCAL"
-          ? "가입된 일반 계정입니다. 이메일과 비밀번호로 로그인해주세요."
-          : `${provider} 계정으로 가입되어 있습니다.`,
-      );
+      const result = await checkEmailExists(trimmedEmail);
+      if (result.registered) {
+        setSuccessMessage("가입된 계정입니다. 이메일과 비밀번호 또는 소셜 로그인으로 로그인해 보세요.");
+      } else {
+        setErrorMessage("가입 이력을 확인할 수 없는 이메일입니다.");
+      }
     } catch (error) {
       setErrorMessage(
         error instanceof Error

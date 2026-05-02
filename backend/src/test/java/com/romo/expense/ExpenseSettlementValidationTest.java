@@ -37,6 +37,9 @@ class ExpenseSettlementValidationTest {
     @MockBean
     private SecurityUtil securityUtil;
 
+    @MockBean
+    private com.romo.common.ratelimit.RateLimitService rateLimitService;
+
     @Test
     @WithMockUser
     @DisplayName("FINAL 정산 취소 시 expenseDates가 비어있어도 Controller validation을 통과해야 함")

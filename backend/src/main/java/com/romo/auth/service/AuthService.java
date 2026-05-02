@@ -94,18 +94,15 @@ public class AuthService {
      */
     public void checkEmailDuplicate(String email) {
         if(userRepository.existsByEmail(email)) {
-            throw new IllegalArgumentException("이미 가입된 이메일입니다.");
+            throw new com.romo.common.exception.CustomException(com.romo.common.exception.ErrorCode.INVALID_INPUT_VALUE); // 또는 중복 전용 에러코드 필요시 추가
         }
     }
 
     /**
-     * [이메일 존재 여부 및 가입 경로 확인]
+     * [이메일 가입 여부 확인]
      */
-    public String getEmailProvider(String email) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("가입되지 않은 이메일입니다."));
-        // provider가 null이면 LOCAL로 반환
-        return user.getProvider() != null ? user.getProvider().name() : User.SocialProvider.LOCAL.name();
+    public boolean isEmailRegistered(String email) {
+        return userRepository.existsByEmail(email);
     }
 
     /**
@@ -148,10 +145,14 @@ public class AuthService {
      */
     public AuthTokenResult login(LoginRequest request) {
         User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new IllegalArgumentException("가입되지 않은 이메일입니다."));
+                .orElseThrow(() -> {
+                    log.warn("[Login Failed] User not found: {}", request.getEmail());
+                    return new com.romo.common.exception.CustomException(com.romo.common.exception.ErrorCode.INVALID_LOGIN_CREDENTIALS);
+                });
         
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new IllegalArgumentException("비밀번호가 일치하지 않습니다.");
+            log.warn("[Login Failed] Password mismatch: {}", request.getEmail());
+            throw new com.romo.common.exception.CustomException(com.romo.common.exception.ErrorCode.INVALID_LOGIN_CREDENTIALS);
         }
 
         String accessToken = jwtProvider.createAccessToken(user.getEmail(), user.getRole().name());

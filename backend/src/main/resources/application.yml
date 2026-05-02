@@ -133,6 +133,38 @@ romo:
       - https://zeromemo.site
       - http://localhost:3000
       - http://127.0.0.1:3000
+  rate-limit:
+    trust-forwarded-header: false
+    trusted-proxies:
+      - 127.0.0.1
+      - 0:0:0:0:0:0:0:1
+    login:
+      limit: 5
+      window-seconds: 300
+    email-send:
+      limit: 3
+      window-seconds: 300
+    email-verify:
+      limit: 5
+      window-seconds: 300
+    find-password:
+      limit: 3
+      window-seconds: 600
+    email-check:
+      limit: 10
+      window-seconds: 60
+    refresh:
+      limit: 20
+      window-seconds: 60
+    ocr-scan:
+      limit: 10
+      window-seconds: 600
+    receipt-upload:
+      limit: 20
+      window-seconds: 600
+    inquiry:
+      limit: 3
+      window-seconds: 600
 management:
   endpoints:
     web:

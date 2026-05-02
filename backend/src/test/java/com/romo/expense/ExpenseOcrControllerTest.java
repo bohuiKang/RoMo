@@ -51,6 +51,9 @@ class ExpenseOcrControllerTest {
     @MockBean
     private SecurityUtil securityUtil;
 
+    @MockBean
+    private com.romo.common.ratelimit.RateLimitService rateLimitService;
+
     @Test
     @WithMockUser
     @DisplayName("타인의 S3 키로 OCR 요청 시 403 OCR_S3_KEY_FORBIDDEN 반환")

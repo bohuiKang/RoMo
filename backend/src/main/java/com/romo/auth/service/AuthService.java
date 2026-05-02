@@ -81,7 +81,7 @@ public class AuthService {
                     .username(null)
                     .email(payload.getEmail())
                     .role(payload.getRole())
-                    .expiresIn(refreshExpiration)
+                    .expiresIn(jwtProvider.getAccessExpiration())
                     .needsOnboarding(payload.isNeedsOnboarding())
                     .userId(payload.getUserId())
                     .build();
@@ -173,7 +173,7 @@ public class AuthService {
                 .username(user.getUsername())
                 .email(user.getEmail())
                 .role(user.getRole().name())
-                .expiresIn(refreshExpiration)
+                .expiresIn(jwtProvider.getAccessExpiration())
                 .needsOnboarding(!user.isOnboarded())
                 .userId(user.getId())
                 .build();
@@ -221,7 +221,7 @@ public class AuthService {
                 .username(user.getUsername())
                 .email(user.getEmail())
                 .role(user.getRole().name())
-                .expiresIn(refreshExpiration)
+                .expiresIn(jwtProvider.getAccessExpiration())
                 .userId(user.getId())
                 .build();
     }

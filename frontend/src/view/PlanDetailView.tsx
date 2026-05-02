@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { DollarSign, Menu, Plus, Share2, TrendingUp, UserRoundPlus } from "lucide-react";
+import { DollarSign, Menu, Plus, Share2, TrendingUp, UserRound, UserRoundPlus } from "lucide-react";
 
 import {
   getPersonalBudget,
@@ -751,10 +751,11 @@ export function PlanDetailView() {
                     onClick={() => setMemberSheetOpen(true)}
                     className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-background bg-[#e5e7eb] transition hover:bg-[#d1d5db]"
                   >
-                    <UserRoundPlus
-                      className="size-5 text-[#6a7282]"
-                      strokeWidth={1.8}
-                    />
+                    {isCurrentUserOwner ? (
+                      <UserRoundPlus className="size-5 text-[#6a7282]" strokeWidth={1.8} />
+                    ) : (
+                      <UserRound className="size-5 text-[#6a7282]" strokeWidth={1.8} />
+                    )}
                   </button>
                   )}
                 </div>
@@ -798,7 +799,7 @@ export function PlanDetailView() {
                     )}
                   >
                     <TrendingUp className="size-3.5" strokeWidth={2} />
-                    통계/요약
+                    요약
                   </button>
                 </div>
 
@@ -850,6 +851,8 @@ export function PlanDetailView() {
         open={memberSheetOpen}
         onClose={() => setMemberSheetOpen(false)}
         isOwner={isCurrentUserOwner}
+        planId={planId}
+        inviteToken={data?.plan?.inviteToken}
         initialMembers={(data?.members ?? []).map((member) => ({
           id: member.id,
           fullName: member.fullName ?? member.name,

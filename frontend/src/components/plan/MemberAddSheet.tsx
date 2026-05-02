@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useRef, useEffect, type KeyboardEvent } from "react";
-import { X, Pencil, Check, Loader2 } from "lucide-react";
+import { X, Pencil, Check, Loader2, Copy, RefreshCw } from "lucide-react";
+import { reissueInviteLink } from "@/api/memberapi";
 import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { cn } from "@/lib/utils/cn";
@@ -53,6 +54,10 @@ export type MemberAddSheetProps = {
 
   /** 플랜 소유자 여부. true일 때만 멤버 추가/수정/삭제 UI가 활성화됩니다. */
   isOwner?: boolean;
+  /** 초대 링크용 토큰. 전달 시 하단에 참여 링크 섹션이 표시됩니다. */
+  inviteToken?: string | null;
+  /** 링크 재발급 API 호출에 필요한 플랜 ID. isOwner가 true일 때만 사용됩니다. */
+  planId?: number;
 };
 
 // ─── 상수 ─────────────────────────────────────────────────────────────────────
@@ -78,6 +83,8 @@ export function MemberAddSheet({
   onRemove,
   onEdit,
   isOwner = false,
+  inviteToken,
+  planId,
 }: MemberAddSheetProps) {
   // ── 로컬 UI 상태 ────────────────────────────────────────────────────────────
   const [members, setMembers] = useState<SheetMember[]>(initialMembers);
@@ -96,6 +103,60 @@ export function MemberAddSheet({
   const deleteTarget = members.find((m) => m.id === deleteTargetId) ?? null;
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const [isCopied, setIsCopied] = useState(false);
+  const [loadingRefresh, setLoadingRefresh] = useState(false);
+  const [linkError, setLinkError] = useState("");
+  const [inviteUrl, setInviteUrl] = useState<string | null>(
+    inviteToken
+      ? `${typeof window !== "undefined" ? window.location.origin : ""}/invite/${inviteToken}`
+      : null,
+  );
+
+  useEffect(() => {
+    setInviteUrl(
+      inviteToken
+        ? `${typeof window !== "undefined" ? window.location.origin : ""}/invite/${inviteToken}`
+        : null,
+    );
+  }, [inviteToken]);
+
+  async function handleCopyLink() {
+    if (!inviteUrl) return;
+    setLinkError("");
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(inviteUrl);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = inviteUrl;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      }
+      setIsCopied(true);
+      setTimeout(() => setIsCopied(false), 2000);
+    } catch {
+      setLinkError("링크 복사에 실패했습니다.");
+    }
+  }
+
+  async function handleRefreshLink() {
+    if (!planId || loadingRefresh) return;
+    setLinkError("");
+    setLoadingRefresh(true);
+    try {
+      const result = await reissueInviteLink(planId);
+      setInviteUrl(result.inviteUrl);
+    } catch {
+      setLinkError("링크 재발급에 실패했습니다.");
+    } finally {
+      setLoadingRefresh(false);
+    }
+  }
 
   // ── 시트 열릴 때 포커스 & initialMembers 동기화 ─────────────────────────────
   useEffect(() => {
@@ -303,6 +364,11 @@ export function MemberAddSheet({
           </button>
         </div>
 
+        {/* ── 비소유자 안내 문구 ── */}
+        {!isOwner && (
+          <p className="mb-4 text-[12px] text-[#9ca3af]">멤버 추가는 방장만 가능합니다.</p>
+        )}
+
         {/* ── 이름 입력 행 (소유자에게만 노출) ── */}
         {isOwner && (
           <div className="mb-5">
@@ -440,6 +506,49 @@ export function MemberAddSheet({
               })}
             </ul>
           </div>
+        )}
+
+        {/* ── 참여 링크 ── */}
+        {inviteUrl && (
+          <div className="mt-5 border-t border-[#f3f4f6] pt-5">
+            <p className="mb-2 text-[14px] font-bold text-[#101828]">참여 링크 공유하기</p>
+            <div className="flex items-center gap-2 overflow-hidden rounded-xl border border-[#f3f4f6] bg-[#f9fafb] p-2 pr-1">
+              <span className="flex-1 truncate pl-2 text-[13px] text-[#364153]">{inviteUrl}</span>
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                disabled={loadingRefresh}
+                className={cn(
+                  "flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-bold transition-all active:scale-95 disabled:opacity-50",
+                  isCopied ? "bg-[#34c759] text-white" : "border border-[#f3f4f6] bg-white text-[#101828] shadow-sm",
+                )}
+              >
+                {isCopied ? (
+                  <><Check className="size-4" />복사됨</>
+                ) : (
+                  <><Copy className="size-4" />복사</>
+                )}
+              </button>
+              {isOwner && planId != null && (
+                <button
+                  type="button"
+                  onClick={handleRefreshLink}
+                  disabled={loadingRefresh}
+                  aria-label="참여 링크 새로 만들기"
+                  title="참여 링크 새로 만들기"
+                  className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-[#f3f4f6] bg-white text-[#364153] shadow-sm transition hover:bg-[#f9fafb] disabled:opacity-50"
+                >
+                  <RefreshCw className={cn("size-4", loadingRefresh && "animate-spin")} strokeWidth={2} />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {linkError && (
+          <p className="mt-3 rounded-[12px] bg-[#fff1f2] px-4 py-3 text-[13px] leading-5 text-[#be123c]">
+            {linkError}
+          </p>
         )}
       </div>
 

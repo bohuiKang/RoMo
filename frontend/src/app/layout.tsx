@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Script from "next/script";
+import { GoogleAnalytics } from "@next/third-parties/google";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import "./globals.css";
 
@@ -13,25 +13,14 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const gaId = process.env.NEXT_PUBLIC_GA_ID;
   return (
     <html lang="ko" className="h-full antialiased">
-      <head>
-        {/* Google Analytics (GA4) - 소유권 확인을 위해 순수 script 태그로 삽입 */}
-        <script async src="https://www.googletagmanager.com/gtag/js?id=G-25X4S9XWK9"></script>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              window.dataLayer = window.dataLayer || [];
-              function gtag(){dataLayer.push(arguments);}
-              gtag('js', new Date());
-              gtag('config', 'G-25X4S9XWK9');
-            `,
-          }}
-        />
-      </head>
       <body className="min-h-dvh">
         <AuthProvider>{children}</AuthProvider>
       </body>
+
+      {gaId ? <GoogleAnalytics gaId={gaId} /> : null}
     </html>
   );
 }

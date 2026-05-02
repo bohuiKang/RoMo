@@ -136,6 +136,34 @@ export function PlanShareSheet({
     }
   }
 
+  async function handleShareInviteLink() {
+    setErrorMessage("");
+
+    try {
+      const url = await getInviteUrl(false);
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: planTitle ?? "RoMo 플랜",
+            text: planTitle ? `${planTitle}에 참여해보세요.` : "RoMo 플랜에 참여해보세요.",
+            url,
+          });
+          return;
+        } catch {
+          return;
+        }
+      }
+
+      await copyText(url);
+      await markCopied("invite");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "초대 링크를 가져오지 못했습니다.",
+      );
+    }
+  }
+
   return (
     <>
       <div
@@ -251,7 +279,17 @@ export function PlanShareSheet({
                 ) : (
                   <Copy className="size-4" strokeWidth={2} />
                 )}
-                {copyTarget === "invite" ? "복사됨" : "초대 링크 복사"}
+                {copyTarget === "invite" ? "복사됨" : "복사"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleShareInviteLink}
+                disabled={loadingInvite}
+                className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-[12px] bg-[#55d2c3] text-[14px] font-medium text-white transition hover:brightness-95 disabled:opacity-60"
+              >
+                <Share2 className="size-4" strokeWidth={2} />
+                공유
               </button>
 
               {isOwner && (

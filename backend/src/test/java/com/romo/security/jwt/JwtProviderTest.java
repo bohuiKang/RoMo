@@ -96,4 +96,53 @@ class JwtProviderTest {
         // when & then
         org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> jwtProvider.validateCookieSettings());
     }
+ 
+    @Test
+    @DisplayName("jwt.cookie.same-site가 null이거나 빈 값이면 예외가 발생한다")
+    void validateCookieSettings_ShouldThrowException_WhenInvalidValue() {
+        // null
+        ReflectionTestUtils.setField(jwtProvider, "cookieSameSite", null);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jwtProvider.validateCookieSettings())
+                .isInstanceOf(IllegalStateException.class);
+ 
+        // blank
+        ReflectionTestUtils.setField(jwtProvider, "cookieSameSite", " ");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jwtProvider.validateCookieSettings())
+                .isInstanceOf(IllegalStateException.class);
+ 
+        // invalid string
+        ReflectionTestUtils.setField(jwtProvider, "cookieSameSite", "invalid");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jwtProvider.validateCookieSettings())
+                .isInstanceOf(IllegalStateException.class);
+    }
+ 
+    @Test
+    @DisplayName("SameSite 값이 소문자이거나 공백이 포함되어도 정규화되어 정상 동작한다")
+    void validateCookieSettings_ShouldNormalizeValue() {
+        // given
+        ReflectionTestUtils.setField(jwtProvider, "cookieSameSite", " lax ");
+        
+        // when
+        jwtProvider.validateCookieSettings();
+ 
+        // then
+        Object normalizedValue = ReflectionTestUtils.getField(jwtProvider, "cookieSameSite");
+        assertThat(normalizedValue).isEqualTo("Lax");
+    }
+ 
+    @Test
+    @DisplayName("여러 쿠키를 연속으로 추가할 때 Set-Cookie 헤더가 복수로 유지된다")
+    void multipleCookies_ShouldMaintainMultipleSetCookieHeaders() {
+        // given
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        
+        // when
+        jwtProvider.setRefreshTokenCookie(response, "token1");
+        org.springframework.http.ResponseCookie otherCookie = org.springframework.http.ResponseCookie.from("other", "value").build();
+        response.addHeader(HttpHeaders.SET_COOKIE, otherCookie.toString());
+ 
+        // then
+        java.util.Collection<String> headers = response.getHeaders(HttpHeaders.SET_COOKIE);
+        assertThat(headers).hasSize(2);
+    }
 }

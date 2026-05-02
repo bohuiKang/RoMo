@@ -45,10 +45,25 @@ public class JwtProvider {
     }
  
     @PostConstruct
-    public void validateCookieSettings() {
-        if ("None".equalsIgnoreCase(cookieSameSite != null ? cookieSameSite.trim() : null) && !cookieSecure) {
+    void validateCookieSettings() {
+        this.cookieSameSite = normalizeSameSite(cookieSameSite);
+
+        if ("None".equals(cookieSameSite) && !cookieSecure) {
             throw new IllegalStateException("SameSite=None requires Secure=true for refresh token cookie.");
         }
+    }
+
+    private String normalizeSameSite(String sameSite) {
+        if (sameSite == null || sameSite.trim().isBlank()) {
+            throw new IllegalStateException("jwt.cookie.same-site must be one of Strict, Lax, None.");
+        }
+
+        return switch (sameSite.trim().toLowerCase()) {
+            case "strict" -> "Strict";
+            case "lax" -> "Lax";
+            case "none" -> "None";
+            default -> throw new IllegalStateException("jwt.cookie.same-site must be one of Strict, Lax, None.");
+        };
     }
 
     /**

@@ -133,21 +133,6 @@ export function ReceiptOcrReviewDialog({
     };
   }, [open, draft, categoryValue]);
 
-  useEffect(() => {
-    if (!open) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open, onClose]);
-
   const normalizedItems = useMemo(() => editableDraft?.items ?? [], [editableDraft?.items]);
   const parsedTotalAmount = parseAmountInput(editableDraft?.totalAmount ?? "");
   const canConfirm = Boolean(draft && editableDraft) && parsedTotalAmount > 0;
@@ -189,7 +174,6 @@ export function ReceiptOcrReviewDialog({
           "fixed inset-0 z-[90] bg-black/50 transition-opacity duration-200",
           open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
         )}
-        onClick={onClose}
       />
 
       <section

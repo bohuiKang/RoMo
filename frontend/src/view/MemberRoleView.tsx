@@ -10,6 +10,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { logger } from "@/lib/logger";
 import { useAuthStore } from "@/stores/auth.store";
 import type { PlanDetailResponse, PlanMemberResponse } from "@/types/plan";
 import { cn } from "@/lib/utils/cn";
@@ -147,7 +148,11 @@ export function MemberRoleView() {
       await transferPlanOwner(planId, selectedMember.userId);
       alert("팀장 권한이 성공적으로 위임되었습니다.");
     } catch (error) {
-      console.error("[Owner Transfer Error]", error);
+      logger.error("팀장 권한 위임 실패", error, {
+        planId,
+        memberId: selectedMember.memberId,
+        userId: selectedMember.userId,
+      });
       alert("권한 위임 중 오류가 발생했습니다.");
       setViewState((prev) => ({ ...prev, members: previousMembers }));
     }
@@ -170,7 +175,10 @@ export function MemberRoleView() {
       await updatePlanPublicEditAllowed(planId, newValue);
 
     } catch (error) {
-      console.error(error);
+      logger.error("공동 수정 설정 변경 실패", error, {
+        planId,
+        isPublicEditAllowed: newValue,
+      });
       alert("설정 변경 중 오류가 발생했습니다.");
       // 롤백
       setViewState(prev => ({

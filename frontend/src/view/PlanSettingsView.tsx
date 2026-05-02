@@ -9,6 +9,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { PlanBasicInfoForm } from "@/components/plan/create/PlanBasicInfoForm";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { logger } from "@/lib/logger";
 import { compressImageWithFallback, validateImageFile } from "@/lib/utils/imageUtils";
 
 export function PlanSettingsView() {
@@ -57,7 +58,8 @@ export function PlanSettingsView() {
           publicEditAllowed: plan.publicEditAllowed,
         });
       })
-      .catch(() => {
+      .catch((error) => {
+        logger.error("플랜 설정 조회 실패", error, { planId });
         setLoadError("설정 정보를 불러오지 못했습니다.");
       })
       .finally(() => {
@@ -127,7 +129,8 @@ export function PlanSettingsView() {
     try {
       await deletePlan(planId);
       router.push("/plans");
-    } catch {
+    } catch (error) {
+      logger.error("플랜 삭제 실패", error, { planId });
       setDeleteConfirmOpen(false);
     }
   }

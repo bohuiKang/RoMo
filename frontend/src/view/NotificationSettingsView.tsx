@@ -6,6 +6,7 @@ import { ChevronLeft, Bell, CalendarPlus, UserPlus, CircleDollarSign, CheckCircl
 
 import { AppShell } from "@/components/layout/AppShell";
 import { getNotificationSettings, updateNotificationSettings, type NotificationSettings } from "@/api/notificationapi";
+import { logger } from "@/lib/logger";
 import { cn } from "@/lib/utils/cn";
 
 export function NotificationSettingsView() {
@@ -19,7 +20,7 @@ export function NotificationSettingsView() {
         const data = await getNotificationSettings();
         setSettings(data);
       } catch (error) {
-        console.error("Failed to fetch settings:", error);
+        logger.error("알림 설정 조회 실패", error);
       } finally {
         setIsLoading(false);
       }
@@ -36,7 +37,7 @@ export function NotificationSettingsView() {
     try {
       await updateNotificationSettings(newSettings);
     } catch (error) {
-      console.error("Failed to update settings:", error);
+      logger.error("알림 설정 변경 실패", error);
       setSettings(settings); // Rollback on error
       alert("설정 변경에 실패했습니다.");
     }

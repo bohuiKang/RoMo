@@ -2,6 +2,7 @@
 import { apiRequest } from "@/api/client";
 import { getPlanMembers as getPlanMembersById } from "@/api/memberapi";
 import { toPlanCardModel } from "@/api/plan.mapper";
+import { logger } from "@/lib/logger";
 import type {
   PlanDetailResponse,
   PlanSummaryResponse,
@@ -94,10 +95,9 @@ export async function getPlanCards(userId?: number | null): Promise<PlanCardMode
       ]);
 
       if (membersResult.status === "rejected") {
-        console.error(
-          `[plans] 플랜 멤버 목록 조회 실패: planId=${plan.planId}`,
-          membersResult.reason,
-        );
+        logger.warn("플랜 카드 멤버 목록 조회 실패", membersResult.reason, {
+          planId: plan.planId,
+        });
       }
 
       const members = membersResult.status === "fulfilled" ? membersResult.value : [];
@@ -115,10 +115,9 @@ export async function getPlanCards(userId?: number | null): Promise<PlanCardMode
           0,
         );
       } else if (expensesResult.status === "rejected") {
-        console.error(
-          `[plans] 플랜 지출 목록 조회 실패: planId=${plan.planId}`,
-          expensesResult.reason,
-        );
+        logger.warn("플랜 카드 지출 목록 조회 실패", expensesResult.reason, {
+          planId: plan.planId,
+        });
       }
 
       return toPlanCardModel({ ...plan, totalSpent }, members);

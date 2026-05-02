@@ -1,3 +1,5 @@
+import { logger } from "@/lib/logger";
+
 /**
  * 텍스트를 클립보드에 복사합니다.
  */
@@ -10,7 +12,7 @@ export async function copyText(text: string): Promise<void> {
       await navigator.clipboard.writeText(text);
       return;
     } catch (err) {
-      console.error("Clipboard API 복사 실패:", err);
+      logger.error("클립보드 API 텍스트 복사 실패", err);
       // 실패 시 fallback으로 진행
     }
   }
@@ -36,7 +38,7 @@ export async function copyText(text: string): Promise<void> {
       throw new Error("클립보드 복사 명령 실패");
     }
   } catch (err) {
-    console.error("Fallback 복사 실패:", err);
+    logger.error("대체 방식 텍스트 복사 실패", err);
     throw new Error("클립보드 복사에 실패했습니다.");
   } finally {
     document.body.removeChild(textArea);

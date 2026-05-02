@@ -14,6 +14,7 @@ import { AuthSelect } from "@/components/auth/AuthSelect";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { logger } from "@/lib/logger";
 import { cn } from "@/lib/utils/cn";
 import { validateImageFile, compressImageWithFallback } from "@/lib/utils/imageUtils";
 
@@ -88,7 +89,7 @@ export function AccountSettingsView() {
       if (seq !== compressionSeqRef.current) return;
       URL.revokeObjectURL(localUrl);
       blobUrlRef.current = previousBlobUrl;
-      console.error(error);
+      logger.error("프로필 이미지 업로드 실패", error);
       setImageError(error instanceof Error ? error.message : "이미지 업로드 중 오류가 발생했습니다.");
       setPreviewUrl(previousPreviewUrl);
     } finally {
@@ -115,7 +116,7 @@ export function AccountSettingsView() {
       alert("정보가 수정되었습니다.");
       router.back();
     } catch (error) {
-      console.error(error);
+      logger.error("계정 설정 수정 실패", error);
       alert("수정 중 오류가 발생했습니다.");
     } finally {
       setIsSaving(false);
@@ -136,7 +137,7 @@ export function AccountSettingsView() {
       setShowWithdrawalDialog(false);
       router.push("/login");
     } catch (error) {
-      console.error(error);
+      logger.error("회원 탈퇴 처리 실패", error);
       alert("탈퇴 처리 중 오류가 발생했습니다. 다시 시도해 주세요.");
       setShowWithdrawalDialog(false);
     } finally {

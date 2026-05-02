@@ -1367,6 +1367,48 @@ class ExpenseServiceTest {
         assertThat(closedPlan.getStatus()).isEqualTo(PlanStatus.CLOSED);
     }
 
+    @Test
+    void validateItemParticipantMemberIdsRejectsOutOfPlanMember() {
+        ExpenseService service = new ExpenseService(
+                null, null, memberRepository,
+                null, null, null, null, null, null, null, null
+        );
+
+        Member foreignMember = Member.builder().planId(2L).userId(10L).build();
+        ReflectionTestUtils.setField(foreignMember, "id", 99L);
+
+        when(memberRepository.findAllById(Set.of(99L))).thenReturn(List.of(foreignMember));
+
+        List<ExpenseItemDto> items = List.of(
+                ExpenseItemDto.builder()
+                        .itemName("item")
+                        .totalPrice(BigDecimal.valueOf(10000))
+                        .participants(List.of(itemParticipantDto(99L, 10000)))
+                        .build()
+        );
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                service, "validateItemParticipantMemberIds", 1L, items
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.MEMBER_ACCESS_DENIED);
+    }
+
+    @Test
+    void validateItemParticipantMemberIdsAllowsNullOrEmptyItems() {
+        ExpenseService service = new ExpenseService(
+                null, null, null, null, null, null, null, null, null, null, null
+        );
+
+        assertThatCode(() -> ReflectionTestUtils.invokeMethod(
+                service, "validateItemParticipantMemberIds", 1L, (Object) null
+        )).doesNotThrowAnyException();
+
+        assertThatCode(() -> ReflectionTestUtils.invokeMethod(
+                service, "validateItemParticipantMemberIds", 1L, List.<ExpenseItemDto>of()
+        )).doesNotThrowAnyException();
+    }
+
     private Expense expense() {
         return Expense.builder()
                 .title("expense")

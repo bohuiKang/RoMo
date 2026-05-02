@@ -5,7 +5,7 @@ import { SettlementView } from "@/view/SettlementView";
 export default function SettlementPage() {
   return (
     <Suspense fallback={null}>
-      <AuthGuard allowGuestWithInviteToken>
+      <AuthGuard>
         <SettlementView />
       </AuthGuard>
     </Suspense>

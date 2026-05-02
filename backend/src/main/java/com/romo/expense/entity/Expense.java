@@ -4,6 +4,7 @@ import com.romo.expense.dto.DiscountDistributionType;
 import com.romo.plan.entity.Plan;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -134,10 +135,12 @@ public class Expense {
     private List<ExpenseItem> items = new ArrayList<>();
 
     @Builder.Default
+    @BatchSize(size = 20)
     @OneToMany(mappedBy = "expense", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ExpensePayer> payers = new ArrayList<>();
 
     @Builder.Default
+    @BatchSize(size = 20)
     @OneToMany(mappedBy = "expense", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ExpenseParticipant> participants = new ArrayList<>();
 

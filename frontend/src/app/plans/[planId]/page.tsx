@@ -3,7 +3,7 @@ import { PlanDetailView } from "@/view/PlanDetailView";
 
 export default function PlanDetailPage() {
   return (
-    <AuthGuard allowGuestWithInviteToken>
+    <AuthGuard>
       <PlanDetailView />
     </AuthGuard>
   );

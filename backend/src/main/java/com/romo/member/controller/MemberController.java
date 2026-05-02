@@ -11,7 +11,9 @@ import com.romo.member.dto.MemberResponse;
 import com.romo.member.dto.TempMemberCreateRequest;
 import com.romo.member.dto.TempMemberUpdateRequest;
 import com.romo.member.dto.TransferOwnerRequest;
+import com.romo.member.dto.InvitePlanOverviewResponse;
 import com.romo.member.service.MemberService;
+import com.romo.member.service.InviteOverviewQueryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -39,6 +41,7 @@ import java.util.List;
 public class MemberController {
 
     private final MemberService memberService;
+    private final InviteOverviewQueryService inviteOverviewQueryService;
     private final SecurityUtil securityUtil;
 
     private Long getUserId(Authentication authentication) {
@@ -73,7 +76,7 @@ public class MemberController {
     }
 
     @Operation(
-            summary = "초대 링크 미리보기",
+            summary = "초대 링크 조회 완료",
             description = "초대 토큰으로 플랜 기본 정보와 멤버 목록, 선택 가능한 TEMP 멤버 목록을 조회합니다."
     )
     @GetMapping("/invites/{inviteToken}")
@@ -85,6 +88,20 @@ public class MemberController {
         InvitePreviewResponse response = memberService.getInvitePreview(inviteToken, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "초대 링크 조회 완료", response));
+    }
+
+    @Operation(
+            summary = "플랜 맛보기 (Overview)",
+            description = "비회원/비로그인 사용자가 초대 링크를 통해 플랜의 통계와 지출 목록을 미리 확인할 수 있습니다. " +
+                    "ID 등 식별 정보와 민감 데이터는 응답에서 제외됩니다."
+    )
+    @GetMapping("/invites/{inviteToken}/overview")
+    public ResponseEntity<ApiResponse<InvitePlanOverviewResponse>> getInvitePlanOverview(
+            @PathVariable String inviteToken) {
+
+        InvitePlanOverviewResponse response = inviteOverviewQueryService.getInvitePlanOverview(inviteToken);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 맛보기 조회 완료", response));
     }
 
     @PostMapping("/{planId}/invite-link")

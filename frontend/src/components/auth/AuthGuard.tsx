@@ -1,27 +1,23 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, Suspense } from "react";
 import { useAuthStore } from "@/stores/auth.store";
 
 type AuthGuardProps = {
   children: React.ReactNode;
-  allowGuestWithInviteToken?: boolean;
 };
 
-function AuthGuardContent({ children, allowGuestWithInviteToken }: AuthGuardProps) {
+function AuthGuardContent({ children }: AuthGuardProps) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const { user, isLoading } = useAuthStore();
-  const hasInviteToken = Boolean(searchParams.get("inviteToken"));
-  const canViewAsGuest = allowGuestWithInviteToken && hasInviteToken;
 
   useEffect(() => {
     // AuthProvider의 /me 검증이 완료된 이후 user가 없으면 비로그인으로 확정합니다.
-    if (!isLoading && !user && !canViewAsGuest) {
+    if (!isLoading && !user) {
       router.replace("/login");
     }
-  }, [canViewAsGuest, isLoading, user, router]);
+  }, [isLoading, user, router]);
 
   if (isLoading) {
     return (
@@ -31,7 +27,7 @@ function AuthGuardContent({ children, allowGuestWithInviteToken }: AuthGuardProp
     );
   }
 
-  if (!user && !canViewAsGuest) {
+  if (!user) {
     return null;
   }
 

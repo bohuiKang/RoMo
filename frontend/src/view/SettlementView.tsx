@@ -746,21 +746,15 @@ export function SettlementView() {
                           </div>
                           <div className="mt-3 flex flex-wrap justify-end gap-2">
                             <button
-                              onClick={() => void handleCopyIndividual(transfer)}
+                              onClick={() => hasReceiverAccount(transfer)
+                                ? handleRequestAccountAction({ type: "copy-individual", transfer })
+                                : void handleCopyIndividual(transfer)
+                              }
                               className="flex items-center gap-1 rounded-md bg-gray-50 px-2.5 py-1.5 text-[11px] font-medium text-[#6a7282] hover:bg-gray-100"
                             >
                               <Copy size={10} />
                               송금 정보 복사
                             </button>
-                            {hasReceiverAccount(transfer) && (
-                              <button
-                                onClick={() => handleRequestAccountAction({ type: "copy-individual", transfer })}
-                                className="flex items-center gap-1 rounded-md bg-[#55d2c3]/5 px-2.5 py-1.5 text-[11px] font-semibold text-[#22998d] hover:bg-[#55d2c3]/10"
-                              >
-                                <Copy size={10} />
-                                수취 계좌 복사
-                              </button>
-                            )}
                           </div>
                         </div>
                       );
@@ -788,21 +782,15 @@ export function SettlementView() {
                           </div>
                           <div className="mt-3 flex flex-wrap justify-end gap-2">
                             <button
-                              onClick={() => void handleCopyIndividual(transfer)}
+                              onClick={() => hasReceiverAccount(transfer)
+                                ? handleRequestAccountAction({ type: "copy-individual", transfer })
+                                : void handleCopyIndividual(transfer)
+                              }
                               className="flex items-center gap-1 rounded-md bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#6a7282] hover:bg-gray-100"
                             >
                               <Copy size={10} />
                               송금 정보 복사
                             </button>
-                            {hasReceiverAccount(transfer) && (
-                              <button
-                                onClick={() => handleRequestAccountAction({ type: "copy-individual", transfer })}
-                                className="flex items-center gap-1 rounded-md bg-[#55d2c3]/5 px-2.5 py-1.5 text-[11px] font-semibold text-[#22998d] hover:bg-[#55d2c3]/10"
-                              >
-                                <Copy size={10} />
-                                수취 계좌 복사
-                              </button>
-                            )}
                           </div>
                         </div>
                       ))}

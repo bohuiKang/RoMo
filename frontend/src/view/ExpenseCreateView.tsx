@@ -122,7 +122,20 @@ export function ExpenseCreateView() {
       window.clearTimeout(timer);
     };
   }, [showTotalAmountTooltip]);
+
   const [showPrivateTooltip, setShowPrivateTooltip] = useState(false);
+
+  useEffect(() => {
+    if (!showPrivateTooltip) return;
+
+    const timer = window.setTimeout(() => {
+      setShowPrivateTooltip(false);
+    }, 5000);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [showPrivateTooltip]);
 
   const togglePrivateView = () => {
     setIsPrivateView((prev) => {

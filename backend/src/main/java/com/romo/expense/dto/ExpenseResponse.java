@@ -90,4 +90,7 @@ public class ExpenseResponse {
 
     @Schema(description = "데이터 생성 일시")
     private LocalDateTime createdAt;
+
+    @Schema(description = "정산 완료 여부")
+    private boolean isSettled;
 }

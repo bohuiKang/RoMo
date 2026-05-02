@@ -82,5 +82,6 @@ export function createInitialExpenseForm(planId: number): ExpenseFormState {
     payers: [],
     participants: [],
     items: [],
+    isSettled: false,
   };
 }

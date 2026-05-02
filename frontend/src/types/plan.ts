@@ -207,5 +207,6 @@ export type ExpenseResponse = {
     unitPrice: number;
   }>;
   createdAt: string;
+  settled: boolean;
 };
 

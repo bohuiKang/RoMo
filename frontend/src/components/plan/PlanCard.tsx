@@ -100,9 +100,16 @@ export function PlanCard({ plan }: { plan: PlanCardModel }) {
         <div className="grid min-h-[87px] grid-cols-[minmax(0,1fr)_112px] items-stretch px-5 py-2">
           {/* 왼쪽 영역: 플랜 제목과 총 지출 금액 */}
           <div className="flex min-w-0 flex-col justify-between py-1.5 pr-4">
-            <h2 className="truncate text-[18px] font-semibold leading-6 text-[#101828]">
-              {plan.title}
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2 className="truncate text-[18px] font-semibold leading-6 text-[#101828]">
+                {plan.title}
+              </h2>
+              {plan.status === "CLOSED" && (
+                <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600">
+                  정산 완료
+                </span>
+              )}
+            </div>
 
             <div>
               <p className="text-[9px] leading-3 text-[#99a1af]">총 지출</p>

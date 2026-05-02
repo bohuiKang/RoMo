@@ -51,6 +51,7 @@ export function MemberRoleView() {
   const [isToggling, setIsToggling] = useState(false);
   const [loadingRefresh, setLoadingRefresh] = useState(false);
   const [refreshedInviteUrl, setRefreshedInviteUrl] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState("");
 
   const isInvalidId = !Number.isFinite(planId) || planId <= 0;
 
@@ -182,21 +183,43 @@ export function MemberRoleView() {
   };
 
   const currentInviteUrl = refreshedInviteUrl ??
-    (viewState.plan?.inviteToken ? `${window.location.origin}/invite/${viewState.plan.inviteToken}` : null);
+    (viewState.plan?.inviteToken && typeof window !== "undefined"
+      ? `${window.location.origin}/invite/${viewState.plan.inviteToken}`
+      : null);
 
-  const handleCopyLink = () => {
+  const handleCopyLink = async () => {
     if (!currentInviteUrl) return;
-    void navigator.clipboard.writeText(currentInviteUrl);
-    setIsCopied(true);
-    setTimeout(() => setIsCopied(false), 2000);
+    setLinkError("");
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(currentInviteUrl);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = currentInviteUrl;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      }
+      setIsCopied(true);
+      setTimeout(() => setIsCopied(false), 2000);
+    } catch {
+      setLinkError("링크 복사에 실패했습니다.");
+    }
   };
 
   const handleRefreshLink = async () => {
-    if (loadingRefresh) return;
+    if (!Number.isFinite(planId) || planId <= 0 || loadingRefresh) return;
+    setLinkError("");
     setLoadingRefresh(true);
     try {
       const result = await reissueInviteLink(planId);
       setRefreshedInviteUrl(result.inviteUrl);
+    } catch {
+      setLinkError("링크 재발급에 실패했습니다.");
     } finally {
       setLoadingRefresh(false);
     }
@@ -395,6 +418,11 @@ export function MemberRoleView() {
                       </button>
                     )}
                   </div>
+                  {linkError && (
+                    <p className="mt-3 rounded-[12px] bg-[#fff1f2] px-4 py-3 text-[13px] leading-5 text-[#be123c]">
+                      {linkError}
+                    </p>
+                  )}
                 </div>
               </div>
             )}

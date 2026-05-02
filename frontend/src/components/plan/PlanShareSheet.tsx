@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Check,
   Copy,
-  Link2,
+  // Link2,
   Loader2,
   RefreshCw,
   Share2,

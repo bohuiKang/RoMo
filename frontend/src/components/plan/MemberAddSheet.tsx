@@ -105,6 +105,7 @@ export function MemberAddSheet({
   const inputRef = useRef<HTMLInputElement>(null);
   const [isCopied, setIsCopied] = useState(false);
   const [loadingRefresh, setLoadingRefresh] = useState(false);
+  const [linkError, setLinkError] = useState("");
   const [inviteUrl, setInviteUrl] = useState<string | null>(
     inviteToken
       ? `${typeof window !== "undefined" ? window.location.origin : ""}/invite/${inviteToken}`
@@ -119,20 +120,39 @@ export function MemberAddSheet({
     );
   }, [inviteToken]);
 
-  function handleCopyLink() {
+  async function handleCopyLink() {
     if (!inviteUrl) return;
-    void navigator.clipboard.writeText(inviteUrl).then(() => {
+    setLinkError("");
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(inviteUrl);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = inviteUrl;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      }
       setIsCopied(true);
       setTimeout(() => setIsCopied(false), 2000);
-    });
+    } catch {
+      setLinkError("링크 복사에 실패했습니다.");
+    }
   }
 
   async function handleRefreshLink() {
     if (!planId || loadingRefresh) return;
+    setLinkError("");
     setLoadingRefresh(true);
     try {
       const result = await reissueInviteLink(planId);
       setInviteUrl(result.inviteUrl);
+    } catch {
+      setLinkError("링크 재발급에 실패했습니다.");
     } finally {
       setLoadingRefresh(false);
     }
@@ -523,6 +543,12 @@ export function MemberAddSheet({
               )}
             </div>
           </div>
+        )}
+
+        {linkError && (
+          <p className="mt-3 rounded-[12px] bg-[#fff1f2] px-4 py-3 text-[13px] leading-5 text-[#be123c]">
+            {linkError}
+          </p>
         )}
       </div>
 

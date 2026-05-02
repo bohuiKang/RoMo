@@ -77,7 +77,8 @@ const MAX_NAME_LENGTH = 20;
 const VARIANT_CYCLE: AvatarVariant[] = ["purple", "red", "yellow", "blue"];
 
 // 초대 URL의 origin은 클라이언트에서만 확정되므로 하이드레이션 불일치를 피하기 위해 스냅샷으로 읽는다.
-function subscribeOrigin() {
+function subscribeOrigin(listener: () => void) {
+  void listener;
   return () => {};
 }
 
@@ -183,7 +184,7 @@ export function MemberAddSheet({
     setLoadingRefresh(true);
     try {
       const result = await reissueInviteLink(planId);
-      setRefreshedInvite({ inviteToken, inviteUrl: result.inviteUrl });
+      setRefreshedInvite({ inviteToken: result.inviteToken, inviteUrl: result.inviteUrl });
     } catch {
       setLinkError("링크 재발급에 실패했습니다.");
     } finally {

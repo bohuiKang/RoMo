@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Check,
   Copy,
-  Link2,
+  // Link2,
   Loader2,
   RefreshCw,
   Share2,
@@ -62,6 +62,33 @@ export function PlanShareSheet({
   const [errorMessage, setErrorMessage] = useState("");
 
   const planUrl = useMemo(() => `${getOrigin()}/plans/${planId}`, [planId]);
+
+  useEffect(() => {
+    setInviteUrl("");
+    setErrorMessage("");
+    setCopyTarget(null);
+  }, [planId]);
+
+  useEffect(() => {
+    if (!open || inviteUrl || !Number.isFinite(planId) || planId <= 0) return;
+
+    let cancelled = false;
+    setLoadingInvite(true);
+    createInviteLink(planId)
+      .then((response) => { if (!cancelled) setInviteUrl(response.inviteUrl); })
+      .catch(() =>
+        createInviteLink(planId)
+          .then((response) => { if (!cancelled) setInviteUrl(response.inviteUrl); })
+          .catch((error) => {
+            if (!cancelled) setErrorMessage(
+              error instanceof Error ? error.message : "초대 링크를 가져오지 못했습니다.",
+            );
+          }),
+      )
+      .finally(() => { if (!cancelled) setLoadingInvite(false); });
+
+    return () => { cancelled = true; };
+  }, [open, planId, inviteUrl]);
 
   function handleOverlayClick(e: React.MouseEvent<HTMLDivElement>) {
     if (e.target === e.currentTarget) {
@@ -136,6 +163,34 @@ export function PlanShareSheet({
     }
   }
 
+  async function handleShareInviteLink() {
+    setErrorMessage("");
+
+    try {
+      const url = await getInviteUrl(false);
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: planTitle ?? "RoMo 플랜",
+            text: planTitle ? `${planTitle}에 참여해보세요.` : "RoMo 플랜에 참여해보세요.",
+            url,
+          });
+          return;
+        } catch {
+          return;
+        }
+      }
+
+      await copyText(url);
+      await markCopied("invite");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "초대 링크를 가져오지 못했습니다.",
+      );
+    }
+  }
+
   return (
     <>
       <div
@@ -176,7 +231,7 @@ export function PlanShareSheet({
           </button>
         </div>
 
-        <div className="flex flex-col gap-3">
+        {/* <div className="flex flex-col gap-3">
           <section className="rounded-[16px] border border-[#e5e7eb] bg-white p-4">
             <div className="flex items-start gap-3">
               <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#ecfeff] text-[#0fafa0]">
@@ -217,7 +272,7 @@ export function PlanShareSheet({
                 공유
               </button>
             </div>
-          </section>
+          </section> */}
 
           <section className="rounded-[16px] border border-[#e5e7eb] bg-white p-4">
             <div className="flex items-start gap-3">
@@ -226,13 +281,13 @@ export function PlanShareSheet({
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-[15px] font-semibold leading-5 text-[#101828]">
-                  멤버 초대 링크
+                  참여 링크
                 </p>
                 <p className="mt-1 text-[13px] leading-5 text-[#6a7282]">
-                  새 멤버가 플랜에 참여할 수 있는 초대 링크입니다. 링크를 받은 사용자는 로그인 후 멤버로 추가됩니다.
+                  함께하는 여정에 친구를 초대해 보세요. 링크를 통해 간편하게 정산 내역을 공유하고 함께 지출을 기록할 수 있습니다.
                 </p>
                 <p className="mt-3 truncate rounded-[10px] bg-[#f9fafb] px-3 py-2 text-[12px] leading-4 text-[#364153]">
-                  {inviteUrl || "초대 링크를 만들면 여기에 표시됩니다."}
+                  {inviteUrl || "참여 링크를 만들면 여기에 표시됩니다."}
                 </p>
               </div>
             </div>
@@ -242,7 +297,7 @@ export function PlanShareSheet({
                 type="button"
                 onClick={() => handleCopyInviteLink(false)}
                 disabled={loadingInvite}
-                className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-[12px] bg-[#101828] text-[14px] font-medium text-white transition hover:bg-[#1f2937] disabled:opacity-60"
+                className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-[12px] border border-[#d1d5db] bg-white text-[14px] font-medium text-[#101828] transition hover:bg-[#f9fafb]"
               >
                 {loadingInvite ? (
                   <Loader2 className="size-4 animate-spin" strokeWidth={2} />
@@ -251,7 +306,17 @@ export function PlanShareSheet({
                 ) : (
                   <Copy className="size-4" strokeWidth={2} />
                 )}
-                {copyTarget === "invite" ? "복사됨" : "초대 링크 복사"}
+                {copyTarget === "invite" ? "복사됨" : "복사"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleShareInviteLink}
+                disabled={loadingInvite}
+                className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-[12px] bg-[#55d2c3] text-[14px] font-medium text-white transition hover:brightness-95 disabled:opacity-60"
+              >
+                <Share2 className="size-4" strokeWidth={2} />
+                공유
               </button>
 
               {isOwner && (
@@ -259,8 +324,8 @@ export function PlanShareSheet({
                   type="button"
                   onClick={() => handleCopyInviteLink(true)}
                   disabled={loadingInvite}
-                  aria-label="초대 링크 새로 만들기"
-                  title="초대 링크 새로 만들기"
+                  aria-label="참여 링크 새로 만들기"
+                  title="참여 링크 새로 만들기"
                   className="inline-flex size-11 shrink-0 items-center justify-center rounded-[12px] border border-[#d1d5db] bg-white text-[#364153] transition hover:bg-[#f9fafb] disabled:opacity-60"
                 >
                   <RefreshCw
@@ -271,7 +336,6 @@ export function PlanShareSheet({
               )}
             </div>
           </section>
-        </div>
 
         {errorMessage && (
           <p className="mt-4 rounded-[12px] bg-[#fff1f2] px-4 py-3 text-[13px] leading-5 text-[#be123c]">

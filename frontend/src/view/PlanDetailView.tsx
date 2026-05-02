@@ -851,6 +851,8 @@ export function PlanDetailView() {
         open={memberSheetOpen}
         onClose={() => setMemberSheetOpen(false)}
         isOwner={isCurrentUserOwner}
+        planId={planId}
+        inviteToken={data?.plan?.inviteToken}
         initialMembers={(data?.members ?? []).map((member) => ({
           id: member.id,
           fullName: member.fullName ?? member.name,

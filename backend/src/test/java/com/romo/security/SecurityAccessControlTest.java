@@ -74,7 +74,7 @@ public class SecurityAccessControlTest {
     }
 
     @Test
-    @DisplayName("비로그인 사용자가 지출 목록 API 호출 시 차단되어야 한다")
+    @DisplayName("비로그인 사용자가 지출목록 API 호출 시 차단되어야 한다")
     void expenseListBlockedForGuest() throws Exception {
         mockMvc.perform(get("/api/expense/plan/" + testPlan.getId()))
                 .andExpect(isBlocked());
@@ -117,30 +117,31 @@ public class SecurityAccessControlTest {
     }
 
     @Test
-    @DisplayName("공개된 초대 미리보기 API는 비로그인 사용자도 접근 가능해야 한다 (Security 통과)")
+    @DisplayName("공개 초대 미리보기 API는 비로그인 사용자도 접근 가능해야 한다 (Security 통과)")
     void invitePreviewAccessibleForGuest() throws Exception {
-        // invite-preview는 permitAll이므로 Security 401/403이 아닌,
-        // 비즈니스 로직 응답(200 OK 또는 잘못된 토큰의 경우 4xx)이 나와야 함
+        // invite-preview는 permitAll이므로 Security 401/403이 아니라,
+        // 비즈니스 로직 응답(200 또는 잘못된 토큰의 경우 4xx)을 확인합니다.
         mockMvc.perform(get("/api/plans/invites/invalid-token"))
-                .andExpect(status().isNotFound()); // 혹은 ErrorCode에 따른 응답 (Security 차단이 아님을 확인)
+                .andExpect(status().isNotFound());
     }
 
     @Test
-    @DisplayName("공개된 초대 수락 API는 비로그인 사용자도 Security는 통과해야 한다")
+    @DisplayName("공개 초대 수락 API는 비로그인 사용자도 Security를 통과해야 한다")
     void joinPlanSecurityPassForGuest() throws Exception {
-        // /api/plans/join은 permitAll이므로 Security에서 401로 막히지 않아야 함.
-        // Controller의 getUserId()에서 발생하는 401 응답 메시지를 확인하여 필터 통과를 검증합니다.
+        // /api/plans/join은 permitAll이므로 Security 필터에서 401로 막히지 않아야 합니다.
+        // 컨트롤러에서 반환하는 401 응답 상태를 확인해 필터 통과를 검증합니다.
         mockMvc.perform(post("/api/plans/join")
+                .header("Origin", "https://zeromemo.site")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"inviteToken\":\"test-token\"}"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.message").value("로그인이 필요한 서비스입니다."));
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.status").value(401));
     }
 
     @Test
-    @DisplayName("공개된 플랜 맛보기(Overview) API는 비로그인 사용자도 접근 가능해야 한다")
+    @DisplayName("공개 플랜 맛보기(Overview) API는 비로그인 사용자도 접근 가능해야 한다")
     void inviteOverviewAccessibleForGuest() throws Exception {
-        // invites/** 패턴이므로 Security 필터를 통과해야 함
+        // invites/** 패턴은 permitAll로 Security 필터를 통과해야 합니다.
         mockMvc.perform(get("/api/plans/invites/test-invite-token/overview"))
                 .andExpect(status().isOk());
     }

@@ -3,7 +3,6 @@ package com.romo.security.jwt;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
 import jakarta.annotation.PostConstruct;
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -32,6 +31,9 @@ public class JwtProvider {
     @Value("${jwt.cookie.secure:false}")
     private boolean cookieSecure;
 
+    @Value("${jwt.cookie.same-site:Lax}")
+    private String cookieSameSite;
+
     private SecretKey secretKey;
 
     /**
@@ -40,6 +42,13 @@ public class JwtProvider {
     @PostConstruct
     protected void init() {
         this.secretKey = Keys.hmacShaKeyFor(secretKeyPlain.getBytes(StandardCharsets.UTF_8));
+    }
+ 
+    @PostConstruct
+    public void validateCookieSettings() {
+        if ("None".equalsIgnoreCase(cookieSameSite != null ? cookieSameSite.trim() : null) && !cookieSecure) {
+            throw new IllegalStateException("SameSite=None requires Secure=true for refresh token cookie.");
+        }
     }
 
     /**
@@ -142,12 +151,15 @@ public class JwtProvider {
      * @param refreshToken 발급된 Refresh Token
      */
     public void setRefreshTokenCookie(HttpServletResponse response, String refreshToken) {
-        Cookie cookie = new Cookie("refreshToken", refreshToken);
-        cookie.setHttpOnly(true);
-        cookie.setSecure(cookieSecure);
-        cookie.setPath("/");
-        cookie.setMaxAge((int) (refreshExpiration / 1000));
-        response.addCookie(cookie);
+        org.springframework.http.ResponseCookie cookie = org.springframework.http.ResponseCookie
+                .from("refreshToken", refreshToken)
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
+                .path("/")
+                .maxAge(java.time.Duration.ofMillis(refreshExpiration))
+                .build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
     /**
@@ -156,11 +168,14 @@ public class JwtProvider {
      * @param response HttpServletResponse
      */
     public void clearRefreshTokenCookie(HttpServletResponse response) {
-        Cookie cookie = new Cookie("refreshToken", null);
-        cookie.setHttpOnly(true);
-        cookie.setSecure(cookieSecure);
-        cookie.setPath("/");
-        cookie.setMaxAge(0);
-        response.addCookie(cookie);
+        org.springframework.http.ResponseCookie cookie = org.springframework.http.ResponseCookie
+                .from("refreshToken", "")
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
+                .path("/")
+                .maxAge(0)
+                .build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, cookie.toString());
     }
 }

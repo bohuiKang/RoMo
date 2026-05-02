@@ -101,6 +101,9 @@ jwt:
     expiration: ${JWT_ACCESS_EXPIRATION:900000}
   refresh:
     expiration: ${JWT_REFRESH_EXPIRATION:604800000}
+  cookie:
+    secure: ${JWT_COOKIE_SECURE:false}
+    same-site: ${JWT_COOKIE_SAME_SITE:Lax}
 
 # 서버 공통 에러 설정
 server:

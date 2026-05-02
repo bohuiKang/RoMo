@@ -98,8 +98,27 @@ public class CsrfOriginFilter extends OncePerRequestFilter {
     }
 
     private boolean isAllowedReferer(String referer) {
-        // Referer에서 Origin(Scheme + Host + Port)만 추출하여 비교
-        return allowedOrigins.stream().anyMatch(referer::startsWith);
+        try {
+            java.net.URI uri = java.net.URI.create(referer);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+
+            if (scheme == null || host == null) {
+                return false;
+            }
+
+            StringBuilder originBuilder = new StringBuilder();
+            originBuilder.append(scheme).append("://").append(host);
+            
+            if (uri.getPort() != -1) {
+                originBuilder.append(":").append(uri.getPort());
+            }
+
+            String origin = originBuilder.toString();
+            return allowedOrigins.contains(origin);
+        } catch (IllegalArgumentException | NullPointerException e) {
+            return false;
+        }
     }
 
     private void sendError(HttpServletResponse response, String message) throws IOException {

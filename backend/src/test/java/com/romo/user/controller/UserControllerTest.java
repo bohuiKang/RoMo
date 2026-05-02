@@ -91,10 +91,9 @@ class UserControllerTest {
         // given
         lenient().when(jwtProvider.validateToken(any())).thenReturn(false);
         lenient().when(securityUtil.getCurrentUserId(any())).thenReturn(null);
-        lenient().when(userService.getUserInfo(null)).thenThrow(new RuntimeException("사용자 정보를 찾을 수 없습니다."));
 
         // when & then
         mockMvc.perform(get("/api/users/me"))
-                .andExpect(status().isInternalServerError()); // GlobalExceptionHandler에서 500으로 처리됨
+                .andExpect(status().isUnauthorized()); // 401 Unauthorized
     }
 }

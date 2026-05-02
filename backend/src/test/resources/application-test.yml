@@ -12,3 +12,6 @@ aws:
 # 테스트 시 JWT 관련 에러 방지용 dummy secret
 jwt:
   secret: dummy-secret-key-for-testing-at-least-32-characters-long
+  cookie:
+    secure: false
+    same-site: Lax

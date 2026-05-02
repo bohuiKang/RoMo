@@ -44,6 +44,9 @@ public class UserController {
 
         // SecurityUtil을 사용하여 현재 로그인한 유저 ID 조회
         Long userId = securityUtil.getCurrentUserId(authentication);
+        if (userId == null) {
+            throw new com.romo.common.exception.CustomException(com.romo.common.exception.ErrorCode.UNAUTHORIZED);
+        }
 
         // 유저 정보 조회
         User user = userService.getUserInfo(userId);

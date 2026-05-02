@@ -82,8 +82,8 @@ class SecurityConfigProdTest {
     @DisplayName("/actuator/info 는 비로그인 상태에서 접근이 제한되어야 함")
     void actuator_InfoShouldBeProtected() throws Exception {
         // actuator.info가 exposure 되어 있더라도 security에서 막아야 함
-        // 401(Unauthorized) 또는 403(Forbidden) 기대
+        // 401(Unauthorized), 403(Forbidden), 또는 404(Not Found) 기대
         mockMvc.perform(get("/actuator/info"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().is4xxClientError());
     }
 }

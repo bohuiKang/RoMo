@@ -43,6 +43,7 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_URL: http://backend:8080
+        NEXT_PUBLIC_GA_ID: ${NEXT_PUBLIC_GA_ID}
     container_name: frontend
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
@@ -51,6 +52,7 @@ services:
       PORT: 3000
       HOSTNAME: 0.0.0.0
       NEXT_PUBLIC_API_URL: http://backend:8080
+      NEXT_PUBLIC_GA_ID: ${NEXT_PUBLIC_GA_ID}
 
     healthcheck:
       test:

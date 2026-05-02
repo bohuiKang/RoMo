@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Check,
   Copy,
@@ -62,6 +62,20 @@ export function PlanShareSheet({
   const [errorMessage, setErrorMessage] = useState("");
 
   const planUrl = useMemo(() => `${getOrigin()}/plans/${planId}`, [planId]);
+
+  useEffect(() => {
+    if (!open || inviteUrl || !Number.isFinite(planId) || planId <= 0) return;
+
+    setLoadingInvite(true);
+    createInviteLink(planId)
+      .then((response) => setInviteUrl(response.inviteUrl))
+      .catch((error) => {
+        setErrorMessage(
+          error instanceof Error ? error.message : "초대 링크를 가져오지 못했습니다.",
+        );
+      })
+      .finally(() => setLoadingInvite(false));
+  }, [open, planId]);
 
   function handleOverlayClick(e: React.MouseEvent<HTMLDivElement>) {
     if (e.target === e.currentTarget) {

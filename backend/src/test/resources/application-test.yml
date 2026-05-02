@@ -1,21 +1,43 @@
-# 테스트 환경 전용 설정 (application-test.yml)
-# 테스트 시 S3Config의 검증을 통과하기 위한 dummy 값을 설정합니다.
-
-AWS_ACCESS_KEY: test-access-key
-AWS_SECRET_ACCESS_KEY: test-secret-key
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+  sql:
+    init:
+      mode: never
+  data:
+    redis:
+      host: localhost
+      port: 6379
 
 aws:
   region: ap-northeast-2
   s3:
     bucket: test-bucket
 
-# 테스트 시 JWT 관련 에러 방지용 dummy secret
 jwt:
   secret: dummy-secret-key-for-testing-at-least-32-characters-long
+<<<<<<< Updated upstream
+=======
+  access:
+    expiration: 900000
+  refresh:
+    expiration: 604800000
+>>>>>>> Stashed changes
   cookie:
     secure: false
     same-site: Lax
 
+<<<<<<< Updated upstream
 spring:
   datasource:
     url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
@@ -35,3 +57,12 @@ spring:
     redis:
       host: localhost
       port: 6379
+=======
+MAIL_HOST: localhost
+MAIL_PORT: 587
+MAIL_USERNAME: test
+MAIL_PASSWORD: test
+AWS_ACCESS_KEY: test-access-key
+AWS_SECRET_ACCESS_KEY: test-secret-key
+OCR_WEBHOOK_SECRET: test-webhook-secret
+>>>>>>> Stashed changes

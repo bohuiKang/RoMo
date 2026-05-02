@@ -63,8 +63,8 @@ export function PlanBasicInfoForm({
           />
         </FormField>
       ) : (
-        <div className="flex gap-3">
-          <FormField label="시작일" htmlFor="start-date" className="flex-1" error={startDateError}>
+        <div className="flex gap-3 min-w-0">
+          <FormField label="시작일" htmlFor="start-date" className="flex-1 min-w-0" error={startDateError}>
             <Input
               id="start-date"
               type="date"

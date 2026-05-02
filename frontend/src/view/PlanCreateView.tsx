@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plane, Utensils, Users, PenLine } from "lucide-react";
 import type { ElementType } from "react";
 import { apiRequest } from "@/api/client";
+import { trackEvent } from "@/lib/analytics";
 import { useAuthStore } from "@/stores/auth.store";
 import { logger } from "@/lib/logger";
 import { PlanCreateLayout } from "@/components/plan/create/PlanCreateLayout";
@@ -155,6 +156,12 @@ export function PlanCreateView() {
     }
 
     if (step < 4) {
+      // 현재 단계 검증을 통과해 실제 다음 단계로 이동하는 경우만 기록합니다.
+      trackEvent("next_create_plan_step", {
+        from_step: step,
+        to_step: step + 1,
+        plan_type: planType ?? "none",
+      });
       setStep((s) => (s + 1) as 1 | 2 | 3 | 4);
       return;
     }
@@ -215,6 +222,16 @@ export function PlanCreateView() {
         },
       });
 
+      // 플랜 생성 API가 성공한 뒤, 민감한 입력값 없이 설정 요약만 기록합니다.
+      trackEvent("complete_create_plan", {
+        plan_type: planType ?? "none",
+        member_count: normalizedMembers.length,
+        use_shared_fund: useSharedFund,
+        has_budget: useSharedFund && totalBudgetNum > 0,
+        allow_personal_expense: allowPersonalExpense,
+        allow_link_access: allowLinkAccess,
+      });
+
       router.push("/plans");
     } catch (error) {
       logger.error("플랜 생성 실패", error, {
@@ -250,6 +267,10 @@ export function PlanCreateView() {
               selected={planType === value}
               onClick={() => {
                 if (value !== planType) {
+                  // 같은 타입 반복 클릭은 제외하고 실제 타입 변경만 기록합니다.
+                  trackEvent("select_plan_type", {
+                    plan_type: value,
+                  });
                   setStartDate("");
                   setEndDate("");
                 }

@@ -52,5 +52,10 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
-	systemProperty 'spring.profiles.active', 'local,test'
+	// Force isolated test config to avoid CI env var/profile leakage into integration tests.
+	systemProperty 'spring.profiles.active', 'test'
+	systemProperty 'spring.datasource.url', 'jdbc:h2:mem:testdb;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE'
+	systemProperty 'spring.datasource.driver-class-name', 'org.h2.Driver'
+	systemProperty 'spring.datasource.username', 'sa'
+	systemProperty 'spring.datasource.password', ''
 }

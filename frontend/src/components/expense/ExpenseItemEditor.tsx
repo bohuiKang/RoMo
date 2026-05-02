@@ -177,7 +177,8 @@ export function ExpenseItemEditor({
                     </button>
                   ) : null}
                 </div>
-                <button
+                {!readOnly && (
+                  <button
                   type="button"
                   onClick={() => {
                     setPinnedDiscountInfoIndex(null);
@@ -185,10 +186,11 @@ export function ExpenseItemEditor({
                   }}
                   className="text-[#9ca3af]"
                   aria-label="항목 삭제"
-                  disabled={readOnly}
-                >
-                  <X className="size-4" />
-                </button>
+                  
+                  >
+                    <X className="size-4" />
+                  </button>
+                )}
               </div>
 
               <div className="flex flex-col gap-1">
@@ -221,7 +223,7 @@ export function ExpenseItemEditor({
                   }
                   className="text-xs font-medium text-[#364153]"
                 >
-                  {item.isParticipantAmountOpen ? "세부 금액 취소" : "세부 금액 설정"}
+                  {item.isParticipantAmountOpen ? "세부 금액 닫기" : "세부 금액 보기"}
                 </button>
               </div>
 
@@ -271,47 +273,50 @@ export function ExpenseItemEditor({
                 </>
               ) : null}
 
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-1">
-                  <p className="text-sm font-medium text-[#364153]">항목 할인 금액</p>
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPinnedDiscountInfoIndex((current) => (current === index ? null : index))
-                      }
-                      className="flex items-center text-[#9aa1ae]"
-                      aria-label="항목 할인 금액 안내"
-                    >
-                      <Info className="size-3.5" />
-                    </button>
-                    {pinnedDiscountInfoIndex === index && (
-                      <div className="absolute left-0 top-6 z-10 w-64 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
-                        <p className="mb-1 font-bold">항목 할인은 이렇게 계산돼요</p>
-                        <p className="leading-relaxed opacity-90">
-                          위 항목 금액에는 할인 후 실제 사용한 금액을, 여기에는 할인받은 금액만 입력해 주세요.
-                        </p>
-                        <div className="absolute -top-1 left-1.5 size-2 rotate-45 bg-[#364153]" />
-                      </div>
-                    )}
+              {/* 조회 모드에서는 저장된 항목 할인금액이 없으면 할인 박스를 숨긴다. */}
+              {(!readOnly || Number(item.discountAmount ?? 0) > 0) ? (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-1">
+                    <p className="text-sm font-medium text-[#364153]">항목 할인 금액</p>
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPinnedDiscountInfoIndex((current) => (current === index ? null : index))
+                        }
+                        className="flex items-center text-[#9aa1ae]"
+                        aria-label="항목 할인 금액 안내"
+                      >
+                        <Info className="size-3.5" />
+                      </button>
+                      {pinnedDiscountInfoIndex === index && (
+                        <div className="absolute left-0 top-6 z-10 w-64 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
+                          <p className="mb-1 font-bold">항목 할인은 이렇게 계산돼요</p>
+                          <p className="leading-relaxed opacity-90">
+                            위 항목 금액에는 할인 후 실제 사용한 금액을, 여기에는 할인받은 금액만 입력해 주세요.
+                          </p>
+                          <div className="absolute -top-1 left-1.5 size-2 rotate-45 bg-[#364153]" />
+                        </div>
+                      )}
+                    </div>
                   </div>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={formatAmountInput(String(item.discountAmount ?? ""))}
+                    maxLength={12}
+                    onChange={(event) =>
+                      onChangeItem(
+                        index,
+                        "discountAmount",
+                        Number(onlyDigits(event.target.value) || "0"),
+                      )
+                    }
+                    className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
+                    readOnly={readOnly}
+                  />
                 </div>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={formatAmountInput(String(item.discountAmount ?? ""))}
-                  maxLength={12}
-                  onChange={(event) =>
-                    onChangeItem(
-                      index,
-                      "discountAmount",
-                      Number(onlyDigits(event.target.value) || "0"),
-                    )
-                  }
-                  className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
-                  readOnly={readOnly}
-                />
-              </div>
+              ) : null}
             </div>
           </div>
         );

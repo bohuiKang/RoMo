@@ -218,6 +218,7 @@ public class ExpenseService {
                 .category(request.getCategory())
                 .totalAmount(request.getTotalAmount())
                 .totalDiscountAmount(request.getTotalDiscountAmount())
+                .discountDistributionType(resolveDiscountDistributionType(request.getDiscountDistributionType()))
                 .currency(request.getCurrency())
                 .exchangeRate(request.getExchangeRate())
                 .expenseType(request.getExpenseType())
@@ -303,6 +304,7 @@ public class ExpenseService {
                 request.getLatitude(),
                 request.getLongitude()
         );
+        expense.setDiscountDistributionType(resolveDiscountDistributionType(request.getDiscountDistributionType()));
 
         // KRW 환산 금액 자동 계산
         expense.setAmountInKrw(expense.calculateKrwAmount());
@@ -629,6 +631,14 @@ public class ExpenseService {
                 .categoryDisplayName(expense.getCategory() != null ? expense.getCategory().getDisplayName() : null)
                 .totalAmount(expense.getTotalAmount())
                 .totalDiscountAmount(expense.getTotalDiscountAmount())
+                // 저장된 할인 배분 정보를 내려줘 수정 화면에서 이전 세부 할인 내역을 복원한다.
+                .discountDistributionType(resolveDiscountDistributionType(expense.getDiscountDistributionType()))
+                .participantDiscounts(expense.getParticipants().stream()
+                        .map(participant -> ParticipantDiscountDto.builder()
+                                .memberId(participant.getMemberId())
+                                .discountAmount(resolveParticipantDiscountAmount(participant))
+                                .build())
+                        .collect(Collectors.toList()))
                 .currency(expense.getCurrency())
                 .currencySymbol(expense.getCurrency() != null ? expense.getCurrency().getSymbol() : null)
                 .convertedAmount(expense.getTotalAmount().multiply(expense.getExchangeRate()))
@@ -665,6 +675,7 @@ public class ExpenseService {
                                         .memberId(PUBLIC_FUNDS_ID)
                                         .nickname(PUBLIC_FUNDS_NAME)
                                         .amount(participant.getAmount())
+                                        .discountAmount(resolveParticipantDiscountAmount(participant))
                                         .build();
                             }
                             User user = userMap.get(participant.getMemberId());
@@ -673,6 +684,7 @@ public class ExpenseService {
                                     .nickname(user != null ? user.getUsername() : "Unknown user")
                                     .profileImageUrl(user != null ? profileImageService.getPresignedUrl(user.getProfileImageUrl()) : null)
                                     .amount(participant.getAmount())
+                                    .discountAmount(resolveParticipantDiscountAmount(participant))
                                     .build();
                         })
                         .collect(Collectors.toList()))
@@ -740,7 +752,17 @@ public class ExpenseService {
                 .expense(expense)
                 .memberId(participantDto.getMemberId())
                 .amount(participantDto.getAmount())
+                // 항목 재계산이 없는 경우에도 기존 응답/요청의 할인액을 보존한다.
+                .discountAmount(participantDto.getDiscountAmount() != null ? participantDto.getDiscountAmount() : BigDecimal.ZERO)
                 .build()));
+    }
+
+    private DiscountDistributionType resolveDiscountDistributionType(DiscountDistributionType discountDistributionType) {
+        return discountDistributionType != null ? discountDistributionType : DiscountDistributionType.RATIO;
+    }
+
+    private BigDecimal resolveParticipantDiscountAmount(ExpenseParticipant participant) {
+        return participant.getDiscountAmount() != null ? participant.getDiscountAmount() : BigDecimal.ZERO;
     }
 
     /**
@@ -804,20 +826,30 @@ public class ExpenseService {
         }
 
         // 항목별 참여자 금액은 할인 전 금액이므로, 선택된 방식으로 전체 할인금액을 차감한다.
+        // 할인 전 금액을 보관해 두었다가 최종 부담액과의 차이를 개인별 할인액으로 저장한다.
+        Map<Long, BigDecimal> grossMemberAmounts = new HashMap<>(memberAmounts);
+        DiscountDistributionType resolvedDiscountDistributionType = resolveDiscountDistributionType(discountDistributionType);
+        expense.setDiscountDistributionType(resolvedDiscountDistributionType);
+
+        // 항목별 참여자 금액에 전체 할인금액을 배분해 최종 부담액을 계산한다.
         applyTotalDiscountToMemberAmounts(
                 memberAmounts,
                 expense.getTotalDiscountAmount(),
-                discountDistributionType,
+                resolvedDiscountDistributionType,
                 participantDiscounts
         );
 
         expense.getParticipants().clear();
-        memberAmounts.forEach((memberId, amount) ->
-                expense.getParticipants().add(ExpenseParticipant.builder()
-                        .expense(expense)
-                        .memberId(memberId)
-                        .amount(amount)
-                        .build()));
+        memberAmounts.forEach((memberId, amount) -> {
+            // 저장된 할인액은 조회/수정 화면 복원용이며 정산은 최종 부담액 amount를 기준으로 한다.
+            BigDecimal discountAmount = grossMemberAmounts.getOrDefault(memberId, BigDecimal.ZERO).subtract(amount);
+            expense.getParticipants().add(ExpenseParticipant.builder()
+                    .expense(expense)
+                    .memberId(memberId)
+                    .amount(amount)
+                    .discountAmount(discountAmount.max(BigDecimal.ZERO))
+                    .build());
+        });
 
         log.info("[정산 금액 재계산] 항목별 참여자 금액 기준으로 expense_participants 재구성 완료");
     }

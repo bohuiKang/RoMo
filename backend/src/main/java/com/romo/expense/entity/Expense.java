@@ -1,5 +1,6 @@
 package com.romo.expense.entity;
 
+import com.romo.expense.dto.DiscountDistributionType;
 import com.romo.plan.entity.Plan;
 import jakarta.persistence.*;
 import lombok.*;
@@ -38,6 +39,11 @@ public class Expense {
 
     @Column(name = "total_discount_amount", precision = 15, scale = 2)
     private BigDecimal totalDiscountAmount;
+
+    // 수정 화면에서 이전 할인 배분 방식을 그대로 복원하기 위해 저장한다.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "discount_distribution_type", length = 30)
+    private DiscountDistributionType discountDistributionType;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "currency", nullable = false, length = 10)

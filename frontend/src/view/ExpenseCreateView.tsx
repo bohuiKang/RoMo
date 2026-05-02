@@ -1121,19 +1121,21 @@ export function ExpenseCreateView() {
           <section ref={totalAmountSectionRef} className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium text-[#364153]">총 금액 <span className="text-[#fb2c36]">*</span></p>
+            </div>
+            <div className="flex items-center gap-3">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={formatAmountInput(form.totalAmount)}
+                placeholder="예: 40,000"
+                maxLength={12}
+                onChange={(event) => handleTotalAmountChange(event.target.value)}
+                className={`h-12 min-w-0 flex-1 rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8] ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
+              />
               {originalTotalAmount ? (
-                <p className="text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()})</p>
+                <p className="shrink-0 text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()})</p>
               ) : null}
             </div>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={formatAmountInput(form.totalAmount)}
-              placeholder="예: 40,000"
-              maxLength={12}
-              onChange={(event) => handleTotalAmountChange(event.target.value)}
-              className={`h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8] ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
-            />
             {fieldErrors.totalAmount ? <p className="text-xs text-[#fb2c36]">총 금액을 입력해 주세요.</p> : null}
           </section>
 
@@ -1162,10 +1164,14 @@ export function ExpenseCreateView() {
           </section>
 
           <section ref={payerSectionRef} className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[20px] font-bold text-[#101828]">
-                결제한 사람 <span className="text-[#fb2c36]">*</span> <span className="text-sm font-medium text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
-              </h2>
+            {/* 결제 금액 합계는 제목 아래에 배치해 좁은 폭에서도 제목 줄이 밀리지 않게 한다. */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <h2 className="shrink-0 whitespace-nowrap text-[20px] font-bold text-[#101828]">
+                  결제한 사람 <span className="text-[#fb2c36]">*</span>
+                </h2>
+                <span className="text-sm font-medium leading-5 text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
+              </div>
               {selectedPayerIds.length > 1 && (
                 <button
                   type="button"
@@ -1188,7 +1194,7 @@ export function ExpenseCreateView() {
                       // 닫을 때는 금액을 초기화하지 않고 UI만 닫음
                     }
                   }}
-                  className="text-xs font-medium text-[#364153]"
+                  className="shrink-0 whitespace-nowrap text-xs font-medium text-[#364153]"
                 >
                   {isPayerAmountOpen ? "세부 금액 닫기" : "세부 금액 보기"}
                 </button>
@@ -1237,20 +1243,23 @@ export function ExpenseCreateView() {
           </section>
 
           <section ref={participantSectionRef} className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <h2 className="text-[20px] font-bold text-[#101828]">함께한 사람 <span className="text-[#fb2c36]">*</span></h2>
-                {selectableMemberIds.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleToggleAllParticipants}
-                    className="text-xs font-medium text-[#55d2c3] hover:text-[#44b1a4]"
-                  >
-                    {isAllParticipantsSelected ? "전체 해제" : "모두 선택"}
-                  </button>
-                )}
+            {/* 참여자 금액 합계는 제목 아래에 두고, 모두 선택 버튼은 오른쪽 동작 영역에 유지한다. */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="flex items-center gap-2">
+                  <h2 className="shrink-0 whitespace-nowrap text-[20px] font-bold text-[#101828]">함께한 사람 <span className="text-[#fb2c36]">*</span></h2>
+                  {selectableMemberIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleToggleAllParticipants}
+                      className="text-xs font-medium text-[#55d2c3] hover:text-[#44b1a4]"
+                    >
+                      {isAllParticipantsSelected ? "전체 해제" : "모두 선택"}
+                    </button>
+                  )}
+                </div>
+                <p className="text-sm leading-5 text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
               </div>
-              <p className="text-sm text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
             </div>
             {membersLoading ? (
               <p className="text-sm text-[#6a7282]">멤버 정보를 불러오는 중입니다.</p>

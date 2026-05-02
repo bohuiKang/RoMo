@@ -40,6 +40,12 @@ public class ExpenseResponse {
     @Schema(description = "전체 지출 할인 금액", example = "10000")
     private BigDecimal totalDiscountAmount;
 
+    @Schema(description = "전체 할인금액 배분 방식", example = "RATIO")
+    private DiscountDistributionType discountDistributionType;
+
+    @Schema(description = "참여자별 전체 할인금액 배분 결과")
+    private List<ParticipantDiscountDto> participantDiscounts;
+
     @Schema(description = "통화단위 (ISO)", example = "KRW")
     private Expense.Currency currency;
 

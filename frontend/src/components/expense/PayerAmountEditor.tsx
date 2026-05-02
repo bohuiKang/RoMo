@@ -31,9 +31,10 @@ export function PayerAmountEditor({
 
   return (
     <div className="rounded-[20px] bg-[#f9fafb] p-4 border border-[#e5e7eb]">
-      <div className="mb-4 flex items-center justify-between text-sm">
-        <p className="font-semibold text-[#101828]">결제자별 금액</p>
-        <p className={`font-medium ${isComplete ? "text-[#55d2c3]" : "text-[#fb2c36]"}`}>
+      {/* 조회 화면에서 제목은 고정하고, 오른쪽 금액만 필요할 때 두 줄로 내려가게 한다. */}
+      <div className="mb-4 flex items-start justify-between gap-3 text-sm">
+        <p className="shrink-0 whitespace-nowrap font-semibold text-[#101828]">결제자별 금액</p>
+        <p className={`min-w-0 text-right font-medium leading-5 ${isComplete ? "text-[#55d2c3]" : "text-[#fb2c36]"}`}>
           {assignedTotal.toLocaleString()}원 / {targetTotal.toLocaleString()}원
         </p>
       </div>

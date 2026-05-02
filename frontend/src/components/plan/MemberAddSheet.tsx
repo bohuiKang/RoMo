@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, type KeyboardEvent } from "react";
+import { useState, useRef, useEffect, useMemo, type KeyboardEvent } from "react";
 import { X, Pencil, Check, Loader2, Copy, RefreshCw } from "lucide-react";
 import { reissueInviteLink } from "@/api/memberapi";
 import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
@@ -106,19 +106,19 @@ export function MemberAddSheet({
   const [isCopied, setIsCopied] = useState(false);
   const [loadingRefresh, setLoadingRefresh] = useState(false);
   const [linkError, setLinkError] = useState("");
-  const [inviteUrl, setInviteUrl] = useState<string | null>(
-    inviteToken
-      ? `${typeof window !== "undefined" ? window.location.origin : ""}/invite/${inviteToken}`
-      : null,
-  );
-
-  useEffect(() => {
-    setInviteUrl(
+  const baseInviteUrl = useMemo(
+    () =>
       inviteToken
         ? `${typeof window !== "undefined" ? window.location.origin : ""}/invite/${inviteToken}`
         : null,
-    );
-  }, [inviteToken]);
+    [inviteToken],
+  );
+  const [refreshedInvite, setRefreshedInvite] = useState<{
+    inviteToken?: string | null;
+    inviteUrl: string | null;
+  } | null>(null);
+  const inviteUrl =
+    refreshedInvite?.inviteToken === inviteToken ? refreshedInvite.inviteUrl : baseInviteUrl;
 
   async function handleCopyLink() {
     if (!inviteUrl) return;
@@ -150,7 +150,7 @@ export function MemberAddSheet({
     setLoadingRefresh(true);
     try {
       const result = await reissueInviteLink(planId);
-      setInviteUrl(result.inviteUrl);
+      setRefreshedInvite({ inviteToken, inviteUrl: result.inviteUrl });
     } catch {
       setLinkError("링크 재발급에 실패했습니다.");
     } finally {

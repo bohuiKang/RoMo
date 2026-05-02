@@ -184,6 +184,7 @@ public class ExpenseService {
         validateActiveMemberIds(plan.getId(), request.getParticipants().stream()
                 .map(ExpenseParticipantDto::getMemberId)
                 .collect(Collectors.toSet()));
+        validateItemParticipantMemberIds(plan.getId(), request.getItems());
 
 
         // 개인 지출(PERSONAL)은 결제자와 참여자가 모두 본인 1명이어야 한다.
@@ -277,6 +278,7 @@ public class ExpenseService {
         validateActiveMemberIds(expense.getPlan().getId(), request.getParticipants().stream()
                 .map(ExpenseParticipantDto::getMemberId)
                 .collect(Collectors.toSet()));
+        validateItemParticipantMemberIds(expense.getPlan().getId(), request.getItems());
 
         validateExpenseAmountConsistency(
                 request.getTotalAmount(),
@@ -1073,6 +1075,19 @@ public class ExpenseService {
         if (hasInvalidMember) {
             throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
         }
+    }
+
+    private void validateItemParticipantMemberIds(Long planId, List<ExpenseItemDto> items) {
+        if (items == null || items.isEmpty()) {
+            return;
+        }
+        Set<Long> itemParticipantIds = items.stream()
+                .filter(item -> item.getParticipants() != null)
+                .flatMap(item -> item.getParticipants().stream())
+                .map(ItemParticipantDto::getMemberId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        validateActiveMemberIds(planId, itemParticipantIds);
     }
 
     /**

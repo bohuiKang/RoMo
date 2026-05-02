@@ -1367,6 +1367,109 @@ class ExpenseServiceTest {
         assertThat(closedPlan.getStatus()).isEqualTo(PlanStatus.CLOSED);
     }
 
+    @Test
+    void validateItemParticipantMemberIdsRejectsOutOfPlanMember() {
+        ExpenseService service = new ExpenseService(
+                null, null, memberRepository,
+                null, null, null, null, null, null, null, null
+        );
+
+        Member foreignMember = Member.builder().planId(2L).userId(10L).build();
+        ReflectionTestUtils.setField(foreignMember, "id", 99L);
+
+        when(memberRepository.findAllById(Set.of(99L))).thenReturn(List.of(foreignMember));
+
+        List<ExpenseItemDto> items = List.of(
+                ExpenseItemDto.builder()
+                        .itemName("item")
+                        .totalPrice(BigDecimal.valueOf(10000))
+                        .participants(List.of(itemParticipantDto(99L, 10000)))
+                        .build()
+        );
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                service, "validateItemParticipantMemberIds", 1L, items
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.MEMBER_ACCESS_DENIED);
+    }
+
+    @Test
+    void validateItemParticipantMemberIdsAllowsNullOrEmptyItems() {
+        ExpenseService service = new ExpenseService(
+                null, null, null, null, null, null, null, null, null, null, null
+        );
+
+        assertThatCode(() -> ReflectionTestUtils.invokeMethod(
+                service, "validateItemParticipantMemberIds", 1L, (Object) null
+        )).doesNotThrowAnyException();
+
+        assertThatCode(() -> ReflectionTestUtils.invokeMethod(
+                service, "validateItemParticipantMemberIds", 1L, List.<ExpenseItemDto>of()
+        )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void validateItemParticipantMemberIdsAllowsSamePlanMembers() {
+        ExpenseService service = new ExpenseService(
+                null, null, memberRepository,
+                null, null, null, null, null, null, null, null
+        );
+
+        Member member1 = Member.builder().planId(1L).userId(10L).build();
+        ReflectionTestUtils.setField(member1, "id", 1L);
+        Member member2 = Member.builder().planId(1L).userId(20L).build();
+        ReflectionTestUtils.setField(member2, "id", 2L);
+
+        when(memberRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(member1, member2));
+
+        List<ExpenseItemDto> items = List.of(
+                ExpenseItemDto.builder()
+                        .itemName("item")
+                        .totalPrice(BigDecimal.valueOf(10000))
+                        .participants(List.of(
+                                itemParticipantDto(1L, 6000),
+                                itemParticipantDto(2L, 4000)
+                        ))
+                        .build()
+        );
+
+        assertThatCode(() -> ReflectionTestUtils.invokeMethod(
+                service, "validateItemParticipantMemberIds", 1L, items
+        )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void validateItemParticipantMemberIdsDedupsMemberIdsAcrossMultipleItems() {
+        ExpenseService service = new ExpenseService(
+                null, null, memberRepository,
+                null, null, null, null, null, null, null, null
+        );
+
+        Member member1 = Member.builder().planId(1L).userId(10L).build();
+        ReflectionTestUtils.setField(member1, "id", 1L);
+
+        // memberId=1L이 두 아이템에 모두 등장 — Set으로 중복 제거 후 1건만 조회해야 함
+        when(memberRepository.findAllById(Set.of(1L))).thenReturn(List.of(member1));
+
+        List<ExpenseItemDto> items = List.of(
+                ExpenseItemDto.builder()
+                        .itemName("item1")
+                        .totalPrice(BigDecimal.valueOf(5000))
+                        .participants(List.of(itemParticipantDto(1L, 5000)))
+                        .build(),
+                ExpenseItemDto.builder()
+                        .itemName("item2")
+                        .totalPrice(BigDecimal.valueOf(3000))
+                        .participants(List.of(itemParticipantDto(1L, 3000)))
+                        .build()
+        );
+
+        assertThatCode(() -> ReflectionTestUtils.invokeMethod(
+                service, "validateItemParticipantMemberIds", 1L, items
+        )).doesNotThrowAnyException();
+    }
+
     private Expense expense() {
         return Expense.builder()
                 .title("expense")

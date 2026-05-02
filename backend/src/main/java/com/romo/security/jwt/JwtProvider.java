@@ -193,4 +193,39 @@ public class JwtProvider {
                 .build();
         response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, cookie.toString());
     }
+
+    /**
+     * [Access Token 쿠키 설정]
+     *
+     * @param response    HttpServletResponse
+     * @param accessToken 발급된 Access Token
+     */
+    public void setAccessTokenCookie(HttpServletResponse response, String accessToken) {
+        org.springframework.http.ResponseCookie cookie = org.springframework.http.ResponseCookie
+                .from("accessToken", accessToken)
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
+                .path("/")
+                .maxAge(java.time.Duration.ofMillis(accessExpiration))
+                .build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, cookie.toString());
+    }
+
+    /**
+     * [Access Token 쿠키 삭제]
+     *
+     * @param response HttpServletResponse
+     */
+    public void clearAccessTokenCookie(HttpServletResponse response) {
+        org.springframework.http.ResponseCookie cookie = org.springframework.http.ResponseCookie
+                .from("accessToken", "")
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
+                .path("/")
+                .maxAge(0)
+                .build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, cookie.toString());
+    }
 }

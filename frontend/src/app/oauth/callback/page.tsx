@@ -30,7 +30,6 @@ function OAuthCallbackContent() {
         const { exchangeOAuthCode } = await import("@/api/authapi");
         const data = await exchangeOAuthCode(loginCode as string);
         
-        localStorage.setItem("accessToken", data.accessToken);
         
         const redirectPath = consumePostLoginRedirectPath() ?? getPostLoginPath(data.role, data.needsOnboarding);
         window.location.replace(redirectPath);

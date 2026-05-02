@@ -115,13 +115,12 @@ class AuthServiceTest {
         when(jwtProvider.createRefreshToken(email)).thenReturn("refresh-token");
  
         // when
-        AuthTokenResult result = authService.exchangeOAuthCode(loginCode, response);
+        AuthTokenResult result = authService.exchangeOAuthCode(loginCode);
  
         // then
         assertThat(result.getAccessToken()).isEqualTo("access-token");
         assertThat(result.getEmail()).isEqualTo(email);
         verify(valueOperations).getAndDelete("oauth:login-code:" + loginCode);
-        verify(jwtProvider).setRefreshTokenCookie(eq(response), anyString());
     }
  
     @Test
@@ -133,7 +132,7 @@ class AuthServiceTest {
         when(valueOperations.getAndDelete(anyString())).thenReturn(null);
  
         // when & then
-        assertThatThrownBy(() -> authService.exchangeOAuthCode(loginCode, response))
+        assertThatThrownBy(() -> authService.exchangeOAuthCode(loginCode))
                 .isInstanceOf(CustomException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_OAUTH_LOGIN_CODE);
     }
@@ -152,13 +151,13 @@ class AuthServiceTest {
         
         // 첫 번째 시도는 성공
         when(valueOperations.getAndDelete("oauth:login-code:" + loginCode)).thenReturn(jsonPayload);
-        authService.exchangeOAuthCode(loginCode, response);
+        authService.exchangeOAuthCode(loginCode);
 
         // 두 번째 시도는 null 반환 (이미 삭제됨)
         when(valueOperations.getAndDelete("oauth:login-code:" + loginCode)).thenReturn(null);
 
         // when & then
-        assertThatThrownBy(() -> authService.exchangeOAuthCode(loginCode, response))
+        assertThatThrownBy(() -> authService.exchangeOAuthCode(loginCode))
                 .isInstanceOf(CustomException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_OAUTH_LOGIN_CODE);
     }

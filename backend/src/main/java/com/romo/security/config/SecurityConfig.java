@@ -110,6 +110,8 @@ public class SecurityConfig {
                 .successHandler(oAuth2SuccessHandler)
                 .failureHandler(oAuth2FailureHandler))
 
+            .addFilterBefore(new CsrfOriginFilter(corsProperties.getAllowedOrigins()),
+                JwtAuthenticationFilter.class)
             .addFilterBefore(new JwtAuthenticationFilter(jwtProvider),
                 UsernamePasswordAuthenticationFilter.class);
 

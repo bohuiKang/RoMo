@@ -50,9 +50,6 @@ export function LoginView() {
 
       const response = await login({ email, password });
 
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem("accessToken", response.accessToken);
-      }
       // 로그인 응답만으로는 사용자 식별 정보가 완전하지 않을 수 있어 /me 결과로 user 상태를 확정합니다.
       const me = await getMe();
       setUser(me);
@@ -73,8 +70,7 @@ export function LoginView() {
       );
       router.refresh();
     } catch (error) {
-      // 로그인 직후 /me 실패를 포함한 인증 실패 시 토큰과 사용자 상태를 함께 정리합니다.
-      window.localStorage.removeItem("accessToken");
+      // 로그인 직후 /me 실패를 포함한 인증 실패 시 사용자 상태를 정리합니다.
       setUser(null);
       setLocalError(
         error instanceof Error

@@ -40,3 +40,7 @@ romo:
   cors:
     allowed-origins:
       - https://zeromemo.site
+jwt:
+  cookie:
+    secure: true
+    same-site: Lax

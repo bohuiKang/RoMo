@@ -61,6 +61,48 @@ class JwtProviderTest {
         assertThat(setCookieHeader).contains("SameSite=Lax");
         assertThat(setCookieHeader).contains("Path=/");
     }
+
+    @Test
+    @DisplayName("AccessToken 쿠키 생성 시 보안 속성이 포함된다")
+    void setAccessTokenCookie_ShouldIncludeSecurityAttributes() {
+        // given
+        ReflectionTestUtils.setField(jwtProvider, "accessExpiration", 3600000L); // 1 hour
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        String dummyToken = "dummy-access-token";
+
+        // when
+        jwtProvider.setAccessTokenCookie(response, dummyToken);
+
+        // then
+        String setCookieHeader = response.getHeader(HttpHeaders.SET_COOKIE);
+        assertThat(setCookieHeader).isNotNull();
+        assertThat(setCookieHeader).contains("accessToken=" + dummyToken);
+        assertThat(setCookieHeader).contains("HttpOnly");
+        assertThat(setCookieHeader).contains("Secure");
+        assertThat(setCookieHeader).contains("SameSite=Lax");
+        assertThat(setCookieHeader).contains("Path=/");
+        assertThat(setCookieHeader).contains("Max-Age=3600");
+    }
+
+    @Test
+    @DisplayName("AccessToken 쿠키 삭제 시 Max-Age=0 과 함께 보안 속성이 유지된다")
+    void clearAccessTokenCookie_ShouldSetMaxAgeZero() {
+        // given
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        // when
+        jwtProvider.clearAccessTokenCookie(response);
+
+        // then
+        String setCookieHeader = response.getHeader(HttpHeaders.SET_COOKIE);
+        assertThat(setCookieHeader).isNotNull();
+        assertThat(setCookieHeader).contains("accessToken=");
+        assertThat(setCookieHeader).contains("Max-Age=0");
+        assertThat(setCookieHeader).contains("HttpOnly");
+        assertThat(setCookieHeader).contains("Secure");
+        assertThat(setCookieHeader).contains("SameSite=Lax");
+        assertThat(setCookieHeader).contains("Path=/");
+    }
  
     @Test
     @DisplayName("SameSite=None 이고 Secure=false 이면 예외가 발생한다")

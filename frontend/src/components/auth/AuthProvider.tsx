@@ -24,9 +24,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       } catch {
         // /me 최종 실패는 인증 실패로 간주하며 클라이언트 인증 상태를 정리합니다.
-        // refreshToken은 새로 저장하지 않고, 과거 잔재 키만 제거합니다.
-        window.localStorage.removeItem("accessToken");
-        window.localStorage.removeItem("refreshToken");
         if (!ignore) {
           setUser(null);
         }

@@ -14,13 +14,10 @@ export function DevAuthClient() {
   const router = useRouter();
 
   const handleSetDevToken = () => {
-    window.localStorage.setItem("accessToken", "dev-token");
     router.push("/plans");
   };
 
   const handleClearDevToken = () => {
-    window.localStorage.removeItem("accessToken");
-    window.localStorage.removeItem("refreshToken");
     router.push("/login");
   };
 

@@ -51,13 +51,25 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Request Header의 'Authorization' 필드에서 'Bearer'로 시작하는 토큰을 추출
+     * Request Header의 'Authorization' 필드에서 'Bearer'로 시작하는 토큰을 추출하거나,
+     * 쿠키에서 'accessToken'을 추출합니다.
      */
     private String resolveToken(HttpServletRequest request) {
+        // 1. Authorization Header 확인
         String bearerToken = request.getHeader("Authorization");
-        if (StringUtils.hasText(bearerToken) && bearerToken.startsWith("Bearer ")) {
+        if (org.springframework.util.StringUtils.hasText(bearerToken) && bearerToken.startsWith("Bearer ")) {
             return bearerToken.substring(7);
         }
+
+        // 2. Cookie 확인
+        if (request.getCookies() != null) {
+            for (jakarta.servlet.http.Cookie cookie : request.getCookies()) {
+                if ("accessToken".equals(cookie.getName())) {
+                    return cookie.getValue();
+                }
+            }
+        }
+
         return null;
     }
 }

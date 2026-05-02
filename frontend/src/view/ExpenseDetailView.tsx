@@ -1441,13 +1441,16 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                   {form.memo}
                 </p>
               ) : (
-                <input
-                  value={form.memo ?? ""}
-                  placeholder="메모를 입력하세요"
-                  maxLength={200}
-                  onChange={(event) => updateForm((prev) => ({ ...prev, memo: event.target.value }))}
-                  className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
-                />
+                <div className="flex flex-col gap-1">
+                  <input
+                    value={form.memo ?? ""}
+                    placeholder="메모를 입력하세요"
+                    maxLength={200}
+                    onChange={(event) => updateForm((prev) => ({ ...prev, memo: event.target.value }))}
+                    className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
+                  />
+                  <p className="text-right text-xs text-[#b8bec8]">{(form.memo ?? "").length} / 200</p>
+                </div>
               )}
             </section>
           ) : null}

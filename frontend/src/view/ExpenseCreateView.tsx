@@ -1516,6 +1516,7 @@ export function ExpenseCreateView() {
               onChange={(event) => setMemo(event.target.value)}
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
             />
+            <p className="text-right text-xs text-[#b8bec8]">{memo.length} / 200</p>
           </section>
 
           <section className="flex flex-col gap-2 rounded-2xl bg-white p-4 border border-[#e5e7eb]">

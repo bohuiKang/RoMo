@@ -111,6 +111,13 @@ public class ReceiptStorageService {
         return toObjectUrl(finalKey);
     }
 
+    public boolean isUserOwnedTempKey(String s3Key, Long userId) {
+        if (!StringUtils.hasText(s3Key)) {
+            return false;
+        }
+        return s3Key.startsWith(TEMP_PREFIX + userId + "/");
+    }
+
     public String getPresignedReceiptUrl(String receiptUrlOrKey) {
         if (!StringUtils.hasText(receiptUrlOrKey)) {
             return null;

@@ -1,6 +1,8 @@
 package com.romo.expense.controller;
 
 import com.romo.common.dto.ApiResponse;
+import com.romo.common.exception.CustomException;
+import com.romo.common.exception.ErrorCode;
 import com.romo.common.util.SecurityUtil;
 import com.romo.expense.config.OcrWebhookProperties;
 import com.romo.expense.dto.OcrResultResponse;
@@ -11,6 +13,7 @@ import com.romo.expense.repository.ExpenseOcrRepository;
 import com.romo.expense.service.OcrMessageProducer;
 import com.romo.expense.service.OcrResultQueryService;
 import com.romo.expense.service.OcrWebhookService;
+import com.romo.expense.service.ReceiptStorageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +44,7 @@ public class ExpenseOcrController {
     private final OcrWebhookService ocrWebhookService;
     private final OcrWebhookProperties ocrWebhookProperties;
     private final OcrResultQueryService ocrResultQueryService;
+    private final ReceiptStorageService receiptStorageService;
     private final SecurityUtil securityUtil;
 
     @Operation(
@@ -53,6 +57,11 @@ public class ExpenseOcrController {
             Authentication authentication
     ) {
         Long userId = getRequiredUserId(authentication);
+
+        if (!receiptStorageService.isUserOwnedTempKey(s3Key, userId)) {
+            throw new CustomException(ErrorCode.OCR_S3_KEY_FORBIDDEN);
+        }
+
         String jobId = "ocr_" + UUID.randomUUID().toString().substring(0, 8);
 
         ExpenseOcr ocrResult = ExpenseOcr.builder()

@@ -14,6 +14,7 @@ import com.romo.expense.dto.ExpenseSettlementType;
 import com.romo.expense.dto.ItemParticipantDto;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseItem;
+import com.romo.expense.entity.ExpenseOcr;
 import com.romo.expense.entity.ExpenseParticipant;
 import com.romo.expense.entity.ExpensePayer;
 import com.romo.expense.entity.ItemParticipant;
@@ -23,6 +24,7 @@ import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
 import com.romo.notification.service.NotificationService;
+import com.romo.expense.repository.ExpenseOcrRepository;
 import com.romo.expense.repository.ExpenseRepository;
 import com.romo.plan.entity.Plan;
 import com.romo.plan.entity.PlanStatus;
@@ -90,6 +92,9 @@ class ExpenseServiceTest {
 
     @Mock
     private ExpensePostCommitTaskExecutor postCommitTaskExecutor;
+
+    @Mock
+    private ExpenseOcrRepository expenseOcrRepository;
 
     private final ExpenseService expenseService = new ExpenseService(
             null,
@@ -1468,6 +1473,97 @@ class ExpenseServiceTest {
         assertThatCode(() -> ReflectionTestUtils.invokeMethod(
                 service, "validateItemParticipantMemberIds", 1L, items
         )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void resolveAndValidateOcrJobThrowsWhenRequesterIdDoesNotMatch() {
+        ExpenseService service = new ExpenseService(
+                null, null, null, null, null, null, null,
+                expenseOcrRepository, null, null, null
+        );
+        ExpenseOcr ocr = ExpenseOcr.builder()
+                .jobId("ocr_abc")
+                .requesterId(10L)
+                .build();
+
+        when(expenseOcrRepository.findByJobId("ocr_abc")).thenReturn(Optional.of(ocr));
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                service, "resolveAndValidateOcrJob", "ocr_abc", 20L
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.OCR_ACCESS_DENIED);
+    }
+
+    @Test
+    void resolveAndValidateOcrJobAllowsOwner() {
+        ExpenseService service = new ExpenseService(
+                null, null, null, null, null, null, null,
+                expenseOcrRepository, null, null, null
+        );
+        ExpenseOcr ocr = ExpenseOcr.builder()
+                .jobId("ocr_abc")
+                .requesterId(10L)
+                .build();
+
+        when(expenseOcrRepository.findByJobId("ocr_abc")).thenReturn(Optional.of(ocr));
+
+        ExpenseOcr result = ReflectionTestUtils.invokeMethod(
+                service, "resolveAndValidateOcrJob", "ocr_abc", 10L
+        );
+
+        assertThat(result).isEqualTo(ocr);
+    }
+
+    @Test
+    void resolveAndValidateOcrJobReturnsNullForNullJobId() {
+        ExpenseService service = new ExpenseService(
+                null, null, null, null, null, null, null,
+                expenseOcrRepository, null, null, null
+        );
+
+        ExpenseOcr result = ReflectionTestUtils.invokeMethod(
+                service, "resolveAndValidateOcrJob", (String) null, 10L
+        );
+
+        assertThat(result).isNull();
+        verify(expenseOcrRepository, never()).findByJobId(any());
+    }
+
+    @Test
+    void resolveAndValidateOcrJobThrowsWhenRequesterIdIsNull() {
+        ExpenseService service = new ExpenseService(
+                null, null, null, null, null, null, null,
+                expenseOcrRepository, null, null, null
+        );
+        ExpenseOcr ocr = ExpenseOcr.builder()
+                .jobId("ocr_nullreq")
+                .requesterId(null)
+                .build();
+
+        when(expenseOcrRepository.findByJobId("ocr_nullreq")).thenReturn(Optional.of(ocr));
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                service, "resolveAndValidateOcrJob", "ocr_nullreq", 42L
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.OCR_ACCESS_DENIED);
+    }
+
+    @Test
+    void resolveAndValidateOcrJobReturnsNullWhenJobNotFound() {
+        ExpenseService service = new ExpenseService(
+                null, null, null, null, null, null, null,
+                expenseOcrRepository, null, null, null
+        );
+
+        when(expenseOcrRepository.findByJobId("ocr_missing")).thenReturn(Optional.empty());
+
+        ExpenseOcr result = ReflectionTestUtils.invokeMethod(
+                service, "resolveAndValidateOcrJob", "ocr_missing", 10L
+        );
+
+        assertThat(result).isNull();
     }
 
     private Expense expense() {

@@ -64,18 +64,31 @@ export function PlanShareSheet({
   const planUrl = useMemo(() => `${getOrigin()}/plans/${planId}`, [planId]);
 
   useEffect(() => {
+    setInviteUrl("");
+    setErrorMessage("");
+    setCopyTarget(null);
+  }, [planId]);
+
+  useEffect(() => {
     if (!open || inviteUrl || !Number.isFinite(planId) || planId <= 0) return;
 
+    let cancelled = false;
     setLoadingInvite(true);
     createInviteLink(planId)
-      .then((response) => setInviteUrl(response.inviteUrl))
-      .catch((error) => {
-        setErrorMessage(
-          error instanceof Error ? error.message : "초대 링크를 가져오지 못했습니다.",
-        );
-      })
-      .finally(() => setLoadingInvite(false));
-  }, [open, planId]);
+      .then((response) => { if (!cancelled) setInviteUrl(response.inviteUrl); })
+      .catch(() =>
+        createInviteLink(planId)
+          .then((response) => { if (!cancelled) setInviteUrl(response.inviteUrl); })
+          .catch((error) => {
+            if (!cancelled) setErrorMessage(
+              error instanceof Error ? error.message : "초대 링크를 가져오지 못했습니다.",
+            );
+          }),
+      )
+      .finally(() => { if (!cancelled) setLoadingInvite(false); });
+
+    return () => { cancelled = true; };
+  }, [open, planId, inviteUrl]);
 
   function handleOverlayClick(e: React.MouseEvent<HTMLDivElement>) {
     if (e.target === e.currentTarget) {

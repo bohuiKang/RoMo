@@ -62,6 +62,7 @@ export function SettlementView() {
   const [isCancellingFinal, setIsCancellingFinal] = useState(false);
   const [cancelTargetDate, setCancelTargetDate] = useState<string | null>(null);
   const [showFinalCancelConfirm, setShowFinalCancelConfirm] = useState(false);
+  const [showSettlementWarning, setShowSettlementWarning] = useState(false);
 
   const [plan, setPlan] = useState<PlanDetailResponse | null>(null);
 
@@ -834,23 +835,23 @@ export function SettlementView() {
                 )}
 
                 <div className="space-y-2 pt-2 border-t border-[#f3f4f6]">
-                    <div className="flex flex-col min-[420px]:flex-row gap-3">
-                      <Button
-                        variant="outline"
-                        className="w-full min-[420px]:flex-1 h-[50px] min-[420px]:h-[48px] rounded-[16px] min-[420px]:rounded-[12px] text-[15px] min-[420px]:text-[13px] font-bold min-[420px]:font-medium border-[#e5e7eb] text-[#364153]"
-                        onClick={() => setSelectionAction({ type: "all-copy" })}
-                        disabled={previewData.transfers.length === 0}
-                        leftIcon={<Copy size={15} className="min-[420px]:w-[14px] min-[420px]:h-[14px]" />}
-                      >
-                        전체 정산 결과 복사
-                      </Button>
-                      <Button
-                        variant="outline"
-                        className="w-full min-[420px]:flex-1 h-[50px] min-[420px]:h-[48px] rounded-[16px] min-[420px]:rounded-[12px] text-[15px] min-[420px]:text-[13px] font-bold min-[420px]:font-medium border-[#e5e7eb] text-[#364153]"
-                        onClick={() => setSelectionAction({ type: "all-share" })}
-                        disabled={previewData.transfers.length === 0}
-                        leftIcon={<Share2 size={15} className="min-[420px]:w-[14px] min-[420px]:h-[14px]" />}
-                      >
+                  <div className="flex flex-col min-[420px]:flex-row gap-3">
+                    <Button
+                      variant="outline"
+                      className="w-full min-[420px]:flex-1 h-[50px] min-[420px]:h-[48px] rounded-[16px] min-[420px]:rounded-[12px] text-[15px] min-[420px]:text-[13px] font-bold min-[420px]:font-medium border-[#e5e7eb] text-[#364153]"
+                      onClick={() => setSelectionAction({ type: "all-copy" })}
+                      disabled={previewData.transfers.length === 0}
+                      leftIcon={<Copy size={15} className="min-[420px]:w-[14px] min-[420px]:h-[14px]" />}
+                    >
+                      전체 정산 결과 복사
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="w-full min-[420px]:flex-1 h-[50px] min-[420px]:h-[48px] rounded-[16px] min-[420px]:rounded-[12px] text-[15px] min-[420px]:text-[13px] font-bold min-[420px]:font-medium border-[#e5e7eb] text-[#364153]"
+                      onClick={() => setSelectionAction({ type: "all-share" })}
+                      disabled={previewData.transfers.length === 0}
+                      leftIcon={<Share2 size={15} className="min-[420px]:w-[14px] min-[420px]:h-[14px]" />}
+                    >
                       전체 정산 결과 공유
                     </Button>
                   </div>
@@ -874,7 +875,7 @@ export function SettlementView() {
               {isOwner ? (
                 <Button
                   className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
-                  onClick={() => void handleConfirmSettlement()}
+                  onClick={() => setShowSettlementWarning(true)}
                   disabled={isCompleting}
                 >
                   {isCompleting ? "확정 중..." : "정산 확정하기"}
@@ -1010,6 +1011,21 @@ export function SettlementView() {
           </div>
         </>
       )}
+      {/* 정산 확정 전 경고 다이얼로그 */}
+      <ConfirmDialog
+        open={showSettlementWarning}
+        title="정말 확정하시겠습니까?"
+        description={`정산이 확정되면 송금 내역을 다시 조회할 수 없습니다. 계속 진행하시겠습니까?`}
+        confirmLabel="확정하기"
+        cancelLabel="취소"
+        confirmVariant="primary"
+        onConfirm={() => {
+          setShowSettlementWarning(false);
+          void handleConfirmSettlement();
+        }}
+        onCancel={() => setShowSettlementWarning(false)}
+      />
+
       {/* 중간 정산 취소 확인 다이얼로그 */}
       <ConfirmDialog
         open={!!cancelTargetDate}

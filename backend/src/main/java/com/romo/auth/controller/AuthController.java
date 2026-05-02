@@ -115,10 +115,13 @@ public class AuthController {
 
         // Refresh Token 쿠키 설정
         jwtProvider.setRefreshTokenCookie(response, signinResult.getRefreshToken());
+        
+        // Access Token 쿠키 설정
+        jwtProvider.setAccessTokenCookie(response, signinResult.getAccessToken());
 
-        // 응답 데이터 구성
+        // 응답 데이터 구성 (accessToken은 쿠키로 전달하므로 null 처리)
         LoginResponse loginResponse = LoginResponse.builder()
-            .accessToken(signinResult.getAccessToken())
+            .accessToken(null)
             .username(signinResult.getUsername())
             .email(signinResult.getEmail())
             .role(signinResult.getRole())
@@ -147,8 +150,9 @@ public class AuthController {
             authService.logout(authentication.getName());
         }
 
-        // Refresh Token 쿠키 삭제
+        // 쿠키 삭제
         jwtProvider.clearRefreshTokenCookie(response);
+        jwtProvider.clearAccessTokenCookie(response);
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "로그아웃이 완료되었습니다."));
     }
 
@@ -183,9 +187,11 @@ public class AuthController {
             
         AuthTokenResult result = authService.refresh(refreshToken);
         jwtProvider.setRefreshTokenCookie(response, result.getRefreshToken());
+        jwtProvider.setAccessTokenCookie(response, result.getAccessToken());
 
+        // 응답 데이터 구성 (accessToken은 쿠키로 전달하므로 null 처리)
         LoginResponse bodyResponse = LoginResponse.builder()
-                .accessToken(result.getAccessToken())
+                .accessToken(null)
                 .username(result.getUsername())
                 .email(result.getEmail())
                 .role(result.getRole())
@@ -242,10 +248,15 @@ public class AuthController {
             @Valid @RequestBody OAuthExchangeRequest request,
             HttpServletResponse response) {
 
-        AuthTokenResult result = authService.exchangeOAuthCode(request.getCode(), response);
+        AuthTokenResult result = authService.exchangeOAuthCode(request.getCode());
 
+        // 쿠키 설정
+        jwtProvider.setRefreshTokenCookie(response, result.getRefreshToken());
+        jwtProvider.setAccessTokenCookie(response, result.getAccessToken());
+
+        // 응답 데이터 구성 (accessToken은 쿠키로 전달하므로 null 처리)
         LoginResponse loginResponse = LoginResponse.builder()
-                .accessToken(result.getAccessToken())
+                .accessToken(null)
                 .username(result.getUsername())
                 .email(result.getEmail())
                 .role(result.getRole())

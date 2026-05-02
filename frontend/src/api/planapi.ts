@@ -216,14 +216,9 @@ export async function uploadPlanThumbnail(planId: number, file: File): Promise<s
   const formData = new FormData();
   formData.append("file", file);
 
-  const accessToken = typeof window !== "undefined" ? window.localStorage.getItem("accessToken") : null;
-  const headers: HeadersInit = {};
-  if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
-
   const res = await fetch(`/api/plans/${planId}/thumbnail`, {
     method: "POST",
     credentials: "include",
-    headers,
     body: formData,
   });
 

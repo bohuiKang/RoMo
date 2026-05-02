@@ -61,35 +61,6 @@ function isTargetEventName(eventName: string): eventName is OcrEventName {
   return eventName === "ocr_completed" || eventName === "ocr_failed";
 }
 
-async function tryRefreshAccessToken(): Promise<boolean> {
-  if (typeof window === "undefined") {
-    return false;
-  }
-
-  const response = await fetch("/api/auth/refresh", {
-    method: "POST",
-    credentials: "include",
-  });
-
-  if (!response.ok) {
-    return false;
-  }
-
-  try {
-    const payload = (await response.json()) as {
-      data?: { accessToken?: string };
-    };
-    const token = payload.data?.accessToken;
-    if (token) {
-      window.localStorage.setItem("accessToken", token);
-      return true;
-    }
-  } catch {
-    return false;
-  }
-
-  return false;
-}
 
 export function subscribeOcrResult(
   params: SubscribeOcrResultParams,
@@ -127,10 +98,6 @@ export function subscribeOcrResult(
       const headers = new Headers({
         Accept: "text/event-stream",
       });
-      const accessToken = window.localStorage.getItem("accessToken");
-      if (accessToken) {
-        headers.set("Authorization", `Bearer ${accessToken}`);
-      }
 
       const response = await fetch("/api/notifications/me/stream", {
         method: "GET",
@@ -141,8 +108,13 @@ export function subscribeOcrResult(
 
       if (response.status === 401 && !retriedAfterRefresh) {
         retriedAfterRefresh = true;
-        const refreshed = await tryRefreshAccessToken();
-        if (refreshed && !isClosed) {
+        // 백엔드 리프레시 API 호출 (쿠키 기반)
+        const refreshRes = await fetch("/api/auth/refresh", {
+          method: "POST",
+          credentials: "include",
+        });
+
+        if (refreshRes.ok && !isClosed) {
           await connect();
           return;
         }

@@ -92,14 +92,11 @@ export function MyPageView() {
 
   const handleLogout = async () => {
     try {
-      // 서버의 Refresh Token 쿠키까지 정리하기 위해 백엔드 로그아웃 API를 먼저 호출합니다.
+      // 서버의 Refresh Token/Access Token 쿠키를 정리하기 위해 백엔드 로그아웃 API를 호출합니다.
       await logout();
     } catch {
       // 서버 로그아웃이 실패해도 클라이언트 인증 상태 정리는 반드시 수행합니다.
     } finally {
-      // 과거 잔재 키까지 함께 정리해 다음 진입 시 인증 혼선을 방지합니다.
-      window.localStorage.removeItem("accessToken");
-      window.localStorage.removeItem("refreshToken");
       setUser(null);
       router.replace("/login");
     }

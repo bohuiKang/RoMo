@@ -53,8 +53,6 @@ function AdminPageContent() {
       } catch {
         // 서버 응답 실패 여부와 무관하게 클라이언트 인증 정보 정리는 계속 진행합니다.
       } finally {
-        window.localStorage.removeItem("accessToken");
-        window.localStorage.removeItem("refreshToken");
         setUser(null);
         router.replace("/login");
       }

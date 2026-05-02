@@ -67,12 +67,12 @@ let failedQueue: Array<{
   reject: (reason?: unknown) => void;
 }> = [];
 
-const processQueue = (error: Error | null, token: string | null = null) => {
+const processQueue = (error: Error | null) => {
   failedQueue.forEach(prom => {
     if (error) {
       prom.reject(error);
     } else {
-      prom.resolve(token);
+      prom.resolve();
     }
   });
   failedQueue = [];
@@ -93,13 +93,6 @@ export async function apiRequest<T>(
 
   if (body !== undefined && !isFormData && !requestHeaders.has("Content-Type")) {
     requestHeaders.set("Content-Type", "application/json");
-  }
-
-  if (typeof window !== "undefined" && !requestHeaders.has("Authorization")) {
-    const accessToken = window.localStorage.getItem("accessToken");
-    if (accessToken) {
-      requestHeaders.set("Authorization", `Bearer ${accessToken}`);
-    }
   }
 
   const response = await fetch(path, {
@@ -131,23 +124,14 @@ export async function apiRequest<T>(
 
         if (!refreshRes.ok) throw new Error("Refresh failed");
 
-        const refreshData = await refreshRes.json();
-        const newAccessToken = refreshData.data?.accessToken;
+        // 백엔드가 accessToken을 쿠키로 내려주므로, 응답 바디의 토큰을 저장할 필요가 없습니다.
+        processQueue(null);
         
-        if (newAccessToken) {
-          // 새 토큰 저장
-          window.localStorage.setItem("accessToken", newAccessToken);
-          processQueue(null, newAccessToken);
-          
-          // 방금 실패했던 원래 API 요청을 새 토큰으로 재시도
-          return await apiRequest<T>(path, options, true);
-        } else {
-          throw new Error("No access token in refresh response");
-        }
+        // 방금 실패했던 원래 API 요청을 재시도 (새 쿠키가 자동으로 포함됨)
+        return await apiRequest<T>(path, options, true);
       } catch (err) {
         // 리프레시 토큰마저 만료되었거나 에러가 난 경우 완전 로그아웃 처리
-        processQueue(err as Error, null);
-        window.localStorage.removeItem("accessToken");
+        processQueue(err as Error);
         // AuthProvider/AuthGuard가 /me 기준으로 리다이렉트를 처리하므로 이 지점에서 강제 이동하지 않습니다.
         throw new ApiError("인증이 만료되었습니다. 다시 로그인해주세요.", 401);
       } finally {

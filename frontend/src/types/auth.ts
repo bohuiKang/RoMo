@@ -28,7 +28,7 @@ export type LoginRequest = {
 };
 
 export type LoginResponse = {
-  accessToken: string;
+  accessToken?: string | null;
   username: string;
   email: string;
   role: string;

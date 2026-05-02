@@ -63,7 +63,7 @@ class AuthControllerTest {
                 .needsOnboarding(false)
                 .build();
  
-        when(authService.exchangeOAuthCode(eq("valid-code"), any())).thenReturn(result);
+        when(authService.exchangeOAuthCode(eq("valid-code"))).thenReturn(result);
  
         // when & then
         mockMvc.perform(post("/api/auth/oauth/exchange")
@@ -71,7 +71,7 @@ class AuthControllerTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value(200))
-                .andExpect(jsonPath("$.data.accessToken").value("access-token"))
+                .andExpect(jsonPath("$.data.accessToken").isEmpty())
                 .andExpect(jsonPath("$.data.userId").value(1))
                 .andExpect(jsonPath("$.data.needsOnboarding").value(false));
     }

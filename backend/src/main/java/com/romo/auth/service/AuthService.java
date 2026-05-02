@@ -49,7 +49,7 @@ public class AuthService {
      * 1회용 로그인 코드를 accessToken으로 교환합니다.
      */
     @Transactional
-    public AuthTokenResult exchangeOAuthCode(String loginCode, jakarta.servlet.http.HttpServletResponse response) {
+    public AuthTokenResult exchangeOAuthCode(String loginCode) {
         String key = LOGIN_CODE_PREFIX + loginCode;
         // Atomic GET and DELETE (Redis 6.2+ & Spring Data Redis 2.6+)
         String jsonPayload = redisTemplate.opsForValue().getAndDelete(key);
@@ -71,9 +71,6 @@ public class AuthService {
                     refreshExpiration,
                     TimeUnit.MILLISECONDS
             );
-
-            // 쿠키 설정
-            jwtProvider.setRefreshTokenCookie(response, refreshToken);
 
             return AuthTokenResult.builder()
                     .accessToken(accessToken)

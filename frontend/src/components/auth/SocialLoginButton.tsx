@@ -4,6 +4,7 @@ import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils/cn";
 import { setPostLoginRedirectPath } from "@/lib/auth/postLoginRedirect";
+import { trackEvent } from "@/lib/analytics";
 
 type SocialProvider = "naver" | "kakao" | "google";
 
@@ -94,6 +95,9 @@ export function SocialLoginButton({
     }
 
     setPostLoginRedirectPath(searchParams.get("next"));
+    trackEvent("click_social_login", {
+      provider,
+    });
     window.location.assign(config.oauthPath);
   };
 

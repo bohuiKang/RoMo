@@ -85,6 +85,7 @@ export function PlanShareSheet({
 
     let cancelled = false;
     prefetchingPlanIds.current.add(planId);
+    // effect 본문에서 동기 setState를 호출하지 않도록 다음 microtask에서 로딩 상태를 켠다.
     void Promise.resolve().then(() => {
       if (!cancelled) {
         setLoadingInvitePlanId(planId);
@@ -121,6 +122,7 @@ export function PlanShareSheet({
 
   async function markCopied(target: CopyTarget) {
     setCopyState({ planId, target });
+    // 복사 완료 표시 타이머가 여러 번 쌓이거나 언마운트 이후 실행되지 않도록 관리한다.
     if (copyResetTimeoutRef.current) {
       window.clearTimeout(copyResetTimeoutRef.current);
     }
@@ -133,6 +135,7 @@ export function PlanShareSheet({
   }
 
   useEffect(() => {
+    // 시트가 사라질 때 예약된 복사 상태 초기화를 취소한다.
     return () => {
       if (copyResetTimeoutRef.current) {
         window.clearTimeout(copyResetTimeoutRef.current);

@@ -231,4 +231,29 @@ public class AuthController {
         authService.resetPassword(request.getEmail(), request.getNewPassword());
        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "비밀번호 변경이 완료되었습니다."));
     }
+
+    /**
+     * [OAuth 로그인 코드 교환]
+     * 1회용 로그인 코드를 accessToken으로 교환합니다.
+     */
+    @Operation(summary = "OAuth 코드 교환", description = "1회용 loginCode를 accessToken으로 교환")
+    @PostMapping("/oauth/exchange")
+    public ResponseEntity<ApiResponse<LoginResponse>> exchangeOAuthCode(
+            @Valid @RequestBody OAuthExchangeRequest request,
+            HttpServletResponse response) {
+
+        AuthTokenResult result = authService.exchangeOAuthCode(request.getCode(), response);
+
+        LoginResponse loginResponse = LoginResponse.builder()
+                .accessToken(result.getAccessToken())
+                .username(result.getUsername())
+                .email(result.getEmail())
+                .role(result.getRole())
+                .expiresIn(result.getExpiresIn())
+                .needsOnboarding(result.isNeedsOnboarding())
+                .userId(result.getUserId())
+                .build();
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "로그인이 완료되었습니다.", loginResponse));
+    }
 }

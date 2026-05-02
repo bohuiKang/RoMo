@@ -1,6 +1,13 @@
 "use client";
 
-import { useState, useRef, useEffect, type KeyboardEvent } from "react";
+import {
+  useState,
+  useRef,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from "react";
 import { X, Pencil, Check, Loader2, Copy, RefreshCw } from "lucide-react";
 import { reissueInviteLink } from "@/api/memberapi";
 import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
@@ -69,6 +76,19 @@ const MAX_NAME_LENGTH = 20;
 
 const VARIANT_CYCLE: AvatarVariant[] = ["purple", "red", "yellow", "blue"];
 
+// 초대 URL의 origin은 클라이언트에서만 확정되므로 하이드레이션 불일치를 피하기 위해 스냅샷으로 읽는다.
+function subscribeOrigin() {
+  return () => {};
+}
+
+function getOriginSnapshot() {
+  return typeof window === "undefined" ? "" : window.location.origin;
+}
+
+function getServerOriginSnapshot() {
+  return "";
+}
+
 function nextVariant(members: SheetMember[]): AvatarVariant {
   return VARIANT_CYCLE[members.length % VARIANT_CYCLE.length];
 }
@@ -103,22 +123,26 @@ export function MemberAddSheet({
   const deleteTarget = members.find((m) => m.id === deleteTargetId) ?? null;
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const copyTimeoutRef = useRef<number | null>(null);
   const [isCopied, setIsCopied] = useState(false);
   const [loadingRefresh, setLoadingRefresh] = useState(false);
   const [linkError, setLinkError] = useState("");
-  const [inviteUrl, setInviteUrl] = useState<string | null>(
-    inviteToken
-      ? `${typeof window !== "undefined" ? window.location.origin : ""}/invite/${inviteToken}`
-      : null,
+  // 서버 초기 렌더는 빈 origin, 클라이언트 하이드레이션 이후에는 실제 origin을 사용한다.
+  const origin = useSyncExternalStore(
+    subscribeOrigin,
+    getOriginSnapshot,
+    getServerOriginSnapshot,
   );
-
-  useEffect(() => {
-    setInviteUrl(
-      inviteToken
-        ? `${typeof window !== "undefined" ? window.location.origin : ""}/invite/${inviteToken}`
-        : null,
-    );
-  }, [inviteToken]);
+  const baseInviteUrl = useMemo(
+    () => (inviteToken ? `${origin}/invite/${inviteToken}` : null),
+    [inviteToken, origin],
+  );
+  const [refreshedInvite, setRefreshedInvite] = useState<{
+    inviteToken?: string | null;
+    inviteUrl: string | null;
+  } | null>(null);
+  const inviteUrl =
+    refreshedInvite?.inviteToken === inviteToken ? refreshedInvite.inviteUrl : baseInviteUrl;
 
   async function handleCopyLink() {
     if (!inviteUrl) return;
@@ -138,7 +162,14 @@ export function MemberAddSheet({
         document.body.removeChild(textarea);
       }
       setIsCopied(true);
-      setTimeout(() => setIsCopied(false), 2000);
+      // 복사 완료 표시 타이머가 언마운트 이후 setState를 호출하지 않도록 기존 타이머를 정리한다.
+      if (copyTimeoutRef.current) {
+        window.clearTimeout(copyTimeoutRef.current);
+      }
+      copyTimeoutRef.current = window.setTimeout(() => {
+        setIsCopied(false);
+        copyTimeoutRef.current = null;
+      }, 2000);
     } catch {
       setLinkError("링크 복사에 실패했습니다.");
     }
@@ -150,7 +181,7 @@ export function MemberAddSheet({
     setLoadingRefresh(true);
     try {
       const result = await reissueInviteLink(planId);
-      setInviteUrl(result.inviteUrl);
+      setRefreshedInvite({ inviteToken, inviteUrl: result.inviteUrl });
     } catch {
       setLinkError("링크 재발급에 실패했습니다.");
     } finally {
@@ -175,6 +206,15 @@ export function MemberAddSheet({
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  useEffect(() => {
+    // 시트가 닫히거나 컴포넌트가 사라질 때 복사 완료 초기화 타이머를 정리한다.
+    return () => {
+      if (copyTimeoutRef.current) {
+        window.clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // ── 로딩 헬퍼 ───────────────────────────────────────────────────────────────
   function markLoading(id: string) {

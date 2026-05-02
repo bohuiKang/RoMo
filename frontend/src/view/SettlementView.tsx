@@ -5,20 +5,20 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Button } from "@/components/ui/Button";
-import { 
-  Wallet, 
-  ArrowDownLeft, 
-  ArrowUpRight, 
-  MinusCircle, 
-  Check, 
+import {
+  Wallet,
+  ArrowDownLeft,
+  ArrowUpRight,
+  MinusCircle,
+  Check,
   ArrowRight,
   Copy,
   Share2
 } from "lucide-react";
 
-import { 
-  expenseApi, 
-  ExpenseSettlementDateSummary, 
+import {
+  expenseApi,
+  ExpenseSettlementDateSummary,
   ExpenseSettlementPreviewResponse,
 } from "@/api/expenseapi";
 import { useAuthStore } from "@/stores/auth.store";
@@ -27,12 +27,12 @@ import type { PlanDetailResponse } from "@/types/plan";
 import { cn } from "@/lib/utils/cn";
 import { copyText } from "@/lib/utils/clipboard";
 import { shareText } from "@/lib/utils/share";
-import { 
+import {
   hasReceiverAccount,
   formatSettlementMemberName,
-  formatIndividualTransferWithoutAccount, 
-  formatIndividualTransferWithAccount, 
-  formatMyTransfersWithoutAccount, 
+  formatIndividualTransferWithoutAccount,
+  formatIndividualTransferWithAccount,
+  formatMyTransfersWithoutAccount,
   formatMyTransfersWithAccount,
   formatAllTransfersWithoutAccount,
   formatAllTransfersWithAccount
@@ -51,7 +51,7 @@ export function SettlementView() {
   const [summaries, setSummaries] = useState<ExpenseSettlementDateSummary[]>([]);
   const [selectedDates, setSelectedDates] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
-  
+
   // 정산 모달 상태
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
   const [previewData, setPreviewData] = useState<ExpenseSettlementPreviewResponse | null>(null);
@@ -66,7 +66,7 @@ export function SettlementView() {
   const [plan, setPlan] = useState<PlanDetailResponse | null>(null);
 
   // 계좌 정보 포함 액션 상태
-  type AccountAction = 
+  type AccountAction =
     | { type: "copy-my-transfers" }
     | { type: "copy-all-transfers" }
     | { type: "share-all-transfers" }
@@ -96,10 +96,10 @@ export function SettlementView() {
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
     }
-    
+
     setToastMessage(message);
     setShowToast(true);
-    
+
     toastTimerRef.current = setTimeout(() => {
       setShowToast(false);
       toastTimerRef.current = null;
@@ -127,7 +127,7 @@ export function SettlementView() {
       setIsLoading(true);
       const data = await expenseApi.getSettlementDateSummaries(planId, inviteToken);
       setSummaries(data);
-      
+
       // 초기에는 미정산된 날짜들을 모두 자동 선택해 줍니다.
       const initialSelected = new Set(
         data.filter(d => !d.completed && d.unsettledAmount > 0).map(d => d.expenseDate)
@@ -147,7 +147,7 @@ export function SettlementView() {
       });
     }
   }, [planId, fetchData]);
-  
+
   const [isOwner, setIsOwner] = useState(false);
 
   // 현재 로그인 사용자의 userId를 플랜 멤버 목록과 매칭하여 memberId와 오너 여부를 찾습니다.
@@ -160,7 +160,7 @@ export function SettlementView() {
           getPlanMembers(planId, inviteToken),
           getPlanDetail(planId, inviteToken)
         ]);
-        
+
         setPlan(planData);
 
         if (user?.userId) {
@@ -265,12 +265,12 @@ export function SettlementView() {
     try {
       setIsCancelling(true);
       await expenseApi.cancelSettlement(planId, [cancelTargetDate], "MID");
-      
+
       await Promise.all([
         fetchData(),
         getPlanDetail(planId, inviteToken).then(setPlan)
       ]);
-      
+
       triggerToast(`${cancelTargetDate} 정산 취소가 완료되었습니다.`);
     } catch (error) {
       console.error("정산 취소 실패", error);
@@ -287,12 +287,12 @@ export function SettlementView() {
     try {
       setIsCancellingFinal(true);
       await expenseApi.cancelSettlement(planId, [], "FINAL");
-      
+
       await Promise.all([
         fetchData(),
         getPlanDetail(planId, inviteToken).then(setPlan)
       ]);
-      
+
       triggerToast("최종 정산이 취소되고 플랜이 활성화되었습니다.");
       setShowFinalCancelConfirm(false);
     } catch (error) {
@@ -360,8 +360,8 @@ export function SettlementView() {
 
     const myTrs = myMemberId !== null
       ? previewData.transfers.filter(
-          t => String(t.fromMemberId) === String(myMemberId)
-        )
+        t => String(t.fromMemberId) === String(myMemberId)
+      )
       : [];
 
     const otherTrs = previewData.transfers.filter(
@@ -446,7 +446,7 @@ export function SettlementView() {
   return (
     <AppShell className="bg-[#f9fafb]">
       <DetailHeader title="정산하기" onBack={handleBackToPlanDetail} />
-      
+
       <main className="flex-1 overflow-y-auto pb-32">
         {/* 1. 총 미정산 금액 헤더 - 프리미엄 스타일 */}
         <div className="relative overflow-hidden bg-white px-6 py-10 shadow-sm mb-6 border-b border-[#f3f4f6]">
@@ -456,14 +456,14 @@ export function SettlementView() {
             </p>
             <div className="flex items-baseline gap-2">
               <span className="text-[44px] font-semibold text-[#101828] leading-none tracking-tight">
-                {(plan?.status === "CLOSED" 
+                {(plan?.status === "CLOSED"
                   ? summaries.reduce((acc, curr) => acc + curr.settledAmount, 0)
                   : totalUnsettledAmount
                 ).toLocaleString()}
               </span>
               <span className="text-[18px] font-medium text-[#101828]">원</span>
             </div>
-            
+
             {plan?.status === "CLOSED" ? (
               <div className="mt-6 flex flex-col items-center gap-4">
                 <div className="flex items-center gap-3 rounded-full bg-gray-100 px-4 py-2 border border-gray-200">
@@ -506,13 +506,13 @@ export function SettlementView() {
                   const isModified = summary.settledAmount > 0 && summary.unsettledAmount > 0;
 
                   return (
-                    <div 
+                    <div
                       key={summary.expenseDate}
                       onClick={() => toggleSelectDate(summary.expenseDate)}
                       className={cn(
                         "group relative overflow-hidden rounded-[24px] border-2 p-5 transition-all cursor-pointer",
-                        isSelected 
-                          ? "border-[#55d2c3] bg-white shadow-[0_8px_30px_rgb(85,210,195,0.12)]" 
+                        isSelected
+                          ? "border-[#55d2c3] bg-white shadow-[0_8px_30px_rgb(85,210,195,0.12)]"
                           : "border-[#f3f4f6] bg-white hover:border-[#55d2c3]/30"
                       )}
                     >
@@ -528,7 +528,7 @@ export function SettlementView() {
                               </span>
                             )}
                           </div>
-                          
+
                           <div className="flex flex-col">
                             {isModified ? (
                               <>
@@ -579,7 +579,7 @@ export function SettlementView() {
                   const showCancelBtn = isOwner && plan?.status !== "CLOSED";
 
                   return (
-                    <div 
+                    <div
                       key={summary.expenseDate}
                       className="flex items-center justify-between rounded-[20px] border border-[#f3f4f6] bg-[#f9fafb]/50 p-4"
                     >
@@ -591,7 +591,7 @@ export function SettlementView() {
                           {Math.floor(summary.settledAmount).toLocaleString()}원
                         </span>
                       </div>
-                      
+
                       <div className="flex items-center gap-3">
                         {showCancelBtn && (
                           <button
@@ -734,9 +734,9 @@ export function SettlementView() {
                               </p>
                               <p className="break-keep text-[15px] font-semibold leading-5 text-[#101828]">
                                 {isISend
-                                   ? formatSettlementMemberName(transfer.toNickname, transfer.toMemberType)
-                                   : formatSettlementMemberName(transfer.fromNickname, transfer.fromMemberType)
-                                 }
+                                  ? formatSettlementMemberName(transfer.toNickname, transfer.toMemberType)
+                                  : formatSettlementMemberName(transfer.fromNickname, transfer.fromMemberType)
+                                }
                               </p>
                             </div>
                             <p className="shrink-0 text-[15px] font-semibold text-[#55d2c3]">
@@ -744,22 +744,22 @@ export function SettlementView() {
                             </p>
                           </div>
                           <div className="mt-3 flex flex-wrap justify-end gap-2">
-                                <button
-                                  onClick={() => void handleCopyIndividual(transfer)}
-                                  className="flex items-center gap-1 rounded-md bg-gray-50 px-2.5 py-1.5 text-[11px] font-medium text-[#6a7282] hover:bg-gray-100"
-                                >
-                                  <Copy size={10} />
-                                  송금 정보 복사
-                                </button>
-                                {hasReceiverAccount(transfer) && (
-                                  <button
-                                    onClick={() => handleRequestAccountAction({ type: "copy-individual", transfer })}
-                                    className="flex items-center gap-1 rounded-md bg-[#55d2c3]/5 px-2.5 py-1.5 text-[11px] font-semibold text-[#22998d] hover:bg-[#55d2c3]/10"
-                                  >
-                                    <Copy size={10} />
-                                    수취 계좌 복사
-                                  </button>
-                                )}
+                            <button
+                              onClick={() => void handleCopyIndividual(transfer)}
+                              className="flex items-center gap-1 rounded-md bg-gray-50 px-2.5 py-1.5 text-[11px] font-medium text-[#6a7282] hover:bg-gray-100"
+                            >
+                              <Copy size={10} />
+                              송금 정보 복사
+                            </button>
+                            {hasReceiverAccount(transfer) && (
+                              <button
+                                onClick={() => handleRequestAccountAction({ type: "copy-individual", transfer })}
+                                className="flex items-center gap-1 rounded-md bg-[#55d2c3]/5 px-2.5 py-1.5 text-[11px] font-semibold text-[#22998d] hover:bg-[#55d2c3]/10"
+                              >
+                                <Copy size={10} />
+                                수취 계좌 복사
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
@@ -786,22 +786,22 @@ export function SettlementView() {
                             <span className="shrink-0 text-[13px] font-semibold text-[#55d2c3]">{Math.floor(transfer.amount).toLocaleString()}원</span>
                           </div>
                           <div className="mt-3 flex flex-wrap justify-end gap-2">
+                            <button
+                              onClick={() => void handleCopyIndividual(transfer)}
+                              className="flex items-center gap-1 rounded-md bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#6a7282] hover:bg-gray-100"
+                            >
+                              <Copy size={10} />
+                              송금 정보 복사
+                            </button>
+                            {hasReceiverAccount(transfer) && (
                               <button
-                                onClick={() => void handleCopyIndividual(transfer)}
-                                className="flex items-center gap-1 rounded-md bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#6a7282] hover:bg-gray-100"
+                                onClick={() => handleRequestAccountAction({ type: "copy-individual", transfer })}
+                                className="flex items-center gap-1 rounded-md bg-[#55d2c3]/5 px-2.5 py-1.5 text-[11px] font-semibold text-[#22998d] hover:bg-[#55d2c3]/10"
                               >
                                 <Copy size={10} />
-                                송금 정보 복사
+                                수취 계좌 복사
                               </button>
-                              {hasReceiverAccount(transfer) && (
-                                <button
-                                  onClick={() => handleRequestAccountAction({ type: "copy-individual", transfer })}
-                                  className="flex items-center gap-1 rounded-md bg-[#55d2c3]/5 px-2.5 py-1.5 text-[11px] font-semibold text-[#22998d] hover:bg-[#55d2c3]/10"
-                                >
-                                  <Copy size={10} />
-                                  수취 계좌 복사
-                                </button>
-                              )}
+                            )}
                           </div>
                         </div>
                       ))}
@@ -820,47 +820,47 @@ export function SettlementView() {
                 )}
               </div>
 
-                {/* 복사/공유 버튼 영역 */}
-                <div className="mt-4 space-y-4 px-1">
-                  {hasOutgoingTransfers && (
-                    <Button
-                      variant="outline"
-                      className="w-full h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
-                      onClick={() => setSelectionAction({ type: "my-copy" })}
-                      leftIcon={<Copy size={14} />}
-                    >
-                      보낼 정보 복사
-                    </Button>
-                  )}
+              {/* 복사/공유 버튼 영역 */}
+              <div className="mt-4 space-y-4 px-1">
+                {hasOutgoingTransfers && (
+                  <Button
+                    variant="outline"
+                    className="w-full h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
+                    onClick={() => setSelectionAction({ type: "my-copy" })}
+                    leftIcon={<Copy size={14} />}
+                  >
+                    보낼 정보 복사
+                  </Button>
+                )}
 
-                  <div className="space-y-2 pt-2 border-t border-[#f3f4f6]">
-                    <div className="flex gap-2">
+                <div className="space-y-2 pt-2 border-t border-[#f3f4f6]">
+                    <div className="flex flex-col min-[420px]:flex-row gap-3">
                       <Button
                         variant="outline"
-                        className="flex-1 h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
+                        className="w-full min-[420px]:flex-1 h-[50px] min-[420px]:h-[48px] rounded-[16px] min-[420px]:rounded-[12px] text-[15px] min-[420px]:text-[13px] font-bold min-[420px]:font-medium border-[#e5e7eb] text-[#364153]"
                         onClick={() => setSelectionAction({ type: "all-copy" })}
                         disabled={previewData.transfers.length === 0}
-                        leftIcon={<Copy size={14} />}
+                        leftIcon={<Copy size={15} className="min-[420px]:w-[14px] min-[420px]:h-[14px]" />}
                       >
                         전체 정산 결과 복사
                       </Button>
                       <Button
                         variant="outline"
-                        className="flex-1 h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
+                        className="w-full min-[420px]:flex-1 h-[50px] min-[420px]:h-[48px] rounded-[16px] min-[420px]:rounded-[12px] text-[15px] min-[420px]:text-[13px] font-bold min-[420px]:font-medium border-[#e5e7eb] text-[#364153]"
                         onClick={() => setSelectionAction({ type: "all-share" })}
                         disabled={previewData.transfers.length === 0}
-                        leftIcon={<Share2 size={14} />}
+                        leftIcon={<Share2 size={15} className="min-[420px]:w-[14px] min-[420px]:h-[14px]" />}
                       >
-                        전체 정산 결과 공유
-                      </Button>
-                    </div>
+                      전체 정산 결과 공유
+                    </Button>
                   </div>
                 </div>
+              </div>
             </div>
 
             <div className="shrink-0 flex gap-3 bg-[#fafbfc] border-t border-[#f3f4f6] px-6 py-6 sm:px-8 pb-12 sm:pb-8">
-              <Button 
-                variant="outline" 
+              <Button
+                variant="outline"
                 className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold border-[#e5e7eb] bg-white text-[#4a5565]"
                 onClick={() => {
                   setIsPreviewModalOpen(false);
@@ -872,7 +872,7 @@ export function SettlementView() {
                 닫기
               </Button>
               {isOwner ? (
-                <Button 
+                <Button
                   className="flex-1 h-14 rounded-[16px] text-[15px] font-semibold bg-[#55d2c3] text-white shadow-lg shadow-[#55d2c3]/20"
                   onClick={() => void handleConfirmSettlement()}
                   disabled={isCompleting}
@@ -905,8 +905,8 @@ export function SettlementView() {
         title="계좌정보를 포함할까요?"
         description={"계좌정보가 외부 메신저나 클립보드에 공유될 수 있습니다.\n플랜 멤버가 있는 대화방에만 공유해주세요."}
         confirmLabel={
-          accountAction?.type === "share-all-transfers" 
-            ? "계좌 포함해서 공유" 
+          accountAction?.type === "share-all-transfers"
+            ? "계좌 포함해서 공유"
             : "계좌 포함해서 복사"
         }
         confirmVariant="primary"
@@ -925,7 +925,7 @@ export function SettlementView() {
           <div className="fixed left-1/2 top-1/2 z-[71] w-[calc(100%-48px)] max-w-[320px] -translate-x-1/2 -translate-y-1/2 rounded-[24px] bg-white p-6 shadow-xl animate-in zoom-in-95 duration-200">
             <h3 className="mb-2 text-center text-[17px] font-bold text-[#101828]">
               {selectionAction.type === "my-copy" ? "보낼 정보 복사" :
-               selectionAction.type === "all-copy" ? "전체 정산 결과 복사" : "전체 정산 결과 공유"}
+                selectionAction.type === "all-copy" ? "전체 정산 결과 복사" : "전체 정산 결과 공유"}
             </h3>
             <p className="mb-6 text-center text-[13px] text-[#6a7282]">
               {selectionAction.type === "all-share" ? "공유할" : "복사할"} 형식을 선택해주세요.

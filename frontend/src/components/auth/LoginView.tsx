@@ -16,6 +16,7 @@ import {
   resolvePostLoginRedirectPath,
   setPostLoginRedirectPath,
 } from "@/lib/auth/postLoginRedirect";
+import { trackEvent } from "@/lib/analytics";
 
 export function LoginView() {
   const router = useRouter();
@@ -55,6 +56,10 @@ export function LoginView() {
       // 로그인 응답만으로는 사용자 식별 정보가 완전하지 않을 수 있어 /me 결과로 user 상태를 확정합니다.
       const me = await getMe();
       setUser(me);
+
+      trackEvent("login", {
+        method: "email",
+      });
 
       if (nextPath) {
         setPostLoginRedirectPath(nextPath);

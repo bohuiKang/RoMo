@@ -142,7 +142,9 @@ export function MemberAddSheet({
     inviteUrl: string | null;
   } | null>(null);
   const inviteUrl =
-    refreshedInvite?.inviteToken === inviteToken ? refreshedInvite.inviteUrl : baseInviteUrl;
+    refreshedInvite && refreshedInvite.inviteToken === inviteToken
+      ? refreshedInvite.inviteUrl
+      : baseInviteUrl;
 
   async function handleCopyLink() {
     if (!inviteUrl) return;

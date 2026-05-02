@@ -1,6 +1,13 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo, type KeyboardEvent } from "react";
+import {
+  useState,
+  useRef,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from "react";
 import { X, Pencil, Check, Loader2, Copy, RefreshCw } from "lucide-react";
 import { reissueInviteLink } from "@/api/memberapi";
 import { Avatar, type AvatarVariant } from "@/components/ui/Avatar";
@@ -69,6 +76,18 @@ const MAX_NAME_LENGTH = 20;
 
 const VARIANT_CYCLE: AvatarVariant[] = ["purple", "red", "yellow", "blue"];
 
+function subscribeOrigin() {
+  return () => {};
+}
+
+function getOriginSnapshot() {
+  return typeof window === "undefined" ? "" : window.location.origin;
+}
+
+function getServerOriginSnapshot() {
+  return "";
+}
+
 function nextVariant(members: SheetMember[]): AvatarVariant {
   return VARIANT_CYCLE[members.length % VARIANT_CYCLE.length];
 }
@@ -103,15 +122,18 @@ export function MemberAddSheet({
   const deleteTarget = members.find((m) => m.id === deleteTargetId) ?? null;
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const copyTimeoutRef = useRef<number | null>(null);
   const [isCopied, setIsCopied] = useState(false);
   const [loadingRefresh, setLoadingRefresh] = useState(false);
   const [linkError, setLinkError] = useState("");
+  const origin = useSyncExternalStore(
+    subscribeOrigin,
+    getOriginSnapshot,
+    getServerOriginSnapshot,
+  );
   const baseInviteUrl = useMemo(
-    () =>
-      inviteToken
-        ? `${typeof window !== "undefined" ? window.location.origin : ""}/invite/${inviteToken}`
-        : null,
-    [inviteToken],
+    () => (inviteToken ? `${origin}/invite/${inviteToken}` : null),
+    [inviteToken, origin],
   );
   const [refreshedInvite, setRefreshedInvite] = useState<{
     inviteToken?: string | null;
@@ -138,7 +160,13 @@ export function MemberAddSheet({
         document.body.removeChild(textarea);
       }
       setIsCopied(true);
-      setTimeout(() => setIsCopied(false), 2000);
+      if (copyTimeoutRef.current) {
+        window.clearTimeout(copyTimeoutRef.current);
+      }
+      copyTimeoutRef.current = window.setTimeout(() => {
+        setIsCopied(false);
+        copyTimeoutRef.current = null;
+      }, 2000);
     } catch {
       setLinkError("링크 복사에 실패했습니다.");
     }
@@ -175,6 +203,14 @@ export function MemberAddSheet({
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) {
+        window.clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // ── 로딩 헬퍼 ───────────────────────────────────────────────────────────────
   function markLoading(id: string) {

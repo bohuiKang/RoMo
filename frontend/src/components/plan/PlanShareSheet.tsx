@@ -64,6 +64,7 @@ export function PlanShareSheet({
   const [copyState, setCopyState] = useState<CopyState>(null);
   const [errorState, setErrorState] = useState<ErrorState>(null);
   const prefetchingPlanIds = useRef(new Set<number>());
+  const copyResetTimeoutRef = useRef<number | null>(null);
 
   const planUrl = useMemo(() => `${getOrigin()}/plans/${planId}`, [planId]);
   const inviteUrl = invite?.planId === planId ? invite.inviteUrl : "";
@@ -120,12 +121,24 @@ export function PlanShareSheet({
 
   async function markCopied(target: CopyTarget) {
     setCopyState({ planId, target });
-    window.setTimeout(() => {
+    if (copyResetTimeoutRef.current) {
+      window.clearTimeout(copyResetTimeoutRef.current);
+    }
+    copyResetTimeoutRef.current = window.setTimeout(() => {
       setCopyState((prev) =>
         prev?.planId === planId && prev.target === target ? null : prev,
       );
+      copyResetTimeoutRef.current = null;
     }, 1600);
   }
+
+  useEffect(() => {
+    return () => {
+      if (copyResetTimeoutRef.current) {
+        window.clearTimeout(copyResetTimeoutRef.current);
+      }
+    };
+  }, []);
 
   async function handleCopyPlanLink() {
     setErrorState(null);

@@ -48,6 +48,7 @@ export function ExpenseItemEditor({
   onPatchItem,
 }: ExpenseItemEditorProps) {
   const [pinnedDiscountInfoIndex, setPinnedDiscountInfoIndex] = useState<number | null>(null);
+  const [pinnedAmountInfoIndex, setPinnedAmountInfoIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (pinnedDiscountInfoIndex === null) return;
@@ -60,6 +61,18 @@ export function ExpenseItemEditor({
       window.clearTimeout(timer);
     };
   }, [pinnedDiscountInfoIndex]);
+
+  useEffect(() => {
+    if (pinnedAmountInfoIndex === null) return;
+
+    const timer = window.setTimeout(() => {
+      setPinnedAmountInfoIndex(null);
+    }, 5000);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [pinnedAmountInfoIndex]);
 
   const toggleItemParticipant = (item: ExpenseItemFormDto, index: number, memberId: number) => {
     if (readOnly) {
@@ -194,7 +207,27 @@ export function ExpenseItemEditor({
               </div>
 
               <div className="flex flex-col gap-1">
-                {!readOnly && <p className="text-[10px] font-medium text-[#364153]">금액 <span className="text-[#fb2c36]">*</span></p>}
+                {!readOnly && (
+                  <div className="flex items-center gap-1">
+                    <p className="text-[10px] font-medium text-[#364153]">금액 <span className="text-[#fb2c36]">*</span></p>
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setPinnedAmountInfoIndex((current) => (current === index ? null : index))}
+                        className="flex items-center text-[#9aa1ae]"
+                        aria-label="항목 금액 안내"
+                      >
+                        <Info className="size-3" />
+                      </button>
+                      {pinnedAmountInfoIndex === index && (
+                        <div className="absolute left-0 top-5 z-10 w-60 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
+                          <p className="leading-relaxed opacity-90">항목의 총 결제 금액을 입력해주세요. (낱개 금액 × 수량)</p>
+                          <div className="absolute -top-1 left-1.5 size-2 rotate-45 bg-[#364153]" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-3">
                   <input
                     type="text"

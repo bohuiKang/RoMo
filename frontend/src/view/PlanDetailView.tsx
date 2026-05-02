@@ -799,7 +799,7 @@ export function PlanDetailView() {
                     )}
                   >
                     <TrendingUp className="size-3.5" strokeWidth={2} />
-                    통계/요약
+                    요약
                   </button>
                 </div>
 

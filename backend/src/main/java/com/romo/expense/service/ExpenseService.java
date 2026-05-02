@@ -208,10 +208,7 @@ public class ExpenseService {
         );
         validatePublicFundsPaymentWithinBudget(plan.getId(), request.getPayers(), null);
 
-        ExpenseOcr ocr = null;
-        if (request.getOcrJobId() != null) {
-            ocr = expenseOcrRepository.findByJobId(request.getOcrJobId()).orElse(null);
-        }
+        ExpenseOcr ocr = resolveAndValidateOcrJob(request.getOcrJobId(), userId);
 
         Expense expense = Expense.builder()
                 .plan(plan)
@@ -1075,6 +1072,17 @@ public class ExpenseService {
         if (hasInvalidMember) {
             throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
         }
+    }
+
+    private ExpenseOcr resolveAndValidateOcrJob(String ocrJobId, Long userId) {
+        if (ocrJobId == null) {
+            return null;
+        }
+        ExpenseOcr ocr = expenseOcrRepository.findByJobId(ocrJobId).orElse(null);
+        if (ocr != null && !ocr.getRequesterId().equals(userId)) {
+            throw new CustomException(ErrorCode.OCR_ACCESS_DENIED);
+        }
+        return ocr;
     }
 
     private void validateItemParticipantMemberIds(Long planId, List<ExpenseItemDto> items) {

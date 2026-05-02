@@ -27,6 +27,10 @@ public enum ErrorCode {
     // User
     USER_NOT_FOUND(404, "사용자 정보를 찾을 수 없습니다."),
 
+    // OCR
+    OCR_ACCESS_DENIED(403, "OCR 결과에 접근할 권한이 없습니다."),
+    OCR_S3_KEY_FORBIDDEN(403, "해당 S3 키에 대한 OCR 요청 권한이 없습니다."),
+
     // Expense
     EXPENSE_VERSION_CONFLICT(409, "이미 다른 사용자가 수정한 지출입니다. 최신 데이터를 확인한 뒤 다시 시도해주세요."),
     EXPENSE_ALREADY_SETTLED(400, "이미 정산 완료된 지출은 수정하거나 삭제할 수 없습니다."),

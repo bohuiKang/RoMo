@@ -42,8 +42,8 @@ public class SecurityConfig {
     private final OAuth2FailureHandler oAuth2FailureHandler;
     private final HttpCookieOAuth2AuthorizationRequestRepository authorizationRequestRepository;
 
-    @Value("${frontend.url:http://localhost:5173}")
-    private String frontendBaseUrl;
+    @Value("${romo.cors.allowed-origins}")
+    private List<String> allowedOrigins;
 
     /**
      * [비밀번호 암호화 빈 등록]
@@ -76,7 +76,8 @@ public class SecurityConfig {
                 .requestMatchers("/", "/index.html", "/signup-test.html", "/expense-test.html", "/static/**", "/css/**", "/js/**", "/images/**", "/favicon.ico").permitAll()
                 .requestMatchers("/api/auth/**", "/oauth2/**", "/login/**", "/api/login/oauth2/code/**", "/error").permitAll()
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-resources/**", "/webjars/**").permitAll()
-                .requestMatchers("/actuator/**").permitAll()
+                .requestMatchers("/actuator/health").permitAll()
+                .requestMatchers("/actuator/**").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/ocr/webhook").permitAll()
 
                 // 2. 공개 도메인 API (공지사항, 약관, FAQ 등)
@@ -124,12 +125,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
 
-        configuration.setAllowedOriginPatterns(List.of(
-            "http://localhost:*",
-            "http://127.0.0.1:*",
-            frontendBaseUrl,
-            "null" // file:/// 에서 여는 로컬 테스트 허용
-        ));
+        configuration.setAllowedOrigins(allowedOrigins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);

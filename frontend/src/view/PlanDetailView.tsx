@@ -58,6 +58,7 @@ type ExpenseCardItem = {
   amount: string;
   payer: Member;
   participants: Member[];
+  settled?: boolean;
 };
 
 type ExpenseGroup = {
@@ -292,6 +293,7 @@ function groupExpensesByDate(
       amount: formatAmount(expense.convertedAmount, expense.currency),
       payer,
       participants,
+      settled: expense.settled,
     });
   }
 
@@ -401,9 +403,14 @@ function ExpenseCard({
           <p className="truncate text-[18px] font-semibold leading-7 text-[#101828]">
             {item.title}
           </p>
-          <p className="mt-0.5 text-xs text-[#6a7282]">
-            {item.categoryLabel}
-          </p>
+          <div className="mt-0.5 flex items-center gap-2">
+            <p className="text-xs text-[#6a7282]">{item.categoryLabel}</p>
+            {item.settled && (
+              <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600">
+                정산 완료
+              </span>
+            )}
+          </div>
         </div>
 
         <span className="shrink-0 text-[20px] font-bold leading-7 text-[#101828]">
@@ -635,6 +642,12 @@ export function PlanDetailView() {
 
           {!criticalError && (
             <>
+              {data?.plan?.status === "CLOSED" && (
+                <div className="rounded-[12px] bg-red-50 px-4 py-3 text-center text-[14px] font-medium text-red-600">
+                  정산이 완료된 방입니다.
+                </div>
+              )}
+
               {data?.plan?.thumbnail && (
                 <div className="overflow-hidden rounded-[24px] shadow-[0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -747,7 +760,7 @@ export function PlanDetailView() {
                 </div>
               </div>
 
-              {!isGuestView && (
+              {!isGuestView && data?.plan?.status !== "CLOSED" && (
               <Button
                 fullWidth
                 className="h-14 rounded-[16px] bg-[#55d2c3] text-[16px] font-medium text-white shadow-[0px_1px_3px_0px_rgba(0,0,0,0.1),0px_1px_2px_0px_rgba(0,0,0,0.1)] hover:brightness-95"

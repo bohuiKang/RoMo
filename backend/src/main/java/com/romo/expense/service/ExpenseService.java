@@ -704,6 +704,7 @@ public class ExpenseService {
                                 .build())
                         .collect(Collectors.toList()))
                 .createdAt(expense.getCreatedAt())
+                .isSettled(expense.isSettled())
                 .build();
     }
 

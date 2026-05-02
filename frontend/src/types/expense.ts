@@ -197,6 +197,7 @@ export interface ExpenseResponse {
   participants: ExpenseParticipantDto[];
   items: ExpenseItemDto[];
   createdAt?: string;
+  settled: boolean;
 }
 
 /**
@@ -376,6 +377,7 @@ export interface ExpenseFormState {
   payers: ExpensePayerDto[];
   participants: ExpenseParticipantDto[];
   items: ExpenseItemFormDto[];
+  isSettled: boolean;
 }
 
 export const SHARED_BUDGET_MEMBER_ID = -1;

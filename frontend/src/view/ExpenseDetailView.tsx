@@ -337,6 +337,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           payers: response.payers,
           participants: response.participants,
           items: nextItems,
+          isSettled: response.settled ?? false,
         };
         const nextSnapshot: ExpenseDetailSnapshot = {
           form: nextForm,
@@ -383,7 +384,8 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     : 0;
   const itemTotal = form?.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0) ?? 0;
   const expectedItemTotal = totalAmountValue + Number(form?.totalDiscountAmount ?? 0);
-  const readOnly = !isEditMode || isGuestView;
+  const isSettled = plan?.status === "CLOSED" || Boolean(form?.isSettled);
+  const readOnly = !isEditMode || isGuestView || isSettled;
 
   const formattedExpenseDateTime = formatDateTimeDisplay(form?.expenseDate);
   const titleText = form?.title.trim() ?? "";
@@ -925,7 +927,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         className="h-[61px] border-b border-[#e5e7eb] bg-white"
         onBack={handleBackToPlanDetail}
         right={
-          !isGuestView && !isEditMode ? (
+          !isGuestView && !isEditMode && !isSettled ? (
             <button
               type="button"
               disabled={isDeleting}
@@ -1529,7 +1531,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         </div>
       </main>
 
-      {!isGuestView && (
+      {!isGuestView && !isSettled && (
       <div className="fixed bottom-0 left-0 right-0 border-t border-[#e5e7eb] bg-white px-5 pb-8 pt-3">
         <div className="mx-auto w-full max-w-[var(--app-max-width)] flex flex-col gap-3">
           {errorMessage && <p className="text-center text-xs text-[#fb2c36] font-medium">{errorMessage}</p>}

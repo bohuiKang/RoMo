@@ -6,6 +6,7 @@ import { ChevronLeft, Send, AlertCircle } from "lucide-react";
 
 import { AppShell } from "@/components/layout/AppShell";
 import { createInquiry, type InquiryCategory } from "@/api/inquiryapi";
+import { logger } from "@/lib/logger";
 import { cn } from "@/lib/utils/cn";
 import { useAuthStore } from "@/stores/auth.store";
 import { useEffect } from "react";
@@ -63,7 +64,7 @@ export function InquiryCreateView() {
       }
       router.refresh();
     } catch (error) {
-      console.error("Failed to submit inquiry:", error);
+      logger.error("문의 등록 실패", error, { category });
       alert("등록 중 오류가 발생했습니다.");
     } finally {
       setIsSubmitting(false);

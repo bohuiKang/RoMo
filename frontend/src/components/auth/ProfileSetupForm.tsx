@@ -10,6 +10,7 @@ import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthSelect } from "@/components/auth/AuthSelect";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
+import { logger } from "@/lib/logger";
 import { validateImageFile, compressImageWithFallback } from "@/lib/utils/imageUtils";
 import type { UserProfile } from "@/types/user";
 
@@ -183,7 +184,7 @@ export function ProfileSetupForm() {
       blobUrlRef.current = previousBlobUrl;
       setErrorMessage(error instanceof Error ? error.message : "이미지 업로드에 실패했습니다.");
       setPreviewUrl(previousPreviewUrl);
-      console.error(error);
+      logger.error("프로필 이미지 업로드 실패", error);
     } finally {
       if (seq === compressionSeqRef.current) setIsSubmitting(false);
     }

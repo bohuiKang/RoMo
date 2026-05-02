@@ -15,6 +15,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Input } from "@/components/ui/Input";
 import { ENABLE_SHARED_BUDGET_SETTING } from "@/lib/features";
+import { logger } from "@/lib/logger";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
 import type { PlanMember } from "@/components/plan/create/PlanMemberForm";
 import type { PlanMemberResponse } from "@/types/plan";
@@ -157,7 +158,8 @@ export function BudgetView() {
         setInitialTotalBudget(budget?.totalBudget != null ? String(budget.totalBudget) : "");
         setInitialMemberBudgets(initialBudgets);
         setStatus("ready");
-      } catch {
+      } catch (error) {
+        logger.error("공동 예산 정보 조회 실패", error, { planId });
         if (!cancelled) setStatus("error");
       }
     }
@@ -231,6 +233,10 @@ export function BudgetView() {
       setSavedToastOpen(true);
       window.dispatchEvent(new CustomEvent("plan-budget-saved", { detail: { planId } }));
     } catch (err) {
+      logger.error("공동 예산 저장 실패", err, {
+        planId,
+        mode: isCreateMode ? "create" : "update",
+      });
       setSaveError(err instanceof ApiError ? err.message : "저장에 실패했습니다. 다시 시도해주세요.");
     } finally {
       setSaving(false);

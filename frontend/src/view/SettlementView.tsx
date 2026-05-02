@@ -24,6 +24,7 @@ import {
 import { useAuthStore } from "@/stores/auth.store";
 import { getPlanMembers, getPlanDetail } from "@/api/planapi";
 import type { PlanDetailResponse } from "@/types/plan";
+import { logger } from "@/lib/logger";
 import { cn } from "@/lib/utils/cn";
 import { copyText } from "@/lib/utils/clipboard";
 import { shareText } from "@/lib/utils/share";
@@ -134,7 +135,7 @@ export function SettlementView() {
       );
       setSelectedDates(initialSelected);
     } catch (error) {
-      console.error("정산 내역을 불러오는데 실패했습니다.", error);
+      logger.error("정산 내역 조회 실패", error, { planId });
     } finally {
       setIsLoading(false);
     }
@@ -172,7 +173,7 @@ export function SettlementView() {
           setIsOwner(false);
         }
       } catch (error) {
-        console.warn("[정산] 정보 조회 실패:", error);
+        logger.warn("정산 권한 정보 조회 실패", error, { planId });
         setMyMemberId(null);
         setIsOwner(false);
       }
@@ -224,7 +225,11 @@ export function SettlementView() {
       setPreviewData(data);
       setIsPreviewModalOpen(true);
     } catch (error) {
-      console.error("정산 계산 실패", error);
+      logger.error("정산 계산 실패", error, {
+        planId,
+        settlementType: type,
+        selectedDates: Array.from(selectedDates),
+      });
       alert("정산 계산에 실패했습니다.");
       setSettlementType(null);
     } finally {
@@ -252,7 +257,10 @@ export function SettlementView() {
         alert(`${settlementType}이 완료되었습니다.`);
       }
     } catch (error) {
-      console.error("정산 완료 실패", error);
+      logger.error("정산 완료 실패", error, {
+        planId,
+        settlementType,
+      });
       alert("정산 완료 처리에 실패했습니다.");
     } finally {
       setIsCompleting(false);
@@ -273,7 +281,10 @@ export function SettlementView() {
       
       triggerToast(`${cancelTargetDate} 정산 취소가 완료되었습니다.`);
     } catch (error) {
-      console.error("정산 취소 실패", error);
+      logger.error("정산 취소 실패", error, {
+        planId,
+        settlementDate: cancelTargetDate,
+      });
       alert("정산 취소 처리에 실패했습니다.");
     } finally {
       setIsCancelling(false);
@@ -296,7 +307,7 @@ export function SettlementView() {
       triggerToast("최종 정산이 취소되고 플랜이 활성화되었습니다.");
       setShowFinalCancelConfirm(false);
     } catch (error) {
-      console.error("최종 정산 취소 실패", error);
+      logger.error("최종 정산 취소 실패", error, { planId });
       alert("최종 정산 취소 처리에 실패했습니다.");
     } finally {
       setIsCancellingFinal(false);
@@ -346,7 +357,7 @@ export function SettlementView() {
         triggerToast("공유를 지원하지 않는 환경이라 정산 결과를 복사했어요.");
       }
     } catch (error) {
-      console.warn("공유 실패:", error);
+      logger.warn("정산 결과 공유 실패", error);
     }
   }, [triggerToast]);
 
@@ -425,7 +436,9 @@ export function SettlementView() {
         triggerToast(`${accountAction.transfer.toNickname}님의 송금 정보(계좌 포함)를 복사했어요.`);
       }
     } catch (error) {
-      console.error("계좌 포함 작업 실패:", error);
+      logger.error("계좌 포함 작업 실패", error, {
+        actionType: accountAction.type,
+      });
       triggerToast("작업에 실패했어요. 다시 시도해주세요.");
     } finally {
       setAccountAction(null);

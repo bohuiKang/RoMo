@@ -1,4 +1,5 @@
 import { copyText } from "./clipboard";
+import { logger } from "@/lib/logger";
 
 /**
  * 텍스트를 공유하거나 클립보드에 복사합니다.
@@ -25,7 +26,7 @@ export async function shareText(params: {
         return "cancelled";
       }
       
-      console.warn("Web Share API 실패:", err);
+      logger.warn("시스템 공유창 실행 실패", err);
       // 기타 실패 시 복사 fallback으로 진행
     }
   }

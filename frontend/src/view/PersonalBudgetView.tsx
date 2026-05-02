@@ -9,6 +9,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Input } from "@/components/ui/Input";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { logger } from "@/lib/logger";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
 import type { PersonalBudgetResponse } from "@/types/plan";
 
@@ -60,7 +61,8 @@ export function PersonalBudgetView() {
         setBudgetInput(loadedBudgetInput);
         setInitialBudgetInput(loadedBudgetInput);
         setState("ready");
-      } catch {
+      } catch (error) {
+        logger.error("개인 예산 정보 조회 실패", error, { planId });
         if (cancelled) return;
         setState("error");
       }
@@ -108,6 +110,7 @@ export function PersonalBudgetView() {
       setSavedToastOpen(true);
       window.dispatchEvent(new CustomEvent("plan-budget-saved", { detail: { planId } }));
     } catch (error) {
+      logger.error("개인 예산 저장 실패", error, { planId });
       const message = error instanceof Error ? error.message : "개인 예산 저장에 실패했습니다.";
       setErrorMessage(message);
     } finally {

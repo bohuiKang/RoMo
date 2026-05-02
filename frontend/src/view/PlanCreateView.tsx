@@ -6,6 +6,7 @@ import { Plane, Utensils, Users, PenLine } from "lucide-react";
 import type { ElementType } from "react";
 import { apiRequest } from "@/api/client";
 import { useAuthStore } from "@/stores/auth.store";
+import { logger } from "@/lib/logger";
 import { PlanCreateLayout } from "@/components/plan/create/PlanCreateLayout";
 import { PlanTypeOptionCard } from "@/components/plan/create/PlanTypeOptionCard";
 import { PlanBasicInfoForm } from "@/components/plan/create/PlanBasicInfoForm";
@@ -216,6 +217,10 @@ export function PlanCreateView() {
 
       router.push("/plans");
     } catch (error) {
+      logger.error("플랜 생성 실패", error, {
+        planType,
+        memberCount: members.length,
+      });
       // 서버 응답 메시지를 사용자에게 바로 보여줄 수 있는 문구로 매핑합니다.
       setSubmitError(mapPlanCreateError(error));
       if (hasPlanDateValidationError(planType, startDate, endDate)) {

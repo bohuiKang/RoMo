@@ -6,6 +6,7 @@ import { ChevronLeft, Plus, MessageCircle, Clock, CheckCircle2, ChevronRight } f
 
 import { AppShell } from "@/components/layout/AppShell";
 import { getMyInquiries, type InquiryListItem, type InquiryDetail } from "@/api/inquiryapi";
+import { logger } from "@/lib/logger";
 import { cn } from "@/lib/utils/cn";
 export function InquiryListView() {
   const router = useRouter();
@@ -20,7 +21,7 @@ export function InquiryListView() {
         const response = await getMyInquiries();
         setInquiries(response.content || []);
       } catch (error) {
-        console.error("Failed to fetch inquiries:", error);
+        logger.error("문의 목록 조회 실패", error);
       } finally {
         setIsLoading(false);
       }
@@ -34,7 +35,7 @@ export function InquiryListView() {
       const detail = await import("@/api/inquiryapi").then(m => m.getInquiryDetail(id));
       setSelectedInquiry(detail);
     } catch (error) {
-      console.error("Failed to fetch inquiry detail:", error);
+      logger.error("문의 상세 조회 실패", error, { inquiryId });
       alert("상세 정보를 불러오는 데 실패했습니다.");
     } finally {
       setIsDetailLoading(false);

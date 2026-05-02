@@ -15,6 +15,7 @@ import {
   distributeDiscountProportionally,
   splitAmount,
 } from "@/lib/expenseUtils";
+import { logger } from "@/lib/logger";
 
 /**
  * 지출 입력 폼에 대한 최소 필수값을 검증합니다.
@@ -429,7 +430,7 @@ function unwrapRawOcrPayload(parsed: unknown): RawOcrPayload {
         return nested as RawOcrPayload;
       }
     } catch (error) {
-      console.error("OCR raw_text 중첩 JSON 파싱 실패", error);
+      logger.error("OCR raw_text 중첩 JSON 파싱 실패", error);
     }
   }
 

@@ -31,6 +31,7 @@ import {
 import { ReceiptOcrReviewDialog } from "@/components/receipt/ReceiptOcrReviewDialog";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { logger } from "@/lib/logger";
 import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
 import { createInitialExpenseForm } from "@/mocks/expense.mock";
 import { useAuthStore } from "@/stores/auth.store";
@@ -240,7 +241,7 @@ export function ExpenseCreateView() {
     return () => {
       ocrSubscriptionRef.current?.close();
     };
-  }, []);
+  }, [safePlanId]);
 
   const updateDistribution = useCallback(
     (
@@ -363,38 +364,45 @@ export function ExpenseCreateView() {
       ocrSubscriptionRef.current?.close();
       ocrSubscriptionRef.current = null;
     } catch (error) {
-      console.error("OCR 결과 변환 실패", error);
+      logger.error("OCR 결과 변환 실패", error, {
+        planId: safePlanId,
+        jobId: event.jobId,
+      });
       setReceiptAnalyzeStep("error");
       setReceiptUploadError("영수증 결과를 읽는 중 문제가 발생했어요. 직접 입력해 주세요.");
       setCurrentOcrJobId(null);
       ocrSubscriptionRef.current?.close();
       ocrSubscriptionRef.current = null;
     }
-  }, []);
+  }, [safePlanId]);
 
   const handleOcrFailed = useCallback((event: OcrSseEvent) => {
-    console.error("OCR 분석 실패", event);
+    logger.error("OCR 분석 실패", undefined, {
+      planId: safePlanId,
+      jobId: event.jobId,
+    });
     setReceiptAnalyzeStep("error");
     setReceiptUploadError("영수증을 읽지 못했어요. 사진을 다시 선택하거나 직접 입력해 주세요.");
     setCurrentOcrJobId(null);
     ocrSubscriptionRef.current?.close();
     ocrSubscriptionRef.current = null;
-  }, []);
+  }, [safePlanId]);
 
   const startOcrSseSubscription = useCallback((ocrJobId: string, receiptUrl?: string) => {
     ocrSubscriptionRef.current?.close();
 
     ocrSubscriptionRef.current = subscribeOcrResult({
       jobId: ocrJobId,
+      // SSE 연결/파싱 실패 로그에서도 어떤 플랜의 OCR인지 확인할 수 있게 합니다.
+      logContext: { planId: safePlanId },
       onCompleted: (event) => handleOcrCompleted(event, receiptUrl),
       onFailed: handleOcrFailed,
-      onError: (error) => {
-        console.error("OCR SSE 연결 오류", error);
+      onError: () => {
         // GET fallback 로직은 제거하고 SSE 에러만 로깅합니다.
 
       },
     });
-  }, [handleOcrCompleted, handleOcrFailed]);
+  }, [handleOcrCompleted, handleOcrFailed, safePlanId]);
 
   // 재진입 시 GET으로 OCR 상태를 복구하던 로직은 제거했습니다.
 
@@ -433,7 +441,9 @@ export function ExpenseCreateView() {
           setMembersError("플랜 멤버가 없어 지출을 저장할 수 없습니다.");
         }
       } catch (error) {
-        console.error("플랜 데이터 로드 실패", error);
+        logger.error("플랜 데이터 로드 실패", error, {
+          planId: safePlanId,
+        });
         if (!isCancelled) {
           setMembers([]);
           setPlan(null);
@@ -884,7 +894,9 @@ export function ExpenseCreateView() {
       setReceiptAnalyzeStep("waiting-result");
       startOcrSseSubscription(ocrJobId, uploadResult.receiptUrl);
     } catch (error) {
-      console.error("영수증 업로드 또는 OCR 요청 실패", error);
+      logger.error("영수증 업로드 또는 OCR 요청 실패", error, {
+        planId: safePlanId,
+      });
       setReceiptAnalyzeStep("error");
       setCurrentOcrJobId(null);
       setReceiptUploadError("죄송합니다. 사진 등록 오류가 있습니다. 조금 있다 다시 시도해 주세요.");
@@ -1007,6 +1019,7 @@ export function ExpenseCreateView() {
       router.back();
       router.refresh();
     } catch (error) {
+      logger.error("지출 저장 실패", error, { planId: safePlanId });
       setFormError(error instanceof Error ? error.message : "지출 저장에 실패했습니다.");
     } finally {
       setIsSubmitting(false);

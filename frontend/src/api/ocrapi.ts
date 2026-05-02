@@ -1,10 +1,13 @@
 import { apiRequest } from "./client";
+import { logger, type LogContext } from "@/lib/logger";
 import type { OcrResultResponse, OcrSseEvent } from "@/types/expense";
 
 type OcrEventName = "ocr_completed" | "ocr_failed";
 
 type SubscribeOcrResultParams = {
   jobId: string;
+  // SSE 유틸 내부 로그에 화면/도메인 context를 함께 남기기 위한 선택 값입니다.
+  logContext?: LogContext;
   onCompleted: (event: OcrSseEvent) => void;
   onFailed: (event: OcrSseEvent) => void;
   onError?: (error: unknown) => void;
@@ -177,7 +180,10 @@ export function subscribeOcrResult(
             const data = JSON.parse(parsed.data) as OcrSseEvent;
             handleMessage(parsed.eventName, data);
           } catch (parseError) {
-            console.error("Failed to parse OCR SSE data", parseError);
+            logger.error("OCR SSE 데이터 파싱 실패", parseError, {
+              jobId: params.jobId,
+              ...params.logContext,
+            });
             params.onError?.(parseError);
           }
         }
@@ -187,7 +193,10 @@ export function subscribeOcrResult(
         return;
       }
 
-      console.error("OCR SSE subscription error", error);
+      logger.error("OCR SSE 구독 실패", error, {
+        jobId: params.jobId,
+        ...params.logContext,
+      });
       params.onError?.(error);
     }
   };

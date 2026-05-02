@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronDown, CircleHelp, Search } from "lucide-react";
 
 import { AppShell } from "@/components/layout/AppShell";
 import { apiRequest } from "@/api/client";
+import { logger } from "@/lib/logger";
 import { cn } from "@/lib/utils/cn";
 
 type FaqItem = {
@@ -39,7 +40,7 @@ export function FaqView() {
         const response = await apiRequest<FaqItem[]>("/api/faq");
         setFaqs(response);
       } catch (error) {
-        console.error("FAQ fetch error:", error);
+        logger.error("FAQ 목록 조회 실패", error);
       } finally {
         setIsLoading(false);
       }

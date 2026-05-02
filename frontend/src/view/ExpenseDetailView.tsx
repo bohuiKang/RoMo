@@ -17,6 +17,7 @@ import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { logger } from "@/lib/logger";
 import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
 import { useAuthStore } from "@/stores/auth.store";
 import type { ExpenseFormState, ExpenseItemFormDto } from "@/types/expense";
@@ -181,7 +182,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         const planRes = await getPlanDetail(planId, inviteToken);
         setPlan(planRes);
       } catch (error) {
-        console.error("플랜 정보 조회 실패", error);
+        logger.error("플랜 정보 조회 실패", error, { planId });
       }
     };
     void loadPlan();
@@ -200,7 +201,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           getPlanMembers(planId, inviteToken)
             .then(toExpenseMemberOptions)
             .catch((error) => {
-              console.error("멤버 정보 조회 실패", error);
+              logger.error("멤버 정보 조회 실패", error, { planId });
               return null;
             }),
         ]);
@@ -355,6 +356,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         setOriginalSnapshot(nextSnapshot);
         setErrorMessage(null);
       } catch (error) {
+        logger.error("지출 상세 조회 실패", error, { planId, expenseId });
         setErrorMessage(error instanceof Error ? error.message : "지출 상세를 불러오지 못했습니다.");
       }
     };
@@ -913,6 +915,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       await deleteExpense(expenseId);
       handleBackToPlanDetail();
     } catch (error) {
+      logger.error("지출 삭제 실패", error, { planId, expenseId });
       setErrorMessage(error instanceof Error ? error.message : "지출 삭제에 실패했습니다.");
       setIsDeleteConfirmOpen(false);
     } finally {
@@ -1627,6 +1630,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                       setIsEditMode(false);
                       setErrorMessage(null);
                     } catch (error) {
+                      logger.error("지출 수정 실패", error, { planId, expenseId });
                       setErrorMessage(error instanceof Error ? error.message : "지출 수정에 실패했습니다.");
                     } finally {
                       setIsSubmitting(false);

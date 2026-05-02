@@ -1,4 +1,5 @@
 import imageCompression from "browser-image-compression";
+import { logger } from "@/lib/logger";
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 
@@ -70,7 +71,11 @@ export async function compressImageWithFallback(file: File): Promise<File> {
   try {
     return await compressImage(file);
   } catch (err) {
-    console.error("[compressImage 실패]", err);
+    logger.warn("이미지 압축 실패로 원본 파일 사용", err, {
+      fileName: file.name,
+      fileSize: file.size,
+      fileType: file.type,
+    });
     if (file.size <= TARGET_SIZE_BYTES) {
       return file;
     }

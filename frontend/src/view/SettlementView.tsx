@@ -24,6 +24,7 @@ import {
 import { useAuthStore } from "@/stores/auth.store";
 import { getPlanMembers, getPlanDetail } from "@/api/planapi";
 import type { PlanDetailResponse } from "@/types/plan";
+import { trackEvent } from "@/lib/analytics";
 import { logger } from "@/lib/logger";
 import { cn } from "@/lib/utils/cn";
 import { copyText } from "@/lib/utils/clipboard";
@@ -91,6 +92,12 @@ export function SettlementView() {
   const [toastMessage, setToastMessage] = useState("");
   const [showToast, setShowToast] = useState(false);
   const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const trackedSettlementViewPlanIdRef = useRef<number | null>(null);
+
+  const normalizeSettlementType = useCallback(
+    (type: "중간 정산" | "최종 정산") => (type === "중간 정산" ? "MID" : "FINAL"),
+    [],
+  );
 
   // 토스트 표시 함수
   const triggerToast = useCallback((message: string) => {
@@ -129,6 +136,15 @@ export function SettlementView() {
       setIsLoading(true);
       const data = await expenseApi.getSettlementDateSummaries(planId, inviteToken);
       setSummaries(data);
+
+      if (trackedSettlementViewPlanIdRef.current !== planId) {
+        // 날짜 원문이나 금액은 보내지 않고 정산 대상/완료 날짜 개수만 기록합니다.
+        trackEvent("view_settlement", {
+          unsettled_date_count: data.filter(d => !d.completed && d.unsettledAmount > 0).length,
+          completed_date_count: data.filter(d => d.completed).length,
+        });
+        trackedSettlementViewPlanIdRef.current = planId;
+      }
 
       // 초기에는 미정산된 날짜들을 모두 자동 선택해 줍니다.
       const initialSelected = new Set(
@@ -222,7 +238,19 @@ export function SettlementView() {
       setIsCalculating(true);
       setSettlementType(type);
       const datesArray = Array.from(selectedDates);
+      const normalizedType = normalizeSettlementType(type);
+      // 선택 날짜 원문이나 금액 없이 정산 미리보기 시작 조건만 기록합니다.
+      trackEvent("start_settlement_preview", {
+        settlement_type: normalizedType,
+        selected_date_count: selectedDates.size,
+      });
       const data = await expenseApi.calculateSettlement(planId, datesArray, type, inviteToken);
+      // 멤버 이름, 계좌, 송금액 없이 결과 규모만 기록합니다.
+      trackEvent("complete_settlement_preview", {
+        settlement_type: normalizedType,
+        transfer_count: data.transfers.length,
+        member_count: data.memberSummaries.length,
+      });
       setPreviewData(data);
       setIsPreviewModalOpen(true);
     } catch (error) {
@@ -243,8 +271,14 @@ export function SettlementView() {
     try {
       setIsCompleting(true);
       const datesArray = Array.from(selectedDates);
-      const type = settlementType === "중간 정산" ? "MID" : "FINAL";
+      const type = normalizeSettlementType(settlementType);
       const result = await expenseApi.completeSettlement(planId, datesArray, type, inviteToken);
+      // 선택 날짜 원문이나 금액 없이 정산 확정 결과만 기록합니다.
+      trackEvent("complete_settlement", {
+        settlement_type: type,
+        selected_date_count: datesArray.length,
+        plan_closed: result.planClosed,
+      });
 
       await fetchData();
       setIsPreviewModalOpen(false);
@@ -274,6 +308,8 @@ export function SettlementView() {
     try {
       setIsCancelling(true);
       await expenseApi.cancelSettlement(planId, [cancelTargetDate], "MID");
+      // 날짜 원문이나 금액 없이 중간 정산 취소 성공만 기록합니다.
+      trackEvent("cancel_mid_settlement");
 
       await Promise.all([
         fetchData(),
@@ -299,6 +335,8 @@ export function SettlementView() {
     try {
       setIsCancellingFinal(true);
       await expenseApi.cancelSettlement(planId, [], "FINAL");
+      // planId나 금액 없이 최종 정산 취소 성공만 기록합니다.
+      trackEvent("cancel_final_settlement");
 
       await Promise.all([
         fetchData(),
@@ -319,6 +357,12 @@ export function SettlementView() {
     try {
       const text = formatIndividualTransferWithoutAccount(transfer);
       await copyText(text);
+      // 복사 텍스트 원문 없이 개별 송금 정보 복사 성공만 기록합니다.
+      trackEvent("copy_transfer", {
+        scope: "individual",
+        include_account: false,
+        transfer_count: 1,
+      });
       triggerToast("송금 정보를 복사했어요.");
     } catch {
       triggerToast("복사에 실패했어요. 다시 시도해주세요.");
@@ -329,6 +373,12 @@ export function SettlementView() {
     try {
       const text = formatMyTransfersWithoutAccount(myTransfers);
       await copyText(text);
+      // 내가 보낼 송금 건수만 기록하고 금액/계좌 정보는 보내지 않습니다.
+      trackEvent("copy_transfer", {
+        scope: "my",
+        include_account: false,
+        transfer_count: myTransfers.length,
+      });
       triggerToast("보낼 송금 정보를 복사했어요.");
     } catch {
       triggerToast("복사에 실패했어요. 다시 시도해주세요.");
@@ -339,6 +389,12 @@ export function SettlementView() {
     try {
       const text = formatAllTransfersWithoutAccount(transfers);
       await copyText(text);
+      // 전체 정산 결과 복사 성공 시 송금 건수만 기록합니다.
+      trackEvent("copy_transfer", {
+        scope: "all",
+        include_account: false,
+        transfer_count: transfers.length,
+      });
       triggerToast("정산 결과를 복사했어요.");
     } catch {
       triggerToast("복사에 실패했어요. 다시 시도해주세요.");
@@ -353,8 +409,18 @@ export function SettlementView() {
         text,
       });
       if (result === "shared") {
+        // 공유 텍스트 원문 없이 Web Share 성공만 기록합니다.
+        trackEvent("share_settlement", {
+          scope: "all",
+          include_account: false,
+        });
         triggerToast("정산 결과 공유를 열었어요.");
       } else if (result === "copied") {
+        // Web Share 미지원 등의 fallback 복사 성공을 별도로 기록합니다.
+        trackEvent("share_settlement_fallback_copy", {
+          scope: "all",
+          include_account: false,
+        });
         triggerToast("공유를 지원하지 않는 환경이라 정산 결과를 복사했어요.");
       }
     } catch (error) {
@@ -415,10 +481,22 @@ export function SettlementView() {
         }
         const text = formatMyTransfersWithAccount(myTransfers);
         await copyText(text);
+        // 계좌 포함 여부만 기록하고 계좌번호/은행명/예금주는 보내지 않습니다.
+        trackEvent("copy_transfer", {
+          scope: "my",
+          include_account: true,
+          transfer_count: myTransfers.length,
+        });
         triggerToast("보낼 송금 정보(계좌 포함)를 복사했어요.");
       } else if (accountAction.type === "copy-all-transfers") {
         const text = formatAllTransfersWithAccount(transfers);
         await copyText(text);
+        // 전체 정산 결과의 계좌 포함 복사 성공만 요약해서 기록합니다.
+        trackEvent("copy_transfer", {
+          scope: "all",
+          include_account: true,
+          transfer_count: transfers.length,
+        });
         triggerToast("정산 결과(계좌 포함)를 복사했어요.");
       } else if (accountAction.type === "share-all-transfers") {
         const text = formatAllTransfersWithAccount(transfers);
@@ -427,13 +505,29 @@ export function SettlementView() {
           text,
         });
         if (result === "shared") {
+          // 계좌 포함 공유 성공 여부만 기록하고 공유 텍스트 원문은 보내지 않습니다.
+          trackEvent("share_settlement", {
+            scope: "all",
+            include_account: true,
+          });
           triggerToast("계좌 정보를 포함해 공유를 열었어요.");
         } else if (result === "copied") {
+          // 공유 fallback 복사도 계좌 포함 여부만 요약해서 기록합니다.
+          trackEvent("share_settlement_fallback_copy", {
+            scope: "all",
+            include_account: true,
+          });
           triggerToast("공유를 지원하지 않는 환경이라 계좌 정보를 포함해 복사했어요.");
         }
       } else if (accountAction.type === "copy-individual") {
         const text = formatIndividualTransferWithAccount(accountAction.transfer);
         await copyText(text);
+        // 개별 송금 정보의 계좌 포함 복사 성공만 기록합니다.
+        trackEvent("copy_transfer", {
+          scope: "individual",
+          include_account: true,
+          transfer_count: 1,
+        });
         triggerToast(`${accountAction.transfer.toNickname}님의 송금 정보(계좌 포함)를 복사했어요.`);
       }
     } catch (error) {

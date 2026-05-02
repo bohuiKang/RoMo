@@ -1531,6 +1531,26 @@ class ExpenseServiceTest {
     }
 
     @Test
+    void resolveAndValidateOcrJobThrowsWhenRequesterIdIsNull() {
+        ExpenseService service = new ExpenseService(
+                null, null, null, null, null, null, null,
+                expenseOcrRepository, null, null, null
+        );
+        ExpenseOcr ocr = ExpenseOcr.builder()
+                .jobId("ocr_nullreq")
+                .requesterId(null)
+                .build();
+
+        when(expenseOcrRepository.findByJobId("ocr_nullreq")).thenReturn(Optional.of(ocr));
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                service, "resolveAndValidateOcrJob", "ocr_nullreq", 42L
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.OCR_ACCESS_DENIED);
+    }
+
+    @Test
     void resolveAndValidateOcrJobReturnsNullWhenJobNotFound() {
         ExpenseService service = new ExpenseService(
                 null, null, null, null, null, null, null,

@@ -68,6 +68,20 @@ class ExpenseOcrControllerTest {
 
     @Test
     @WithMockUser
+    @DisplayName("빈 s3Key로 OCR 요청 시 403 OCR_S3_KEY_FORBIDDEN 반환")
+    void scanReceiptReturnsForbiddenWhenS3KeyIsBlank() throws Exception {
+        when(securityUtil.getCurrentUserId(any())).thenReturn(42L);
+        when(receiptStorageService.isUserOwnedTempKey("   ", 42L)).thenReturn(false);
+
+        mockMvc.perform(post("/api/v1/ocr/scan")
+                        .param("s3Key", "   ")
+                        .with(csrf()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(ErrorCode.OCR_S3_KEY_FORBIDDEN.getStatus()));
+    }
+
+    @Test
+    @WithMockUser
     @DisplayName("본인의 S3 키로 OCR 요청 시 200 PENDING 반환")
     void scanReceiptSucceedsWithOwnKey() throws Exception {
         when(securityUtil.getCurrentUserId(any())).thenReturn(42L);

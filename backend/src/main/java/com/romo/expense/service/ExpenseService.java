@@ -1079,7 +1079,7 @@ public class ExpenseService {
             return null;
         }
         ExpenseOcr ocr = expenseOcrRepository.findByJobId(ocrJobId).orElse(null);
-        if (ocr != null && !ocr.getRequesterId().equals(userId)) {
+        if (ocr != null && !Objects.equals(ocr.getRequesterId(), userId)) {
             throw new CustomException(ErrorCode.OCR_ACCESS_DENIED);
         }
         return ocr;

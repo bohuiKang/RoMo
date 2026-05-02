@@ -90,13 +90,14 @@ public class InviteOverviewQueryService {
                     }
 
                     // 참여자 정보 (최대 3명 닉네임, memberId 오름차순 정렬)
+                    // memberId는 정렬 기준으로만 사용하며 응답에는 포함하지 않습니다.
                     List<String> participantNicknames = e.getParticipants().stream()
+                            .sorted(Comparator.comparing(p -> p.getMemberId()))
                             .map(p -> {
                                 InvitePlanOverviewMemberResponse m = memberMap.get(p.getMemberId());
                                 return m != null ? m.getNickname() : null;
                             })
                             .filter(name -> name != null)
-                            .sorted() // 닉네임 가나다순 정렬 (안정 정렬)
                             .limit(3)
                             .toList();
 

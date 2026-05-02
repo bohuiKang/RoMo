@@ -97,6 +97,7 @@ export function ExpenseCreateView() {
   const [memo, setMemo] = useState("");
   const [isPrivateView, setIsPrivateView] = useState(false);
   const [showDiscountTooltip, setShowDiscountTooltip] = useState(false);
+  const [showTotalAmountTooltip, setShowTotalAmountTooltip] = useState(false);
 
   useEffect(() => {
     if (!showDiscountTooltip) return;
@@ -109,6 +110,18 @@ export function ExpenseCreateView() {
       window.clearTimeout(timer);
     };
   }, [showDiscountTooltip]);
+
+  useEffect(() => {
+    if (!showTotalAmountTooltip) return;
+
+    const timer = window.setTimeout(() => {
+      setShowTotalAmountTooltip(false);
+    }, 5000);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [showTotalAmountTooltip]);
   const [showPrivateTooltip, setShowPrivateTooltip] = useState(false);
 
   const togglePrivateView = () => {
@@ -1120,7 +1133,25 @@ export function ExpenseCreateView() {
 
           <section ref={totalAmountSectionRef} className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-[#364153]">총 금액 <span className="text-[#fb2c36]">*</span></p>
+              <div className="flex items-center gap-1">
+                <p className="text-sm font-medium text-[#364153]">총 금액 <span className="text-[#fb2c36]">*</span></p>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setShowTotalAmountTooltip(!showTotalAmountTooltip)}
+                    className="flex items-center text-[#9aa1ae]"
+                    aria-label="총 금액 안내"
+                  >
+                    <Info className="size-3.5" />
+                  </button>
+                  {showTotalAmountTooltip && (
+                    <div className="absolute left-0 top-6 z-10 w-64 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
+                      <p className="leading-relaxed opacity-90">실제 결제 금액을 입력해주세요.</p>
+                      <div className="absolute -top-1 left-1.5 size-2 rotate-45 bg-[#364153]" />
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
             <div className="flex items-center gap-3">
               <input
@@ -1469,10 +1500,9 @@ export function ExpenseCreateView() {
                   <div className="relative flex items-center">
                     <button
                       type="button"
-                      onMouseEnter={() => setShowPrivateTooltip(true)}
-                      onMouseLeave={() => setShowPrivateTooltip(false)}
                       onClick={() => setShowPrivateTooltip(!showPrivateTooltip)}
                       className="flex items-center text-[#9aa1ae]"
+                      aria-label="개인 지출액 안내"
                     >
                       <Info className="size-3.5" />
                     </button>

@@ -204,7 +204,7 @@ export function PlanShareSheet({
           </button>
         </div>
 
-        <div className="flex flex-col gap-3">
+        {/* <div className="flex flex-col gap-3">
           <section className="rounded-[16px] border border-[#e5e7eb] bg-white p-4">
             <div className="flex items-start gap-3">
               <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#ecfeff] text-[#0fafa0]">
@@ -245,7 +245,7 @@ export function PlanShareSheet({
                 공유
               </button>
             </div>
-          </section>
+          </section> */}
 
           <section className="rounded-[16px] border border-[#e5e7eb] bg-white p-4">
             <div className="flex items-start gap-3">
@@ -254,13 +254,13 @@ export function PlanShareSheet({
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-[15px] font-semibold leading-5 text-[#101828]">
-                  멤버 초대 링크
+                  참여 링크
                 </p>
                 <p className="mt-1 text-[13px] leading-5 text-[#6a7282]">
-                  새 멤버가 플랜에 참여할 수 있는 초대 링크입니다. 링크를 받은 사용자는 로그인 후 멤버로 추가됩니다.
+                  함께하는 여정에 친구를 초대해 보세요. 링크를 통해 간편하게 정산 내역을 공유하고 함께 지출을 기록할 수 있습니다.
                 </p>
                 <p className="mt-3 truncate rounded-[10px] bg-[#f9fafb] px-3 py-2 text-[12px] leading-4 text-[#364153]">
-                  {inviteUrl || "초대 링크를 만들면 여기에 표시됩니다."}
+                  {inviteUrl || "참여 링크를 만들면 여기에 표시됩니다."}
                 </p>
               </div>
             </div>
@@ -297,8 +297,8 @@ export function PlanShareSheet({
                   type="button"
                   onClick={() => handleCopyInviteLink(true)}
                   disabled={loadingInvite}
-                  aria-label="초대 링크 새로 만들기"
-                  title="초대 링크 새로 만들기"
+                  aria-label="참여 링크 새로 만들기"
+                  title="참여 링크 새로 만들기"
                   className="inline-flex size-11 shrink-0 items-center justify-center rounded-[12px] border border-[#d1d5db] bg-white text-[#364153] transition hover:bg-[#f9fafb] disabled:opacity-60"
                 >
                   <RefreshCw
@@ -309,7 +309,6 @@ export function PlanShareSheet({
               )}
             </div>
           </section>
-        </div>
 
         {errorMessage && (
           <p className="mt-4 rounded-[12px] bg-[#fff1f2] px-4 py-3 text-[13px] leading-5 text-[#be123c]">

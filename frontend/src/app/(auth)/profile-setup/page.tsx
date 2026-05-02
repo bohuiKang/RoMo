@@ -1,6 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { ProfileSetupForm } from "@/components/auth/ProfileSetupForm";
+
+export const metadata: Metadata = {
+  title: "프로필 설정 | RoMo",
+};
 
 export default function ProfileSetupPage() {
   return (

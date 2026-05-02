@@ -592,6 +592,47 @@ class MemberServiceTest {
         verify(memberRepository, never()).findById(any());
     }
 
+    @Test
+    void createTempMemberRejectsNonOwnerBeforeCheckingPlanStatus() {
+        // validateOwner가 validatePlanNotClosed보다 먼저 실행되므로
+        // 비소유자는 플랜이 CLOSED여도 OWNER_REQUIRED를 받아야 한다
+        Long nonOwnerId = 2L;
+        Plan plan = plan(1L, 1L);
+        ReflectionTestUtils.setField(plan, "status", PlanStatus.CLOSED);
+        when(planService.getPlan(1L)).thenReturn(plan);
+
+        assertThatThrownBy(() -> memberService.createTempMember(nonOwnerId, 1L, new TempMemberCreateRequest()))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.OWNER_REQUIRED);
+    }
+
+    @Test
+    void updateTempMemberRejectsNonOwnerBeforeCheckingPlanStatus() {
+        Long nonOwnerId = 2L;
+        Plan plan = plan(1L, 1L);
+        ReflectionTestUtils.setField(plan, "status", PlanStatus.CLOSED);
+        when(planService.getPlan(1L)).thenReturn(plan);
+
+        assertThatThrownBy(() -> memberService.updateTempMember(nonOwnerId, 1L, 100L, new TempMemberUpdateRequest()))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.OWNER_REQUIRED);
+    }
+
+    @Test
+    void deleteTempMemberRejectsNonOwnerBeforeCheckingPlanStatus() {
+        Long nonOwnerId = 2L;
+        Plan plan = plan(1L, 1L);
+        ReflectionTestUtils.setField(plan, "status", PlanStatus.CLOSED);
+        when(planService.getPlan(1L)).thenReturn(plan);
+
+        assertThatThrownBy(() -> memberService.deleteTempMember(nonOwnerId, 1L, 100L))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.OWNER_REQUIRED);
+    }
+
     // ─── helpers ────────────────────────────────────────────────────────────
 
     private Plan plan(Long planId, Long ownerId) {

@@ -2,6 +2,7 @@
 
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { Camera, ImageIcon, X } from "lucide-react";
+import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils/cn";
 
 type ReceiptScanButtonProps = {
@@ -51,6 +52,13 @@ export function ReceiptScanButton({
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const nextFile = event.target.files?.[0] ?? null;
 
+    if (nextFile) {
+      // 파일명이나 크기는 보내지 않고, 파일 타입만 전송합니다.
+      trackEvent("select_receipt_file", {
+        file_type: nextFile.type || "unknown",
+      });
+    }
+
     // 선택된 파일을 부모 컴포넌트로 전달합니다.
     onFileSelected(nextFile);
 
@@ -64,6 +72,12 @@ export function ReceiptScanButton({
   };
 
   const handleOpenCamera = () => {
+    // 실제 촬영 성공이 아니라 카메라 선택 시점을 기록합니다.
+    trackEvent("select_receipt_source", {
+      source: "camera",
+      is_mobile: isMobile,
+    });
+
     if (isMobile) {
       // 모바일/태블릿에서는 capture="environment"로 카메라 앱 실행을 유도합니다.
       cameraInputRef.current?.click();
@@ -75,8 +89,22 @@ export function ReceiptScanButton({
   };
 
   const handleOpenGallery = () => {
+    // 실제 파일 선택 성공이 아니라 갤러리 선택 시점을 기록합니다.
+    trackEvent("select_receipt_source", {
+      source: "gallery",
+      is_mobile: isMobile,
+    });
+
     // 사용자가 명시적으로 "갤러리에서 선택"을 누른 경우에만 갤러리 input을 실행합니다.
     galleryInputRef.current?.click();
+  };
+
+  const handleOpenSheet = () => {
+    // 사용자가 영수증 스캔 시트를 직접 연 시점을 기록합니다.
+    trackEvent("open_receipt_scan_sheet", {
+      is_mobile: isMobile,
+    });
+    setIsSheetOpenByUser(true);
   };
 
   const handleCloseSheet = () => {
@@ -111,7 +139,7 @@ export function ReceiptScanButton({
       <button
         type="button"
         className="flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface text-muted-foreground"
-        onClick={() => setIsSheetOpenByUser(true)}
+        onClick={handleOpenSheet}
       >
         <Camera className="size-8" />
         <span className="text-sm font-medium">영수증 스캔</span>

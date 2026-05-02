@@ -31,6 +31,7 @@ import {
 import { ReceiptOcrReviewDialog } from "@/components/receipt/ReceiptOcrReviewDialog";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { trackEvent } from "@/lib/analytics";
 import { logger } from "@/lib/logger";
 import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
 import { createInitialExpenseForm } from "@/mocks/expense.mock";
@@ -379,6 +380,13 @@ export function ExpenseCreateView() {
   const handleOcrCompleted = useCallback((event: OcrSseEvent, receiptUrl?: string) => {
     try {
       const draft = mapOcrEventToReceiptDraft(event, receiptUrl);
+      // OCR 원문이나 품목명은 보내지 않고, 결과 요약 정보만 전송합니다.
+      trackEvent("complete_receipt_ocr", {
+        has_items: draft.items.length > 0,
+        item_count: draft.items.length,
+        has_discount: draft.totalDiscountAmount > 0,
+        has_category: Boolean(draft.category),
+      });
       setOcrDraft(draft);
       if (draft.category) {
         setSelectedCategoryUi(draft.category);
@@ -394,6 +402,10 @@ export function ExpenseCreateView() {
         planId: safePlanId,
         jobId: event.jobId,
       });
+      // 에러 메시지 원문 대신 안전한 실패 사유만 전송합니다.
+      trackEvent("fail_receipt_ocr", {
+        reason: "ocr_failed",
+      });
       setReceiptAnalyzeStep("error");
       setReceiptUploadError("영수증 결과를 읽는 중 문제가 발생했어요. 직접 입력해 주세요.");
       setCurrentOcrJobId(null);
@@ -406,6 +418,10 @@ export function ExpenseCreateView() {
     logger.error("OCR 분석 실패", undefined, {
       planId: safePlanId,
       jobId: event.jobId,
+    });
+    // OCR 처리 실패 시 원문 응답이나 jobId 없이 실패 유형만 기록합니다.
+    trackEvent("fail_receipt_ocr", {
+      reason: "ocr_failed",
     });
     setReceiptAnalyzeStep("error");
     setReceiptUploadError("영수증을 읽지 못했어요. 사진을 다시 선택하거나 직접 입력해 주세요.");
@@ -559,6 +575,13 @@ export function ExpenseCreateView() {
       participants: nextParticipants,
       category: (draft.category ?? prev.category) || "OTHER",
     }));
+
+    // 사용자가 OCR 결과를 실제 폼에 반영한 시점만 기록합니다.
+    trackEvent("confirm_receipt_ocr", {
+      item_count: draft.items.length,
+      has_discount: draft.totalDiscountAmount > 0,
+      has_category: Boolean(draft.category),
+    });
 
     setOcrDraft(null);
     setIsOcrReviewOpen(false);
@@ -891,6 +914,12 @@ export function ExpenseCreateView() {
       return;
     }
 
+    let failReason: "upload_failed" | "request_failed" = "upload_failed";
+    // 선택 파일 검증이 끝난 뒤 OCR 분석 시작 시점을 기록합니다.
+    trackEvent("start_receipt_ocr", {
+      source: "receipt_scan",
+    });
+
     try {
       setReceiptUploadError(null);
       setReceiptAnalyzeStep("uploading");
@@ -901,6 +930,8 @@ export function ExpenseCreateView() {
       }
 
       setReceiptUploadResult(uploadResult);
+      // receipt key나 URL은 보내지 않고 업로드 성공 여부만 기록합니다.
+      trackEvent("complete_receipt_upload");
       setForm((prev) => ({
         ...prev,
         receiptKey: uploadResult.receiptKey,
@@ -909,8 +940,11 @@ export function ExpenseCreateView() {
       }));
 
       setReceiptAnalyzeStep("requesting-ocr");
+      failReason = "request_failed";
       const scanResult = await requestReceiptOcrScan(uploadResult.receiptKey);
       const ocrJobId = resolveOcrJobId(scanResult);
+      // OCR jobId는 보내지 않고 요청 성공 시점만 기록합니다.
+      trackEvent("request_receipt_ocr");
       setCurrentOcrJobId(ocrJobId);
 
       // 새로고침/이탈 이후에도 같은 OCR 작업을 복구할 수 있도록 pending job을 저장합니다.
@@ -922,6 +956,10 @@ export function ExpenseCreateView() {
     } catch (error) {
       logger.error("영수증 업로드 또는 OCR 요청 실패", error, {
         planId: safePlanId,
+      });
+      // 실패 원문 대신 업로드/요청 단계만 구분해서 전송합니다.
+      trackEvent("fail_receipt_ocr", {
+        reason: failReason,
       });
       setReceiptAnalyzeStep("error");
       setCurrentOcrJobId(null);
@@ -1040,6 +1078,18 @@ export function ExpenseCreateView() {
       const requestBody = toExpenseCreateRequest(finalForm);
       const response = await createExpense(requestBody);
       console.log("ExpenseCreateResponse", response);
+      // 지출명, 금액, planId 없이 생성 결과의 구조적 속성만 전송합니다.
+      trackEvent("complete_create_expense", {
+        source_type: form.ocrJobId ? "OCR" : "MANUAL",
+        expense_type: form.expenseType,
+        category: finalForm.category,
+        payer_count: selectedPayerIds.length,
+        participant_count: selectedParticipantIds.length,
+        item_count: form.items.length,
+        has_receipt: Boolean(form.receiptKey || form.receiptUrl),
+        has_discount: form.totalDiscountAmount > 0,
+        is_private: form.expenseType === "PERSONAL",
+      });
       setFormError(null);
       setIsLeavingAfterSubmit(true);
       router.back();

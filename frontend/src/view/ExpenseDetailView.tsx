@@ -17,6 +17,7 @@ import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { trackEvent } from "@/lib/analytics";
 import { logger } from "@/lib/logger";
 import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
 import { useAuthStore } from "@/stores/auth.store";
@@ -913,6 +914,8 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     try {
       setIsDeleting(true);
       await deleteExpense(expenseId);
+      // expenseId나 planId 없이 삭제 성공 여부만 기록합니다.
+      trackEvent("delete_expense");
       handleBackToPlanDetail();
     } catch (error) {
       logger.error("지출 삭제 실패", error, { planId, expenseId });
@@ -921,6 +924,21 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     } finally {
       setIsDeleting(false);
     }
+  };
+
+  const handleStartEditExpense = () => {
+    if (!form) {
+      return;
+    }
+
+    // 지출명이나 금액 없이 수정 진입 시점의 요약 상태만 기록합니다.
+    trackEvent("start_edit_expense", {
+      expense_type: form.expenseType,
+      category: form.category,
+      item_count: form.items.length,
+      is_settled: isSettled,
+    });
+    setIsEditMode(true);
   };
 
   return (
@@ -1614,6 +1632,12 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                       setIsSubmitting(true);
                       const requestBody = toExpenseUpdateRequest(form, version);
                       const response = await updateExpense(expenseId, requestBody);
+                      // 수정 성공 후 민감값 없이 지출 구조 요약만 전송합니다.
+                      trackEvent("complete_edit_expense", {
+                        expense_type: form.expenseType,
+                        category: form.category,
+                        item_count: form.items.length,
+                      });
                       setVersion(response.version);
                       // 저장 성공 시 현재 값을 새 원본 스냅샷으로 갱신
                       setOriginalSnapshot({
@@ -1639,7 +1663,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 }}>{isSubmitting ? "저장 중..." : "저장하기"}</Button>
               </>
             ) : (
-              <Button fullWidth className="h-12 rounded-2xl bg-[#55d2c3] text-white font-bold shadow-none" onClick={() => setIsEditMode(true)}>수정하기</Button>
+              <Button fullWidth className="h-12 rounded-2xl bg-[#55d2c3] text-white font-bold shadow-none" onClick={handleStartEditExpense}>수정하기</Button>
             )}
           </div>
         </div>

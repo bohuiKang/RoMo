@@ -63,8 +63,8 @@ export function PlanBasicInfoForm({
           />
         </FormField>
       ) : (
-        <div className="flex gap-3 min-w-0">
-          <FormField label="시작일" htmlFor="start-date" className="flex-1 min-w-0" error={startDateError}>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-3 min-w-0">
+          <FormField label="시작일" htmlFor="start-date" className="min-w-0" error={startDateError}>
             <Input
               id="start-date"
               type="date"
@@ -72,7 +72,7 @@ export function PlanBasicInfoForm({
               onChange={(e) => onStartDateChange(e.target.value)}
             />
           </FormField>
-          <FormField label="종료일" htmlFor="end-date" className="flex-1" error={endDateError}>
+          <FormField label="종료일" htmlFor="end-date" className="min-w-0" error={endDateError}>
             <Input
               id="end-date"
               type="date"

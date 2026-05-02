@@ -63,6 +63,42 @@ class CsrfOriginFilterTest {
     }
 
     @Test
+    @DisplayName("POST + 대소문자 섞인 Origin -> 정규화 후 통과")
+    void postWithMixedCaseOrigin_Success() throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getHeader("Origin")).thenReturn("https://ZEROMEMO.site");
+        when(request.getRequestURI()).thenReturn("/api/plans");
+
+        csrfOriginFilter.doFilter(request, response, filterChain);
+
+        verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    @DisplayName("POST + Trailing Slash가 있는 Origin -> 정규화 후 통과")
+    void postWithTrailingSlashOrigin_Success() throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getHeader("Origin")).thenReturn("https://zeromemo.site/");
+        when(request.getRequestURI()).thenReturn("/api/plans");
+
+        csrfOriginFilter.doFilter(request, response, filterChain);
+
+        verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    @DisplayName("POST + 기본 포트(443)가 포함된 Origin -> 정규화 후 통과")
+    void postWithDefaultPortOrigin_Success() throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getHeader("Origin")).thenReturn("https://zeromemo.site:443");
+        when(request.getRequestURI()).thenReturn("/api/plans");
+
+        csrfOriginFilter.doFilter(request, response, filterChain);
+
+        verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
     @DisplayName("POST + 허용된 Referer -> 통과")
     void postWithAllowedReferer_Success() throws Exception {
         when(request.getMethod()).thenReturn("POST");

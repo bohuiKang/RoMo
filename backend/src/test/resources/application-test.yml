@@ -11,6 +11,7 @@ spring:
     properties:
       hibernate:
         format_sql: false
+        dialect: org.hibernate.dialect.H2Dialect
   sql:
     init:
       mode: never
@@ -26,38 +27,14 @@ aws:
 
 jwt:
   secret: dummy-secret-key-for-testing-at-least-32-characters-long
-<<<<<<< Updated upstream
-=======
   access:
     expiration: 900000
   refresh:
     expiration: 604800000
->>>>>>> Stashed changes
   cookie:
     secure: false
     same-site: Lax
 
-<<<<<<< Updated upstream
-spring:
-  datasource:
-    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
-    username: sa
-    password:
-    driver-class-name: org.h2.Driver
-  jpa:
-    hibernate:
-      ddl-auto: create-drop
-    properties:
-      hibernate:
-        dialect: org.hibernate.dialect.H2Dialect
-  sql:
-    init:
-      mode: never
-  data:
-    redis:
-      host: localhost
-      port: 6379
-=======
 MAIL_HOST: localhost
 MAIL_PORT: 587
 MAIL_USERNAME: test
@@ -65,4 +42,3 @@ MAIL_PASSWORD: test
 AWS_ACCESS_KEY: test-access-key
 AWS_SECRET_ACCESS_KEY: test-secret-key
 OCR_WEBHOOK_SECRET: test-webhook-secret
->>>>>>> Stashed changes

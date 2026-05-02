@@ -49,6 +49,18 @@ public class ExpenseController {
     private final ExpenseService expenseService;
     private final ReceiptStorageService receiptStorageService;
     private final SecurityUtil securityUtil;
+    private final com.romo.common.ratelimit.RateLimitService rateLimitService;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.trust-forwarded-header:false}")
+    private boolean trustForwardedHeader;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.trusted-proxies:127.0.0.1,0:0:0:0:0:0:0:1}")
+    private java.util.List<String> trustedProxies;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.receipt-upload.limit:20}")
+    private int receiptUploadLimit;
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.receipt-upload.window-seconds:600}")
+    private int receiptUploadWindow;
 
     /**
      * [지출 정보 생성]
@@ -177,14 +189,20 @@ public class ExpenseController {
      * 지출 저장 전 OCR 및 미리보기에 사용할 영수증 이미지를 S3 temp 영역에 업로드
      * @param authentication 인증 객체
      * @param file 영수증 이미지 파일
+     * @param httpRequest HTTP 요청 객체
      */
     @Operation(summary = "영수증 임시 업로드", description = "지출 저장 전 사용할 영수증 이미지를 S3 임시 영역에 업로드합니다.")
     @PostMapping(value = "/receipt/temp", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<ReceiptUploadResponse>> uploadTempReceipt(
             Authentication authentication,
-            @RequestPart("file") MultipartFile file) {
+            @RequestPart("file") MultipartFile file,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
 
         Long userId = securityUtil.getCurrentUserId(authentication);
+
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("receipt-upload", httpRequest, userId.toString(), trustForwardedHeader, trustedProxies);
+        rateLimitService.checkRateLimit(key, receiptUploadLimit, receiptUploadWindow);
+
         ReceiptUploadResponse response = receiptStorageService.uploadTempReceipt(file, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.CREATED.value(), "영수증 임시 업로드 완료", response));

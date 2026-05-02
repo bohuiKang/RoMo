@@ -37,6 +37,18 @@ import com.romo.inquiry.service.InquiryService;
 public class InquiryController {
 
     private final InquiryService inquiryService;
+    private final com.romo.common.ratelimit.RateLimitService rateLimitService;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.trust-forwarded-header:false}")
+    private boolean trustForwardedHeader;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.trusted-proxies:127.0.0.1,0:0:0:0:0:0:0:1}")
+    private java.util.List<String> trustedProxies;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.inquiry.limit:3}")
+    private int inquiryLimit;
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.inquiry.window-seconds:600}")
+    private int inquiryWindow;
 
     /**
      * [문의 등록]
@@ -45,8 +57,12 @@ public class InquiryController {
     @Operation(summary = "문의 등록", description = "사용자 문의 등록")
     @PostMapping
     public ResponseEntity<ApiResponse<Void>> createInquiry(
-            Authentication authentication
-          , @RequestBody InquiryRequest request) {
+            Authentication authentication,
+            jakarta.servlet.http.HttpServletRequest httpRequest,
+            @RequestBody InquiryRequest request) {
+
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("inquiry", httpRequest, null, trustForwardedHeader, trustedProxies);
+        rateLimitService.checkRateLimit(key, inquiryLimit, inquiryWindow);
 
         inquiryService.createInquiry(authentication, request);
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "문의가 등록되었습니다."));

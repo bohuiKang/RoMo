@@ -1,6 +1,7 @@
 package com.romo.common.exception;
 
 import com.romo.common.dto.ApiResponse;
+import com.romo.common.ratelimit.RateLimitExceededException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -34,6 +35,18 @@ public class GlobalExceptionHandler {
         log.warn("[User: {}] CustomException: {}", getCurrentUserId(), errorCode.getMessage());
         return ResponseEntity
                 .status(errorCode.getStatus())
+                .body(ApiResponse.error(errorCode.getStatus(), errorCode.getMessage()));
+    }
+
+    /**
+     * Rate Limit 초과 예외 처리 (429 Too Many Requests)
+     */
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ApiResponse<?>> handleRateLimitExceededException(RateLimitExceededException e) {
+        ErrorCode errorCode = e.getErrorCode();
+        log.warn("[RateLimit] Too many requests: {}", errorCode.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.TOO_MANY_REQUESTS)
                 .body(ApiResponse.error(errorCode.getStatus(), errorCode.getMessage()));
     }
 

@@ -29,6 +29,49 @@ public class AuthController {
     private final AuthService authService;
     private final EmailVerificationService emailVerificationService;
     private final JwtProvider jwtProvider;
+    private final com.romo.common.ratelimit.RateLimitService rateLimitService;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.trust-forwarded-header:false}")
+    private boolean trustForwardedHeader;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.trusted-proxies:127.0.0.1,0:0:0:0:0:0:0:1}")
+    private java.util.List<String> trustedProxies;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.login.limit:5}")
+    private int loginLimit;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.login.window-seconds:300}")
+    private int loginWindow;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.email-send.limit:3}")
+    private int emailSendLimit;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.email-send.window-seconds:300}")
+    private int emailSendWindow;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.email-verify.limit:5}")
+    private int emailVerifyLimit;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.email-verify.window-seconds:300}")
+    private int emailVerifyWindow;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.find-password.limit:3}")
+    private int findPasswordLimit;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.find-password.window-seconds:600}")
+    private int findPasswordWindow;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.email-check.limit:10}")
+    private int emailCheckLimit;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.email-check.window-seconds:60}")
+    private int emailCheckWindow;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.refresh.limit:20}")
+    private int refreshLimit;
+
+    @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.refresh.window-seconds:60}")
+    private int refreshWindow;
 
     /**
      * [이메일 중복 확인]
@@ -39,23 +82,33 @@ public class AuthController {
     @Operation(summary = "이메일 중복 확인", description = "이메일 중복 여부 체크")
     @PostMapping("/check-email")
     public ResponseEntity<ApiResponse<Void>> checkEmail(
-           @Valid @RequestBody CheckEmailRequest request) {
+           @Valid @RequestBody CheckEmailRequest request,
+           HttpServletRequest httpRequest) {
+        
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("email-check", httpRequest, request.getEmail(), trustForwardedHeader, trustedProxies);
+        rateLimitService.checkRateLimit(key, emailCheckLimit, emailCheckWindow);
+
         authService.checkEmailDuplicate(request.getEmail());
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "사용 가능한 이메일입니다."));
     }
 
     /**
      * [계정 존재 여부 확인]
-     * 이메일로 가입 여부 및 가입 경로(local/social) 확인
+     * 이메일로 가입 여부 확인
      * @param email 조회할 이메일
-     * @return 가입된 계정의 소셜 제공자 정보
+     * @return 가입 여부 응답
      */
-    @Operation(summary = "계정 존재 확인", description = "이메일로 가입 여부 및 가입 경로 확인")
+    @Operation(summary = "계정 존재 확인", description = "이메일로 가입 여부 확인")
     @GetMapping("/check-email")
-    public ResponseEntity<ApiResponse<String>> checkEmailExists(
-            @RequestParam("email") String email) {
-        String provider = authService.getEmailProvider(email);
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "가입된 계정입니다.", provider));
+    public ResponseEntity<ApiResponse<CheckEmailResponse>> checkEmailExists(
+            @RequestParam("email") String email,
+            HttpServletRequest httpRequest) {
+        
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("email-check", httpRequest, email, trustForwardedHeader, trustedProxies);
+        rateLimitService.checkRateLimit(key, emailCheckLimit, emailCheckWindow);
+
+        boolean registered = authService.isEmailRegistered(email);
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "계정 확인 결과입니다.", new CheckEmailResponse(registered)));
     }
 
     /**
@@ -67,7 +120,12 @@ public class AuthController {
     @Operation(summary = "이메일 인증 코드 발송", description = "6자리 인증 코드 발송 (Redis 5분 유지)")
     @PostMapping("/send-email")
     public ResponseEntity<ApiResponse<Void>> sendEmail(
-           @Valid @RequestBody CheckEmailRequest request) {
+           @Valid @RequestBody CheckEmailRequest request,
+           HttpServletRequest httpRequest) {
+        
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("email-send", httpRequest, request.getEmail(), trustForwardedHeader, trustedProxies);
+        rateLimitService.checkRateLimit(key, emailSendLimit, emailSendWindow);
+
         emailVerificationService.sendVerificationCode(request.getEmail());
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "인증 코드가 발송되었습니다."));
     }
@@ -79,7 +137,12 @@ public class AuthController {
     @Operation(summary = "이메일 인증 코드 검증", description = "인증 코드 유효성 검증")
     @PostMapping("/verify-email")
     public ResponseEntity<ApiResponse<Void>> verifyEmail(
-           @Valid @RequestBody VerifyEmailRequest request) {
+           @Valid @RequestBody VerifyEmailRequest request,
+           HttpServletRequest httpRequest) {
+
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("email-verify", httpRequest, request.getEmail(), trustForwardedHeader, trustedProxies);
+        rateLimitService.checkRateLimit(key, emailVerifyLimit, emailVerifyWindow);
+
         emailVerificationService.verifyCode(request.getEmail(), request.getCode());
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "이메일 인증이 완료되었습니다."));
     }
@@ -107,8 +170,12 @@ public class AuthController {
     @Operation(summary = "로그인", description = "로그인 처리 및 쿠키에 Refresh Token 설정")
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<LoginResponse>> login(
-            @Valid @RequestBody LoginRequest request
-          , HttpServletResponse response) {
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse response) {
+
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("login", httpRequest, request.getEmail(), trustForwardedHeader, trustedProxies);
+        rateLimitService.checkRateLimit(key, loginLimit, loginWindow);
 
         // 사용자가 입력한 정보로 로그인 처리
         AuthTokenResult signinResult = authService.login(request);
@@ -180,11 +247,15 @@ public class AuthController {
         }
 
         // Refresh Token 부재 시 에러
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("refresh", httpRequest, null, trustForwardedHeader, trustedProxies);
+        rateLimitService.checkRateLimit(key, refreshLimit, refreshWindow);
+
+        // Refresh Token 부재 시 에러
         if (refreshToken == null || refreshToken.isBlank()) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ApiResponse.<LoginResponse>error(HttpStatus.UNAUTHORIZED.value(), "Refresh Token이 존재하지 않습니다."));
         }
-            
+
         AuthTokenResult result = authService.refresh(refreshToken);
         jwtProvider.setRefreshTokenCookie(response, result.getRefreshToken());
         jwtProvider.setAccessTokenCookie(response, result.getAccessToken());
@@ -209,7 +280,12 @@ public class AuthController {
     @Operation(summary = "비밀번호 찾기", description = "비밀번호 재설정 메일 발송")
     @PostMapping("/find-password")
     public ResponseEntity<ApiResponse<Void>> findPassword(
-           @Valid @RequestBody FindPasswordRequest request) {
+           @Valid @RequestBody FindPasswordRequest request,
+           HttpServletRequest httpRequest) {
+
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("find-password", httpRequest, request.getEmail(), trustForwardedHeader, trustedProxies);
+        rateLimitService.checkRateLimit(key, findPasswordLimit, findPasswordWindow);
+
         authService.findPassword(request.getEmail());
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "비밀번호 재설정 메일이 발송되었습니다."));
     }

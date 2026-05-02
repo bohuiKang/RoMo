@@ -39,6 +39,9 @@ class ReceiptUploadLimitTest {
     @MockBean
     private SecurityUtil securityUtil;
 
+    @MockBean
+    private com.romo.common.ratelimit.RateLimitService rateLimitService;
+
     @Test
     @WithMockUser
     @DisplayName("파일 용량 초과 시 413 에러와 메시지를 반환한다")

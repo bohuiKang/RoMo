@@ -44,6 +44,9 @@ class AuthControllerTest {
     @Mock
     private JwtProvider jwtProvider;
 
+    @Mock
+    private com.romo.common.ratelimit.RateLimitService rateLimitService;
+
     @InjectMocks
     private AuthController authController;
 

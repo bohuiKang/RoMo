@@ -103,14 +103,6 @@ export function InviteView() {
     router.push(`/login?next=${encodeURIComponent(nextPath)}`);
   };
 
-  const handlePreviewPlan = () => {
-    if (!preview) {
-      return;
-    }
-
-    router.push(`/plans/${preview.planId}?inviteToken=${encodeURIComponent(token)}`);
-  };
-
   const handleJoin = async (tempMemberId?: number) => {
     if (!preview) {
       return;
@@ -226,15 +218,17 @@ export function InviteView() {
           ) : null}
 
           {!isLoggedIn ? (
-            <div className="space-y-3">
-              <p className="text-sm leading-5 text-[#6a7282]">
-                로그인 후 멤버를 선택해서 바로 참여할 수 있어요. 지금은 멤버 목록만 둘러볼 수 있습니다.
-              </p>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <p className="text-sm leading-5 text-[#6a7282]">
+                  로그인 후 멤버를 선택해서 바로 참여할 수 있어요.
+                </p>
+                <p className="rounded-[12px] bg-surface-subtle px-4 py-3 text-xs leading-5 text-[#6a7282]">
+                  💡 지출, 예산, 정산 내역은 플랜 참여 후 확인할 수 있어요.
+                </p>
+              </div>
               <Button fullWidth onClick={handleMoveToLogin}>
                 로그인하고 참여하기
-              </Button>
-              <Button fullWidth variant="outline" onClick={handlePreviewPlan}>
-                구경만 하고 돌아가기
               </Button>
             </div>
           ) : preview.currentUser.alreadyJoined ? (

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { createInviteLink, reissueInviteLink } from "@/api/memberapi";
+import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils/cn";
 
 export type PlanShareSheetProps = {
@@ -147,6 +148,8 @@ export function PlanShareSheet({
     setErrorState(null);
     await copyText(planUrl);
     await markCopied("plan");
+    // 플랜 공유 링크 원문은 보내지 않고 복사 성공 여부만 기록합니다.
+    trackEvent("copy_plan_link");
   }
 
   async function handleSharePlanLink() {
@@ -158,6 +161,10 @@ export function PlanShareSheet({
           title: planTitle ?? "RoMo 플랜",
           text: planTitle ? `${planTitle} 플랜을 확인해보세요.` : "RoMo 플랜을 확인해보세요.",
           url: planUrl,
+        });
+        // Web Share API가 성공한 경우에만 공유 방식을 기록합니다.
+        trackEvent("share_plan_link", {
+          share_method: "web_share",
         });
         return;
       } catch {
@@ -183,6 +190,10 @@ export function PlanShareSheet({
         ? await reissueInviteLink(planId)
         : await createInviteLink(planId);
       setInvite({ planId, inviteUrl: response.inviteUrl });
+      // 초대 링크 원문은 제외하고 발급/재발급 여부만 기록합니다.
+      trackEvent("create_invite_link", {
+        force_reissue: Boolean(forceReissue),
+      });
       return response.inviteUrl;
     } finally {
       setLoadingInvitePlanId(null);
@@ -196,6 +207,10 @@ export function PlanShareSheet({
       const url = await getInviteUrl(forceReissue);
       await copyText(url);
       await markCopied("invite");
+      // 초대 링크 복사가 성공한 경우에만 재발급 여부와 함께 기록합니다.
+      trackEvent("copy_invite_link", {
+        force_reissue: Boolean(forceReissue),
+      });
     } catch (error) {
       setErrorState({ planId, message:
         error instanceof Error

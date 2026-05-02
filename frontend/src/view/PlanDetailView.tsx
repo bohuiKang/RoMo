@@ -20,6 +20,7 @@ import { MemberAddSheet } from "@/components/plan/MemberAddSheet";
 import { PlanMenuSheet } from "@/components/plan/PlanMenuSheet";
 import { PlanShareSheet } from "@/components/plan/PlanShareSheet";
 import { useAuthStore } from "@/stores/auth.store";
+import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils/cn";
 import {
   PlanStatsTab,
@@ -589,6 +590,43 @@ export function PlanDetailView() {
     return () => window.removeEventListener("plan-budget-saved", handleBudgetSaved);
   }, [planId]);
 
+  function handleOpenPlanShareSheet() {
+    // 공유 시트를 연 시점의 플랜 상태와 소유자 여부만 기록합니다.
+    trackEvent("open_plan_share_sheet", {
+      plan_status: data?.plan?.status ?? "unknown",
+      is_owner: isCurrentUserOwner,
+    });
+    setShareSheetOpen(true);
+  }
+
+  function handleOpenMemberSheet() {
+    // 멤버 관리 진입 여부만 기록하고 멤버 식별자는 보내지 않습니다.
+    trackEvent("open_member_sheet", {
+      is_owner: isCurrentUserOwner,
+    });
+    setMemberSheetOpen(true);
+  }
+
+  function handleStartCreateExpense() {
+    // 기록 추가 버튼에서 지출 등록으로 진입한 경우를 플랜 요약 상태와 함께 기록합니다.
+    trackEvent("start_create_expense", {
+      entry_point: "plan_detail",
+      plan_status: data?.plan?.status ?? "unknown",
+      shared_budget_enabled: data?.plan?.sharedBudgetEnabled ?? false,
+    });
+    router.push(`/plans/${planId}/expenses/new`);
+  }
+
+  function handleChangePlanTab(tab: TabType) {
+    if (tab !== activeTab) {
+      // 실제로 다른 탭으로 전환될 때만 중복 없이 기록합니다.
+      trackEvent("change_plan_tab", {
+        tab,
+      });
+    }
+    setActiveTab(tab);
+  }
+
   return (
     <>
       <AppShell className="bg-[#f9fafb]">
@@ -601,7 +639,7 @@ export function PlanDetailView() {
                 <button
                   type="button"
                   aria-label="공유하기"
-                  onClick={() => setShareSheetOpen(true)}
+                  onClick={handleOpenPlanShareSheet}
                   className="flex items-center"
                 >
                   <Share2 className="size-[22px]" strokeWidth={2} />
@@ -748,7 +786,7 @@ export function PlanDetailView() {
                   <button
                     type="button"
                     aria-label="멤버 관리"
-                    onClick={() => setMemberSheetOpen(true)}
+                    onClick={handleOpenMemberSheet}
                     className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-background bg-[#e5e7eb] transition hover:bg-[#d1d5db]"
                   >
                     {isCurrentUserOwner ? (
@@ -766,7 +804,7 @@ export function PlanDetailView() {
                 fullWidth
                 className="h-14 rounded-[16px] bg-[#55d2c3] text-[16px] font-medium text-white shadow-[0px_1px_3px_0px_rgba(0,0,0,0.1),0px_1px_2px_0px_rgba(0,0,0,0.1)] hover:brightness-95"
                 leftIcon={<Plus className="size-4" strokeWidth={2.5} />}
-                onClick={() => router.push(`/plans/${planId}/expenses/new`)}
+                onClick={handleStartCreateExpense}
               >
                 기록 추가
               </Button>
@@ -776,7 +814,7 @@ export function PlanDetailView() {
                 <div className="flex items-center rounded-[16px] bg-[#f3f4f6] p-1">
                   <button
                     type="button"
-                    onClick={() => setActiveTab("expense")}
+                    onClick={() => handleChangePlanTab("expense")}
                     className={cn(
                       "flex flex-1 items-center justify-center gap-2 rounded-[14px] border border-transparent py-1.5 text-[14px] font-medium leading-5 transition",
                       activeTab === "expense"
@@ -790,7 +828,7 @@ export function PlanDetailView() {
 
                   <button
                     type="button"
-                    onClick={() => setActiveTab("stats")}
+                    onClick={() => handleChangePlanTab("stats")}
                     className={cn(
                       "flex flex-1 items-center justify-center gap-2 rounded-[14px] border border-transparent py-1.5 text-[14px] font-medium leading-5 transition",
                       activeTab === "stats"

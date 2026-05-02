@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Users, Shield, Copy, Check, Info } from "lucide-react";
+import { Users, Shield, Copy, Check, Info, RefreshCw } from "lucide-react";
+import { reissueInviteLink } from "@/api/memberapi";
 
 import { getPlanDetail, getPlanMembers, transferPlanOwner, updatePlanPublicEditAllowed } from "@/api/planapi";
 import { AppShell } from "@/components/layout/AppShell";
@@ -48,6 +49,8 @@ export function MemberRoleView() {
   const [selectedMember, setSelectedMember] = useState<RoleMember | null>(null);
   const [isCopied, setIsCopied] = useState(false);
   const [isToggling, setIsToggling] = useState(false);
+  const [loadingRefresh, setLoadingRefresh] = useState(false);
+  const [refreshedInviteUrl, setRefreshedInviteUrl] = useState<string | null>(null);
 
   const isInvalidId = !Number.isFinite(planId) || planId <= 0;
 
@@ -178,13 +181,25 @@ export function MemberRoleView() {
     }
   };
 
+  const currentInviteUrl = refreshedInviteUrl ??
+    (viewState.plan?.inviteToken ? `${window.location.origin}/invite/${viewState.plan.inviteToken}` : null);
+
   const handleCopyLink = () => {
-    if (!viewState.plan?.inviteToken) return;
-    
-    const inviteUrl = `${window.location.origin}/invite/${viewState.plan.inviteToken}`;
-    void navigator.clipboard.writeText(inviteUrl);
+    if (!currentInviteUrl) return;
+    void navigator.clipboard.writeText(currentInviteUrl);
     setIsCopied(true);
     setTimeout(() => setIsCopied(false), 2000);
+  };
+
+  const handleRefreshLink = async () => {
+    if (loadingRefresh) return;
+    setLoadingRefresh(true);
+    try {
+      const result = await reissueInviteLink(planId);
+      setRefreshedInviteUrl(result.inviteUrl);
+    } finally {
+      setLoadingRefresh(false);
+    }
   };
 
   const handleBackToPlanDetail = () => {
@@ -337,21 +352,22 @@ export function MemberRoleView() {
                   )}
                 </div>
 
-                {/* 초대 링크 */}
+                {/* 참여 링크 */}
                 <div className="rounded-[24px] border border-[#f3f4f6] bg-white p-6 shadow-sm">
-                  <h3 className="text-[17px] font-bold text-[#101828]">초대 링크</h3>
+                  <h3 className="text-[17px] font-bold text-[#101828]">참여 링크 공유하기</h3>
                   <p className="mt-1 text-[14px] text-[#6a7282]">
                     멤버를 초대하거나 링크를 공유하세요.
                   </p>
                   
                   <div className="mt-4 flex items-center gap-2 overflow-hidden rounded-xl bg-[#f9fafb] p-2 pr-1 border border-[#f3f4f6]">
                     <div className="flex-1 truncate pl-2 text-[14px] text-[#364153]">
-                      {viewState.plan.inviteToken ? `${window.location.origin}/invite/${viewState.plan.inviteToken}` : "생성된 토큰이 없습니다."}
+                      {currentInviteUrl ?? "생성된 토큰이 없습니다."}
                     </div>
                     <button
                       onClick={handleCopyLink}
+                      disabled={loadingRefresh}
                       className={cn(
-                        "flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-[14px] font-bold transition-all active:scale-95",
+                        "flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-[14px] font-bold transition-all active:scale-95 disabled:opacity-50",
                         isCopied ? "bg-[#34c759] text-white" : "bg-white text-[#101828] shadow-sm border border-[#f3f4f6]"
                       )}
                     >
@@ -367,6 +383,17 @@ export function MemberRoleView() {
                         </>
                       )}
                     </button>
+                    {isCurrentUserOwner && (
+                      <button
+                        onClick={handleRefreshLink}
+                        disabled={loadingRefresh}
+                        aria-label="참여 링크 새로 만들기"
+                        title="참여 링크 새로 만들기"
+                        className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#d1d5db] bg-white text-[#364153] transition hover:bg-[#f9fafb] disabled:opacity-60"
+                      >
+                        <RefreshCw className={cn("size-4", loadingRefresh && "animate-spin")} strokeWidth={2} />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

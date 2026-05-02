@@ -10,6 +10,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { PlanCard } from "@/components/plan/PlanCard";
 import { Button } from "@/components/ui/Button";
+import { trackEvent } from "@/lib/analytics";
 import { useAuthStore } from "@/stores/auth.store";
 import type { PlanCardModel } from "@/types/plan";
 
@@ -62,7 +63,15 @@ export function PlansHomeView() {
           <AppLogo />
 
           {/* 플랜 생성 페이지로 이동하는 버튼입니다. */}
-          <Link href="/plans/new">
+          <Link
+            href="/plans/new"
+            onClick={() => {
+              // 플랜 목록 상단 생성 버튼에서 생성 흐름에 진입한 경우를 기록합니다.
+              trackEvent("start_create_plan", {
+                entry_point: "plans_header",
+              });
+            }}
+          >
             <Button
               size="sm"
               leftIcon={
@@ -112,7 +121,16 @@ export function PlansHomeView() {
               지출 기록을 시작해보세요.
             </p>
 
-            <Link href="/plans/new" className="mt-6">
+            <Link
+              href="/plans/new"
+              className="mt-6"
+              onClick={() => {
+                // 플랜이 없는 빈 상태에서 생성 흐름에 진입한 경우를 구분해 기록합니다.
+                trackEvent("start_create_plan", {
+                  entry_point: "empty_state",
+                });
+              }}
+            >
               <Button
                 size="sm"
                 leftIcon={

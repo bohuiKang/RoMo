@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CalendarDays, UserRound } from "lucide-react";
 
 import { AvatarStack } from "@/components/ui/AvatarStack";
+import { trackEvent } from "@/lib/analytics";
 import type { PlanCardModel } from "@/types/plan";
 
 // 플랜에 썸네일 이미지가 없을 때 사용할 기본 이미지 경로입니다.
@@ -87,7 +88,19 @@ export function PlanCard({ plan }: { plan: PlanCardModel }) {
   }));
 
   return (
-    <Link href={`/plans/${plan.planId}`} className="block">
+    <Link
+      href={`/plans/${plan.planId}`}
+      className="block"
+      onClick={() => {
+        // 플랜 상세 진입 전, 식별자나 제목 없이 카드의 요약 속성만 기록합니다.
+        trackEvent("click_plan_card", {
+          plan_type: plan.type,
+          plan_status: plan.status,
+          member_count: plan.memberCount,
+          has_thumbnail: Boolean(plan.thumbnail),
+        });
+      }}
+    >
       <article className="overflow-hidden rounded-[16px] border border-[#f3f4f6] bg-white shadow-[5px_4px_23px_rgba(0,0,0,0.10)] transition hover:-translate-y-0.5 hover:shadow-[5px_8px_28px_rgba(0,0,0,0.12)]">
         {/* 카드 상단 썸네일 영역입니다. */}
         <div

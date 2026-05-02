@@ -270,7 +270,7 @@ export function PlanShareSheet({
                 type="button"
                 onClick={() => handleCopyInviteLink(false)}
                 disabled={loadingInvite}
-                className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-[12px] bg-[#101828] text-[14px] font-medium text-white transition hover:bg-[#1f2937] disabled:opacity-60"
+                className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-[12px] border border-[#d1d5db] bg-white text-[14px] font-medium text-[#101828] transition hover:bg-[#f9fafb]"
               >
                 {loadingInvite ? (
                   <Loader2 className="size-4 animate-spin" strokeWidth={2} />

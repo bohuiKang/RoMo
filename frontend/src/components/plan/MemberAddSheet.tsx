@@ -76,6 +76,7 @@ const MAX_NAME_LENGTH = 20;
 
 const VARIANT_CYCLE: AvatarVariant[] = ["purple", "red", "yellow", "blue"];
 
+// 초대 URL의 origin은 클라이언트에서만 확정되므로 하이드레이션 불일치를 피하기 위해 스냅샷으로 읽는다.
 function subscribeOrigin() {
   return () => {};
 }
@@ -126,6 +127,7 @@ export function MemberAddSheet({
   const [isCopied, setIsCopied] = useState(false);
   const [loadingRefresh, setLoadingRefresh] = useState(false);
   const [linkError, setLinkError] = useState("");
+  // 서버 초기 렌더는 빈 origin, 클라이언트 하이드레이션 이후에는 실제 origin을 사용한다.
   const origin = useSyncExternalStore(
     subscribeOrigin,
     getOriginSnapshot,
@@ -160,6 +162,7 @@ export function MemberAddSheet({
         document.body.removeChild(textarea);
       }
       setIsCopied(true);
+      // 복사 완료 표시 타이머가 언마운트 이후 setState를 호출하지 않도록 기존 타이머를 정리한다.
       if (copyTimeoutRef.current) {
         window.clearTimeout(copyTimeoutRef.current);
       }
@@ -205,6 +208,7 @@ export function MemberAddSheet({
   }, [open]);
 
   useEffect(() => {
+    // 시트가 닫히거나 컴포넌트가 사라질 때 복사 완료 초기화 타이머를 정리한다.
     return () => {
       if (copyTimeoutRef.current) {
         window.clearTimeout(copyTimeoutRef.current);

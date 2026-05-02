@@ -265,6 +265,7 @@ public class MemberService {
     public MemberResponse createTempMember(Long currentUserId, Long planId, TempMemberCreateRequest request) {
         Plan plan = planService.getPlan(planId);
         validateOwner(plan, currentUserId);
+        validatePlanNotClosed(plan);
         validateMemberCapacityForNewActiveMember(planId);
 
         Member tempMember = memberRepository.save(Member.createTemp(planId, request.getDisplayName()));
@@ -275,6 +276,7 @@ public class MemberService {
     public MemberResponse updateTempMember(Long currentUserId, Long planId, Long memberId, TempMemberUpdateRequest request) {
         Plan plan = planService.getPlan(planId);
         validateOwner(plan, currentUserId);
+        validatePlanNotClosed(plan);
 
         Member tempMember = getTempMember(planId, memberId);
         tempMember.updateTempName(request.getDisplayName());
@@ -286,6 +288,7 @@ public class MemberService {
     public void deleteTempMember(Long currentUserId, Long planId, Long memberId) {
         Plan plan = planService.getPlan(planId);
         validateOwner(plan, currentUserId);
+        validatePlanNotClosed(plan);
 
         Member tempMember = getTempMember(planId, memberId);
 
@@ -362,6 +365,12 @@ public class MemberService {
     private void validateOwner(Plan plan, Long userId) {
         if (!Objects.equals(plan.getOwnerId(), userId)) {
             throw new CustomException(ErrorCode.OWNER_REQUIRED);
+        }
+    }
+
+    private void validatePlanNotClosed(Plan plan) {
+        if (PlanStatus.CLOSED.equals(plan.getStatus())) {
+            throw new CustomException(ErrorCode.PLAN_CLOSED);
         }
     }
 

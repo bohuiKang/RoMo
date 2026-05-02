@@ -248,8 +248,8 @@ export function SettlementView() {
       // 멤버 이름, 계좌, 송금액 없이 결과 규모만 기록합니다.
       trackEvent("complete_settlement_preview", {
         settlement_type: normalizedType,
-        transfer_count: data.transfers.length,
-        member_count: data.memberSummaries.length,
+        transfer_count: data.transfers?.length ?? 0,
+        member_count: data.memberSummaries?.length ?? 0,
       });
       setPreviewData(data);
       setIsPreviewModalOpen(true);

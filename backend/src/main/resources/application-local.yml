@@ -14,3 +14,10 @@ spring:
   sql:
     init:
       mode: always
+ 
+romo:
+  cors:
+    allowed-origins:
+      - https://zeromemo.site
+      - http://localhost:3000
+      - http://127.0.0.1:3000

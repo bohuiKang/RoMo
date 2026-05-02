@@ -209,7 +209,7 @@ export function PlanSettingsView() {
                   disabled={!name.trim() || saving}
                   className="flex h-[52px] flex-1 items-center justify-center rounded-[14px] bg-[#55d2c3] text-[16px] font-medium text-white transition hover:brightness-95 disabled:opacity-50"
                 >
-                  {saving ? "저장 중..." : "확인"}
+                  {saving ? "저장 중..." : "저장"}
                 </button>
               </div>
 

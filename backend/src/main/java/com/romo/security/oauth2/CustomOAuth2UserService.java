@@ -88,7 +88,8 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
                 .username(resolvedUsername)
                 .provider(User.SocialProvider.from(registrationId))
                 .providerId(oAuth2UserInfo.getId())
-                .profileImageUrl(oAuth2UserInfo.getProfileImageUrl())
+                // OAuth 제공자 프로필 이미지는 저장하지 않고 기본 아바타를 사용한다.
+                .profileImageUrl(null)
                 .role(User.Role.ROLE_USER)
                 .build();
         

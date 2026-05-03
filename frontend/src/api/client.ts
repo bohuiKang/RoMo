@@ -29,6 +29,7 @@ const AUTH_REFRESH_EXCLUDED_PATHS = new Set([
   "/api/auth/find-password",
   "/api/auth/verify-reset-code",
   "/api/auth/reset-password",
+  "/api/auth/oauth/exchange",
 ]);
 
 function normalizePathname(path: string): string {

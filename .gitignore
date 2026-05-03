@@ -14,6 +14,7 @@ build/
 bin/
 out/
 target/
+.gradle-local/
 
 # --- IDE (VS Code & IntelliJ) ---
 .vscode/
@@ -46,4 +47,4 @@ __pycache__/
 # Visual Test Files
 vtest/
 
-*.zip
+*.zip.gradle-local/

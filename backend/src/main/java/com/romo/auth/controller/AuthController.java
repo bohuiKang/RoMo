@@ -76,16 +76,18 @@ public class AuthController {
     /**
      * [이메일 중복 확인]
      * 회원가입 전 이메일 존재 여부 확인
+     * 
      * @param request 이메일 중복 확인 요청 데이터
      * @return 사용 가능 여부 응답
      */
     @Operation(summary = "이메일 중복 확인", description = "이메일 중복 여부 체크")
     @PostMapping("/check-email")
     public ResponseEntity<ApiResponse<Void>> checkEmail(
-           @Valid @RequestBody CheckEmailRequest request,
-           HttpServletRequest httpRequest) {
-        
-        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("email-check", httpRequest, request.getEmail(), trustForwardedHeader, trustedProxies);
+            @Valid @RequestBody CheckEmailRequest request,
+            HttpServletRequest httpRequest) {
+
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("email-check", httpRequest,
+                request.getEmail(), trustForwardedHeader, trustedProxies);
         rateLimitService.checkRateLimit(key, emailCheckLimit, emailCheckWindow);
 
         authService.checkEmailDuplicate(request.getEmail());
@@ -95,6 +97,7 @@ public class AuthController {
     /**
      * [계정 존재 여부 확인]
      * 이메일로 가입 여부 확인
+     * 
      * @param email 조회할 이메일
      * @return 가입 여부 응답
      */
@@ -103,27 +106,31 @@ public class AuthController {
     public ResponseEntity<ApiResponse<CheckEmailResponse>> checkEmailExists(
             @RequestParam("email") String email,
             HttpServletRequest httpRequest) {
-        
-        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("email-check", httpRequest, email, trustForwardedHeader, trustedProxies);
+
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("email-check", httpRequest, email,
+                trustForwardedHeader, trustedProxies);
         rateLimitService.checkRateLimit(key, emailCheckLimit, emailCheckWindow);
 
         boolean registered = authService.isEmailRegistered(email);
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "계정 확인 결과입니다.", new CheckEmailResponse(registered)));
+        return ResponseEntity
+                .ok(ApiResponse.success(HttpStatus.OK.value(), "계정 확인 결과입니다.", new CheckEmailResponse(registered)));
     }
 
     /**
      * [이메일 인증 코드 발송]
      * 입력 이메일로 6자리 인증 코드 발송 (Redis 5분 저장)
+     * 
      * @param request 인증 코드를 받을 이메일 정보
      * @return 발송 성공 여부
      */
     @Operation(summary = "이메일 인증 코드 발송", description = "6자리 인증 코드 발송 (Redis 5분 유지)")
     @PostMapping("/send-email")
     public ResponseEntity<ApiResponse<Void>> sendEmail(
-           @Valid @RequestBody CheckEmailRequest request,
-           HttpServletRequest httpRequest) {
-        
-        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("email-send", httpRequest, request.getEmail(), trustForwardedHeader, trustedProxies);
+            @Valid @RequestBody CheckEmailRequest request,
+            HttpServletRequest httpRequest) {
+
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("email-send", httpRequest,
+                request.getEmail(), trustForwardedHeader, trustedProxies);
         rateLimitService.checkRateLimit(key, emailSendLimit, emailSendWindow);
 
         emailVerificationService.sendVerificationCode(request.getEmail());
@@ -137,10 +144,11 @@ public class AuthController {
     @Operation(summary = "이메일 인증 코드 검증", description = "인증 코드 유효성 검증")
     @PostMapping("/verify-email")
     public ResponseEntity<ApiResponse<Void>> verifyEmail(
-           @Valid @RequestBody VerifyEmailRequest request,
-           HttpServletRequest httpRequest) {
+            @Valid @RequestBody VerifyEmailRequest request,
+            HttpServletRequest httpRequest) {
 
-        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("email-verify", httpRequest, request.getEmail(), trustForwardedHeader, trustedProxies);
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("email-verify", httpRequest,
+                request.getEmail(), trustForwardedHeader, trustedProxies);
         rateLimitService.checkRateLimit(key, emailVerifyLimit, emailVerifyWindow);
 
         emailVerificationService.verifyCode(request.getEmail(), request.getCode());
@@ -154,7 +162,7 @@ public class AuthController {
     @Operation(summary = "회원가입", description = "새로운 계정 생성")
     @PostMapping("/signup")
     public ResponseEntity<ApiResponse<UserResponse>> signup(
-           @Valid @RequestBody RegisterRequest request) {
+            @Valid @RequestBody RegisterRequest request) {
         UserResponse response = authService.signup(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(HttpStatus.CREATED.value(), "회원가입이 완료되었습니다.", response));
@@ -163,7 +171,8 @@ public class AuthController {
     /**
      * [로그인]
      * 이메일/비밀번호 로그인 및 토큰 발급
-     * @param request 로그인 정보 (이메일, 비밀번호)
+     * 
+     * @param request  로그인 정보 (이메일, 비밀번호)
      * @param response HTTP 응답 객체 (쿠키 설정용)
      * @return 로그인 성공 시 발급된 토큰 및 유저 정보
      */
@@ -174,7 +183,8 @@ public class AuthController {
             HttpServletRequest httpRequest,
             HttpServletResponse response) {
 
-        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("login", httpRequest, request.getEmail(), trustForwardedHeader, trustedProxies);
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("login", httpRequest, request.getEmail(),
+                trustForwardedHeader, trustedProxies);
         rateLimitService.checkRateLimit(key, loginLimit, loginWindow);
 
         // 사용자가 입력한 정보로 로그인 처리
@@ -182,35 +192,36 @@ public class AuthController {
 
         // Refresh Token 쿠키 설정
         jwtProvider.setRefreshTokenCookie(response, signinResult.getRefreshToken());
-        
+
         // Access Token 쿠키 설정
         jwtProvider.setAccessTokenCookie(response, signinResult.getAccessToken());
 
         // 응답 데이터 구성 (accessToken은 쿠키로 전달하므로 null 처리)
         LoginResponse loginResponse = LoginResponse.builder()
-            .accessToken(null)
-            .username(signinResult.getUsername())
-            .email(signinResult.getEmail())
-            .role(signinResult.getRole())
-            .expiresIn(signinResult.getExpiresIn())
-            .needsOnboarding(signinResult.isNeedsOnboarding())
-            .userId(signinResult.getUserId())
-            .build();
-        
+                .accessToken(null)
+                .username(signinResult.getUsername())
+                .email(signinResult.getEmail())
+                .role(signinResult.getRole())
+                .expiresIn(signinResult.getExpiresIn())
+                .needsOnboarding(signinResult.isNeedsOnboarding())
+                .userId(signinResult.getUserId())
+                .build();
+
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "로그인이 완료되었습니다.", loginResponse));
     }
 
     /**
      * [로그아웃]
      * 로그아웃 처리 및 쿠키 삭제
+     * 
      * @param authentication 인증 객체
-     * @param response HTTP 응답 객체
+     * @param response       HTTP 응답 객체
      * @return 로그아웃 결과
      */
     @Operation(summary = "로그아웃", description = "로그아웃 및 Refresh Token 쿠키 삭제")
     @PostMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout(
-         Authentication authentication, HttpServletResponse response) {
+            Authentication authentication, HttpServletResponse response) {
 
         // 인증 사용자 정보로 로그아웃 처리
         if (authentication != null) {
@@ -226,15 +237,16 @@ public class AuthController {
     /**
      * [토큰 재발급]
      * Refresh Token 이용 Access Token 갱신
+     * 
      * @param httpRequest HTTP 요청 객체 (쿠키 추출용)
-     * @param response HTTP 응답 객체
+     * @param response    HTTP 응답 객체
      * @return 갱신된 토큰 세트
      */
     @Operation(summary = "토큰 재발급", description = "Refresh Token으로 토큰 세트 재발급")
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<LoginResponse>> refresh(
-           HttpServletRequest httpRequest, HttpServletResponse response) {
-        
+            HttpServletRequest httpRequest, HttpServletResponse response) {
+
         String refreshToken = null;
         // 쿠키에서 Refresh Token 추출
         if (httpRequest.getCookies() != null) {
@@ -246,31 +258,40 @@ public class AuthController {
             }
         }
 
-        // Refresh Token 부재 시 에러
-        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("refresh", httpRequest, null, trustForwardedHeader, trustedProxies);
+        // Rate Limit 체크
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("refresh", httpRequest, null,
+                trustForwardedHeader, trustedProxies);
         rateLimitService.checkRateLimit(key, refreshLimit, refreshWindow);
 
-        // Refresh Token 부재 시 에러
+        // Refresh Token 부재 시 쿠키 정리 후 에러
         if (refreshToken == null || refreshToken.isBlank()) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(ApiResponse.<LoginResponse>error(HttpStatus.UNAUTHORIZED.value(), "Refresh Token이 존재하지 않습니다."));
+                    .body(ApiResponse.<LoginResponse>error(HttpStatus.UNAUTHORIZED.value(),
+                            "Refresh Token이 존재하지 않습니다."));
         }
 
-        AuthTokenResult result = authService.refresh(refreshToken);
-        jwtProvider.setRefreshTokenCookie(response, result.getRefreshToken());
-        jwtProvider.setAccessTokenCookie(response, result.getAccessToken());
+        try {
+            AuthTokenResult result = authService.refresh(refreshToken);
+            jwtProvider.setRefreshTokenCookie(response, result.getRefreshToken());
+            jwtProvider.setAccessTokenCookie(response, result.getAccessToken());
 
-        // 응답 데이터 구성 (accessToken은 쿠키로 전달하므로 null 처리)
-        LoginResponse bodyResponse = LoginResponse.builder()
-                .accessToken(null)
-                .username(result.getUsername())
-                .email(result.getEmail())
-                .role(result.getRole())
-                .expiresIn(result.getExpiresIn())
-                .needsOnboarding(result.isNeedsOnboarding())
-                .userId(result.getUserId())
-                .build();
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "토큰이 갱신되었습니다.", bodyResponse));
+            // 응답 데이터 구성 (accessToken은 쿠키로 전달하므로 null 처리)
+            LoginResponse bodyResponse = LoginResponse.builder()
+                    .accessToken(null)
+                    .username(result.getUsername())
+                    .email(result.getEmail())
+                    .role(result.getRole())
+                    .expiresIn(result.getExpiresIn())
+                    .needsOnboarding(result.isNeedsOnboarding())
+                    .userId(result.getUserId())
+                    .build();
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "토큰이 갱신되었습니다.", bodyResponse));
+        } catch (IllegalArgumentException e) {
+            // mismatch 등 발생 시 쿠키 삭제
+            jwtProvider.clearAccessTokenCookie(response);
+            jwtProvider.clearRefreshTokenCookie(response);
+            throw e;
+        }
     }
 
     /**
@@ -280,10 +301,11 @@ public class AuthController {
     @Operation(summary = "비밀번호 찾기", description = "비밀번호 재설정 메일 발송")
     @PostMapping("/find-password")
     public ResponseEntity<ApiResponse<Void>> findPassword(
-           @Valid @RequestBody FindPasswordRequest request,
-           HttpServletRequest httpRequest) {
+            @Valid @RequestBody FindPasswordRequest request,
+            HttpServletRequest httpRequest) {
 
-        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("find-password", httpRequest, request.getEmail(), trustForwardedHeader, trustedProxies);
+        String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("find-password", httpRequest,
+                request.getEmail(), trustForwardedHeader, trustedProxies);
         rateLimitService.checkRateLimit(key, findPasswordLimit, findPasswordWindow);
 
         authService.findPassword(request.getEmail());
@@ -297,7 +319,7 @@ public class AuthController {
     @Operation(summary = "인증 코드 검증", description = "비밀번호 재설정용 코드 검증")
     @PostMapping("/verify-reset-code")
     public ResponseEntity<ApiResponse<Void>> verifyResetCode(
-           @Valid @RequestBody VerifyEmailRequest request) {
+            @Valid @RequestBody VerifyEmailRequest request) {
         emailVerificationService.verifyResetCode(request.getEmail(), request.getCode());
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "인증이 완료되었습니다."));
     }
@@ -309,9 +331,9 @@ public class AuthController {
     @Operation(summary = "비밀번호 변경", description = "새 비밀번호로 재설정 완료")
     @PostMapping("/reset-password")
     public ResponseEntity<ApiResponse<Void>> resetPassword(
-           @Valid @RequestBody ChangePasswordRequest request) {
+            @Valid @RequestBody ChangePasswordRequest request) {
         authService.resetPassword(request.getEmail(), request.getNewPassword());
-       return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "비밀번호 변경이 완료되었습니다."));
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "비밀번호 변경이 완료되었습니다."));
     }
 
     /**

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Info, Pencil, X } from "lucide-react";
+import { Check, Info, Pencil, X } from "lucide-react";
 import { ExpenseItemParticipantAmountEditor } from "@/components/expense/ExpenseItemParticipantAmountEditor";
 import type { ExpenseMemberOption } from "@/components/expense/PayerSelector";
 import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
@@ -48,7 +48,6 @@ export function ExpenseItemEditor({
   onPatchItem,
 }: ExpenseItemEditorProps) {
   const [pinnedDiscountInfoIndex, setPinnedDiscountInfoIndex] = useState<number | null>(null);
-  const [pinnedAmountInfoIndex, setPinnedAmountInfoIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (pinnedDiscountInfoIndex === null) return;
@@ -61,18 +60,6 @@ export function ExpenseItemEditor({
       window.clearTimeout(timer);
     };
   }, [pinnedDiscountInfoIndex]);
-
-  useEffect(() => {
-    if (pinnedAmountInfoIndex === null) return;
-
-    const timer = window.setTimeout(() => {
-      setPinnedAmountInfoIndex(null);
-    }, 5000);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [pinnedAmountInfoIndex]);
 
   const toggleItemParticipant = (item: ExpenseItemFormDto, index: number, memberId: number) => {
     if (readOnly) {
@@ -142,7 +129,7 @@ export function ExpenseItemEditor({
               <div className="flex items-center justify-between">
                 <div className="flex min-w-0 items-center gap-2">
                   {item.isEditingMeta && !readOnly ? (
-                    <>
+                    <div className="flex items-end gap-2">
                       <div className="flex flex-col gap-0.5">
                         <p className="text-[10px] font-medium text-[#364153]">항목명 <span className="text-[#fb2c36]">*</span></p>
                         <input
@@ -153,42 +140,56 @@ export function ExpenseItemEditor({
                           className={`h-8 w-[120px] rounded-[10px] bg-[#f3f3f5] px-2 text-sm text-[#364153] outline-none ${itemErrors?.[index]?.nameError ? "ring-2 ring-[#fb2c36]" : ""}`}
                         />
                       </div>
-                      <span className="text-sm text-[#6a7282]">x</span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={9999}
-                        value={item.quantity === "" ? "" : (item.quantity ?? 1)}
-                        onChange={(event) => {
-                          const val = event.target.value;
-                          if (val === "") {
-                            onChangeItem(index, "quantity", "");
-                            return;
-                          }
-                          let parsed = Number.parseInt(val, 10);
-                          if (parsed > 9999) parsed = 9999;
-                          const nextQuantity = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
-                          onChangeItem(index, "quantity", nextQuantity);
-                        }}
-                        className="h-8 w-16 rounded-[10px] bg-[#f3f3f5] px-2 text-right text-sm text-[#364153] outline-none"
-                      />
-                    </>
+                      <div className="flex h-8 items-center">
+                        <span className="text-base font-medium text-[#6a7282]">×</span>
+                      </div>
+                      <div className="flex flex-col gap-0.5">
+                        <p className="text-[10px] font-medium text-[#364153]">항목 수</p>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={item.quantity === "" ? "" : (item.quantity ?? 1)}
+                          onChange={(event) => {
+                            const val = onlyDigits(event.target.value);
+                            if (val === "") {
+                              onChangeItem(index, "quantity", "");
+                              return;
+                            }
+                            let parsed = Number.parseInt(val, 10);
+                            if (parsed > 9999) parsed = 9999;
+                            const nextQuantity = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+                            onChangeItem(index, "quantity", nextQuantity);
+                          }}
+                          className="h-8 w-16 rounded-[10px] bg-[#f3f3f5] px-2 text-right text-sm text-[#364153] outline-none"
+                        />
+                      </div>
+                      <div className="flex h-8 items-center">
+                        <button
+                          type="button"
+                          onClick={() => onChangeItem(index, "isEditingMeta", false)}
+                          className="text-[#9ca3af]"
+                          aria-label="항목명/수량 확인"
+                        >
+                          <Check className="size-3.5" />
+                        </button>
+                      </div>
+                    </div>
                   ) : (
                     <>
                       <span className={`text-[15px] font-medium ${itemErrors?.[index]?.nameError ? "text-[#fb2c36]" : "text-[#364153]"}`}>{item.itemName || "항목명"}</span>
                       <span className="text-sm text-[#6a7282]">x {item.quantity === "" ? 1 : item.quantity ?? 1}</span>
+                      {!readOnly ? (
+                        <button
+                          type="button"
+                          onClick={() => onChangeItem(index, "isEditingMeta", true)}
+                          className="text-[#9ca3af]"
+                          aria-label="항목명/수량 수정"
+                        >
+                          <Pencil className="size-3.5" />
+                        </button>
+                      ) : null}
                     </>
                   )}
-                  {!readOnly ? (
-                    <button
-                      type="button"
-                      onClick={() => onChangeItem(index, "isEditingMeta", !item.isEditingMeta)}
-                      className="text-[#9ca3af]"
-                      aria-label="항목명/수량 수정"
-                    >
-                      <Pencil className="size-3.5" />
-                    </button>
-                  ) : null}
                 </div>
                 {!readOnly && (
                   <button
@@ -208,24 +209,9 @@ export function ExpenseItemEditor({
 
               <div className="flex flex-col gap-1">
                 {!readOnly && (
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5">
                     <p className="text-[10px] font-medium text-[#364153]">금액 <span className="text-[#fb2c36]">*</span></p>
-                    <div className="relative">
-                      <button
-                        type="button"
-                        onClick={() => setPinnedAmountInfoIndex((current) => (current === index ? null : index))}
-                        className="flex items-center text-[#9aa1ae]"
-                        aria-label="항목 금액 안내"
-                      >
-                        <Info className="size-3" />
-                      </button>
-                      {pinnedAmountInfoIndex === index && (
-                        <div className="absolute left-0 top-5 z-10 w-60 rounded-xl bg-[#364153] p-3 text-xs text-white shadow-lg">
-                          <p className="leading-relaxed opacity-90">항목의 총 결제 금액을 입력해주세요. (낱개 금액 × 수량)</p>
-                          <div className="absolute -top-1 left-1.5 size-2 rotate-45 bg-[#364153]" />
-                        </div>
-                      )}
-                    </div>
+                    <span className="text-[10px] text-[#9aa1ae]">해당 항목 총액</span>
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-3">

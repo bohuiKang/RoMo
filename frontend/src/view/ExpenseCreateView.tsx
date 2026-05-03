@@ -72,6 +72,24 @@ function toNumberAmount(totalAmount: ExpenseFormState["totalAmount"]) {
   return parseAmountInput(totalAmount);
 }
 
+// 세부 금액 설정을 열 때 보여줄 기본 1/N 금액을 만듭니다.
+function toEvenParticipantAmountMap(totalPrice: string, memberIds: number[]) {
+  const nextAmounts: Record<number, string> = {};
+  splitAmount(parseAmountInput(totalPrice), memberIds).forEach((splitItem) => {
+    nextAmounts[splitItem.memberId] = String(splitItem.amount);
+  });
+  return nextAmounts;
+}
+
+// 결제자 세부 금액 설정을 열 때 보여줄 기본 1/N 금액을 만듭니다.
+function toEvenPayerAmountMap(totalAmount: string, memberIds: number[]) {
+  const nextAmounts: Record<number, string> = {};
+  splitAmount(parseAmountInput(totalAmount), memberIds).forEach((splitItem) => {
+    nextAmounts[splitItem.memberId] = String(splitItem.amount);
+  });
+  return nextAmounts;
+}
+
 export function ExpenseCreateView() {
   const router = useRouter();
   const params = useParams<{ planId: string }>();
@@ -810,17 +828,18 @@ export function ExpenseCreateView() {
       // 세부 금액 보기가 열릴 때 기본 1/n 적용, 닫힐 때 stale amounts 초기화
       if (field === "isParticipantAmountOpen") {
         if (value === true) {
-          // 이미 수동 분할된 데이터가 있으면 덮어쓰지 않고 유지합니다.
-          if (item.isManualSplit && item.participantAmounts && Object.keys(item.participantAmounts).length > 0) {
-            return { ...item, isParticipantAmountOpen: true };
-          }
+          // 설정을 누르면 현재 항목 참여자 기준 1/N 값을 입력칸의 기본값으로 보여줍니다.
           const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
-          const split = splitAmount(parseAmountInput(item.totalPrice), itemMemberIds);
-          const nextAmounts: Record<number, string> = {};
-          split.forEach((splitItem) => { nextAmounts[splitItem.memberId] = String(splitItem.amount); });
+          const nextAmounts = toEvenParticipantAmountMap(item.totalPrice, itemMemberIds);
           return { ...item, isParticipantAmountOpen: true, participantAmounts: nextAmounts, isManualSplit: false };
         }
-        return { ...item, isParticipantAmountOpen: false };
+        // 취소를 누르면 직접 입력값을 비워 저장 mapper의 1/N fallback을 사용하게 합니다.
+        return {
+          ...item,
+          isParticipantAmountOpen: false,
+          participantAmounts: {},
+          isManualSplit: false,
+        };
       }
 
       // participantMemberIds 변경 시:
@@ -828,23 +847,39 @@ export function ExpenseCreateView() {
       // - 닫혀 있으면 stale amounts를 초기화 (방치 시 hasItemDetails 오판으로 합계 오류 발생)
       if (field === "participantMemberIds") {
         const newIds = value as number[];
-        if (item.isParticipantAmountOpen) {
+        if (item.isParticipantAmountOpen && item.isManualSplit) {
+          // 이미 직접 수정한 세부 금액은 참여자 변경 시 가능한 범위에서 유지합니다.
           const nextAmounts: Record<number, string> = {};
-          if (item.isManualSplit) {
-            newIds.forEach(id => {
-              nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
-            });
-          } else {
-            const split = splitAmount(parseAmountInput(item.totalPrice), newIds);
-            split.forEach((s) => { nextAmounts[s.memberId] = String(s.amount); });
-          }
+          newIds.forEach(id => {
+            nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
+          });
           return { ...item, participantMemberIds: newIds, participantAmounts: nextAmounts };
         }
-        return { ...item, participantMemberIds: newIds };
+        return {
+          ...item,
+          participantMemberIds: newIds,
+          // 직접 수정 전이면 열린 상태에서만 1/N을 다시 보여주고, 닫힌 상태는 빈 값으로 둡니다.
+          participantAmounts: item.isParticipantAmountOpen
+            ? toEvenParticipantAmountMap(item.totalPrice, newIds)
+            : {},
+          isManualSplit: false,
+        };
       }
 
       if (field === "participantAmounts") {
         return { ...item, participantAmounts: value as Record<number, string>, isManualSplit: true };
+      }
+
+      if (field === "totalPrice" && !item.isManualSplit) {
+        const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
+        return {
+          ...item,
+          totalPrice: value as string,
+          // 직접 수정 전 금액 변경은 열린 입력칸에만 즉시 1/N 재계산을 반영합니다.
+          participantAmounts: item.isParticipantAmountOpen
+            ? toEvenParticipantAmountMap(value as string, itemMemberIds)
+            : {},
+        };
       }
 
       return { ...item, [field]: value };
@@ -1285,24 +1320,24 @@ export function ExpenseCreateView() {
                     const nextState = !isPayerAmountOpen;
                     if (nextState) {
                       setIsPayerAmountOpen(true);
-                      // 수동 분할 상태가 아닐 때만 1/N 재계산
-                      if (!isManualPayerSplit) {
-                        const split = splitAmount(parseAmountInput(form.totalAmount), selectedPayerIds);
-                        const nextAmounts: Record<number, string> = {};
-                        split.forEach((splitItem) => {
-                          nextAmounts[splitItem.memberId] = String(splitItem.amount);
-                        });
-                        setPayerAmounts(nextAmounts);
-                        updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
-                      }
+                      // 설정을 누르면 현재 결제자 기준 1/N 값을 입력칸의 기본값으로 보여줍니다.
+                      const nextAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds);
+                      setPayerAmounts(nextAmounts);
+                      setIsManualPayerSplit(false);
+                      updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
                     } else {
                       setIsPayerAmountOpen(false);
-                      // 닫을 때는 금액을 초기화하지 않고 UI만 닫음
+                      // 결제자 금액은 저장 전 검증에서 총액과 맞아야 하므로 form.payers는 1/N으로 복구합니다.
+                      // 취소를 누르면 직접 입력값은 비우고, 저장 상태는 기본 1/N으로 되돌립니다.
+                      const fallbackAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds);
+                      setPayerAmounts({});
+                      setIsManualPayerSplit(false);
+                      updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, fallbackAmounts);
                     }
                   }}
-                  className="shrink-0 whitespace-nowrap text-xs font-medium text-[#364153]"
+                  className="mt-1 h-5 shrink-0 whitespace-nowrap text-xs font-medium leading-5 text-[#364153]"
                 >
-                  {isPayerAmountOpen ? "세부 금액 닫기" : "세부 금액 보기"}
+                  {isPayerAmountOpen ? "세부 금액 취소" : "세부 금액 설정"}
                 </button>
               )}
             </div>

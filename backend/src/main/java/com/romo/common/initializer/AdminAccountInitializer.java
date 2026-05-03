@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +19,7 @@ public class AdminAccountInitializer implements ApplicationRunner {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final Environment environment;
 
     @Value("${romo.data.initializer.admin.email}")
     private String adminEmail;
@@ -32,6 +34,8 @@ public class AdminAccountInitializer implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         // 0. 설정값 유효성 검증
+        validateAdminSettings();
+
         if (adminEmail == null || adminEmail.isBlank() || adminPassword == null || adminPassword.isBlank()) {
             log.warn("[AdminInitializer] 관리자 계정 초기 설정(이메일/비밀번호)이 누락되었습니다. 계정 생성을 건너뜁니다.");
             return;
@@ -64,5 +68,35 @@ public class AdminAccountInitializer implements ApplicationRunner {
         } catch (Exception e) {
             log.error("[AdminInitializer] 관리자 계정 생성 중 예상치 못한 오류가 발생했습니다.", e);
         }
+    }
+
+    private void validateAdminSettings() {
+        boolean isProd = isProfileActive("prod");
+        if (!isProd) return;
+
+        String errorMsg = null;
+        if (adminPassword == null || adminPassword.isBlank()) {
+            errorMsg = "Admin password is missing in production.";
+        } else if (isWeakPassword(adminPassword)) {
+            errorMsg = "Admin password contains weak keywords or is a known default value.";
+        }
+
+        if (errorMsg != null) {
+            log.error("[Security-Critical] Admin Configuration Validation Failed: {}", errorMsg);
+            throw new IllegalStateException("Operational Security Violation: " + errorMsg);
+        }
+    }
+
+    private boolean isProfileActive(String profileName) {
+        return java.util.Arrays.stream(environment.getActiveProfiles())
+                .anyMatch(profileName::equalsIgnoreCase);
+    }
+
+    private boolean isWeakPassword(String password) {
+        String lowerPassword = password.toLowerCase();
+        java.util.List<String> weakKeywords = java.util.Arrays.asList(
+            "default", "dummy", "test", "dev", "local", "change-me", "admin1234", "password"
+        );
+        return weakKeywords.stream().anyMatch(lowerPassword::contains);
     }
 }

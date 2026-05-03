@@ -1076,8 +1076,7 @@ export function ExpenseCreateView() {
       setIsSubmitting(true);
       const finalForm = { ...form, category: (form.category || "OTHER") as ExpenseCategory };
       const requestBody = toExpenseCreateRequest(finalForm);
-      const response = await createExpense(requestBody);
-      console.log("ExpenseCreateResponse", response);
+      await createExpense(requestBody);
       // 지출명, 금액, planId 없이 생성 결과의 구조적 속성만 전송합니다.
       trackEvent("complete_create_expense", {
         source_type: form.ocrJobId ? "OCR" : "MANUAL",

@@ -37,10 +37,18 @@ management:
         include: health
  
 romo:
+  auth:
+    email-verification:
+      enabled: true
+  data:
+    initializer:
+      admin:
+        password: ${ADMIN_PASSWORD}
   cors:
     allowed-origins:
       - https://zeromemo.site
 jwt:
+  secret: ${JWT_SECRET}
   cookie:
     secure: true
     same-site: Lax

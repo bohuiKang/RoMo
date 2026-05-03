@@ -6,6 +6,7 @@ import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
@@ -19,29 +20,77 @@ import java.util.Date;
 @Component
 public class JwtProvider {
 
-    @Value("${jwt.secret}")
-    private String secretKeyPlain;
-
-    @Value("${jwt.access.expiration}")
-    private long accessExpiration;
-
-    @Value("${jwt.refresh.expiration}")
-    private long refreshExpiration;
-
-    @Value("${jwt.cookie.secure:false}")
-    private boolean cookieSecure;
-
-    @Value("${jwt.cookie.same-site:Lax}")
+    private final String secretKeyPlain;
+    private final long accessExpiration;
+    private final long refreshExpiration;
+    private final boolean cookieSecure;
     private String cookieSameSite;
-
+    private final Environment environment;
     private SecretKey secretKey;
 
+    public JwtProvider(
+            @Value("${jwt.secret}") String secretKeyPlain,
+            @Value("${jwt.access.expiration:3600000}") long accessExpiration,
+            @Value("${jwt.refresh.expiration:1209600000}") long refreshExpiration,
+            @Value("${jwt.cookie.secure:false}") boolean cookieSecure,
+            @Value("${jwt.cookie.same-site:Lax}") String cookieSameSite,
+            Environment environment
+    ) {
+        this.secretKeyPlain = secretKeyPlain;
+        this.accessExpiration = accessExpiration;
+        this.refreshExpiration = refreshExpiration;
+        this.cookieSecure = cookieSecure;
+        this.cookieSameSite = cookieSameSite;
+        this.environment = environment;
+    }
+
     /**
-     * Bean 초기화 후 시크릿 키를 HMAC-SHA 알고리즘에 적합한 형태로 변환
+     * Bean 초기화 후 시크릿 키를 HMAC-SHA 알고리즘에 적합한 형태로 변환 및 유효성 검증
      */
     @PostConstruct
     protected void init() {
+        validateSecretKey();
         this.secretKey = Keys.hmacShaKeyFor(secretKeyPlain.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void validateSecretKey() {
+        boolean isProd = isProfileActive("prod");
+        boolean isDev = isProfileActive("dev");
+
+        if (!isProd && !isDev) return;
+
+        String errorMsg = null;
+        if (secretKeyPlain == null || secretKeyPlain.isBlank()) {
+            errorMsg = "JWT secret key is missing.";
+        } else if (secretKeyPlain.length() < 32) {
+            errorMsg = "JWT secret key is too short (must be at least 32 characters).";
+        } else if (isWeakSecret(secretKeyPlain)) {
+            errorMsg = "JWT secret key contains weak keywords or is a known default value.";
+        }
+
+        if (errorMsg != null) {
+            if (isProd) {
+                log.error("[Security-Critical] JWT Secret Validation Failed: {}", errorMsg);
+                throw new IllegalStateException("Operational Security Violation: " + errorMsg);
+            } else {
+                log.warn("[Security-Warning] JWT Secret is weak in dev environment: {}", errorMsg);
+            }
+        } else {
+            log.info("[Security-Info] JWT Secret validation passed for prod/dev profiles.");
+        }
+    }
+
+    private boolean isProfileActive(String profileName) {
+        return java.util.Arrays.stream(environment.getActiveProfiles())
+                .anyMatch(profileName::equalsIgnoreCase);
+    }
+
+    private boolean isWeakSecret(String secret) {
+        String lowerSecret = secret.toLowerCase();
+        java.util.List<String> weakKeywords = java.util.Arrays.asList(
+            "default", "dummy", "test", "dev", "local", "change-me", "admin1234", "password"
+        );
+        return weakKeywords.stream().anyMatch(lowerSecret::contains);
     }
  
     @PostConstruct

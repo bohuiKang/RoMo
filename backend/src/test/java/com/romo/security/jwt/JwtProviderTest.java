@@ -3,22 +3,35 @@ package com.romo.security.jwt;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
  
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
  
+@ExtendWith(MockitoExtension.class)
 class JwtProviderTest {
  
     private JwtProvider jwtProvider;
+
+    @Mock
+    private Environment environment;
  
     @BeforeEach
     void setUp() {
-        jwtProvider = new JwtProvider();
-        ReflectionTestUtils.setField(jwtProvider, "refreshExpiration", 1209600000L); // 14 days
-        ReflectionTestUtils.setField(jwtProvider, "cookieSecure", true);
-        ReflectionTestUtils.setField(jwtProvider, "cookieSameSite", "Lax");
+        jwtProvider = new JwtProvider(
+                "your_jwt_secret_key_at_least_32_characters_long",
+                3600000L,
+                1209600000L,
+                true,
+                "Lax",
+                environment
+        );
     }
  
     @Test
@@ -186,5 +199,66 @@ class JwtProviderTest {
         // then
         java.util.Collection<String> headers = response.getHeaders(HttpHeaders.SET_COOKIE);
         assertThat(headers).hasSize(2);
+    }
+    @Test
+    @DisplayName("prod,blue 프로파일일 때 시크릿이 32자 미만이면 예외가 발생한다")
+    void validateSecretKey_ShouldThrowException_WhenMultiProfileIncludesProd() {
+        // given
+        when(environment.getActiveProfiles()).thenReturn(new String[]{"prod", "blue"});
+        ReflectionTestUtils.setField(jwtProvider, "secretKeyPlain", "short-secret");
+
+        // when & then
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(jwtProvider, "validateSecretKey"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("too short");
+    }
+
+    @Test
+    @DisplayName("blue,prod 프로파일일 때 취약한 시크릿이면 예외가 발생한다")
+    void validateSecretKey_ShouldThrowException_WhenMultiProfileIncludesProdReverse() {
+        // given
+        when(environment.getActiveProfiles()).thenReturn(new String[]{"blue", "prod"});
+        ReflectionTestUtils.setField(jwtProvider, "secretKeyPlain", "dummy-secret-key-12345678901234567890");
+
+        // when & then
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(jwtProvider, "validateSecretKey"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("weak keywords");
+    }
+
+    @Test
+    @DisplayName("dev 프로파일에서 취약한 시크릿이면 예외를 던지지 않고 경고만 남긴다")
+    void validateSecretKey_ShouldNotThrow_WhenWeakInDev() {
+        // given
+        when(environment.getActiveProfiles()).thenReturn(new String[]{"dev"});
+        ReflectionTestUtils.setField(jwtProvider, "secretKeyPlain", "dummy");
+
+        // when & then
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(jwtProvider, "validateSecretKey"));
+    }
+
+    @Test
+    @DisplayName("정상적인 시크릿이면 prod에서도 통과한다")
+    void validateSecretKey_ShouldPass_WhenStrongInProd() {
+        // given
+        when(environment.getActiveProfiles()).thenReturn(new String[]{"prod"});
+        ReflectionTestUtils.setField(jwtProvider, "secretKeyPlain", "a-very-strong-and-secure-random-secret-key-67890");
+
+        // when & then
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(jwtProvider, "validateSecretKey"));
+    }
+
+    @Test
+    @DisplayName("getAccessExpiration은 설정된 accessExpiration 값을 반환한다")
+    void getAccessExpiration_ShouldReturnConfiguredValue() {
+        // given
+        long expected = 900000L;
+        ReflectionTestUtils.setField(jwtProvider, "accessExpiration", expected);
+
+        // when
+        long actual = jwtProvider.getAccessExpiration();
+
+        // then
+        assertThat(actual).isEqualTo(expected);
     }
 }

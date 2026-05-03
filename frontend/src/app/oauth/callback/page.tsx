@@ -1,14 +1,17 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { getPostLoginPath } from "@/lib/auth/getPostLoginPath";
 import { consumePostLoginRedirectPath } from "@/lib/auth/postLoginRedirect";
 
 function OAuthCallbackContent() {
   const searchParams = useSearchParams();
+  const hasExchangedRef = useRef(false);
 
   useEffect(() => {
+    if (hasExchangedRef.current) return;
+
     const loginCode = searchParams.get("loginCode");
     const error = searchParams.get("error");
 
@@ -22,6 +25,8 @@ function OAuthCallbackContent() {
       return;
     }
 
+    hasExchangedRef.current = true;
+
     // URL에서 loginCode 제거 (보안 및 미관상 목적)
     window.history.replaceState(null, "", window.location.pathname);
 
@@ -29,7 +34,6 @@ function OAuthCallbackContent() {
       try {
         const { exchangeOAuthCode } = await import("@/api/authapi");
         const data = await exchangeOAuthCode(loginCode as string);
-        
         
         const redirectPath = consumePostLoginRedirectPath() ?? getPostLoginPath(data.role, data.needsOnboarding);
         window.location.replace(redirectPath);

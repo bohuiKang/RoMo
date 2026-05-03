@@ -18,6 +18,10 @@ import com.romo.user.dto.UserUpdateRequest;
 import com.romo.user.dto.UserUpdateProfileImageRequest;
 import com.romo.user.dto.PasswordChangeRequest;
 
+import jakarta.servlet.http.HttpServletResponse;
+import com.romo.auth.service.AuthService;
+import com.romo.security.jwt.JwtProvider;
+
 /**
  * 유저 정보 관리 컨트롤러
  * 인증 회원 전용 API
@@ -31,6 +35,8 @@ public class UserController {
     private final UserService userService;
     private final ProfileImageService profileImageService;
     private final SecurityUtil securityUtil;
+    private final AuthService authService;
+    private final JwtProvider jwtProvider;
 
     /**
      * [내 정보 조회]
@@ -150,13 +156,20 @@ public class UserController {
     @Operation(summary = "회원 탈퇴", description = "계정 탈퇴 처리")
     @DeleteMapping("/me")
     public ResponseEntity<ApiResponse<Void>> deleteUser(
-            Authentication authentication) {
+            Authentication authentication, HttpServletResponse response) {
 
-        // 현재 유저 ID 조회
+        // 1. 현재 유저 정보로 Redis Refresh Token 삭제 (탈퇴 전 수행)
+        if (authentication != null) {
+            authService.logout(authentication.getName());
+        }
+
+        // 2. 현재 유저 ID 조회 및 DB 탈퇴 처리
         Long userId = securityUtil.getCurrentUserId(authentication);
-
-        // 회원 탈퇴
         userService.withdraw(userId);
+
+        // 3. 브라우저 인증 쿠키 삭제
+        jwtProvider.clearRefreshTokenCookie(response);
+        jwtProvider.clearAccessTokenCookie(response);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "탈퇴 완료"));
     }

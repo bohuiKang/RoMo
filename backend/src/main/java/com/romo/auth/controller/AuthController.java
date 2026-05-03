@@ -233,7 +233,7 @@ public class AuthController {
     @Operation(summary = "토큰 재발급", description = "Refresh Token으로 토큰 세트 재발급")
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<LoginResponse>> refresh(
-           HttpServletRequest httpRequest, HttpServletResponse response) {
+            HttpServletRequest httpRequest, HttpServletResponse response) {
         
         String refreshToken = null;
         // 쿠키에서 Refresh Token 추출
@@ -246,31 +246,40 @@ public class AuthController {
             }
         }
 
-        // Refresh Token 부재 시 에러
+        // Rate Limit 체크
         String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("refresh", httpRequest, null, trustForwardedHeader, trustedProxies);
         rateLimitService.checkRateLimit(key, refreshLimit, refreshWindow);
 
-        // Refresh Token 부재 시 에러
+        // Refresh Token 부재 시 쿠키 정리 후 에러
         if (refreshToken == null || refreshToken.isBlank()) {
+            jwtProvider.clearAccessTokenCookie(response);
+            jwtProvider.clearRefreshTokenCookie(response);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ApiResponse.<LoginResponse>error(HttpStatus.UNAUTHORIZED.value(), "Refresh Token이 존재하지 않습니다."));
         }
 
-        AuthTokenResult result = authService.refresh(refreshToken);
-        jwtProvider.setRefreshTokenCookie(response, result.getRefreshToken());
-        jwtProvider.setAccessTokenCookie(response, result.getAccessToken());
+        try {
+            AuthTokenResult result = authService.refresh(refreshToken);
+            jwtProvider.setRefreshTokenCookie(response, result.getRefreshToken());
+            jwtProvider.setAccessTokenCookie(response, result.getAccessToken());
 
-        // 응답 데이터 구성 (accessToken은 쿠키로 전달하므로 null 처리)
-        LoginResponse bodyResponse = LoginResponse.builder()
-                .accessToken(null)
-                .username(result.getUsername())
-                .email(result.getEmail())
-                .role(result.getRole())
-                .expiresIn(result.getExpiresIn())
-                .needsOnboarding(result.isNeedsOnboarding())
-                .userId(result.getUserId())
-                .build();
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "토큰이 갱신되었습니다.", bodyResponse));
+            // 응답 데이터 구성 (accessToken은 쿠키로 전달하므로 null 처리)
+            LoginResponse bodyResponse = LoginResponse.builder()
+                    .accessToken(null)
+                    .username(result.getUsername())
+                    .email(result.getEmail())
+                    .role(result.getRole())
+                    .expiresIn(result.getExpiresIn())
+                    .needsOnboarding(result.isNeedsOnboarding())
+                    .userId(result.getUserId())
+                    .build();
+            return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "토큰이 갱신되었습니다.", bodyResponse));
+        } catch (IllegalArgumentException e) {
+            // mismatch 등 발생 시 쿠키 삭제
+            jwtProvider.clearAccessTokenCookie(response);
+            jwtProvider.clearRefreshTokenCookie(response);
+            throw e;
+        }
     }
 
     /**

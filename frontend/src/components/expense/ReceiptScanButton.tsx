@@ -40,11 +40,6 @@ export function ReceiptScanButton({
       (/Mac/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
     );
   });
-  // 삼성 인터넷은 capture="environment"를 안정적으로 처리하지 못하는 경우가 있어 별도 fallback을 적용합니다.
-  const [isSamsungInternet] = useState(() => {
-    if (typeof navigator === "undefined") return false;
-    return /SamsungBrowser/i.test(navigator.userAgent);
-  });
 
   // 카메라 촬영용 input입니다.
   // 모바일에서는 capture="environment"를 통해 후면 카메라 실행을 유도합니다.
@@ -81,14 +76,7 @@ export function ReceiptScanButton({
     trackEvent("select_receipt_source", {
       source: "camera",
       is_mobile: isMobile,
-      is_samsung_internet: isSamsungInternet,
     });
-
-    if (isSamsungInternet) {
-      // 삼성 인터넷에서는 카메라 직행 대신 Android의 사진 선택/촬영 선택창을 띄웁니다.
-      galleryInputRef.current?.click();
-      return;
-    }
 
     if (isMobile) {
       // 모바일/태블릿에서는 capture="environment"로 카메라 앱 실행을 유도합니다.
@@ -105,7 +93,6 @@ export function ReceiptScanButton({
     trackEvent("select_receipt_source", {
       source: "gallery",
       is_mobile: isMobile,
-      is_samsung_internet: isSamsungInternet,
     });
 
     // 사용자가 명시적으로 "갤러리에서 선택"을 누른 경우에만 갤러리 input을 실행합니다.
@@ -227,16 +214,7 @@ export function ReceiptScanButton({
         </div>
 
         <div className="mt-5 flex flex-col gap-3">
-          {isSamsungInternet ? (
-            <button
-              type="button"
-              className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-[15px] font-semibold text-primary-foreground shadow-[var(--shadow-button)] transition hover:brightness-95 active:scale-[0.98]"
-              onClick={handleOpenCamera}
-            >
-              <ImageIcon className="size-5" />
-              사진 선택 또는 촬영
-            </button>
-          ) : isMobile && (
+          {isMobile && (
             <button
               type="button"
               className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-[15px] font-semibold text-primary-foreground shadow-[var(--shadow-button)] transition hover:brightness-95 active:scale-[0.98]"
@@ -247,16 +225,14 @@ export function ReceiptScanButton({
             </button>
           )}
 
-          {!isSamsungInternet && (
-            <button
-              type="button"
-              className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-border bg-surface text-[15px] font-semibold text-foreground transition hover:bg-surface-subtle active:scale-[0.98]"
-              onClick={handleOpenGallery}
-            >
-              <ImageIcon className="size-5" />
-              갤러리에서 선택
-            </button>
-          )}
+          <button
+            type="button"
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-border bg-surface text-[15px] font-semibold text-foreground transition hover:bg-surface-subtle active:scale-[0.98]"
+            onClick={handleOpenGallery}
+          >
+            <ImageIcon className="size-5" />
+            갤러리에서 선택
+          </button>
 
           <button
             type="button"

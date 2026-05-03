@@ -165,7 +165,7 @@ export function toExpenseCreateRequest(
     items: requestForm.items.map((item) => ({
       itemName: item.itemName.trim(),
       totalPrice: parseAmountInput(item.totalPrice),
-      quantity: item.quantity === undefined ? undefined : Number(item.quantity),
+      quantity: (item.quantity === undefined || item.quantity === "") ? 1 : Number(item.quantity),
       discountAmount: item.discountAmount,
       unitPrice: item.unitPrice,
       participants: mapItemParticipants(item),
@@ -208,7 +208,7 @@ export function toExpenseUpdateRequest(
     items: requestForm.items.map((item) => ({
       itemName: item.itemName.trim(),
       totalPrice: parseAmountInput(item.totalPrice),
-      quantity: item.quantity === undefined ? undefined : Number(item.quantity),
+      quantity: (item.quantity === undefined || item.quantity === "") ? 1 : Number(item.quantity),
       discountAmount: item.discountAmount,
       unitPrice: item.unitPrice,
       participants: mapItemParticipants(item),

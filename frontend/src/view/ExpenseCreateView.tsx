@@ -1074,7 +1074,7 @@ export function ExpenseCreateView() {
 
     try {
       setIsSubmitting(true);
-      const finalForm = { ...form, category: (form.category || "OTHER") as ExpenseCategory };
+      const finalForm = { ...form, category: (form.category || "OTHER") as ExpenseCategory, memo: memo.trim() || undefined };
       const requestBody = toExpenseCreateRequest(finalForm);
       await createExpense(requestBody);
       // 지출명, 금액, planId 없이 생성 결과의 구조적 속성만 전송합니다.
@@ -1561,10 +1561,11 @@ export function ExpenseCreateView() {
             <input
               value={memo}
               placeholder="메모를 입력하세요"
-              maxLength={100}
+              maxLength={200}
               onChange={(event) => setMemo(event.target.value)}
               className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
             />
+            <p className="text-right text-xs text-[#b8bec8]">{memo.length} / 200</p>
           </section>
 
           <section className="flex flex-col gap-2 rounded-2xl bg-white p-4 border border-[#e5e7eb]">

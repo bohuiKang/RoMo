@@ -225,6 +225,7 @@ public class ExpenseService {
                 .locationName(request.getLocationName())
                 .latitude(request.getLatitude())
                 .longitude(request.getLongitude())
+                .memo(request.getMemo())
                 .locationSource(Expense.LocationSource.NONE)
                 .sourceType(ocr != null ? Expense.SourceType.OCR : Expense.SourceType.MANUAL)
                 .ocr(ocr)
@@ -289,6 +290,12 @@ public class ExpenseService {
         User creator = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("사용자 정보를 찾을 수 없습니다."));
 
+        // presigned URL의 쿼리스트링을 제거하고 순수 object URL만 저장합니다.
+        String receiptUrl = request.getReceiptUrl();
+        if (receiptUrl != null && receiptUrl.contains("?")) {
+            receiptUrl = receiptUrl.substring(0, receiptUrl.indexOf('?'));
+        }
+
         expense.update(
                 request.getTitle(),
                 request.getCategory(),
@@ -298,10 +305,11 @@ public class ExpenseService {
                 request.getExchangeRate(),
                 request.getExpenseType(),
                 request.getExpenseDate(),
-                request.getReceiptUrl(),
+                receiptUrl,
                 request.getLocationName(),
                 request.getLatitude(),
-                request.getLongitude()
+                request.getLongitude(),
+                request.getMemo()
         );
         expense.setDiscountDistributionType(resolveDiscountDistributionType(request.getDiscountDistributionType()));
 
@@ -704,6 +712,7 @@ public class ExpenseService {
                         .collect(Collectors.toList()))
                 .createdAt(expense.getCreatedAt())
                 .isSettled(expense.isSettled())
+                .memo(expense.getMemo())
                 .build();
     }
 

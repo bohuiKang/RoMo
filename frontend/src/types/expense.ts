@@ -9,8 +9,7 @@ export type ExpenseCategory =
   | "LODGING"
   | "SHOPPING"
   | "ATTRACTION"
-  | "OTHER"
-  | "AVIATION";
+  | "OTHER";
 
 /**
  * 통화 단위입니다.
@@ -141,6 +140,7 @@ export interface ExpenseCreateRequest {
   participants?: ExpenseParticipantDto[];
   items?: ExpenseItemDto[];
   ocrJobId?: string;
+  memo?: string;
 }
 
 /**
@@ -166,6 +166,7 @@ export interface ExpenseUpdateRequest {
   payers: ExpensePayerDto[];
   participants?: ExpenseParticipantDto[];
   ocrJobId?: string;
+  memo?: string;
 }
 
 /**
@@ -198,6 +199,7 @@ export interface ExpenseResponse {
   items: ExpenseItemDto[];
   createdAt?: string;
   settled: boolean;
+  memo?: string;
 }
 
 /**
@@ -378,6 +380,7 @@ export interface ExpenseFormState {
   participants: ExpenseParticipantDto[];
   items: ExpenseItemFormDto[];
   isSettled: boolean;
+  memo?: string;
 }
 
 export const SHARED_BUDGET_MEMBER_ID = -1;

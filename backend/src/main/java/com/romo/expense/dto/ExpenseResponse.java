@@ -93,4 +93,7 @@ public class ExpenseResponse {
 
     @Schema(description = "정산 완료 여부")
     private boolean isSettled;
+
+    @Schema(description = "메모")
+    private String memo;
 }

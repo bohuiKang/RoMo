@@ -1,6 +1,6 @@
 "use client";
 
-import { type ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { Camera, ImageIcon, X } from "lucide-react";
 import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils/cn";
@@ -40,11 +40,6 @@ export function ReceiptScanButton({
       (/Mac/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
     );
   });
-  // 삼성 인터넷은 capture="environment"를 안정적으로 처리하지 못하는 경우가 있어 별도 fallback을 적용합니다.
-  const [isSamsungInternet] = useState(() => {
-    if (typeof navigator === "undefined") return false;
-    return /SamsungBrowser/i.test(navigator.userAgent);
-  });
 
   // 카메라 촬영용 input입니다.
   // 모바일에서는 capture="environment"를 통해 후면 카메라 실행을 유도합니다.
@@ -53,69 +48,6 @@ export function ReceiptScanButton({
   // 갤러리 선택용 input입니다.
   // capture 속성을 넣지 않아야 앨범/파일 선택 흐름이 자연스럽습니다.
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
-  const samsungCameraVideoRef = useRef<HTMLVideoElement | null>(null);
-  const samsungCameraStreamRef = useRef<MediaStream | null>(null);
-  const [isSamsungCameraOpen, setIsSamsungCameraOpen] = useState(false);
-  const [samsungCameraError, setSamsungCameraError] = useState<string | null>(null);
-
-  // 삼성 인터넷 전용 카메라 화면을 닫을 때 기기 카메라 스트림을 반드시 정리합니다.
-  const stopSamsungCameraStream = useCallback(() => {
-    samsungCameraStreamRef.current?.getTracks().forEach((track) => {
-      track.stop();
-    });
-    samsungCameraStreamRef.current = null;
-
-    if (samsungCameraVideoRef.current) {
-      samsungCameraVideoRef.current.srcObject = null;
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!isSamsungCameraOpen) {
-      return;
-    }
-
-    let cancelled = false;
-
-    const startSamsungCamera = async () => {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setSamsungCameraError("현재 브라우저에서 카메라 촬영을 지원하지 않습니다. 사진에서 선택해 주세요.");
-        return;
-      }
-
-      try {
-        setSamsungCameraError(null);
-        // 삼성 인터넷에서는 file input 선택창에 카메라가 없을 수 있어 getUserMedia로 직접 후면 카메라를 요청합니다.
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" } },
-          audio: false,
-        });
-
-        if (cancelled) {
-          stream.getTracks().forEach((track) => {
-            track.stop();
-          });
-          return;
-        }
-
-        samsungCameraStreamRef.current = stream;
-
-        if (samsungCameraVideoRef.current) {
-          samsungCameraVideoRef.current.srcObject = stream;
-          await samsungCameraVideoRef.current.play().catch(() => undefined);
-        }
-      } catch {
-        setSamsungCameraError("카메라를 열 수 없습니다. 브라우저 권한을 확인하거나 사진에서 선택해 주세요.");
-      }
-    };
-
-    void startSamsungCamera();
-
-    return () => {
-      cancelled = true;
-      stopSamsungCameraStream();
-    };
-  }, [isSamsungCameraOpen, stopSamsungCameraStream]);
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const nextFile = event.target.files?.[0] ?? null;
@@ -139,75 +71,12 @@ export function ReceiptScanButton({
     setHandledOpenRequestKey(openRequestKey);
   };
 
-  const handleOpenSamsungCamera = () => {
-    trackEvent("select_receipt_source", {
-      source: "samsung_camera",
-      is_mobile: isMobile,
-      is_samsung_internet: isSamsungInternet,
-    });
-    setIsSheetOpenByUser(false);
-    setHandledOpenRequestKey(openRequestKey);
-    setSamsungCameraError(null);
-    setIsSamsungCameraOpen(true);
-  };
-
-  const handleCloseSamsungCamera = () => {
-    stopSamsungCameraStream();
-    setIsSamsungCameraOpen(false);
-  };
-
-  const handleCaptureSamsungCamera = async () => {
-    const video = samsungCameraVideoRef.current;
-
-    if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
-      setSamsungCameraError("카메라 화면을 불러오는 중입니다. 잠시 후 다시 시도해 주세요.");
-      return;
-    }
-
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-
-    const context = canvas.getContext("2d");
-    if (!context) {
-      setSamsungCameraError("촬영 이미지를 만들 수 없습니다. 사진에서 선택해 주세요.");
-      return;
-    }
-
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-    // 기존 영수증 업로드/OCR 흐름을 그대로 쓰기 위해 촬영 프레임을 JPEG File로 변환합니다.
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, "image/jpeg", 0.92);
-    });
-
-    if (!blob) {
-      setSamsungCameraError("촬영 이미지를 만들 수 없습니다. 사진에서 선택해 주세요.");
-      return;
-    }
-
-    const file = new File([blob], `receipt-${Date.now()}.jpg`, {
-      type: "image/jpeg",
-    });
-
-    stopSamsungCameraStream();
-    setIsSamsungCameraOpen(false);
-    onFileSelected(file);
-  };
-
   const handleOpenCamera = () => {
     // 실제 촬영 성공이 아니라 카메라 선택 시점을 기록합니다.
     trackEvent("select_receipt_source", {
       source: "camera",
       is_mobile: isMobile,
-      is_samsung_internet: isSamsungInternet,
     });
-
-    if (isSamsungInternet) {
-      // 삼성 인터넷의 파일 선택창에 카메라가 없을 수 있어 앱 안에서 직접 촬영 화면을 띄웁니다.
-      handleOpenSamsungCamera();
-      return;
-    }
 
     if (isMobile) {
       // 모바일/태블릿에서는 capture="environment"로 카메라 앱 실행을 유도합니다.
@@ -224,7 +93,6 @@ export function ReceiptScanButton({
     trackEvent("select_receipt_source", {
       source: "gallery",
       is_mobile: isMobile,
-      is_samsung_internet: isSamsungInternet,
     });
 
     // 사용자가 명시적으로 "갤러리에서 선택"을 누른 경우에만 갤러리 input을 실행합니다.
@@ -346,28 +214,7 @@ export function ReceiptScanButton({
         </div>
 
         <div className="mt-5 flex flex-col gap-3">
-          {isSamsungInternet ? (
-            <>
-              {/* 삼성 인터넷은 OS 사진 선택창에 카메라가 없을 수 있어 앱 내부 촬영 UI를 사용합니다. */}
-              <button
-                type="button"
-                className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-[15px] font-semibold text-primary-foreground shadow-[var(--shadow-button)] transition hover:brightness-95 active:scale-[0.98]"
-                onClick={handleOpenSamsungCamera}
-              >
-                <Camera className="size-5" />
-                카메라로 촬영
-              </button>
-
-              <button
-                type="button"
-                className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-border bg-surface text-[15px] font-semibold text-foreground transition hover:bg-surface-subtle active:scale-[0.98]"
-                onClick={handleOpenGallery}
-              >
-                <ImageIcon className="size-5" />
-                사진에서 선택
-              </button>
-            </>
-          ) : isMobile && (
+          {isMobile && (
             <button
               type="button"
               className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-[15px] font-semibold text-primary-foreground shadow-[var(--shadow-button)] transition hover:brightness-95 active:scale-[0.98]"
@@ -378,16 +225,14 @@ export function ReceiptScanButton({
             </button>
           )}
 
-          {!isSamsungInternet && (
-            <button
-              type="button"
-              className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-border bg-surface text-[15px] font-semibold text-foreground transition hover:bg-surface-subtle active:scale-[0.98]"
-              onClick={handleOpenGallery}
-            >
-              <ImageIcon className="size-5" />
-              갤러리에서 선택
-            </button>
-          )}
+          <button
+            type="button"
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-border bg-surface text-[15px] font-semibold text-foreground transition hover:bg-surface-subtle active:scale-[0.98]"
+            onClick={handleOpenGallery}
+          >
+            <ImageIcon className="size-5" />
+            갤러리에서 선택
+          </button>
 
           <button
             type="button"
@@ -398,67 +243,6 @@ export function ReceiptScanButton({
           </button>
         </div>
       </section>
-
-      {isSamsungCameraOpen && (
-        <section
-          role="dialog"
-          aria-modal="true"
-          aria-label="영수증 카메라 촬영"
-          className="fixed inset-0 z-[90] flex flex-col bg-black text-white"
-        >
-          <div className="flex h-14 items-center justify-between px-4">
-            <button
-              type="button"
-              className="flex size-10 items-center justify-center rounded-full bg-white/10"
-              aria-label="카메라 닫기"
-              onClick={handleCloseSamsungCamera}
-            >
-              <X className="size-5" />
-            </button>
-            <p className="text-sm font-semibold">영수증 촬영</p>
-            <div className="size-10" />
-          </div>
-
-          <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-black">
-            <video
-              ref={samsungCameraVideoRef}
-              className="h-full w-full object-contain"
-              playsInline
-              muted
-              autoPlay
-            />
-
-            {samsungCameraError ? (
-              <div className="absolute inset-x-5 top-6 rounded-2xl bg-red-500/90 px-4 py-3 text-sm font-medium leading-5">
-                {samsungCameraError}
-              </div>
-            ) : null}
-          </div>
-
-          <div className="flex flex-col gap-3 px-5 pb-8 pt-4">
-            <button
-              type="button"
-              className="h-14 w-full rounded-2xl bg-white text-[15px] font-bold text-black transition active:scale-[0.98]"
-              onClick={() => {
-                void handleCaptureSamsungCamera();
-              }}
-            >
-              촬영하기
-            </button>
-
-            <button
-              type="button"
-              className="h-12 w-full rounded-2xl border border-white/30 text-[14px] font-semibold text-white transition active:scale-[0.98]"
-              onClick={() => {
-                handleCloseSamsungCamera();
-                handleOpenGallery();
-              }}
-            >
-              사진에서 선택
-            </button>
-          </div>
-        </section>
-      )}
     </div>
   );
 }

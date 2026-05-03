@@ -29,7 +29,7 @@ public class JwtProvider {
     private SecretKey secretKey;
 
     public JwtProvider(
-            @Value("${jwt.secret:your_jwt_secret_key_at_least_32_characters_long}") String secretKeyPlain,
+            @Value("${jwt.secret}") String secretKeyPlain,
             @Value("${jwt.access.expiration:3600000}") long accessExpiration,
             @Value("${jwt.refresh.expiration:1209600000}") long refreshExpiration,
             @Value("${jwt.cookie.secure:false}") boolean cookieSecure,

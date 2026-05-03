@@ -34,7 +34,11 @@ function OAuthCallbackContent() {
         const redirectPath = consumePostLoginRedirectPath() ?? getPostLoginPath(data.role, data.needsOnboarding);
         window.location.replace(redirectPath);
       } catch (err) {
-        console.error("OAuth exchange failed: Authentication processing error");
+        if (process.env.NODE_ENV === "development") {
+          console.error("OAuth exchange failed:", err instanceof Error ? err.message : err);
+        } else {
+          console.error("OAuth exchange failed: Authentication processing error");
+        }
         window.location.replace("/login?error=" + encodeURIComponent("로그인 처리 중 오류가 발생했습니다."));
       }
     }

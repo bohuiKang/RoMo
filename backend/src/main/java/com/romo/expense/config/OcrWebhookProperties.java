@@ -2,6 +2,7 @@ package com.romo.expense.config;
 
 import jakarta.annotation.PostConstruct;
 import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
@@ -9,6 +10,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.Arrays;
 
+@Slf4j
 @Getter
 @Component
 public class OcrWebhookProperties {
@@ -41,11 +43,11 @@ public class OcrWebhookProperties {
         }
 
         if (errorMsg != null) {
-            if (isProd) {
-                throw new IllegalStateException("Operational Security Violation (OCR Webhook): " + errorMsg);
+            if (isProfileActive("prod")) {
+                log.error("[Security-Critical] OCR Webhook Secret Validation Failed: {}", errorMsg);
+                throw new IllegalStateException("Operational Security Violation: " + errorMsg);
             } else {
-                // dev에서는 warning 로그 (직접 로그를 찍기 위해 필드에 @Slf4j 추가 필요할 수 있으나 여기서는 생략하거나 System.err 사용 검토)
-                System.err.println("[Security-Warning] OCR Webhook Secret is weak in dev environment: " + errorMsg);
+                log.warn("[Security-Warning] OCR Webhook Secret is weak in dev environment: {}", errorMsg);
             }
         }
     }

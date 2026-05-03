@@ -81,6 +81,15 @@ function toEvenParticipantAmountMap(totalPrice: string, memberIds: number[]) {
   return nextAmounts;
 }
 
+// 결제자 세부 금액 설정을 열 때 보여줄 기본 1/N 금액을 만듭니다.
+function toEvenPayerAmountMap(totalAmount: string, memberIds: number[]) {
+  const nextAmounts: Record<number, string> = {};
+  splitAmount(parseAmountInput(totalAmount), memberIds).forEach((splitItem) => {
+    nextAmounts[splitItem.memberId] = String(splitItem.amount);
+  });
+  return nextAmounts;
+}
+
 export function ExpenseCreateView() {
   const router = useRouter();
   const params = useParams<{ planId: string }>();
@@ -1312,24 +1321,23 @@ export function ExpenseCreateView() {
                     const nextState = !isPayerAmountOpen;
                     if (nextState) {
                       setIsPayerAmountOpen(true);
-                      // 수동 분할 상태가 아닐 때만 1/N 재계산
-                      if (!isManualPayerSplit) {
-                        const split = splitAmount(parseAmountInput(form.totalAmount), selectedPayerIds);
-                        const nextAmounts: Record<number, string> = {};
-                        split.forEach((splitItem) => {
-                          nextAmounts[splitItem.memberId] = String(splitItem.amount);
-                        });
-                        setPayerAmounts(nextAmounts);
-                        updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
-                      }
+                      // 설정을 누르면 현재 결제자 기준 1/N 값을 입력칸의 기본값으로 보여줍니다.
+                      const nextAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds);
+                      setPayerAmounts(nextAmounts);
+                      setIsManualPayerSplit(false);
+                      updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
                     } else {
                       setIsPayerAmountOpen(false);
-                      // 닫을 때는 금액을 초기화하지 않고 UI만 닫음
+                      // 취소를 누르면 직접 입력값은 비우고, 저장 상태는 기본 1/N으로 되돌립니다.
+                      const fallbackAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds);
+                      setPayerAmounts({});
+                      setIsManualPayerSplit(false);
+                      updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, fallbackAmounts);
                     }
                   }}
-                  className="shrink-0 whitespace-nowrap text-xs font-medium text-[#364153]"
+                  className="mt-1 h-5 shrink-0 whitespace-nowrap text-xs font-medium leading-5 text-[#364153]"
                 >
-                  {isPayerAmountOpen ? "세부 금액 닫기" : "세부 금액 보기"}
+                  {isPayerAmountOpen ? "세부 금액 취소" : "세부 금액 설정"}
                 </button>
               )}
             </div>

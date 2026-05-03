@@ -1328,6 +1328,7 @@ export function ExpenseCreateView() {
                       updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
                     } else {
                       setIsPayerAmountOpen(false);
+                      // 결제자 금액은 저장 전 검증에서 총액과 맞아야 하므로 form.payers는 1/N으로 복구합니다.
                       // 취소를 누르면 직접 입력값은 비우고, 저장 상태는 기본 1/N으로 되돌립니다.
                       const fallbackAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds);
                       setPayerAmounts({});

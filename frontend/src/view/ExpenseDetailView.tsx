@@ -102,6 +102,36 @@ function toPayerAmountMap(payers: ExpenseFormState["payers"]) {
   );
 }
 
+// 저장된 금액이 기본 1/N과 다른지 비교해 사용자가 직접 세부 금액을 설정했는지 판단합니다.
+function hasCustomAmountMap(totalAmount: string, memberIds: number[], amounts: Record<number, string>) {
+  if (memberIds.length === 0 || Object.keys(amounts).length === 0) {
+    return false;
+  }
+
+  const evenAmounts = toEvenParticipantAmountMap(totalAmount, memberIds);
+  return memberIds.some((memberId) => (
+    parseAmountInput(amounts[memberId] ?? "") !== parseAmountInput(evenAmounts[memberId] ?? "")
+  ));
+}
+
+// 조회 화면으로 돌아갈 때는 세부 금액 영역을 항상 열린 상태로 정규화합니다.
+// 저장값이 비어 있으면 조회 표시용으로만 1/N 값을 채우고, 저장 fallback 로직은 그대로 둡니다.
+function toReadOnlyOpenForm(form: ExpenseFormState, selectedParticipantIds: number[]) {
+  return {
+    ...form,
+    items: form.items.map((item) => {
+      const itemMemberIds = item.participantMemberIds ?? selectedParticipantIds;
+      return {
+        ...item,
+        isParticipantAmountOpen: true,
+        participantAmounts: Object.keys(item.participantAmounts ?? {}).length > 0
+          ? item.participantAmounts
+          : toEvenParticipantAmountMap(item.totalPrice, itemMemberIds),
+      };
+    }),
+  };
+}
+
 function toExpenseMemberOptions(members: PlanMemberResponse[]): ExpenseMemberOption[] {
   return members.map((member) => ({
     memberId: member.memberId,
@@ -985,10 +1015,32 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       item_count: form.items.length,
       is_settled: isSettled,
     });
-    // 수정 모드 진입 시 표시용 금액이 비어 있으면 저장된 결제자 금액으로 다시 채웁니다.
-    setPayerAmounts((current) => (
-      Object.keys(current).length > 0 ? current : toPayerAmountMap(form.payers)
-    ));
+    const nextPayerAmounts = Object.keys(payerAmounts).length > 0
+      ? payerAmounts
+      : toPayerAmountMap(form.payers);
+    const hasCustomPayerAmounts = hasCustomAmountMap(
+      form.totalAmount,
+      selectedPayerIds,
+      nextPayerAmounts,
+    );
+
+    // 기본 1/N과 다른 결제자 금액만 사용자가 설정한 세부 금액으로 보고 토글을 엽니다.
+    setPayerAmounts(hasCustomPayerAmounts ? nextPayerAmounts : {});
+    setIsPayerAmountOpen(selectedPayerIds.length > 1 && hasCustomPayerAmounts);
+
+    // 기본 1/N과 다른 세부 내역 금액만 사용자가 설정한 세부 금액으로 보고 토글을 엽니다.
+    updateForm((prev) => ({
+      ...prev,
+      items: prev.items.map((item) => (
+        hasCustomAmountMap(
+          item.totalPrice,
+          item.participantMemberIds ?? selectedParticipantIds,
+          item.participantAmounts ?? {},
+        )
+          ? { ...item, isParticipantAmountOpen: true }
+          : { ...item, isParticipantAmountOpen: false, participantAmounts: {} }
+      )),
+    }));
     setIsEditMode(true);
   };
 
@@ -1192,6 +1244,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                       updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
                     } else {
                       setIsPayerAmountOpen(false);
+                      // 결제자 금액은 저장 전 검증에서 총액과 맞아야 하므로 form.payers는 1/N으로 복구합니다.
                       // 취소를 누르면 직접 입력값은 비우고, 저장 상태는 기본 1/N으로 되돌립니다.
                       const fallbackAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds);
                       setPayerAmounts({});
@@ -1631,7 +1684,17 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                   onClick={() => {
                     if (originalSnapshot) {
                       // 취소 시 편집 중 변경값을 버리고 마지막 원본 스냅샷으로 복원
-                      applySnapshot(originalSnapshot);
+                      // 조회 화면은 세부 금액을 항상 펼쳐 보여야 해서 복원 전용 form을 따로 만듭니다.
+                      const readOnlyForm = toReadOnlyOpenForm(
+                        originalSnapshot.form,
+                        originalSnapshot.selectedParticipantIds,
+                      );
+                      applySnapshot({
+                        ...originalSnapshot,
+                        form: readOnlyForm,
+                        payerAmounts: toPayerAmountMap(readOnlyForm.payers),
+                        isPayerAmountOpen: true,
+                      });
                     }
                     setFieldErrors({});
                     setErrorMessage(null);
@@ -1705,22 +1768,24 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                         item_count: form.items.length,
                       });
                       setVersion(response.version);
-                      const snapshotPayerAmounts = Object.keys(payerAmounts).length > 0
-                        ? payerAmounts
-                        : toPayerAmountMap(form.payers);
+                      // 저장 후 refetch 없이 조회 모드로 돌아가므로, 조회 전용 열린 상태를 로컬 form에 반영합니다.
+                      const readOnlyForm = toReadOnlyOpenForm(form, selectedParticipantIds);
+                      const snapshotPayerAmounts = toPayerAmountMap(readOnlyForm.payers);
+                      setForm(readOnlyForm);
                       setPayerAmounts(snapshotPayerAmounts);
                       // 저장 성공 시 현재 값을 새 원본 스냅샷으로 갱신
                       setOriginalSnapshot({
-                        form,
+                        form: readOnlyForm,
                         version: response.version,
                         selectedCategoryUi,
                         selectedPayerIds,
                         selectedParticipantIds,
                         payerAmounts: snapshotPayerAmounts,
-                        isPayerAmountOpen,
+                        isPayerAmountOpen: true,
                         isManualPayerSplit,
                         isDiscountDetailOpen,
                       });
+                      setIsPayerAmountOpen(true);
                       setIsEditMode(false);
                       setErrorMessage(null);
                     } catch (error) {

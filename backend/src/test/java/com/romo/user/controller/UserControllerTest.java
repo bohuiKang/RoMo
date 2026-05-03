@@ -3,10 +3,10 @@ package com.romo.user.controller;
 import com.romo.common.util.SecurityUtil;
 import com.romo.security.jwt.JwtAuthenticationFilter;
 import com.romo.security.jwt.JwtProvider;
-import com.romo.user.dto.UserResponse;
 import com.romo.user.entity.User;
 import com.romo.user.service.ProfileImageService;
 import com.romo.user.service.UserService;
+import com.romo.auth.service.AuthService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -43,12 +44,14 @@ class UserControllerTest {
     @Mock
     private JwtProvider jwtProvider;
 
+    @Mock
+    private AuthService authService;
+
     @InjectMocks
     private UserController userController;
 
     @BeforeEach
     void setUp() {
-        // JwtAuthenticationFilter를 포함하여 MockMvc 구성
         mockMvc = MockMvcBuilders.standaloneSetup(userController)
                 .setControllerAdvice(new com.romo.common.exception.GlobalExceptionHandler())
                 .addFilters(new JwtAuthenticationFilter(jwtProvider))
@@ -61,7 +64,7 @@ class UserControllerTest {
         // given
         String token = "valid-token";
         Cookie cookie = new Cookie("accessToken", token);
-        
+
         User user = User.builder()
                 .email("test@test.com")
                 .username("testuser")
@@ -71,14 +74,14 @@ class UserControllerTest {
         when(jwtProvider.validateToken(token)).thenReturn(true);
         when(jwtProvider.getEmail(token)).thenReturn("test@test.com");
         when(jwtProvider.getRole(token)).thenReturn("ROLE_USER");
-        
+
         when(securityUtil.getCurrentUserId(any())).thenReturn(1L);
         when(userService.getUserInfo(1L)).thenReturn(user);
         when(profileImageService.getPresignedUrl(any())).thenReturn("http://image.url");
 
         // when & then
         mockMvc.perform(get("/api/users/me")
-                        .cookie(cookie))
+                .cookie(cookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value(200))
                 .andExpect(jsonPath("$.data.email").value("test@test.com"))
@@ -94,6 +97,45 @@ class UserControllerTest {
 
         // when & then
         mockMvc.perform(get("/api/users/me"))
-                .andExpect(status().isUnauthorized()); // 401 Unauthorized
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("회원 탈퇴 API - 성공 시 로그아웃, DB삭제, 쿠키만료 확인")
+    void deleteUser_Success() throws Exception {
+        // given
+        String token = "valid-token";
+        Cookie cookie = new Cookie("accessToken", token);
+
+        when(jwtProvider.validateToken(token)).thenReturn(true);
+        when(jwtProvider.getEmail(token)).thenReturn("test@test.com");
+        when(jwtProvider.getRole(token)).thenReturn("ROLE_USER");
+
+        when(securityUtil.getCurrentUserId(any())).thenReturn(1L);
+
+        // when & then
+        mockMvc.perform(delete("/api/users/me")
+                .cookie(cookie)
+                .principal(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        "test@test.com", null)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("탈퇴 완료"));
+
+        // 호출 순서 및 횟수 검증
+        verify(authService).logout("test@test.com");
+        verify(userService).withdraw(1L);
+        verify(jwtProvider).clearRefreshTokenCookie(any());
+        verify(jwtProvider).clearAccessTokenCookie(any());
+    }
+
+    @Test
+    @DisplayName("회원 탈퇴 API - 인증 안 된 사용자는 401 에러")
+    void deleteUser_Unauthorized() throws Exception {
+        // given
+        when(securityUtil.getCurrentUserId(any())).thenReturn(null);
+
+        // when & then
+        mockMvc.perform(delete("/api/users/me"))
+                .andExpect(status().isUnauthorized());
     }
 }

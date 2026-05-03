@@ -1,9 +1,8 @@
 package com.romo.auth.controller;
- 
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.romo.auth.dto.AuthTokenResult;
 import com.romo.auth.dto.LoginRequest;
-import com.romo.auth.dto.LoginResponse;
 import com.romo.auth.dto.OAuthExchangeRequest;
 import com.romo.auth.service.AuthService;
 import com.romo.auth.service.EmailVerificationService;
@@ -19,7 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
- 
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -63,26 +62,30 @@ class AuthControllerTest {
         lenient().doAnswer(invocation -> {
             HttpServletResponse response = invocation.getArgument(0);
             String token = invocation.getArgument(1);
-            response.addHeader(HttpHeaders.SET_COOKIE, "accessToken=" + token + "; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=3600");
+            response.addHeader(HttpHeaders.SET_COOKIE,
+                    "accessToken=" + token + "; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=3600");
             return null;
         }).when(jwtProvider).setAccessTokenCookie(any(), any());
 
         lenient().doAnswer(invocation -> {
             HttpServletResponse response = invocation.getArgument(0);
             String token = invocation.getArgument(1);
-            response.addHeader(HttpHeaders.SET_COOKIE, "refreshToken=" + token + "; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=1209600");
+            response.addHeader(HttpHeaders.SET_COOKIE,
+                    "refreshToken=" + token + "; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=1209600");
             return null;
         }).when(jwtProvider).setRefreshTokenCookie(any(), any());
 
         lenient().doAnswer(invocation -> {
             HttpServletResponse response = invocation.getArgument(0);
-            response.addHeader(HttpHeaders.SET_COOKIE, "accessToken=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0");
+            response.addHeader(HttpHeaders.SET_COOKIE,
+                    "accessToken=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0");
             return null;
         }).when(jwtProvider).clearAccessTokenCookie(any());
 
         lenient().doAnswer(invocation -> {
             HttpServletResponse response = invocation.getArgument(0);
-            response.addHeader(HttpHeaders.SET_COOKIE, "refreshToken=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0");
+            response.addHeader(HttpHeaders.SET_COOKIE,
+                    "refreshToken=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0");
             return null;
         }).when(jwtProvider).clearRefreshTokenCookie(any());
     }
@@ -106,11 +109,13 @@ class AuthControllerTest {
 
         // when & then
         mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItem(containsString("accessToken=access-token"))))
-                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItem(containsString("refreshToken=refresh-token"))))
+                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE,
+                        hasItem(containsString("accessToken=access-token"))))
+                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE,
+                        hasItem(containsString("refreshToken=refresh-token"))))
                 .andExpect(jsonPath("$.data.accessToken").isEmpty());
     }
 
@@ -133,11 +138,13 @@ class AuthControllerTest {
 
         // when & then
         mockMvc.perform(post("/api/auth/oauth/exchange")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItem(containsString("accessToken=access-token"))))
-                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItem(containsString("refreshToken=refresh-token"))))
+                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE,
+                        hasItem(containsString("accessToken=access-token"))))
+                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE,
+                        hasItem(containsString("refreshToken=refresh-token"))))
                 .andExpect(jsonPath("$.data.accessToken").isEmpty());
     }
 
@@ -145,7 +152,8 @@ class AuthControllerTest {
     @DisplayName("토큰 재발급 API - 성공 시 새 쿠키 발급 확인")
     void refresh_Success() throws Exception {
         // given
-        jakarta.servlet.http.Cookie refreshCookie = new jakarta.servlet.http.Cookie("refreshToken", "old-refresh-token");
+        jakarta.servlet.http.Cookie refreshCookie = new jakarta.servlet.http.Cookie("refreshToken",
+                "old-refresh-token");
         AuthTokenResult result = AuthTokenResult.builder()
                 .accessToken("new-access-token")
                 .refreshToken("new-refresh-token")
@@ -156,10 +164,12 @@ class AuthControllerTest {
 
         // when & then
         mockMvc.perform(post("/api/auth/refresh")
-                        .cookie(refreshCookie))
+                .cookie(refreshCookie))
                 .andExpect(status().isOk())
-                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItem(containsString("accessToken=new-access-token"))))
-                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItem(containsString("refreshToken=new-refresh-token"))))
+                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE,
+                        hasItem(containsString("accessToken=new-access-token"))))
+                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE,
+                        hasItem(containsString("refreshToken=new-refresh-token"))))
                 .andExpect(jsonPath("$.data.accessToken").isEmpty());
     }
 
@@ -178,6 +188,49 @@ class AuthControllerTest {
     }
 
     @Test
+    @DisplayName("토큰 재발급 API - 실패 시(mismatch 등) 쿠키 삭제 확인")
+    void refresh_Failure_ClearsCookies() throws Exception {
+        // given
+        jakarta.servlet.http.Cookie refreshCookie = new jakarta.servlet.http.Cookie("refreshToken", "invalid-token");
+
+        // IllegalArgumentException (mismatch 등) 발생 시뮬레이션
+        when(authService.refresh(anyString())).thenThrow(new IllegalArgumentException("Refresh Token이 일치하지 않습니다."));
+        stubCookieMethods();
+
+        // when & then
+        mockMvc.perform(post("/api/auth/refresh")
+                .cookie(refreshCookie))
+                .andExpect(status().isBadRequest()) // IllegalArgumentException은 GlobalExceptionHandler에 의해 400 응답
+                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItem(containsString("accessToken=;"))))
+                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItem(containsString("refreshToken=;"))))
+                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItem(containsString("Max-Age=0"))));
+
+        // 쿠키 삭제 메서드가 호출되었는지 검증
+        verify(jwtProvider).clearAccessTokenCookie(any());
+        verify(jwtProvider).clearRefreshTokenCookie(any());
+    }
+
+    @Test
+    @DisplayName("토큰 재발급 API - 서버 내부 오류(RuntimeException) 시 쿠키 유지 확인")
+    void refresh_InternalError_DoesNotClearCookies() throws Exception {
+        // given
+        jakarta.servlet.http.Cookie refreshCookie = new jakarta.servlet.http.Cookie("refreshToken", "some-token");
+
+        // 일반 RuntimeException 발생 시뮬레이션
+        when(authService.refresh(anyString())).thenThrow(new RuntimeException("DB Connection Failed"));
+        stubCookieMethods();
+
+        // when & then
+        mockMvc.perform(post("/api/auth/refresh")
+                .cookie(refreshCookie))
+                .andExpect(status().isInternalServerError()); // GlobalExceptionHandler에서 500 응답
+
+        // 쿠키 삭제 메서드가 호출되지 않았는지 검증
+        verify(jwtProvider, never()).clearAccessTokenCookie(any());
+        verify(jwtProvider, never()).clearRefreshTokenCookie(any());
+    }
+
+    @Test
     @DisplayName("OAuth 코드 교환 API - 빈 코드 요청 시 400 에러")
     void exchangeOAuthCode_BlankCode() throws Exception {
         // given
@@ -185,8 +238,8 @@ class AuthControllerTest {
 
         // when & then
         mockMvc.perform(post("/api/auth/oauth/exchange")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest());
     }
 }

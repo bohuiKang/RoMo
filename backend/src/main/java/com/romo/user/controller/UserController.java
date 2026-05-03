@@ -158,16 +158,19 @@ public class UserController {
     public ResponseEntity<ApiResponse<Void>> deleteUser(
             Authentication authentication, HttpServletResponse response) {
 
-        // 1. 현재 유저 정보로 Redis Refresh Token 삭제 (탈퇴 전 수행)
-        if (authentication != null) {
-            authService.logout(authentication.getName());
+        // 1. 사용자 ID 조회 및 인증 검증
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        if (userId == null) {
+            throw new com.romo.common.exception.CustomException(com.romo.common.exception.ErrorCode.UNAUTHORIZED);
         }
 
-        // 2. 현재 유저 ID 조회 및 DB 탈퇴 처리
-        Long userId = securityUtil.getCurrentUserId(authentication);
+        // 2. 현재 유저 정보로 Redis Refresh Token 삭제
+        authService.logout(authentication.getName());
+
+        // 3. DB 탈퇴 처리
         userService.withdraw(userId);
 
-        // 3. 브라우저 인증 쿠키 삭제
+        // 4. 브라우저 인증 쿠키 삭제
         jwtProvider.clearRefreshTokenCookie(response);
         jwtProvider.clearAccessTokenCookie(response);
 

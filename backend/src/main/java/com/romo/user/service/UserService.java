@@ -94,9 +94,11 @@ public class UserService {
     public void updatePassword(Long userId, String currentPassword, String newPassword) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("사용자 정보를 찾을 수 없습니다."));
+        // 현재 비밀번호가 저장된 해시와 일치하지 않으면 400 응답으로 사용자에게 명확히 안내한다.
         if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
-            throw new RuntimeException("현재 비밀번호가 일치하지 않습니다.");
+            throw new IllegalArgumentException("기존 비밀번호가 일치하지 않아 비밀번호 변경에 실패했습니다.");
         }
+        // 검증을 통과한 새 비밀번호는 반드시 암호화해서 저장한다.
         user.updatePassword(passwordEncoder.encode(newPassword));
         log.info("[유저 정보 수정] 비밀번호 변경 완료: {}", user.getId());
     }

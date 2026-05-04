@@ -19,6 +19,17 @@ export function updateMyProfileImage(profileImageUrl: string | null) {
   });
 }
 
+// 로그인된 사용자의 현재 비밀번호를 확인한 뒤 새 비밀번호로 변경한다.
+export function updateMyPassword(request: {
+  currentPassword: string;
+  newPassword: string;
+}) {
+  return apiRequest<void>("/api/users/password", {
+    method: "PATCH",
+    body: request,
+  });
+}
+
 export function onboardUser(data: {
   username: string;
   profileImageUrl: string | null;

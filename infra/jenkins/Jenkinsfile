@@ -26,10 +26,10 @@ pipeline {
                     ).trim()
 
                     env.BUILT_BRANCH = env.PIPELINE_MODE == 'cd'
-                        ? 'dev'
+                        ? 'master'
                         : (checkedOutBranch ?: env.gitlabBranch ?: env.BRANCH_NAME ?: 'unknown')
                     env.DEPLOY_STATUS = env.PIPELINE_MODE == 'cd' ? 'Deploy: pending' : 'Deploy: skipped (CI job)'
-                    env.SKIP_PIPELINE = env.PIPELINE_MODE == 'ci' && env.BUILT_BRANCH == 'dev' ? 'true' : 'false'
+                    env.SKIP_PIPELINE = env.PIPELINE_MODE == 'ci' && env.BUILT_BRANCH == 'master' ? 'true' : 'false'
 
                     echo "JOB_NAME=${env.JOB_NAME}"
                     echo "PIPELINE_MODE=${env.PIPELINE_MODE}"
@@ -113,7 +113,7 @@ PY
                 allOf {
                     expression { env.SKIP_PIPELINE != 'true' }
                     expression { env.PIPELINE_MODE == 'cd' }
-                    expression { env.BUILT_BRANCH == 'dev' }
+                    expression { env.BUILT_BRANCH == 'master' }
                 }
             }
             steps {
@@ -133,7 +133,7 @@ PY
                         echo "[Deploy] register git safe.directory"
                         git config --global --add safe.directory "${DEPLOY_PATH}"
 
-                        echo "[Deploy] fetch latest dev"
+                        echo "[Deploy] fetch latest master"
                         ASKPASS_SCRIPT="$(mktemp)"
                         trap 'rm -f "${ASKPASS_SCRIPT}"' EXIT
                         cat > "${ASKPASS_SCRIPT}" <<'EOF'
@@ -144,9 +144,9 @@ case "$1" in
 esac
 EOF
                         chmod 700 "${ASKPASS_SCRIPT}"
-                        GIT_ASKPASS="${ASKPASS_SCRIPT}" GIT_TERMINAL_PROMPT=0 git fetch "${GIT_REPO_URL}" dev
+                        GIT_ASKPASS="${ASKPASS_SCRIPT}" GIT_TERMINAL_PROMPT=0 git fetch "${GIT_REPO_URL}" master
 
-                        echo "[Deploy] reset to fetched dev"
+                        echo "[Deploy] reset to fetched master"
                         git reset --hard FETCH_HEAD
 
                         echo "[Deploy] detect current active backend"
@@ -222,7 +222,7 @@ EOF
                 }
 
                 script {
-                    env.DEPLOY_STATUS = 'Deploy: applied develop with blue-green switch'
+                    env.DEPLOY_STATUS = 'Deploy: applied master with blue-green switch'
                 }
             }
         }
@@ -233,9 +233,9 @@ EOF
             }
             steps {
                 script {
-                    env.DEPLOY_STATUS = 'Deploy: skipped (dev branch handled by CD job)'
-                    currentBuild.description = 'Skipped on CI for dev branch'
-                    echo 'Skipping CI pipeline for dev branch. CD job is responsible for validation and deployment.'
+                    env.DEPLOY_STATUS = 'Deploy: skipped (master branch handled by CD job)'
+                    currentBuild.description = 'Skipped on CI for master branch'
+                    echo 'Skipping CI pipeline for master branch. CD job is responsible for validation and deployment.'
                 }
             }
         }

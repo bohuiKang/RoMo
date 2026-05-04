@@ -8,4 +8,5 @@ export type TermResponse = {
   content: string;
   version: string;
   isRequired: boolean;
+  createdAt: string;
 };

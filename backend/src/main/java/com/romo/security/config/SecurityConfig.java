@@ -48,6 +48,11 @@ public class SecurityConfig {
      * [비밀번호 암호화 빈 등록]
      */
     @Bean
+    public org.springframework.security.authentication.AuthenticationEventPublisher authenticationEventPublisher(org.springframework.context.ApplicationEventPublisher applicationEventPublisher) {
+        return new org.springframework.security.authentication.DefaultAuthenticationEventPublisher(applicationEventPublisher);
+    }
+
+    @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }

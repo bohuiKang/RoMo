@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { Suspense } from "react";
 import { legalDocuments, type LegalDocumentKind } from "@/lib/legalDocuments";
 
 type LegalDocumentPageProps = {
   kind: LegalDocumentKind;
 };
 
-export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
+function LegalDocumentContent({ kind }: LegalDocumentPageProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const legalDocument = legalDocuments[kind];
@@ -80,5 +81,13 @@ export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
         </section>
       </article>
     </main>
+  );
+}
+
+export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
+  return (
+    <Suspense>
+      <LegalDocumentContent kind={kind} />
+    </Suspense>
   );
 }

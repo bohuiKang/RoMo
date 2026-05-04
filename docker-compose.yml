@@ -44,6 +44,7 @@ services:
       args:
         NEXT_PUBLIC_API_URL: http://backend:8080
         NEXT_PUBLIC_GA_ID: ${NEXT_PUBLIC_GA_ID}
+        NEXT_PUBLIC_CLIENT_LOG_TRANSPORT: ${NEXT_PUBLIC_CLIENT_LOG_TRANSPORT}
     container_name: frontend
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
@@ -53,6 +54,7 @@ services:
       HOSTNAME: 0.0.0.0
       NEXT_PUBLIC_API_URL: http://backend:8080
       NEXT_PUBLIC_GA_ID: ${NEXT_PUBLIC_GA_ID}
+      NEXT_PUBLIC_CLIENT_LOG_TRANSPORT: ${NEXT_PUBLIC_CLIENT_LOG_TRANSPORT}
 
     healthcheck:
       test:

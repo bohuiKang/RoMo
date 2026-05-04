@@ -54,6 +54,7 @@ services:
       args:
         NEXT_PUBLIC_API_URL: http://nginx
         NEXT_PUBLIC_GA_ID: ${NEXT_PUBLIC_GA_ID}
+        NEXT_PUBLIC_CLIENT_LOG_TRANSPORT: "true"
     container_name: frontend
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
@@ -63,6 +64,7 @@ services:
       HOSTNAME: 0.0.0.0
       NEXT_PUBLIC_API_URL: http://nginx
       NEXT_PUBLIC_GA_ID: ${NEXT_PUBLIC_GA_ID}
+      NEXT_PUBLIC_CLIENT_LOG_TRANSPORT: "true"
 
     healthcheck:
       test:
@@ -97,7 +99,8 @@ services:
       MAIL_PORT: ${MAIL_PORT}
       MAIL_USERNAME: ${MAIL_USERNAME}
       MAIL_PASSWORD: ${MAIL_PASSWORD}
-      EMAIL_VERIFICATION_ENABLED: ${ROMO_AUTH_EMAIL_VERIFICATION_ENABLED}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      EMAIL_VERIFICATION_ENABLED: "true"
       FRONTEND_URL: https://zeromemo.site
       OAUTH2_REDIRECT_URI: https://zeromemo.site/oauth/callback
       KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID}
@@ -146,7 +149,8 @@ services:
       MAIL_PORT: ${MAIL_PORT}
       MAIL_USERNAME: ${MAIL_USERNAME}
       MAIL_PASSWORD: ${MAIL_PASSWORD}
-      EMAIL_VERIFICATION_ENABLED: ${ROMO_AUTH_EMAIL_VERIFICATION_ENABLED}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      EMAIL_VERIFICATION_ENABLED: "true"
       FRONTEND_URL: https://zeromemo.site
       OAUTH2_REDIRECT_URI: https://zeromemo.site/oauth/callback
       KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID}

@@ -1,6 +1,7 @@
 import { apiRequest } from "@/api/client";
 import type {
   AdminInquiryListItem,
+  AdminLoginLog,
   AdminPlan,
   AdminTerm,
   AdminTermPayload,
@@ -141,6 +142,16 @@ export function updateAdminTerm(id: number, payload: AdminTermPayload) {
 
 export function deleteAdminTerm(id: number) {
   return apiRequest<void>(`/api/admin/terms/${id}`, {
+    method: "DELETE",
+  });
+}
+
+export function getAdminLoginLogs() {
+  return apiRequest<AdminLoginLog[]>("/api/admin/login-logs");
+}
+
+export function deleteAllAdminLoginLogs() {
+  return apiRequest<void>("/api/admin/login-logs", {
     method: "DELETE",
   });
 }

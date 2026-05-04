@@ -90,3 +90,16 @@ export type AdminTermPayload = {
   isRequired: boolean;
   isActive: boolean;
 };
+
+export type AdminLoginLog = {
+  id: number;
+  userId: number | null;
+  email: string | null;
+  username: string | null;
+  loginType: string;
+  ipAddress: string;
+  userAgent: string;
+  success: boolean;
+  failReason: string | null;
+  createdAt: string;
+};

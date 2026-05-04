@@ -264,7 +264,8 @@ export function AccountSettingsView() {
           
           <div className="flex flex-col gap-3">
             <button 
-              onClick={() => alert("비밀번호 변경 페이지로 이동합니다.")}
+              // 계정 설정의 비밀번호 변경 항목을 전용 변경 페이지로 연결한다.
+              onClick={() => router.push("/me/settings/password")}
               className="flex w-full items-center justify-between rounded-2xl border border-[#f3f4f6] bg-white p-5 transition active:scale-[0.98] shadow-sm"
             >
               <div className="flex items-center gap-3 text-[#101828]">

@@ -74,16 +74,10 @@ class GeminiVisionOCRAdapter(OCRAdapter):
         response_mime_type="application/json",
         response_schema=_RESPONSE_SCHEMA,
     )
-    _MODEL_FLASH = "gemini-3-flash-preview"
-    _MODEL_PRO   = "gemini-3.1-pro-preview"
-    _FLASH_TIMEOUT_SEC = 10  # Flash가 이 시간 안에 응답하지 않으면 Pro로 재시도
+    _MODEL_PRO = "gemini-3.1-pro-preview"
 
     def __init__(self):
         genai.configure(api_key=settings.GEMINI_API_KEY)
-        self._flash_model = genai.GenerativeModel(
-            self._MODEL_FLASH,
-            generation_config=self._GENERATION_CONFIG,
-        )
         self._pro_model = genai.GenerativeModel(
             self._MODEL_PRO,
             generation_config=self._GENERATION_CONFIG,
@@ -92,19 +86,10 @@ class GeminiVisionOCRAdapter(OCRAdapter):
     async def process(self, image: bytes) -> OCRResult:
         img = PIL.Image.open(io.BytesIO(image))
 
-        # Flash 모델 우선 시도; 10초 초과 시 Pro 모델로 재시도
         t0 = time.time()
-        used_model = self._MODEL_FLASH
-        try:
-            response = await asyncio.wait_for(
-                asyncio.to_thread(self._flash_model.generate_content, [_PROMPT, img]),
-                timeout=self._FLASH_TIMEOUT_SEC,
-            )
-        except asyncio.TimeoutError:
-            used_model = self._MODEL_PRO
-            response = await asyncio.to_thread(
-                self._pro_model.generate_content, [_PROMPT, img]
-            )
+        response = await asyncio.to_thread(
+            self._pro_model.generate_content, [_PROMPT, img]
+        )
         elapsed_sec = round(time.time() - t0, 2)
 
         # Schema 모드: response.text가 바로 유효한 JSON → strip 처리만
@@ -145,7 +130,7 @@ class GeminiVisionOCRAdapter(OCRAdapter):
             business_number=data.get("business_number"),
             items=items,
             ocr_engine="GEMINI_VISION",
-            ocr_model=used_model,
+            ocr_model=self._MODEL_PRO,
             elapsed_sec=elapsed_sec,
             ocr_confidence=confidence,
             raw_text=raw_text,

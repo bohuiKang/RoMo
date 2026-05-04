@@ -56,6 +56,8 @@ RoMo는 서비스 제공을 위해 다음 개인정보를 수집할 수 있습�
 3. 영수증 OCR 처리, 지출 초안 생성, 정산 계산, 정산 결과 공유
 4. 알림 발송, 공지사항 제공, 문의 응대, 서비스 장애 대응
 5. 서비스 품질 개선, 통계 분석, 보안 및 운영 안정성 확보
+6. 서비스 품질 향상을 위한 인공지능 모델의 학습, 개발 및 개선
+(단, 가능한 경우 비식별화 또는 익명화된 정보를 활용)
 
 제3조 위치 정보와 영수증 이미지 처리
 회원이 위치 정보 제공 또는 영수증 사진 업로드를 선택한 경우, RoMo는 지출 장소 기록과 여정 타임라인 구성을 위해 위치 정보, 장소명, 영수증 이미지를 처리할 수 있습니다. OCR 결과는 자동 초안이며, 회원의 확인 및 수정 후 저장됩니다.
@@ -96,7 +98,7 @@ WHERE NOT EXISTS (SELECT 1 FROM terms WHERE title = '마케팅 정보 수신 동
 
 -- FAQ 초기 데이터
 -- 기존 카테고리 제약 조건 삭제 (신규 카테고리 추가 허용)
-ALTER TABLE faqs DROP CONSTRAINT IF EXISTS faqs_category_check;
+        ALTER TABLE faqs DROP CONSTRAINT IF EXISTS faqs_category_check;
 
 INSERT INTO faqs (category, question, answer, display_order, is_visible, created_at, updated_at)
 SELECT 'PLAN', '초대 링크가 만료되었다고 떠요.', '초대 링크는 보안을 위해 생성 후 일정 시간이 지나면 만료될 수 있습니다. 방장(플랜 생성자)에게 새로운 초대 링크를 요청하거나, 방장이 직접 멤버 관리 메뉴에서 멤버를 추가해달라고 요청해 주세요.', 1, true, NOW(), NOW()

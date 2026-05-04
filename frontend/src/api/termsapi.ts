@@ -2,7 +2,7 @@ import { apiRequest } from "@/api/client";
 import { TermAgreementRequest, TermResponse } from "@/types/term";
 
 export function getTerms() {
-  return apiRequest<TermResponse[]>("/api/terms");
+  return apiRequest<TermResponse[]>(`/api/terms?t=${Date.now()}`);
 }
 
 export function termAgreement(userId: number, request: TermAgreementRequest) {

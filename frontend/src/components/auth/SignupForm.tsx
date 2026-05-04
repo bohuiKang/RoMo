@@ -3,6 +3,7 @@
 import type { ChangeEvent, FormEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthPasswordInput } from "@/components/auth/AuthPasswordInput";
@@ -83,6 +84,7 @@ export function SignupForm() {
   const [errors, setErrors] = useState<SignupErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [formMessage, setFormMessage] = useState<string | null>(null);
+  const [agreedTermIds, setAgreedTermIds] = useState<number[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [isVerifyingEmail, setIsVerifyingEmail] = useState(false);
@@ -96,10 +98,15 @@ export function SignupForm() {
   const verificationCode = values.verificationCode.trim();
   const isEmailReady = email.length <= EMAIL_MAX_LENGTH && emailPattern.test(email);
   const isVerificationReady = verificationCode.length === VERIFICATION_CODE_LENGTH;
+  
   const requiredTermIds = useMemo(
     () => terms.filter((term) => term.isRequired).map((term) => term.id),
     [terms],
   );
+
+  const allTermIds = useMemo(() => terms.map((term) => term.id), [terms]);
+  const isAllAgreed = terms.length > 0 && agreedTermIds.length === terms.length;
+  const isRequiredAgreed = requiredTermIds.every((id) => agreedTermIds.includes(id));
 
   useEffect(() => {
     let ignore = false;
@@ -131,6 +138,20 @@ export function SignupForm() {
       ignore = true;
     };
   }, []);
+
+  const handleToggleAllTerms = () => {
+    if (isAllAgreed) {
+      setAgreedTermIds([]);
+    } else {
+      setAgreedTermIds(allTermIds);
+    }
+  };
+
+  const handleToggleTerm = (id: number) => {
+    setAgreedTermIds((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
+  };
 
   const updateValue =
     (field: keyof SignupValues) => (event: ChangeEvent<HTMLInputElement>) => {
@@ -251,6 +272,11 @@ export function SignupForm() {
       return;
     }
 
+    if (!isRequiredAgreed) {
+      setFormError("필수 약관에 모두 동의해주세요.");
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -258,7 +284,7 @@ export function SignupForm() {
         username: values.username.trim(),
         email,
         password: values.password,
-        termIds: requiredTermIds,
+        termIds: agreedTermIds,
       });
 
       trackEvent("sign_up", {
@@ -407,6 +433,48 @@ export function SignupForm() {
             maxLength={PASSWORD_MAX_LENGTH}
           />
         </AuthField>
+      </div>
+
+      <div className="flex flex-col gap-4 rounded-lg border border-border bg-[#f9fafb] p-4">
+        <div className="flex items-center gap-2 border-b border-border pb-3">
+          <input
+            type="checkbox"
+            id="all-terms"
+            checked={isAllAgreed}
+            onChange={handleToggleAllTerms}
+            className="size-5 rounded border-gray-300 text-primary focus:ring-primary"
+          />
+          <label htmlFor="all-terms" className="text-sm font-bold text-[#101828] cursor-pointer">
+            전체 동의하기
+          </label>
+        </div>
+        <div className="flex flex-col gap-3">
+          {terms.map((term) => (
+            <div key={term.id} className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id={`term-${term.id}`}
+                  checked={agreedTermIds.includes(term.id)}
+                  onChange={() => handleToggleTerm(term.id)}
+                  className="size-4 rounded border-gray-300 text-primary focus:ring-primary"
+                />
+                <label htmlFor={`term-${term.id}`} className="text-sm text-[#4a5565] cursor-pointer">
+                  {term.title} <span className={term.isRequired ? "text-primary" : "text-[#98a2b3]"}>
+                    {term.isRequired ? "(필수)" : "(선택)"}
+                  </span>
+                </label>
+              </div>
+              <Link
+                href={`/terms/${term.title.includes("개인정보") ? "privacy" : term.title.includes("서비스") ? "service" : "marketing"}`}
+                target="_blank"
+                className="text-xs text-[#98a2b3] underline"
+              >
+                보기
+              </Link>
+            </div>
+          ))}
+        </div>
       </div>
 
       {formMessage ? (

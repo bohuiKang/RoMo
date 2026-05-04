@@ -30,6 +30,7 @@ public class AuthController {
     private final EmailVerificationService emailVerificationService;
     private final JwtProvider jwtProvider;
     private final com.romo.common.ratelimit.RateLimitService rateLimitService;
+    private final com.romo.user.service.LoginLogService loginLogService;
 
     @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.trust-forwarded-header:false}")
     private boolean trustForwardedHeader;
@@ -190,6 +191,9 @@ public class AuthController {
         // 사용자가 입력한 정보로 로그인 처리
         AuthTokenResult signinResult = authService.login(request);
 
+        // 로그인 성공 로그 기록
+        saveLoginLog(signinResult.getUserId(), "LOCAL", true, null, httpRequest);
+
         // Refresh Token 쿠키 설정
         jwtProvider.setRefreshTokenCookie(response, signinResult.getRefreshToken());
 
@@ -344,9 +348,13 @@ public class AuthController {
     @PostMapping("/oauth/exchange")
     public ResponseEntity<ApiResponse<LoginResponse>> exchangeOAuthCode(
             @Valid @RequestBody OAuthExchangeRequest request,
+            HttpServletRequest httpRequest,
             HttpServletResponse response) {
 
         AuthTokenResult result = authService.exchangeOAuthCode(request.getCode());
+
+        // 로그인 성공 로그 기록
+        saveLoginLog(result.getUserId(), "SOCIAL", true, null, httpRequest);
 
         // 쿠키 설정
         jwtProvider.setRefreshTokenCookie(response, result.getRefreshToken());
@@ -364,5 +372,37 @@ public class AuthController {
                 .build();
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "로그인이 완료되었습니다.", loginResponse));
+    }
+
+    private void saveLoginLog(Long userId, String loginType, boolean success, String failReason, HttpServletRequest request) {
+        try {
+            com.romo.user.entity.LoginLog logEntry = com.romo.user.entity.LoginLog.builder()
+                    .userId(userId)
+                    .loginType(loginType)
+                    .ipAddress(getClientIp(request))
+                    .userAgent(request.getHeader("User-Agent"))
+                    .success(success)
+                    .failReason(failReason)
+                    .createdAt(java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Seoul")))
+                    .build();
+            loginLogService.saveLog(logEntry);
+        } catch (Exception e) {
+            // 로그 저장 실패가 로그인 성공 응답에 영향을 주지 않도록 예외 처리
+            System.err.println("Failed to save login log: " + e.getMessage());
+        }
+    }
+
+    private String getClientIp(HttpServletRequest request) {
+        String ip = request.getHeader("X-Forwarded-For");
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getHeader("Proxy-Client-IP");
+        }
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getHeader("WL-Proxy-Client-IP");
+        }
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getRemoteAddr();
+        }
+        return ip;
     }
 }

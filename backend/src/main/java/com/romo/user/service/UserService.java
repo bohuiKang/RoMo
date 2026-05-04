@@ -91,7 +91,7 @@ public class UserService {
      * [비밀번호 변경]
      */
     @Transactional
-    public void updatePassword(Long userId, String currentPassword, String newPassword) {
+    public User updatePassword(Long userId, String currentPassword, String newPassword) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("사용자 정보를 찾을 수 없습니다."));
         // 현재 비밀번호가 저장된 해시와 일치하지 않으면 400 응답으로 사용자에게 명확히 안내한다.
@@ -101,6 +101,8 @@ public class UserService {
         // 검증을 통과한 새 비밀번호는 반드시 암호화해서 저장한다.
         user.updatePassword(passwordEncoder.encode(newPassword));
         log.info("[유저 정보 수정] 비밀번호 변경 완료: {}", user.getId());
+        // 토큰 회전에 사용할 사용자 정보를 컨트롤러로 돌려준다.
+        return user;
     }
 
     /**

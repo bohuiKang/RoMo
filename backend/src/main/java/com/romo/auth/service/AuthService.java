@@ -155,6 +155,7 @@ public class AuthService {
             throw new com.romo.common.exception.CustomException(com.romo.common.exception.ErrorCode.INVALID_LOGIN_CREDENTIALS);
         }
 
+        // 현재 기기에서 계속 사용할 새 accessToken과 refreshToken을 발급한다.
         String accessToken = jwtProvider.createAccessToken(user.getEmail(), user.getRole().name());
         String refreshToken = jwtProvider.createRefreshToken(user.getEmail());
 
@@ -188,6 +189,35 @@ public class AuthService {
     /**
      * [토큰 갱신]
      */
+    /**
+     * [토큰 회전]
+     * 현재 기기는 로그인 상태를 유지하고, 기존 refreshToken은 다음 refresh 시점부터 실패하도록 교체한다.
+     */
+    public AuthTokenResult rotateTokens(User user) {
+        String accessToken = jwtProvider.createAccessToken(user.getEmail(), user.getRole().name());
+        String refreshToken = jwtProvider.createRefreshToken(user.getEmail());
+
+        // 사용자별 refreshToken을 새 값으로 덮어써 기존 기기의 refresh를 무효화한다.
+        redisTemplate.opsForValue().set(
+                RT_PREFIX + user.getEmail(),
+                refreshToken,
+                refreshExpiration,
+                TimeUnit.MILLISECONDS
+        );
+
+        // 컨트롤러에서 새 토큰을 쿠키로 설정할 수 있도록 발급 결과를 반환한다.
+        return AuthTokenResult.builder()
+                .accessToken(accessToken)
+                .refreshToken(refreshToken)
+                .username(user.getUsername())
+                .email(user.getEmail())
+                .role(user.getRole().name())
+                .expiresIn(jwtProvider.getAccessExpiration())
+                .needsOnboarding(!user.isOnboarded())
+                .userId(user.getId())
+                .build();
+    }
+
     public AuthTokenResult refresh(String refreshToken) {
         if(!jwtProvider.validateToken(refreshToken)) {
             throw new IllegalArgumentException("유효하지 않은 Refresh Token입니다.");

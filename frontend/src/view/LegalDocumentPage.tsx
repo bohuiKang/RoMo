@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { legalDocuments, type LegalDocumentKind } from "@/lib/legalDocuments";
 
@@ -11,10 +11,17 @@ type LegalDocumentPageProps = {
 
 export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const legalDocument = legalDocuments[kind];
   const handleBack = () => {
-    // 앱 내부에서 진입한 경우에는 이전 페이지로 이동하고,
-    // 직접 진입/외부 진입처럼 히스토리가 애매한 경우에는 회원가입으로 보냅니다.
+    // from 파라미터가 있으면 해당 경로로 복귀합니다 (SPA 내부 진입 대응).
+    // 없으면 referrer 기반으로 판단하고, 불명확한 경우 회원가입으로 보냅니다.
+    const from = searchParams.get("from");
+    if (from) {
+      router.push(from);
+      return;
+    }
+
     if (typeof window === "undefined") {
       router.push("/signup");
       return;

@@ -45,14 +45,14 @@ export function SignupView() {
           <p className="px-[18px] text-center text-sm leading-[22.75px] text-[#6a7282]">
             가입 시{" "}
             <Link
-              href="https://zeromemo.site/terms/service"
+              href="/terms/service"
               className="text-primary"
             >
               서비스 약관
             </Link>
             과{" "}
             <Link
-              href="https://zeromemo.site/terms/privacy"
+              href="/terms/privacy"
               className="text-primary"
             >
               개인정보 처리방침

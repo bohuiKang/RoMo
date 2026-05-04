@@ -34,4 +34,15 @@ public class Term {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    /**
+     * [약관 정보 업데이트]
+     */
+    public void update(String title, String content, String version, Boolean isRequired, Boolean isActive) {
+        this.title = title;
+        this.content = content;
+        this.version = version;
+        this.isRequired = isRequired;
+        this.isActive = isActive;
+    }
 }

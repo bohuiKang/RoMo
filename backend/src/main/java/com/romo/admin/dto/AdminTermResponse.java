@@ -6,6 +6,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
+
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Schema(description = "관리자 약관 응답 DTO")
@@ -29,13 +31,17 @@ public class AdminTermResponse {
     @Schema(description = "활성화 여부", example = "true")
     private Boolean isActive;
 
+    @Schema(description = "생성일", example = "2024-05-04T00:00:00")
+    private LocalDateTime createdAt;
+
     @Builder
-    public AdminTermResponse(Long id, String title, String content, String version, Boolean isRequired, Boolean isActive) {
+    public AdminTermResponse(Long id, String title, String content, String version, Boolean isRequired, Boolean isActive, LocalDateTime createdAt) {
         this.id = id;
         this.title = title;
         this.content = content;
         this.version = version;
         this.isRequired = isRequired;
         this.isActive = isActive;
+        this.createdAt = createdAt;
     }
 }

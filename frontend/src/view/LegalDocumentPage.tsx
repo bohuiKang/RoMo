@@ -1,9 +1,12 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { legalDocuments, type LegalDocumentKind } from "@/lib/legalDocuments";
+import { getTerms } from "@/api/termsapi";
+import type { TermResponse } from "@/types/term";
 
 type LegalDocumentPageProps = {
   kind: LegalDocumentKind;
@@ -11,10 +14,54 @@ type LegalDocumentPageProps = {
 
 export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
   const router = useRouter();
-  const legalDocument = legalDocuments[kind];
+  const [term, setTerm] = useState<{
+    title: string;
+    content: string;
+    version: string;
+    updatedAt: string;
+  } | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    async function fetchTerm() {
+      try {
+        // 캐시 방지를 위해 타임스탬프 추가
+        const terms = await getTerms();
+        console.log("[LegalDocument] Fetched terms from API:", terms);
+        
+        // kind에 맞는 약관 찾기 (title 기준으로 매칭)
+        let targetTitle = "";
+        if (kind === "privacy") targetTitle = "개인정보";
+        else if (kind === "terms") targetTitle = "서비스 이용약관";
+        else if (kind === "marketing") targetTitle = "마케팅";
+
+        const matchedTerm = terms.find((t: TermResponse) => t.title.includes(targetTitle));
+        console.log(`[LegalDocument] Matching for ${kind} (target: ${targetTitle}):`, matchedTerm);
+
+        if (matchedTerm) {
+          setTerm({
+            title: matchedTerm.title,
+            content: matchedTerm.content,
+            version: matchedTerm.version,
+            updatedAt: matchedTerm.createdAt.split("T")[0], // YYYY-MM-DD 형식으로 자름
+          });
+        } else {
+          // 서버 응답은 성공했으나 매칭되는 약관이 없음 (비활성화 상태 등)
+          setTerm(null);
+        }
+      } catch (error) {
+        console.error("Failed to fetch terms from API, falling back to local data:", error);
+        // 네트워크 에러 등 API 호출 자체가 실패했을 때만 보험으로 로컬 데이터 사용
+        setTerm(legalDocuments[kind]);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    fetchTerm();
+  }, [kind]);
+
   const handleBack = () => {
-    // 앱 내부에서 진입한 경우에는 이전 페이지로 이동하고,
-    // 직접 진입/외부 진입처럼 히스토리가 애매한 경우에는 회원가입으로 보냅니다.
     if (typeof window === "undefined") {
       router.push("/signup");
       return;
@@ -32,6 +79,21 @@ export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
     router.push("/signup");
   };
 
+  if (isLoading) {
+    return (
+      <div className="flex h-dvh items-center justify-center bg-[#f9fafb]">
+        <Loader2 className="size-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  // 데이터 결정 로직
+  const displayData = term || {
+    ...legalDocuments[kind],
+    content: "현재 게시된 약관이 없습니다.",
+    isNotPublished: true // 게시되지 않았음을 알리는 플래그 (필요시 사용)
+  };
+
   return (
     <main className="min-h-dvh bg-[#f9fafb] px-5 py-8 text-[#101828]">
       <article className="mx-auto flex w-full max-w-3xl flex-col gap-6">
@@ -46,30 +108,50 @@ export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
           </button>
           <div className="flex flex-col gap-2">
             <h1 className="text-3xl font-black leading-tight">
-              {legalDocument.title}
+              {displayData.title}
             </h1>
             <p className="text-sm leading-5 text-[#6a7282]">
-              버전 {legalDocument.version} · 시행일 {legalDocument.updatedAt}
+              버전 {displayData.version} · 시행일 {displayData.updatedAt}
             </p>
           </div>
           <nav className="flex flex-wrap gap-2 text-sm font-bold">
             <Link
-              href="https://zeromemo.site/terms/service"
-              className="rounded-full border border-[#d1d5dc] bg-white px-4 py-2 text-[#101828]"
+              href="/terms/service"
+              className={`rounded-full border px-4 py-2 ${
+                kind === "terms"
+                  ? "border-primary bg-primary text-white"
+                  : "border-[#d1d5dc] bg-white text-[#101828]"
+              }`}
             >
               서비스 이용약관
             </Link>
             <Link
-              href="https://zeromemo.site/terms/privacy"
-              className="rounded-full border border-[#d1d5dc] bg-white px-4 py-2 text-[#101828]"
+              href="/terms/privacy"
+              className={`rounded-full border px-4 py-2 ${
+                kind === "privacy"
+                  ? "border-primary bg-primary text-white"
+                  : "border-[#d1d5dc] bg-white text-[#101828]"
+              }`}
             >
               개인정보 처리방침
+            </Link>
+            <Link
+              href="/terms/marketing"
+              className={`rounded-full border px-4 py-2 ${
+                kind === "marketing"
+                  ? "border-primary bg-primary text-white"
+                  : "border-[#d1d5dc] bg-white text-[#101828]"
+              }`}
+            >
+              마케팅 정보 수신 동의
             </Link>
           </nav>
         </header>
 
-        <section className="whitespace-pre-wrap rounded-lg border border-[#e5e7eb] bg-white p-6 text-[15px] leading-7 text-[#364153] shadow-sm">
-          {legalDocument.content}
+        <section className={`whitespace-pre-wrap rounded-lg border border-[#e5e7eb] bg-white p-6 text-[15px] leading-7 shadow-sm ${
+          !term ? "text-center py-20 text-[#98a2b3]" : "text-[#364153]"
+        }`}>
+          {displayData.content}
         </section>
       </article>
     </main>

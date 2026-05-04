@@ -66,17 +66,15 @@ public class TermService {
         Term term = termRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 약관입니다. ID: " + id));
 
-        Term updatedTerm = Term.builder()
-                .id(term.getId())
-                .title(request.getTitle())
-                .content(request.getContent())
-                .version(request.getVersion())
-                .isRequired(request.getIsRequired())
-                .isActive(request.getIsActive())
-                .createdAt(term.getCreatedAt())
-                .build();
+        term.update(
+                request.getTitle(),
+                request.getContent(),
+                request.getVersion(),
+                request.getIsRequired(),
+                request.getIsActive()
+        );
 
-        return toAdminResponse(termRepository.save(updatedTerm));
+        return toAdminResponse(term);
     }
 
     @Transactional
@@ -105,6 +103,7 @@ public class TermService {
                 .content(term.getContent())
                 .version(term.getVersion())
                 .isRequired(term.getIsRequired())
+                .createdAt(term.getCreatedAt())
                 .build();
     }
 
@@ -116,6 +115,7 @@ public class TermService {
                 .version(term.getVersion())
                 .isRequired(term.getIsRequired())
                 .isActive(term.getIsActive())
+                .createdAt(term.getCreatedAt())
                 .build();
     }
 }

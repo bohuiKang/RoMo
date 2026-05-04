@@ -1,6 +1,7 @@
 package com.romo.user.controller;
 
 import com.romo.common.util.SecurityUtil;
+import com.romo.auth.dto.AuthTokenResult;
 import com.romo.security.jwt.JwtAuthenticationFilter;
 import com.romo.security.jwt.JwtProvider;
 import com.romo.user.entity.User;
@@ -23,6 +24,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -98,6 +100,40 @@ class UserControllerTest {
         // when & then
         mockMvc.perform(get("/api/users/me"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("비밀번호 변경 API - 성공 시 새 accessToken/refreshToken 쿠키를 설정한다")
+    void updatePassword_RotatesTokens() throws Exception {
+        // 비밀번호 변경 성공 후 현재 기기에 새 토큰 쿠키가 내려가는지 검증한다.
+        String token = "valid-token";
+        Cookie cookie = new Cookie("accessToken", token);
+        User user = User.builder()
+                .email("test@test.com")
+                .username("testuser")
+                .build();
+        AuthTokenResult tokenResult = AuthTokenResult.builder()
+                .accessToken("new-access-token")
+                .refreshToken("new-refresh-token")
+                .build();
+
+        when(jwtProvider.validateToken(token)).thenReturn(true);
+        when(jwtProvider.getEmail(token)).thenReturn("test@test.com");
+        when(jwtProvider.getRole(token)).thenReturn("ROLE_USER");
+        when(securityUtil.getCurrentUserId(any())).thenReturn(1L);
+        when(userService.updatePassword(1L, "oldPassword123!", "newPassword123!"))
+                .thenReturn(user);
+        when(authService.rotateTokens(user)).thenReturn(tokenResult);
+
+        mockMvc.perform(patch("/api/users/password")
+                .cookie(cookie)
+                .contentType("application/json")
+                .content("{\"currentPassword\":\"oldPassword123!\",\"newPassword\":\"newPassword123!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(200));
+
+        verify(jwtProvider).setRefreshTokenCookie(any(), eq("new-refresh-token"));
+        verify(jwtProvider).setAccessTokenCookie(any(), eq("new-access-token"));
     }
 
     @Test

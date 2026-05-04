@@ -17,8 +17,10 @@ import com.romo.common.util.SecurityUtil;
 import com.romo.user.dto.UserUpdateRequest;
 import com.romo.user.dto.UserUpdateProfileImageRequest;
 import com.romo.user.dto.PasswordChangeRequest;
+import com.romo.auth.dto.AuthTokenResult;
 
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import com.romo.auth.service.AuthService;
 import com.romo.security.jwt.JwtProvider;
 
@@ -137,13 +139,20 @@ public class UserController {
     @PatchMapping("/password")
     public ResponseEntity<ApiResponse<Void>> updatePassword(
             Authentication authentication
-          , @RequestBody PasswordChangeRequest request) {
+          // DTO의 비밀번호 길이/패턴 검증이 서버에서도 실행되도록 @Valid를 붙인다.
+          , @Valid @RequestBody PasswordChangeRequest request
+          , HttpServletResponse response) {
 
         // 현재 유저 ID 조회
         Long userId = securityUtil.getCurrentUserId(authentication);
 
         // 비밀번호 변경
-        userService.updatePassword(userId, request.getCurrentPassword(), request.getNewPassword());
+        // 비밀번호 변경 성공 시 새 토큰을 내려줘 현재 기기는 로그인 상태를 유지한다.
+        User user = userService.updatePassword(userId, request.getCurrentPassword(), request.getNewPassword());
+        // Redis refreshToken을 교체하고 새 accessToken/refreshToken을 발급한다.
+        AuthTokenResult tokenResult = authService.rotateTokens(user);
+        jwtProvider.setRefreshTokenCookie(response, tokenResult.getRefreshToken());
+        jwtProvider.setAccessTokenCookie(response, tokenResult.getAccessToken());
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "변경 완료"));
     }

@@ -281,14 +281,14 @@ export function AccountSettingsView() {
               </div>
               <div className="flex flex-col divide-y divide-[#f9fafb]">
                 <button 
-                  onClick={() => router.push("/terms/service")}
+                  onClick={() => router.push("/terms/service?from=/me/settings")}
                   className="flex items-center justify-between py-3 text-[15px] text-[#364153] hover:text-[#101828]"
                 >
                   서비스 이용약관
                   <ChevronLeft className="size-4 text-[#99a1af] rotate-180" />
                 </button>
                 <button 
-                  onClick={() => router.push("/terms/privacy")}
+                  onClick={() => router.push("/terms/privacy?from=/me/settings")}
                   className="flex items-center justify-between py-3 text-[15px] text-[#364153] hover:text-[#101828]"
                 >
                   개인정보 처리방침

@@ -2,8 +2,9 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Loader2 } from "lucide-react";
+import { Suspense } from "react";
 import { legalDocuments, type LegalDocumentKind } from "@/lib/legalDocuments";
 import { getTerms } from "@/api/termsapi";
 import type { TermResponse } from "@/types/term";
@@ -12,8 +13,9 @@ type LegalDocumentPageProps = {
   kind: LegalDocumentKind;
 };
 
-export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
+function LegalDocumentContent({ kind }: LegalDocumentPageProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [term, setTerm] = useState<{
     title: string;
     content: string;
@@ -25,11 +27,9 @@ export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
   useEffect(() => {
     async function fetchTerm() {
       try {
-        // 캐시 방지를 위해 타임스탬프 추가
         const terms = await getTerms();
         console.log("[LegalDocument] Fetched terms from API:", terms);
-        
-        // kind에 맞는 약관 찾기 (title 기준으로 매칭)
+
         let targetTitle = "";
         if (kind === "privacy") targetTitle = "개인정보";
         else if (kind === "terms") targetTitle = "서비스 이용약관";
@@ -43,15 +43,13 @@ export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
             title: matchedTerm.title,
             content: matchedTerm.content,
             version: matchedTerm.version,
-            updatedAt: matchedTerm.createdAt.split("T")[0], // YYYY-MM-DD 형식으로 자름
+            updatedAt: matchedTerm.createdAt.split("T")[0],
           });
         } else {
-          // 서버 응답은 성공했으나 매칭되는 약관이 없음 (비활성화 상태 등)
           setTerm(null);
         }
       } catch (error) {
         console.error("Failed to fetch terms from API, falling back to local data:", error);
-        // 네트워크 에러 등 API 호출 자체가 실패했을 때만 보험으로 로컬 데이터 사용
         setTerm(legalDocuments[kind]);
       } finally {
         setIsLoading(false);
@@ -62,6 +60,12 @@ export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
   }, [kind]);
 
   const handleBack = () => {
+    const from = searchParams.get("from");
+    if (from) {
+      router.push(from);
+      return;
+    }
+
     if (typeof window === "undefined") {
       router.push("/signup");
       return;
@@ -117,43 +121,47 @@ export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
           <nav className="flex flex-wrap gap-2 text-sm font-bold">
             <Link
               href="/terms/service"
-              className={`rounded-full border px-4 py-2 ${
-                kind === "terms"
+              className={`rounded-full border px-4 py-2 ${kind === "terms"
                   ? "border-primary bg-primary text-white"
                   : "border-[#d1d5dc] bg-white text-[#101828]"
-              }`}
+                }`}
             >
               서비스 이용약관
             </Link>
             <Link
               href="/terms/privacy"
-              className={`rounded-full border px-4 py-2 ${
-                kind === "privacy"
+              className={`rounded-full border px-4 py-2 ${kind === "privacy"
                   ? "border-primary bg-primary text-white"
                   : "border-[#d1d5dc] bg-white text-[#101828]"
-              }`}
+                }`}
             >
               개인정보 처리방침
             </Link>
             <Link
               href="/terms/marketing"
-              className={`rounded-full border px-4 py-2 ${
-                kind === "marketing"
+              className={`rounded-full border px-4 py-2 ${kind === "marketing"
                   ? "border-primary bg-primary text-white"
                   : "border-[#d1d5dc] bg-white text-[#101828]"
-              }`}
+                }`}
             >
               마케팅 정보 수신 동의
             </Link>
           </nav>
         </header>
 
-        <section className={`whitespace-pre-wrap rounded-lg border border-[#e5e7eb] bg-white p-6 text-[15px] leading-7 shadow-sm ${
-          !term ? "text-center py-20 text-[#98a2b3]" : "text-[#364153]"
-        }`}>
+        <section className={`whitespace-pre-wrap rounded-lg border border-[#e5e7eb] bg-white p-6 text-[15px] leading-7 shadow-sm ${!term ? "text-center py-20 text-[#98a2b3]" : "text-[#364153]"
+          }`}>
           {displayData.content}
         </section>
       </article>
     </main>
+  );
+}
+
+export function LegalDocumentPage({ kind }: LegalDocumentPageProps) {
+  return (
+    <Suspense>
+      <LegalDocumentContent kind={kind} />
+    </Suspense>
   );
 }

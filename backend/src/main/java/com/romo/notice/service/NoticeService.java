@@ -82,7 +82,7 @@ public class NoticeService {
     @Transactional
     public void deleteNotice(Long id) {
         Notice notice = noticeRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("해당 공지사항이 존재하지 않습니다. id=" + id));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 공지사항이 존재하지 않습니다. id=" + id));
 
         // S3에 업로드된 이미지들도 삭제
         noticeImageService.deleteImagesFromHtml(notice.getContent());

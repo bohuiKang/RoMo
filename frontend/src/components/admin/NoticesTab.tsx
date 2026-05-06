@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getNotices, deleteNotice, updateNotice } from "@/api/notice";
+import { getNotices, deleteNotice, toggleFloating } from "@/api/notice";
 import type { Notice } from "@/types/notice";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -59,11 +59,7 @@ export function NoticesTab({ setError, setNotice }: NoticesTabProps) {
   const handleToggleFloating = async (notice: Notice) => {
     setIsBusy(true);
     try {
-      await updateNotice(notice.id, {
-        title: notice.title,
-        content: "", // 백엔드 스펙에 따라 내용이 필수일 수 있으나, 여기서는 상태만 변경 시도
-        isFloating: !notice.isFloating
-      });
+      await toggleFloating(notice.id);
       setNotice(notice.isFloating ? "고정이 해제되었습니다." : "상단 고정으로 설정되었습니다.");
       await fetchNotices();
     } catch (error) {
@@ -142,7 +138,8 @@ export function NoticesTab({ setError, setNotice }: NoticesTabProps) {
                   <div className="flex gap-1">
                     <button
                       type="button"
-                      className="p-2 text-[#98a2b3] hover:text-primary transition-colors"
+                      disabled={isBusy}
+                      className="p-2 text-[#98a2b3] hover:text-primary transition-colors disabled:opacity-30"
                       onClick={() => router.push(`/notices/${notice.id}`)}
                       title="보기"
                     >
@@ -150,7 +147,8 @@ export function NoticesTab({ setError, setNotice }: NoticesTabProps) {
                     </button>
                     <button
                       type="button"
-                      className="p-2 text-[#98a2b3] hover:text-primary transition-colors"
+                      disabled={isBusy}
+                      className="p-2 text-[#98a2b3] hover:text-primary transition-colors disabled:opacity-30"
                       onClick={() => router.push(`/notices/${notice.id}/edit`)}
                       title="수정"
                     >
@@ -158,7 +156,8 @@ export function NoticesTab({ setError, setNotice }: NoticesTabProps) {
                     </button>
                     <button
                       type="button"
-                      className="p-2 text-[#98a2b3] hover:text-red-500 transition-colors"
+                      disabled={isBusy}
+                      className="p-2 text-[#98a2b3] hover:text-red-500 transition-colors disabled:opacity-30"
                       onClick={() => handleDelete(notice.id)}
                       title="삭제"
                     >

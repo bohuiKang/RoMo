@@ -96,7 +96,7 @@ public class NoticeController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Void>> deleteNotice(@PathVariable Long id) {
         noticeService.deleteNotice(id);
-        return ResponseEntity.ok(ApiResponse.success(204, "공지사항 삭제 성공", null));
+        return ResponseEntity.ok(ApiResponse.success(200, "공지사항 삭제 성공", null));
     }
 
     /**

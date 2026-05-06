@@ -106,12 +106,25 @@ public class NoticeImageService {
     }
 
     private boolean isOurS3Url(String url) {
-        return StringUtils.hasText(url) && url.contains(bucket) && url.contains(".amazonaws.com");
+        if (!StringUtils.hasText(url) || !StringUtils.hasText(bucket)) return false;
+        
+        // 1. 가상 호스트 스타일 (bucket.s3.region.amazonaws.com/...)
+        if (url.contains(bucket + ".s3")) return true;
+        
+        // 2. 경로 스타일 (s3.region.amazonaws.com/bucket/...)
+        if (url.contains(".amazonaws.com/" + bucket)) return true;
+
+        // 3. 커스텀 도메인 사용 시 (S3 도메인이 아니더라도 버킷명이나 특정 패턴이 포함될 수 있음)
+        // 여기서는 프로젝트 설정에 따라 추가적인 로직이 필요할 수 있습니다.
+        
+        return false;
     }
 
     private void deleteImageByUrl(String url) {
         try {
             String key = extractKey(url);
+            if (!StringUtils.hasText(key)) return;
+
             DeleteObjectRequest deleteRequest = DeleteObjectRequest.builder()
                     .bucket(bucket)
                     .key(key)
@@ -126,14 +139,20 @@ public class NoticeImageService {
     private String extractKey(String url) {
         try {
             URI uri = URI.create(url);
-            // URL 파라미터(Presigned URL의 경우) 제거
-            String path = uri.getPath(); 
+            String path = uri.getPath();
             if (path.startsWith("/")) {
                 path = path.substring(1);
             }
+
+            // 경로 스타일인 경우 (s3.../bucket/key) 버킷명을 제거
+            if (path.startsWith(bucket + "/")) {
+                path = path.substring(bucket.length() + 1);
+            }
+
             return java.net.URLDecoder.decode(path, StandardCharsets.UTF_8);
         } catch (Exception e) {
-            return url;
+            log.warn("[S3 Key 추출 실패] url={}", url);
+            return null;
         }
     }
 

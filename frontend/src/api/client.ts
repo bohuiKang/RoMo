@@ -97,6 +97,7 @@ export async function apiRequest<T>(
   }
 
   const response = await fetch(path, {
+    cache: "no-store",
     ...rest,
     credentials: "include",
     headers: requestHeaders,

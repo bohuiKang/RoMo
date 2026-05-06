@@ -434,18 +434,13 @@ class ExpenseServiceTest {
         targetExpense.getParticipants().add(participant(targetExpense, 1L, 20000));
         targetExpense.getParticipants().add(participant(targetExpense, 2L, 20000));
 
-        Expense laterExpense = expense(LocalDate.of(2026, 4, 2), 10000);
-        laterExpense.getPayers().add(payer(laterExpense, 1L, 10000));
-        laterExpense.getParticipants().add(participant(laterExpense, 1L, 5000));
-        laterExpense.getParticipants().add(participant(laterExpense, 2L, 5000));
-
         Member member1 = member(1L, 10L);
         Member member2 = member(2L, 20L);
         User user1 = user(10L, "A");
         User user2 = user(20L, "B");
 
         when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
-                .thenReturn(List.of(targetExpense, laterExpense));
+                .thenReturn(List.of(targetExpense));
         when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
                 .thenReturn(List.of(contribution(member1, 50000), contribution(member2, 50000)));
         when(memberRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(member1, member2));

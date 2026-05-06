@@ -5,6 +5,7 @@ import type {
   ExpenseUpdateRequest,
   OcrScanResponse,
   ReceiptUploadResponse,
+  SettlementHistoryResponse,
 } from "@/types/expense";
 
 export interface ExpenseSettlementDateSummary {
@@ -97,6 +98,11 @@ export const expenseApi = {
       method: "PATCH",
       body: { expenseDates, settlementType }
     });
+  },
+
+  // 5. 정산 이력 조회
+  getSettlementHistories: async (planId: number) => {
+    return apiRequest<SettlementHistoryResponse[]>(`/api/expense/plan/${planId}/settlement/history`);
   }
 };
 

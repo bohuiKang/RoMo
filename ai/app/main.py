@@ -47,4 +47,4 @@ async def metrics():
 
 
 app.include_router(ocr_router)
-# app.include_router(stt_router)  # Phase 2에서 활성화
+app.include_router(stt_router)

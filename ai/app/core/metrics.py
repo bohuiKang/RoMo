@@ -93,9 +93,12 @@ def start_metrics_server(port: int, source: str) -> bool:
     return started
 
 
+# 수정
 def normalize_path(path: str) -> str:
     if path.startswith("/ocr/status/"):
         return "/ocr/status/{job_id}"
+    if path.startswith("/stt/status/"):
+        return "/stt/status/{job_id}"
     return path
 
 
@@ -164,10 +167,10 @@ async def metrics_response() -> Response:
     await refresh_runtime_metrics()
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
+# 안 쓰이는 것 같아서 일단 주석처리 해놓았습니다
+# class RequestTimer:
+#     def __init__(self) -> None:
+#         self.started_at = time.monotonic()
 
-class RequestTimer:
-    def __init__(self) -> None:
-        self.started_at = time.monotonic()
-
-    def elapsed_seconds(self) -> float:
-        return time.monotonic() - self.started_at
+#     def elapsed_seconds(self) -> float:
+#         return time.monotonic() - self.started_at

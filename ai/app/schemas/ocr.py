@@ -8,16 +8,21 @@ class OCRItem(BaseModel):
     price: int
     quantity: int
     discount: Optional[int] = None
+    # 번역된 품목명
+    name_translated: Optional[str] = None
 
 
 class OCRResult(BaseModel):
     merchant_name: str
+    # 번역된 상점명
+    merchant_name_translated: Optional[str] = None
     total_amount: int
     total_discount: Optional[int] = None
     currency: Optional[str] = None
     date: Optional[Date] = None
     time: Optional[str] = None
     category: Optional[str] = None
+    country: Optional[str] = None
     business_number: Optional[str] = None
     items: list[OCRItem] = Field(default_factory=list)
     ocr_engine: Literal["GEMINI_VISION", "CUSTOM_VLM"]

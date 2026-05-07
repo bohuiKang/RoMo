@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { AuthContext } from "@/stores/auth.store";
 import { getMe } from "@/api/authapi";
 import type { UserProfile } from "@/types/auth";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -40,6 +42,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ignore = true;
     };
   }, []); // 앱 최초 마운트 시 1회만 /me를 확인하고, 이후 401/refresh 처리는 apiRequest가 담당합니다.
+
+  useEffect(() => {
+    function handleAuthExpired() {
+      // refresh 실패는 서버가 세션 만료를 확정한 상태라 클라이언트 사용자 정보도 즉시 비웁니다.
+      setUser(null);
+      setIsLoading(false);
+
+      const currentPath = window.location.pathname + window.location.search;
+      if (!window.location.pathname.startsWith("/login")) {
+        // 로그인 후 원래 작업 위치로 돌아올 수 있도록 현재 경로를 next 파라미터로 보존합니다.
+        router.replace(`/login?next=${encodeURIComponent(currentPath)}`);
+      }
+    }
+
+    window.addEventListener("auth:expired", handleAuthExpired);
+    return () => window.removeEventListener("auth:expired", handleAuthExpired);
+  }, [router]);
 
   return (
     <AuthContext.Provider value={{ user, isLoading, setUser }}>

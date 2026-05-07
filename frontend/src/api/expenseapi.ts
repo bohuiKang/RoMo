@@ -1,4 +1,4 @@
-import { apiRequest } from "./client";
+import { apiRequest, ensureAuthenticated } from "./client";
 import type {
   ExpenseCreateRequest,
   ExpenseResponse,
@@ -142,9 +142,12 @@ export function deleteExpense(expenseId: number): Promise<void> {
  * 영수증 이미지를 임시 업로드합니다.
  * multipart/form-data는 apiRequest 내부에서 FormData 전송으로 처리됩니다.
  */
-export function uploadTempReceipt(
+export async function uploadTempReceipt(
   file: File,
 ): Promise<ReceiptUploadResponse> {
+  // refresh 세션이 만료된 사용자는 실제 파일 업로드 요청을 보내기 전에 로그인 화면으로 보냅니다.
+  await ensureAuthenticated();
+
   const formData = new FormData();
   formData.append("file", file);
 
@@ -157,9 +160,12 @@ export function uploadTempReceipt(
 /**
  * 업로드된 영수증 키를 기준으로 OCR 스캔을 요청합니다.
  */
-export function requestReceiptOcrScan(
+export async function requestReceiptOcrScan(
   receiptKey: string,
 ): Promise<OcrScanResponse> {
+  // 업로드 후 OCR 큐 적재 시점에도 세션을 다시 확인해 만료 세션의 비용성 작업을 막습니다.
+  await ensureAuthenticated();
+
   return apiRequest<OcrScanResponse>(
     `/api/v1/ocr/scan?s3Key=${encodeURIComponent(receiptKey)}`,
     {

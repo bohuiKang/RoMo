@@ -1,6 +1,7 @@
 package com.romo.expense;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.romo.auth.service.AuthSessionValidator;
 import com.romo.common.util.SecurityUtil;
 import com.romo.expense.controller.ExpenseController;
 import com.romo.expense.service.ExpenseService;
@@ -39,6 +40,9 @@ class ExpenseSettlementValidationTest {
 
     @MockBean
     private com.romo.common.ratelimit.RateLimitService rateLimitService;
+
+    @MockBean
+    private AuthSessionValidator authSessionValidator;
 
     @Test
     @WithMockUser

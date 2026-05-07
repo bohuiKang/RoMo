@@ -132,6 +132,11 @@ export function MyPageView() {
       icon: "inquiry",
     },
     {
+      label: "공지사항",
+      href: "/notices",
+      icon: "notification",
+    },
+    {
       label: "문의하기",
       href: "/me/inquiries",
       icon: "inquiry",

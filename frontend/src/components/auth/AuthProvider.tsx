@@ -27,7 +27,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         // 로그인 여부는 /api/users/me 최종 성공 여부로만 판단합니다.
         // refresh 책임은 apiRequest 내부(401 처리)에서 통합 수행됩니다.
-        const me = await getMe();
+        // 공개 첫 화면에서는 refresh 토큰이 없거나 만료되어도 로그인 페이지로 보내지 않고 intro를 유지한다.
+        const me = await getMe({ suppressAuthExpiredEvent: true });
         if (!ignore) {
           setUser(me);
         }

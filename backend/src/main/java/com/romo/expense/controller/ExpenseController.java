@@ -74,9 +74,13 @@ public class ExpenseController {
     @PostMapping
     public ResponseEntity<ApiResponse<ExpenseResponse>> createExpense(
             Authentication authentication,
-            @Valid @RequestBody ExpenseCreateRequest request) {
+            @Valid @RequestBody ExpenseCreateRequest request,
+            jakarta.servlet.http.HttpServletRequest httpRequest,
+            jakarta.servlet.http.HttpServletResponse httpResponse) {
 
         Long userId = securityUtil.getCurrentUserId(authentication);
+        // 기록 추가는 새 지출 데이터가 저장되는 작업이므로 refresh 세션이 만료된 상태에서는 생성하지 않는다.
+        authSessionValidator.requireActiveRefreshSession(httpRequest, httpResponse);
         ExpenseResponse response = expenseService.createExpense(request, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.CREATED.value(), "생성 완료", response));
@@ -151,6 +155,7 @@ public class ExpenseController {
             @PathVariable Long planId,
             @RequestParam(required = false) String inviteToken) {
 
+        // 정산 미리보기는 송금 방향/금액을 계산하므로 inviteToken 경로라도 만료 세션에서는 열람하지 않는다.
         if (inviteToken != null && !inviteToken.isBlank()) {
             List<ExpenseResponse> responses = expenseService.getExpensesByPlan(planId, inviteToken);
             return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "조회 완료", responses));
@@ -252,14 +257,19 @@ public class ExpenseController {
             Authentication authentication,
             @PathVariable Long planId,
             @Valid @RequestBody ExpenseSettlementRequest request,
-            @RequestParam(required = false) String inviteToken) {
+            @RequestParam(required = false) String inviteToken,
+            jakarta.servlet.http.HttpServletRequest httpRequest,
+            jakarta.servlet.http.HttpServletResponse httpResponse) {
 
+        // 정산 미리보기는 송금 방향/금액을 계산하므로 inviteToken 경로라도 만료 세션에서는 열람하지 않는다.
+        authSessionValidator.requireActiveRefreshSession(httpRequest, httpResponse);
         if (inviteToken != null && !inviteToken.isBlank()) {
             ExpenseSettlementPreviewResponse response = expenseService.calculateSettlement(planId, request, inviteToken);
             return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 계산 완료", response));
         }
 
         Long userId = securityUtil.getCurrentUserId(authentication);
+        // 정산 미리보기는 계좌 정보와 정산 금액을 계산하므로 로그인 기반 경로에서는 refresh 세션까지 확인한다.
         ExpenseSettlementPreviewResponse response = expenseService.calculateSettlement(planId, request, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 계산 완료", response));
@@ -278,9 +288,13 @@ public class ExpenseController {
     public ResponseEntity<ApiResponse<ExpenseSettlementCompleteResponse>> completeSettlement(
             Authentication authentication,
             @PathVariable Long planId,
-            @Valid @RequestBody ExpenseSettlementRequest request) {
+            @Valid @RequestBody ExpenseSettlementRequest request,
+            jakarta.servlet.http.HttpServletRequest httpRequest,
+            jakarta.servlet.http.HttpServletResponse httpResponse) {
 
         Long userId = securityUtil.getCurrentUserId(authentication);
+        // 정산 완료는 플랜/지출 상태를 바꾸는 작업이므로 만료된 refresh 세션에서는 실행하지 않는다.
+        authSessionValidator.requireActiveRefreshSession(httpRequest, httpResponse);
         ExpenseSettlementCompleteResponse response = expenseService.completeSettlement(planId, request, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 완료 처리 완료", response));
@@ -300,9 +314,13 @@ public class ExpenseController {
     public ResponseEntity<ApiResponse<ExpenseSettlementCancelResponse>> cancelSettlement(
             Authentication authentication,
             @PathVariable Long planId,
-            @Valid @RequestBody ExpenseSettlementRequest request) {
+            @Valid @RequestBody ExpenseSettlementRequest request,
+            jakarta.servlet.http.HttpServletRequest httpRequest,
+            jakarta.servlet.http.HttpServletResponse httpResponse) {
 
         Long userId = securityUtil.getCurrentUserId(authentication);
+        // 정산 취소도 상태 변경이므로 accessToken만 남은 만료 세션에서는 처리하지 않는다.
+        authSessionValidator.requireActiveRefreshSession(httpRequest, httpResponse);
         ExpenseSettlementCancelResponse response = expenseService.cancelSettlement(planId, request, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 취소 처리 완료", response));

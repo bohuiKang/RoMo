@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plane, Utensils, Users, PenLine } from "lucide-react";
 import type { ElementType } from "react";
-import { apiRequest } from "@/api/client";
+import { apiRequest, ensureAuthenticated } from "@/api/client";
 import { trackEvent } from "@/lib/analytics";
 import { useAuthStore } from "@/stores/auth.store";
 import { logger } from "@/lib/logger";
@@ -70,6 +70,11 @@ export function PlanCreateView() {
   });
   const [allowPersonalExpense, setAllowPersonalExpense] = useState(true);
   const [allowLinkAccess, setAllowLinkAccess] = useState(true);
+
+  useEffect(() => {
+    // 플랜 생성은 새 데이터가 만들어지는 화면이므로 진입 시 refresh 세션이 만료됐으면 바로 로그아웃 처리한다.
+    void ensureAuthenticated().catch(() => undefined);
+  }, []);
 
   const { startDateError, endDateError } = getPlanDateErrors(planType, startDate, endDate);
 
@@ -180,6 +185,8 @@ export function PlanCreateView() {
 
     setIsSubmitting(true);
     try {
+      // 진입 후 세션이 만료된 상태로 최종 생성 요청이 나가지 않도록 제출 직전에 한 번 더 확인한다.
+      await ensureAuthenticated();
       const ownerMember = normalizedMembers.find((m) => m.isOwner)!;
       const nonOwnerMembers = normalizedMembers.filter((m) => !m.isOwner);
       const totalBudgetNum = parseInt(budget, 10) || 0;

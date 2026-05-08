@@ -110,7 +110,9 @@ function withInviteToken(path: string, inviteToken?: string | null) {
 }
 
 // 지출 생성 (named export - ExpenseCreateView에서 사용)
-export function createExpense(request: ExpenseCreateRequest): Promise<ExpenseResponse> {
+export async function createExpense(request: ExpenseCreateRequest): Promise<ExpenseResponse> {
+  // 기록 추가는 실제 지출 데이터 생성이므로 accessToken만 남은 만료 세션에서 요청하지 않는다.
+  await ensureAuthenticated();
   return apiRequest<ExpenseResponse>("/api/expense", {
     method: "POST",
     body: request,

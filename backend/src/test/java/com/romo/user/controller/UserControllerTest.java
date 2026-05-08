@@ -2,6 +2,7 @@ package com.romo.user.controller;
 
 import com.romo.common.util.SecurityUtil;
 import com.romo.auth.dto.AuthTokenResult;
+import com.romo.auth.service.AuthSessionValidator;
 import com.romo.security.jwt.JwtAuthenticationFilter;
 import com.romo.security.jwt.JwtProvider;
 import com.romo.user.entity.User;
@@ -48,6 +49,9 @@ class UserControllerTest {
 
     @Mock
     private AuthService authService;
+
+    @Mock
+    private AuthSessionValidator authSessionValidator;
 
     @InjectMocks
     private UserController userController;

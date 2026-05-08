@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Literal, Optional
 from datetime import date as Date
 
@@ -16,6 +16,17 @@ class OCRResult(BaseModel):
     total_discount: Optional[int] = None
     currency: Optional[str] = None
     date: Optional[Date] = None
+
+    @field_validator("date", mode="before")
+    @classmethod
+    def sanitize_date(cls, v):
+        if not v:
+            return None
+        try:
+            Date.fromisoformat(str(v))
+            return v
+        except (ValueError, TypeError):
+            return None
     time: Optional[str] = None
     category: Optional[str] = None
     business_number: Optional[str] = None

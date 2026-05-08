@@ -158,17 +158,40 @@ class BudgetServiceTest {
         }
 
         @Test
-        @DisplayName("실패: 정산 완료된 지출이 있으면 기존 예산을 수정할 수 없다.")
-        void updateBudget_Fail_LockedAfterSettlement() {
+        @DisplayName("성공: 중간 정산 완료 내역이 있어도 사용한 공금 이상이면 예산을 수정할 수 있다.")
+        void updateBudget_Success_WithSettledExpenses() {
             Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
+            PlanBudget planBudget = PlanBudget.create(plan, new BigDecimal("100000"));
+            ReflectionTestUtils.setField(planBudget, "id", 1L);
             BudgetUpdateRequest request = new BudgetUpdateRequest(new BigDecimal("150000"), null);
 
             given(planRepository.findById(planId)).willReturn(Optional.of(plan));
-            given(expenseRepository.existsByPlanIdAndIsSettledTrueAndDeletedAtIsNull(planId)).willReturn(true);
+            given(expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(planId, -1L, null))
+                    .willReturn(new BigDecimal("70000"));
+            given(planBudgetRepository.findByPlanId(planId)).willReturn(Optional.of(planBudget));
+            given(memberRepository.findAllByPlanIdAndStatus(eq(planId), eq(MemberStatus.ACTIVE)))
+                    .willReturn(List.of(Member.builder().planId(planId).userId(ownerId).build()));
+            given(budgetContributionRepository.findByPlanBudgetIdWithMember(any()))
+                    .willReturn(Collections.emptyList());
+
+            budgetService.updateBudget(ownerId, planId, request);
+
+            assertThat(planBudget.getBudgetAmount()).isEqualByComparingTo("150000");
+        }
+
+        @Test
+        @DisplayName("실패: 이미 사용한 공금보다 낮게 예산을 줄일 수 없다.")
+        void updateBudget_Fail_PublicFundsBudgetExceeded() {
+            Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
+            BudgetUpdateRequest request = new BudgetUpdateRequest(new BigDecimal("50000"), null);
+
+            given(planRepository.findById(planId)).willReturn(Optional.of(plan));
+            given(expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(planId, -1L, null))
+                    .willReturn(new BigDecimal("70000"));
 
             assertThatThrownBy(() -> budgetService.updateBudget(ownerId, planId, request))
                     .isInstanceOf(CustomException.class)
-                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.BUDGET_LOCKED_AFTER_SETTLEMENT);
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PUBLIC_FUNDS_BUDGET_EXCEEDED);
 
             verify(planBudgetRepository, never()).findByPlanId(any());
         }

@@ -12,6 +12,7 @@ import com.romo.expense.dto.ExpenseSettlementPreviewResponse;
 import com.romo.expense.dto.ExpenseSettlementRequest;
 import com.romo.expense.dto.ExpenseUpdateRequest;
 import com.romo.expense.dto.ReceiptUploadResponse;
+import com.romo.expense.dto.SettlementHistoryResponse;
 import com.romo.expense.service.ExpenseService;
 import com.romo.expense.service.ReceiptStorageService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -324,5 +325,23 @@ public class ExpenseController {
         ExpenseSettlementCancelResponse response = expenseService.cancelSettlement(planId, request, userId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 취소 처리 완료", response));
+    }
+
+    /**
+     * [정산 이력 조회]
+     * 플랜의 과거 정산 내역 목록을 조회 (취소된 내역 포함)
+     * @param authentication 인증 객체
+     * @param planId 플랜 ID
+     */
+    @Operation(summary = "정산 이력 조회", description = "플랜의 과거 정산 내역 목록을 조회합니다. 취소된 내역도 포함됩니다.")
+    @GetMapping("/plan/{planId}/settlement/history")
+    public ResponseEntity<ApiResponse<List<SettlementHistoryResponse>>> getSettlementHistories(
+            Authentication authentication,
+            @PathVariable Long planId) {
+
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        List<SettlementHistoryResponse> responses = expenseService.getSettlementHistories(planId, userId);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "정산 이력 조회 완료", responses));
     }
 }

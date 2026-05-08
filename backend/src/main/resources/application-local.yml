@@ -5,6 +5,11 @@ spring:
     password: ${SPRING_DATASOURCE_PASSWORD:romo_password_2026}
     driver-class-name: org.postgresql.Driver
 
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
+    locations: classpath:db/migration
+
   # Redis Configuration
   data:
     redis:
@@ -17,12 +22,12 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: true
     properties:
       hibernate:
         format_sql: true
- 
+
 romo:
   # CORS는 application.yml의 CORS_ALLOWED_ORIGINS env 변수로 통합 관리
   # local 허용 origin은 .env.local의 CORS_ALLOWED_ORIGINS에서 주입

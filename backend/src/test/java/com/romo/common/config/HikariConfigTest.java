@@ -18,6 +18,8 @@ import static org.assertj.core.api.Assertions.assertThat;
     properties = {
         "spring.datasource.url=jdbc:h2:mem:test;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.flyway.enabled=false",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
         "SPRING_DATASOURCE_USERNAME=sa",
         "SPRING_DATASOURCE_PASSWORD=",
         "AWS_ACCESS_KEY_ID=dummy",

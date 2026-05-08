@@ -28,4 +28,8 @@ public record BudgetUpdateRequest(
     @Schema(description = "멤버별 기여 내역 상세 (수정 시 필수)") 
     @Valid 
     List<ContributionRequest> contributions) {
+
+    public BudgetUpdateRequest(BigDecimal budgetAmount, List<ContributionRequest> contributions) {
+        this(budgetAmount, "KRW", BigDecimal.ONE, contributions);
+    }
 }

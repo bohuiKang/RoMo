@@ -99,6 +99,10 @@ public class PlanBudget extends BaseEntity {
         return planBudget;
     }
 
+    public static PlanBudget create(Plan plan, BigDecimal budgetAmount) {
+        return create(plan, budgetAmount, "KRW", BigDecimal.ONE);
+    }
+
     /**
      * 예산 기본 설정 업데이트 (통화 및 환율)
      */

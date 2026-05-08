@@ -1,5 +1,7 @@
 package com.romo.expense.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
 import com.romo.expense.dto.*;
@@ -11,17 +13,20 @@ import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
 import com.romo.member.entity.MemberType;
 import com.romo.member.repository.MemberRepository;
+import com.romo.expense.repository.SettlementHistoryRepository;
 import com.romo.notification.service.NotificationService;
 import com.romo.plan.entity.Plan;
 import com.romo.plan.entity.PlanStatus;
 import com.romo.plan.repository.PlanRepository;
 import com.romo.budget.repository.BudgetContributionRepository;
+import com.romo.budget.repository.PlanBudgetRepository;
 import com.romo.budget.entity.BudgetContribution;
+import com.romo.budget.entity.PlanBudget;
 import com.romo.user.entity.User;
 import com.romo.user.repository.UserRepository;
 import com.romo.user.service.ProfileImageService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -36,7 +41,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
-@RequiredArgsConstructor
 @Transactional(readOnly = true)
 @Slf4j
 public class ExpenseService {
@@ -51,10 +55,75 @@ public class ExpenseService {
     private final ExpenseOcrRepository expenseOcrRepository;
     private final ProfileImageService profileImageService;
     private final BudgetContributionRepository budgetContributionRepository;
+    private final PlanBudgetRepository planBudgetRepository;
+    private final SettlementHistoryRepository settlementHistoryRepository;
     private final ReceiptStorageService receiptStorageService;
+    private final ObjectMapper objectMapper;
 
     private static final Long PUBLIC_FUNDS_ID = -1L;
     private static final String PUBLIC_FUNDS_NAME = "공금";
+
+    @Autowired
+    public ExpenseService(ExpenseRepository expenseRepository,
+                          PlanRepository planRepository,
+                          MemberRepository memberRepository,
+                          UserRepository userRepository,
+                          NotificationService notificationService,
+                          ExpenseReceiptFinalizeService expenseReceiptFinalizeService,
+                          ExpensePostCommitTaskExecutor postCommitTaskExecutor,
+                          ExpenseOcrRepository expenseOcrRepository,
+                          ProfileImageService profileImageService,
+                          BudgetContributionRepository budgetContributionRepository,
+                          PlanBudgetRepository planBudgetRepository,
+                          SettlementHistoryRepository settlementHistoryRepository,
+                          ReceiptStorageService receiptStorageService,
+                          ObjectMapper objectMapper) {
+        this.expenseRepository = expenseRepository;
+        this.planRepository = planRepository;
+        this.memberRepository = memberRepository;
+        this.userRepository = userRepository;
+        this.notificationService = notificationService;
+        this.expenseReceiptFinalizeService = expenseReceiptFinalizeService;
+        this.postCommitTaskExecutor = postCommitTaskExecutor;
+        this.expenseOcrRepository = expenseOcrRepository;
+        this.profileImageService = profileImageService;
+        this.budgetContributionRepository = budgetContributionRepository;
+        this.planBudgetRepository = planBudgetRepository;
+        this.settlementHistoryRepository = settlementHistoryRepository;
+        this.receiptStorageService = receiptStorageService;
+        this.objectMapper = objectMapper;
+    }
+
+    /**
+     * Backward-compatible constructor used by legacy unit tests that instantiate
+     * this service directly. Spring uses the @Autowired constructor above.
+     */
+    public ExpenseService(ExpenseRepository expenseRepository,
+                          PlanRepository planRepository,
+                          MemberRepository memberRepository,
+                          UserRepository userRepository,
+                          NotificationService notificationService,
+                          ExpenseReceiptFinalizeService expenseReceiptFinalizeService,
+                          ExpensePostCommitTaskExecutor postCommitTaskExecutor,
+                          ExpenseOcrRepository expenseOcrRepository,
+                          ProfileImageService profileImageService,
+                          BudgetContributionRepository budgetContributionRepository,
+                          ReceiptStorageService receiptStorageService) {
+        this(expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                expenseOcrRepository,
+                profileImageService,
+                budgetContributionRepository,
+                null,
+                null,
+                receiptStorageService,
+                new ObjectMapper());
+    }
 
     /**
      * [지출 금액 정합성 검증]
@@ -484,7 +553,7 @@ public class ExpenseService {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
 
-        return buildSettlementPreview(planId, request.getExpenseDates(), targetExpenses, includeAccountInfo);
+        return buildSettlementPreview(planId, request.getExpenseDates(), targetExpenses, includeAccountInfo, request.getSettlementType());
     }
 
     /**
@@ -515,16 +584,13 @@ public class ExpenseService {
 
         List<Expense> targetExpenses;
         if (request.getSettlementType() == ExpenseSettlementType.MID) {
-            // MID 취소는 ACTIVE 상태에서만 가능 및 날짜 필수
             validateSettlementDatesRequired(request);
             validatePlanNotClosed(plan);
             targetExpenses = getSettledSharedExpensesByDates(planId, request.getExpenseDates());
         } else {
-            // FINAL 취소는 CLOSED 상태에서만 가능
             if (plan.getStatus() != PlanStatus.CLOSED) {
                 throw new CustomException(ErrorCode.PLAN_NOT_CLOSED);
             }
-            // 모든 정산 완료 공동 지출 조회 (날짜 무시)
             targetExpenses = getSharedExpenses(planId).stream()
                     .filter(expense -> expense.getDeletedAt() == null)
                     .filter(Expense::isSettled)
@@ -537,7 +603,9 @@ public class ExpenseService {
 
         targetExpenses.forEach(expense -> expense.setSettled(false));
 
-        // FINAL 취소 시에만 플랜 상태 복구 (대상 지출이 있을 때만 실행)
+        cancelSettlementHistories(planId, request, targetExpenses);
+
+        // FINAL 취소 시에만 플랜 상태 복구
         if (request.getSettlementType() == ExpenseSettlementType.FINAL) {
             plan.changeStatus(PlanStatus.ACTIVE);
         }
@@ -547,7 +615,7 @@ public class ExpenseService {
                 .expenseDates(request.getSettlementType() == ExpenseSettlementType.MID ? request.getExpenseDates() : List.of())
                 .cancelledExpenseCount(targetExpenses.size())
                 .cancelledAmount(targetExpenses.stream()
-                        .map(Expense::getTotalAmount)
+                        .map(Expense::getAmountInKrw)
                         .reduce(BigDecimal.ZERO, BigDecimal::add))
                 .build();
     }
@@ -568,6 +636,10 @@ public class ExpenseService {
             }
         }
 
+        // Store the transfer snapshot before mutating settlement state, because
+        // buildSettlementPreview uses already-settled expenses for budget math.
+        saveSettlementHistory(planId, request, targetExpenses);
+
         targetExpenses.forEach(expense -> expense.setSettled(true));
 
         boolean isFinalSettlement = request.getSettlementType() == ExpenseSettlementType.FINAL;
@@ -582,10 +654,109 @@ public class ExpenseService {
                 .expenseDates(request.getExpenseDates())
                 .settledExpenseCount(targetExpenses.size())
                 .settledAmount(targetExpenses.stream()
-                        .map(Expense::getTotalAmount)
+                        .map(Expense::getAmountInKrw)
                         .reduce(BigDecimal.ZERO, BigDecimal::add))
                 .planClosed(isFinalSettlement)
                 .build();
+    }
+
+    private void saveSettlementHistory(Long planId, ExpenseSettlementRequest request, List<Expense> targetExpenses) {
+        if (settlementHistoryRepository == null || objectMapper == null) {
+            return;
+        }
+
+        Plan plan = planRepository.findById(planId).orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+        PlanBudget budget = planBudgetRepository != null ? planBudgetRepository.findByPlanId(planId).orElse(null) : null;
+
+        try {
+            // 현재 시점의 정산 미리보기 데이터 생성 (송금 관계 포함)
+            ExpenseSettlementPreviewResponse preview = buildSettlementPreview(planId, request.getExpenseDates(), targetExpenses, false, request.getSettlementType());
+            String transferDataJson = objectMapper.writeValueAsString(preview);
+
+            String datesStr = request.getExpenseDates().stream()
+                    .map(LocalDate::toString)
+                    .sorted()
+                    .collect(Collectors.joining(","));
+            String expenseIdsStr = targetExpenses.stream()
+                    .map(Expense::getId)
+                    .filter(Objects::nonNull)
+                    .sorted()
+                    .map(String::valueOf)
+                    .collect(Collectors.joining(","));
+
+            SettlementHistory history = SettlementHistory.builder()
+                    .plan(plan)
+                    .settlementType(request.getSettlementType())
+                    .totalSettledAmount(targetExpenses.stream()
+                            .map(Expense::getAmountInKrw)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add))
+                    .budgetAmountAtTime(budget != null ? budget.getBudgetAmount() : BigDecimal.ZERO)
+                    .settledExpenseCount(targetExpenses.size())
+                    .settledExpenseIds(expenseIdsStr)
+                    .settledDates(datesStr)
+                    .transferData(transferDataJson)
+                    .settlementTitle(request.getSettlementType() == ExpenseSettlementType.FINAL ? "최종 정산" : "중간 정산")
+                    .build();
+
+            settlementHistoryRepository.save(history);
+        } catch (Exception e) {
+            log.error("[정산 이력 저장 실패] planId={}, error={}", planId, e.getMessage());
+            throw new CustomException(ErrorCode.SETTLEMENT_HISTORY_SAVE_FAILED);
+        }
+    }
+
+    private void cancelSettlementHistories(Long planId, ExpenseSettlementRequest request, List<Expense> targetExpenses) {
+        if (settlementHistoryRepository == null) {
+            return;
+        }
+
+        List<SettlementHistory> histories = settlementHistoryRepository.findAllByPlanIdOrderByCreatedAtDesc(planId);
+
+        if (request.getSettlementType() == ExpenseSettlementType.FINAL) {
+            histories.stream()
+                    .filter(history -> !history.isCancelled())
+                    .forEach(SettlementHistory::cancel);
+            return;
+        }
+
+        Set<String> cancelTargetDates = request.getExpenseDates().stream()
+                .map(LocalDate::toString)
+                .collect(Collectors.toSet());
+        Set<String> cancelTargetExpenseIds = targetExpenses.stream()
+                .map(Expense::getId)
+                .filter(Objects::nonNull)
+                .map(String::valueOf)
+                .collect(Collectors.toSet());
+
+        histories.stream()
+                .filter(history -> !history.isCancelled())
+                .filter(history -> history.getSettlementType() == ExpenseSettlementType.MID)
+                .filter(history -> hasAnySettledExpenseId(history, cancelTargetExpenseIds)
+                        || hasAnySettledDate(history, cancelTargetDates))
+                .forEach(SettlementHistory::cancel);
+    }
+
+    private boolean hasAnySettledExpenseId(SettlementHistory history, Set<String> targetExpenseIds) {
+        if (targetExpenseIds.isEmpty()) {
+            return false;
+        }
+        String settledExpenseIds = history.getSettledExpenseIds();
+        if (settledExpenseIds == null || settledExpenseIds.isBlank()) {
+            return false;
+        }
+        return Arrays.stream(settledExpenseIds.split(","))
+                .map(String::trim)
+                .anyMatch(targetExpenseIds::contains);
+    }
+
+    private boolean hasAnySettledDate(SettlementHistory history, Set<String> targetDates) {
+        String settledDates = history.getSettledDates();
+        if (settledDates == null || settledDates.isBlank()) {
+            return false;
+        }
+        return Arrays.stream(settledDates.split(","))
+                .map(String::trim)
+                .anyMatch(targetDates::contains);
     }
 
     /**
@@ -1249,13 +1420,24 @@ public class ExpenseService {
      * 멤버별 결제/부담 금액과 송금 결과를 계산해 미리보기 응답으로 변환
      */
     private ExpenseSettlementPreviewResponse buildSettlementPreview(Long planId, List<LocalDate> expenseDates, List<Expense> targetExpenses, boolean includeAccountInfo) {
+        return buildSettlementPreview(planId, expenseDates, targetExpenses, includeAccountInfo, ExpenseSettlementType.MID);
+    }
+
+    private ExpenseSettlementPreviewResponse buildSettlementPreview(Long planId, List<LocalDate> expenseDates, List<Expense> targetExpenses, boolean includeAccountInfo, ExpenseSettlementType settlementType) {
         Map<Long, BigDecimal> paidAmounts = new HashMap<>();
         Map<Long, BigDecimal> usedAmounts = new HashMap<>();
 
-        // 1. 실제 지출 내역 1차 합산 (공금 포함)
+        // 1. 실제 지출 내역 1차 합산 (원화 환산 금액 기준)
         targetExpenses.forEach(expense -> {
-            expense.getPayers().forEach(payer -> paidAmounts.merge(payer.getMemberId(), payer.getAmount(), BigDecimal::add));
-            expense.getParticipants().forEach(participant -> usedAmounts.merge(participant.getMemberId(), participant.getAmount(), BigDecimal::add));
+            BigDecimal rate = expense.getExchangeRate() != null ? expense.getExchangeRate() : BigDecimal.ONE;
+            expense.getPayers().forEach(payer -> {
+                BigDecimal krwAmount = payer.getAmount().multiply(rate);
+                paidAmounts.merge(payer.getMemberId(), krwAmount, BigDecimal::add);
+            });
+            expense.getParticipants().forEach(participant -> {
+                BigDecimal krwAmount = participant.getAmount().multiply(rate);
+                usedAmounts.merge(participant.getMemberId(), krwAmount, BigDecimal::add);
+            });
         });
 
         // 2. 중간 정산 여부 확인 및 누적 정산 데이터 계산
@@ -1263,23 +1445,24 @@ public class ExpenseService {
                 .filter(e -> e.getDeletedAt() == null)
                 .toList();
         
-        List<Expense> unsettledExpenses = allSharedExpenses.stream()
-                .filter(e -> !e.isSettled())
-                .toList();
-                
         List<Expense> settledExpenses = allSharedExpenses.stream()
                 .filter(Expense::isSettled)
                 .toList();
 
-        // 이전에 이미 정산 완료된 지출들에서 공금이 결제한 총액
+        // 이전에 이미 정산 완료된 지출들에서 공금이 결제한 총액 (원화 환산 기준)
         BigDecimal prevSettledPfPaid = settledExpenses.stream()
-                .flatMap(e -> e.getPayers().stream())
-                .filter(p -> PUBLIC_FUNDS_ID.equals(p.getMemberId()))
-                .map(ExpensePayer::getAmount)
+                .filter(e -> e.getDeletedAt() == null)
+                .map(e -> {
+                    BigDecimal rate = e.getExchangeRate() != null ? e.getExchangeRate() : BigDecimal.ONE;
+                    return e.getPayers().stream()
+                            .filter(p -> PUBLIC_FUNDS_ID.equals(p.getMemberId()))
+                            .map(p -> p.getAmount().multiply(rate))
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // 이번 정산이 '마지막 남은 모든 지출'을 정산하는 것인지 (최종 정산)
-        boolean isFinalSettlement = (targetExpenses.size() == unsettledExpenses.size());
+        // 공금 잔액 환급은 실제 FINAL 요청에서만 반영합니다.
+        boolean isFinalSettlement = settlementType == ExpenseSettlementType.FINAL;
 
         List<BudgetContribution> budgetContributions = budgetContributionRepository.findAllByPlanIdWithMember(planId);
         BigDecimal totalBudget = budgetContributions.stream()
@@ -1306,10 +1489,26 @@ public class ExpenseService {
 
             // 예산 분배 (기여 비율대로)
             if (amountToDistribute.compareTo(BigDecimal.ZERO) > 0) {
+                BigDecimal allocatedTotal = BigDecimal.ZERO;
+
+                // 1. 비율대로 분배 (원 단위 절사)
                 for (BudgetContribution bc : budgetContributions) {
                     BigDecimal ratioAmount = amountToDistribute.multiply(bc.getContributionAmount())
-                            .divide(totalBudget, 2, java.math.RoundingMode.HALF_UP);
+                            .divide(totalBudget, 0, java.math.RoundingMode.DOWN);
+
                     paidAmounts.merge(bc.getMember().getId(), ratioAmount, BigDecimal::add);
+                    allocatedTotal = allocatedTotal.add(ratioAmount);
+                }
+
+                // 2. 사라지는 자투리 금액(1원 등)은 방장(Owner)에게 할당
+                BigDecimal remainder = amountToDistribute.subtract(allocatedTotal);
+                if (remainder.compareTo(BigDecimal.ZERO) > 0) {
+                    Plan plan = planRepository.findById(planId).orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+                    Long ownerMemberId = memberRepository.findByPlanIdAndUserId(planId, plan.getOwnerId())
+                            .map(Member::getId)
+                            .orElse(budgetContributions.get(0).getMember().getId()); // 방장을 못 찾을 경우 예외적으로 첫 멤버에게 할당
+
+                    paidAmounts.merge(ownerMemberId, remainder, BigDecimal::add);
                 }
             }
 
@@ -1390,7 +1589,7 @@ public class ExpenseService {
                 .expenseDates(expenseDates)
                 .expenseCount(targetExpenses.size())
                 .totalAmount(targetExpenses.stream()
-                        .map(Expense::getTotalAmount)
+                        .map(Expense::getAmountInKrw)
                         .reduce(BigDecimal.ZERO, BigDecimal::add))
                 .memberSummaries(memberSummaries)
                 .transfers(buildTransfers(memberSummaries))
@@ -1496,6 +1695,27 @@ public class ExpenseService {
                         expense.getParticipants().stream().map(ExpenseParticipant::getMemberId))
                 .collect(Collectors.toSet());
         return getMemberUserMap(memberIds);
+    }
+
+    /**
+     * [정산 이력 조회]
+     */
+    public List<SettlementHistoryResponse> getSettlementHistories(Long planId, Long userId) {
+        validatePlanAccess(planId, userId);
+        return settlementHistoryRepository.findAllByPlanIdOrderByCreatedAtDesc(planId).stream()
+                .map(history -> SettlementHistoryResponse.builder()
+                        .id(history.getId())
+                        .settlementTitle(history.getSettlementTitle())
+                        .settlementType(history.getSettlementType().name())
+                        .totalSettledAmount(history.getTotalSettledAmount())
+                        .budgetAmountAtTime(history.getBudgetAmountAtTime())
+                        .settledExpenseCount(history.getSettledExpenseCount())
+                        .settledDates(history.getSettledDates())
+                        .transferData(history.getTransferData())
+                        .isCancelled(history.isCancelled())
+                        .createdAt(history.getCreatedAt())
+                        .build())
+                .collect(Collectors.toList());
     }
 
 }

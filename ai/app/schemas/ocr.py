@@ -1,6 +1,9 @@
-from pydantic import BaseModel, Field
+import logging
+from pydantic import BaseModel, Field, field_validator
 from typing import Literal, Optional
-from datetime import date as Date
+from datetime import date as Date, datetime as DateTime
+
+logger = logging.getLogger(__name__)
 
 
 class OCRItem(BaseModel):
@@ -16,6 +19,21 @@ class OCRResult(BaseModel):
     total_discount: Optional[int] = None
     currency: Optional[str] = None
     date: Optional[Date] = None
+
+    @field_validator("date", mode="before")
+    @classmethod
+    def sanitize_date(cls, v):
+        if not v:
+            return None
+        if isinstance(v, DateTime):  # datetime is subclass of date — check first
+            return v.date()
+        if isinstance(v, Date):
+            return v
+        try:
+            return Date.fromisoformat(str(v))
+        except (ValueError, TypeError):
+            logger.warning("sanitize_date: invalid date value=%r, set to None", v)
+            return None
     time: Optional[str] = None
     category: Optional[str] = None
     business_number: Optional[str] = None

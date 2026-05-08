@@ -21,6 +21,8 @@ import {
   ExpenseSettlementDateSummary,
   ExpenseSettlementPreviewResponse,
 } from "@/api/expenseapi";
+
+import { ensureAuthenticated } from "@/api/client";
 import type { ExpenseSettlementTransfer } from "@/api/expenseapi";
 import { SettlementHistoryResponse } from "@/types/expense";
 import { useAuthStore } from "@/stores/auth.store";
@@ -75,6 +77,11 @@ export function SettlementView() {
   const [selectedHistory, setSelectedHistory] = useState<SettlementHistoryResponse | null>(null);
 
   const [plan, setPlan] = useState<PlanDetailResponse | null>(null);
+
+  useEffect(() => {
+    // 정산 관리는 송금/정산 정보가 노출되는 화면이라 refresh 세션이 만료됐으면 진입 전에 로그아웃 처리한다.
+    void ensureAuthenticated().catch(() => undefined);
+  }, []);
 
   // 계좌 정보 포함 액션 상태
   type AccountAction =
@@ -265,6 +272,8 @@ export function SettlementView() {
     if (selectedDates.size === 0) return;
     try {
       setIsCalculating(true);
+      // 중간/최종 정산 미리보기는 민감한 정산 결과를 만들기 때문에 클릭 시점에도 refresh 세션을 재확인한다.
+      await ensureAuthenticated();
       setSettlementType(type);
       const datesArray = Array.from(selectedDates);
       const normalizedType = normalizeSettlementType(type);

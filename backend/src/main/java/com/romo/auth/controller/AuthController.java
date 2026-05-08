@@ -269,6 +269,9 @@ public class AuthController {
 
         // Refresh Token 부재 시 쿠키 정리 후 에러
         if (refreshToken == null || refreshToken.isBlank()) {
+            // refresh 쿠키가 없으면 복구할 세션이 없으므로 남은 access 쿠키까지 정리합니다.
+            jwtProvider.clearAccessTokenCookie(response);
+            jwtProvider.clearRefreshTokenCookie(response);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ApiResponse.<LoginResponse>error(HttpStatus.UNAUTHORIZED.value(),
                             "Refresh Token이 존재하지 않습니다."));
@@ -292,9 +295,12 @@ public class AuthController {
             return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "토큰이 갱신되었습니다.", bodyResponse));
         } catch (IllegalArgumentException e) {
             // mismatch 등 발생 시 쿠키 삭제
+            // 만료/불일치 refresh 토큰은 재로그인이 필요한 상태라 쿠키를 비우고 401로 통일합니다.
             jwtProvider.clearAccessTokenCookie(response);
             jwtProvider.clearRefreshTokenCookie(response);
-            throw e;
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ApiResponse.<LoginResponse>error(HttpStatus.UNAUTHORIZED.value(),
+                            "Session has expired. Please log in again."));
         }
     }
 

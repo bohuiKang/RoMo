@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Info } from "lucide-react";
 import { subscribeOcrResult } from "@/api/ocrapi";
+import { ensureAuthenticated } from "@/api/client";
 import {
   createExpense,
   requestReceiptOcrScan,
@@ -202,6 +203,11 @@ export function ExpenseCreateView() {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean; items?: boolean }>({});
+
+  useEffect(() => {
+    // 기록 추가는 지출 데이터가 생성되는 화면이므로 refresh 세션이 만료된 사용자는 진입 즉시 로그아웃 처리한다.
+    void ensureAuthenticated().catch(() => undefined);
+  }, []);
   const titleSectionRef = useRef<HTMLElement>(null);
   const totalAmountSectionRef = useRef<HTMLElement>(null);
   const payerSectionRef = useRef<HTMLElement>(null);
@@ -1144,6 +1150,8 @@ export function ExpenseCreateView() {
 
     try {
       setIsSubmitting(true);
+      // 화면 진입 후 refresh 세션이 삭제된 경우에도 지출 생성 요청이 나가지 않도록 제출 직전에 다시 확인한다.
+      await ensureAuthenticated();
       const finalForm = { ...form, category: (form.category || "OTHER") as ExpenseCategory, memo: memo.trim() || undefined };
       const requestBody = toExpenseCreateRequest(finalForm);
       await createExpense(requestBody);

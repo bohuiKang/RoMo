@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Users, Shield, Copy, Check, Info, RefreshCw } from "lucide-react";
+import { ensureAuthenticated } from "@/api/client";
 import { reissueInviteLink } from "@/api/memberapi";
 
 import { getPlanDetail, getPlanMembers, transferPlanOwner, updatePlanPublicEditAllowed } from "@/api/planapi";
@@ -55,6 +56,11 @@ export function MemberRoleView() {
   const [linkError, setLinkError] = useState("");
 
   const isInvalidId = !Number.isFinite(planId) || planId <= 0;
+
+  useEffect(() => {
+    // 멤버 권한 설정은 권한 위임/공개 편집 설정을 다루므로 refresh 세션이 만료됐으면 진입 전에 로그아웃 처리한다.
+    void ensureAuthenticated().catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     if (isInvalidId) return;
@@ -145,6 +151,8 @@ export function MemberRoleView() {
       }));
 
       setConfirmOpen(false);
+      // 권한 위임 직전에도 refresh 세션을 다시 확인해 만료 세션으로 권한 변경이 나가지 않게 한다.
+      await ensureAuthenticated();
       await transferPlanOwner(planId, selectedMember.userId);
       alert("팀장 권한이 성공적으로 위임되었습니다.");
     } catch (error) {
@@ -165,6 +173,8 @@ export function MemberRoleView() {
     
     try {
       setIsToggling(true);
+      // 공개 편집 권한 변경은 플랜 권한 정책을 바꾸므로 실행 직전에 refresh 세션을 확인한다.
+      await ensureAuthenticated();
       
       // 낙관적 업데이트
       setViewState(prev => ({
@@ -224,6 +234,8 @@ export function MemberRoleView() {
     setLinkError("");
     setLoadingRefresh(true);
     try {
+      // 초대 링크 재발급도 멤버 권한 관리 작업이므로 만료 세션에서는 실행하지 않는다.
+      await ensureAuthenticated();
       const result = await reissueInviteLink(planId);
       setRefreshedInviteUrl(result.inviteUrl);
     } catch {

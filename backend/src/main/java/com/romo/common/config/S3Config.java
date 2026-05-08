@@ -24,7 +24,7 @@ public class S3Config {
     @Value("${aws.region:ap-northeast-2}")
     private String region;
 
-    @Value("${AWS_ACCESS_KEY:}")
+    @Value("${AWS_ACCESS_KEY_ID:}")
     private String accessKeyId;
 
     @Value("${AWS_SECRET_ACCESS_KEY:${AWS_SECRET_KEY:}}")
@@ -33,7 +33,7 @@ public class S3Config {
     @PostConstruct
     public void validateConfig() {
         if (!StringUtils.hasText(accessKeyId) || !StringUtils.hasText(secretAccessKey)) {
-            log.error("AWS 자격 증명 설정이 누락되었습니다! AWS_ACCESS_KEY 및 AWS_SECRET_ACCESS_KEY를 확인하세요.");
+            log.error("AWS 자격 증명 설정이 누락되었습니다! AWS_ACCESS_KEY_ID 및 AWS_SECRET_ACCESS_KEY를 확인하세요.");
             throw new IllegalStateException("AWS Credentials must be configured");
         }
         log.info("AWS S3 설정 로드 완료 (Region: {})", region);

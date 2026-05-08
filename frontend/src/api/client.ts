@@ -18,6 +18,8 @@ type ApiRequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
 };
 
+const AUTH_EXPIRED_EVENT = "auth:expired";
+
 const AUTH_REFRESH_EXCLUDED_PATHS = new Set([
   "/api/auth/login",
   "/api/auth/signup",
@@ -63,6 +65,7 @@ function shouldTryRefresh(path: string, responseStatus: number, isRetry: boolean
 }
 // 토큰 갱신 중 동시 요청을 대기시키기 위한 큐
 let isRefreshing = false;
+let refreshPromise: Promise<void> | null = null;
 let failedQueue: Array<{
   resolve: (value?: unknown) => void;
   reject: (reason?: unknown) => void;
@@ -78,6 +81,43 @@ const processQueue = (error: Error | null) => {
   });
   failedQueue = [];
 };
+
+function notifyAuthExpired() {
+  // apiRequest 밖의 화면들도 같은 방식으로 로그아웃 처리할 수 있도록 전역 이벤트로 알립니다.
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+  }
+}
+
+async function refreshSession() {
+  if (!refreshPromise) {
+    // refresh token rotation 중 동시 refresh가 발생하면 서로의 토큰을 무효화할 수 있어 한 요청으로 합칩니다.
+    refreshPromise = (async () => {
+      const refreshRes = await fetch("/api/auth/refresh", {
+        method: "POST",
+        credentials: "include",
+      });
+
+      if (!refreshRes.ok) {
+        notifyAuthExpired();
+        throw new Error("Refresh failed");
+      }
+    })().finally(() => {
+      refreshPromise = null;
+    });
+  }
+
+  return refreshPromise;
+}
+
+export async function ensureAuthenticated(): Promise<void> {
+  try {
+    // 파일 업로드 전에 세션 만료를 먼저 확인해 불필요한 multipart 전송을 줄입니다.
+    await refreshSession();
+  } catch {
+    throw new ApiError("인증이 만료되었습니다. 다시 로그인해주세요.", 401);
+  }
+}
 
 export async function apiRequest<T>(
   path: string,
@@ -119,12 +159,8 @@ export async function apiRequest<T>(
       isRefreshing = true;
       try {
         // 백엔드로 토큰 재발급 요청 (쿠키에 있는 Refresh Token 자동 포함)
-        const refreshRes = await fetch("/api/auth/refresh", {
-          method: "POST",
-          credentials: "include",
-        });
-
-        if (!refreshRes.ok) throw new Error("Refresh failed");
+        // 일반 API에서 accessToken 만료가 확인되면 refresh 후 원 요청을 한 번만 재시도합니다.
+        await refreshSession();
 
         // 백엔드가 accessToken을 쿠키로 내려주므로, 응답 바디의 토큰을 저장할 필요가 없습니다.
         processQueue(null);

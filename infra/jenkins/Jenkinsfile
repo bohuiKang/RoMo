@@ -3,7 +3,10 @@ pipeline {
 
     environment {
         MM_WEBHOOK = credentials('mattermost-webhook-url')
-        DEPLOY_PATH = '/home/ubuntu/S14P31F204'
+        DEV_DEPLOY_HOST = 'ubuntu@dev-ec2-ip' // TODO: Update EC2 IP
+        DEV_DEPLOY_PATH = '/home/ubuntu/S14P31F204'
+        PROD_DEPLOY_HOST = 'ubuntu@prod-ec2-ip' // TODO: Update EC2 IP
+        PROD_DEPLOY_PATH = '/home/ubuntu/S14P31F204'
         GIT_CREDENTIALS_ID = 'gitlab-http-creds'
         GIT_REPO_URL = 'https://lab.ssafy.com/s14-final/S14P31F204.git'
         DOCKER_BUILDKIT = '1'
@@ -25,11 +28,9 @@ pipeline {
                         returnStdout: true
                     ).trim()
 
-                    env.BUILT_BRANCH = env.PIPELINE_MODE == 'cd'
-                        ? 'master'
-                        : (checkedOutBranch ?: env.gitlabBranch ?: env.BRANCH_NAME ?: 'unknown')
+                    env.BUILT_BRANCH = checkedOutBranch ?: env.gitlabBranch ?: env.BRANCH_NAME ?: 'unknown'
                     env.DEPLOY_STATUS = env.PIPELINE_MODE == 'cd' ? 'Deploy: pending' : 'Deploy: skipped (CI job)'
-                    env.SKIP_PIPELINE = env.PIPELINE_MODE == 'ci' && env.BUILT_BRANCH == 'master' ? 'true' : 'false'
+                    env.SKIP_PIPELINE = env.PIPELINE_MODE == 'ci' && (env.BUILT_BRANCH == 'master' || env.BUILT_BRANCH == 'dev') ? 'true' : 'false'
 
                     echo "JOB_NAME=${env.JOB_NAME}"
                     echo "PIPELINE_MODE=${env.PIPELINE_MODE}"
@@ -47,8 +48,13 @@ pipeline {
             steps {
                 sh '''
                     set -e
-                    [ -f docker-compose.deploy.yml ]
-                    echo "docker-compose.deploy.yml exists"
+                    if [ "${BUILT_BRANCH}" = "dev" ]; then
+                        [ -f docker-compose.dev.yml ]
+                        echo "docker-compose.dev.yml exists"
+                    elif [ "${BUILT_BRANCH}" = "master" ]; then
+                        [ -f docker-compose.prod.yml ]
+                        echo "docker-compose.prod.yml exists"
+                    fi
                 '''
             }
         }
@@ -108,7 +114,130 @@ PY
             }
         }
 
-        stage('Deploy') {
+        stage('Deploy Dev') {
+            when {
+                allOf {
+                    expression { env.SKIP_PIPELINE != 'true' }
+                    expression { env.PIPELINE_MODE == 'cd' }
+                    expression { env.BUILT_BRANCH == 'dev' }
+                }
+            }
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: env.GIT_CREDENTIALS_ID,
+                    usernameVariable: 'GIT_USERNAME',
+                    passwordVariable: 'GIT_PASSWORD'
+                )]) {
+                    sh '''
+                        set -e
+
+                        echo "[Deploy Dev] move to ${DEV_DEPLOY_PATH}"
+                        # TODO: Dev 서버 물리적 분리 시 Jenkins Node/Agent를 해당 서버로 지정하여 실행 필요
+                        cd "${DEV_DEPLOY_PATH}"
+
+                        ACTIVE_BACKEND_FILE="infra/nginx/deploy.conf.d/active-backend.inc"
+
+                        echo "[Deploy Dev] register git safe.directory"
+                        git config --global --add safe.directory "${DEV_DEPLOY_PATH}" || true
+
+                        echo "[Deploy Dev] fetch latest dev"
+                        ASKPASS_SCRIPT="$(mktemp)"
+                        trap 'rm -f "${ASKPASS_SCRIPT}"' EXIT
+                        cat > "${ASKPASS_SCRIPT}" <<'EOF'
+#!/bin/sh
+case "$1" in
+  *Username*) printf '%s\n' "${GIT_USERNAME}" ;;
+  *Password*) printf '%s\n' "${GIT_PASSWORD}" ;;
+esac
+EOF
+                        chmod 700 "${ASKPASS_SCRIPT}"
+                        GIT_ASKPASS="${ASKPASS_SCRIPT}" GIT_TERMINAL_PROMPT=0 git fetch "${GIT_REPO_URL}" dev
+
+                        echo "[Deploy Dev] reset to fetched dev"
+                        git reset --hard FETCH_HEAD
+
+                        echo "[Deploy Dev] config validation"
+                        docker compose --env-file .env.prod -f docker-compose.dev.yml config --quiet
+
+                        echo "[Deploy Dev] detect current active backend"
+                        CURRENT_ACTIVE="$(grep -o 'backend-blue\\|backend-green' "${ACTIVE_BACKEND_FILE}" | head -n 1)"
+
+                        case "${CURRENT_ACTIVE}" in
+                          backend-blue)
+                            INACTIVE_BACKEND="backend-green"
+                            ;;
+                          backend-green)
+                            INACTIVE_BACKEND="backend-blue"
+                            ;;
+                          *)
+                            echo "[Deploy Dev] unknown active backend: ${CURRENT_ACTIVE}"
+                            exit 1
+                            ;;
+                        esac
+
+                        echo "[Deploy Dev] current active=${CURRENT_ACTIVE}, target=${INACTIVE_BACKEND}"
+
+                        echo "[Deploy Dev] recreate target backend and shared services"
+                        docker compose --env-file .env.prod -f docker-compose.dev.yml up -d --build frontend ai ai-worker ocr-consumer "${INACTIVE_BACKEND}"
+
+                        echo "[Deploy Dev] wait for ${INACTIVE_BACKEND} health"
+                        BACKEND_URL="http://${INACTIVE_BACKEND}:8080/actuator/health"
+                        for attempt in $(seq 1 24); do
+                          if curl -fsS "${BACKEND_URL}" >/dev/null; then
+                            echo "[Deploy Dev] health check passed on attempt ${attempt}: ${BACKEND_URL}"
+                            break
+                          fi
+
+                          if [ "${attempt}" -eq 24 ]; then
+                            echo "[Deploy Dev] health check failed: ${BACKEND_URL}"
+                            exit 1
+                          fi
+
+                          echo "[Deploy Dev] health check retry ${attempt}/24 failed: ${BACKEND_URL}"
+                          sleep 5
+                        done
+
+                        PREVIOUS_ACTIVE_BACKEND_FILE="$(mktemp)"
+                        cp "${ACTIVE_BACKEND_FILE}" "${PREVIOUS_ACTIVE_BACKEND_FILE}"
+
+                        restore_active_backend() {
+                          cp "${PREVIOUS_ACTIVE_BACKEND_FILE}" "${ACTIVE_BACKEND_FILE}"
+                          docker exec nginx nginx -s reload >/dev/null 2>&1 || true
+                        }
+
+                        echo "[Deploy Dev] switch nginx upstream to ${INACTIVE_BACKEND}"
+                        printf 'set $backend_upstream http://%s:8080;\nproxy_pass $backend_upstream;\n' \
+                          "${INACTIVE_BACKEND}" > "${ACTIVE_BACKEND_FILE}"
+
+                        echo "[Deploy Dev] validate nginx config"
+                        if ! docker exec nginx nginx -t; then
+                          echo "[Deploy Dev] nginx config validation failed, restoring previous active backend"
+                          restore_active_backend
+                          rm -f "${PREVIOUS_ACTIVE_BACKEND_FILE}"
+                          exit 1
+                        fi
+
+                        echo "[Deploy Dev] reload nginx"
+                        if ! docker exec nginx nginx -s reload; then
+                          echo "[Deploy Dev] nginx reload failed, restoring previous active backend"
+                          restore_active_backend
+                          rm -f "${PREVIOUS_ACTIVE_BACKEND_FILE}"
+                          exit 1
+                        fi
+
+                        rm -f "${PREVIOUS_ACTIVE_BACKEND_FILE}"
+
+                        echo "[Deploy Dev] blue-green switch complete: ${CURRENT_ACTIVE} -> ${INACTIVE_BACKEND}"
+                    '''
+                }
+
+                script {
+                    env.DEPLOY_STATUS = 'Deploy: applied dev with blue-green switch'
+                }
+            }
+        }
+
+        stage('Deploy Prod') {
             when {
                 allOf {
                     expression { env.SKIP_PIPELINE != 'true' }
@@ -125,15 +254,15 @@ PY
                     sh '''
                         set -e
 
-                        echo "[Deploy] move to ${DEPLOY_PATH}"
-                        cd "${DEPLOY_PATH}"
+                        echo "[Deploy Prod] move to ${PROD_DEPLOY_PATH}"
+                        cd "${PROD_DEPLOY_PATH}"
 
                         ACTIVE_BACKEND_FILE="infra/nginx/deploy.conf.d/active-backend.inc"
 
-                        echo "[Deploy] register git safe.directory"
-                        git config --global --add safe.directory "${DEPLOY_PATH}"
+                        echo "[Deploy Prod] register git safe.directory"
+                        git config --global --add safe.directory "${PROD_DEPLOY_PATH}" || true
 
-                        echo "[Deploy] fetch latest master"
+                        echo "[Deploy Prod] fetch latest master"
                         ASKPASS_SCRIPT="$(mktemp)"
                         trap 'rm -f "${ASKPASS_SCRIPT}"' EXIT
                         cat > "${ASKPASS_SCRIPT}" <<'EOF'
@@ -146,10 +275,13 @@ EOF
                         chmod 700 "${ASKPASS_SCRIPT}"
                         GIT_ASKPASS="${ASKPASS_SCRIPT}" GIT_TERMINAL_PROMPT=0 git fetch "${GIT_REPO_URL}" master
 
-                        echo "[Deploy] reset to fetched master"
+                        echo "[Deploy Prod] reset to fetched master"
                         git reset --hard FETCH_HEAD
 
-                        echo "[Deploy] detect current active backend"
+                        echo "[Deploy Prod] config validation"
+                        docker compose --env-file .env.prod -f docker-compose.prod.yml config --quiet
+
+                        echo "[Deploy Prod] detect current active backend"
                         CURRENT_ACTIVE="$(grep -o 'backend-blue\\|backend-green' "${ACTIVE_BACKEND_FILE}" | head -n 1)"
 
                         case "${CURRENT_ACTIVE}" in
@@ -160,30 +292,30 @@ EOF
                             INACTIVE_BACKEND="backend-blue"
                             ;;
                           *)
-                            echo "[Deploy] unknown active backend: ${CURRENT_ACTIVE}"
+                            echo "[Deploy Prod] unknown active backend: ${CURRENT_ACTIVE}"
                             exit 1
                             ;;
                         esac
 
-                        echo "[Deploy] current active=${CURRENT_ACTIVE}, target=${INACTIVE_BACKEND}"
+                        echo "[Deploy Prod] current active=${CURRENT_ACTIVE}, target=${INACTIVE_BACKEND}"
 
-                        echo "[Deploy] recreate target backend and shared services"
-                        docker compose -f docker-compose.deploy.yml up -d --build frontend ai ai-worker ocr-consumer "${INACTIVE_BACKEND}"
+                        echo "[Deploy Prod] recreate target backend and shared services"
+                        docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build frontend ai ai-worker ocr-consumer "${INACTIVE_BACKEND}"
 
-                        echo "[Deploy] wait for ${INACTIVE_BACKEND} health"
+                        echo "[Deploy Prod] wait for ${INACTIVE_BACKEND} health"
                         BACKEND_URL="http://${INACTIVE_BACKEND}:8080/actuator/health"
                         for attempt in $(seq 1 24); do
                           if curl -fsS "${BACKEND_URL}" >/dev/null; then
-                            echo "[Deploy] health check passed on attempt ${attempt}: ${BACKEND_URL}"
+                            echo "[Deploy Prod] health check passed on attempt ${attempt}: ${BACKEND_URL}"
                             break
                           fi
 
                           if [ "${attempt}" -eq 24 ]; then
-                            echo "[Deploy] health check failed: ${BACKEND_URL}"
+                            echo "[Deploy Prod] health check failed: ${BACKEND_URL}"
                             exit 1
                           fi
 
-                          echo "[Deploy] health check retry ${attempt}/24 failed: ${BACKEND_URL}"
+                          echo "[Deploy Prod] health check retry ${attempt}/24 failed: ${BACKEND_URL}"
                           sleep 5
                         done
 
@@ -195,21 +327,21 @@ EOF
                           docker exec nginx nginx -s reload >/dev/null 2>&1 || true
                         }
 
-                        echo "[Deploy] switch nginx upstream to ${INACTIVE_BACKEND}"
+                        echo "[Deploy Prod] switch nginx upstream to ${INACTIVE_BACKEND}"
                         printf 'set $backend_upstream http://%s:8080;\nproxy_pass $backend_upstream;\n' \
                           "${INACTIVE_BACKEND}" > "${ACTIVE_BACKEND_FILE}"
 
-                        echo "[Deploy] validate nginx config"
+                        echo "[Deploy Prod] validate nginx config"
                         if ! docker exec nginx nginx -t; then
-                          echo "[Deploy] nginx config validation failed, restoring previous active backend"
+                          echo "[Deploy Prod] nginx config validation failed, restoring previous active backend"
                           restore_active_backend
                           rm -f "${PREVIOUS_ACTIVE_BACKEND_FILE}"
                           exit 1
                         fi
 
-                        echo "[Deploy] reload nginx"
+                        echo "[Deploy Prod] reload nginx"
                         if ! docker exec nginx nginx -s reload; then
-                          echo "[Deploy] nginx reload failed, restoring previous active backend"
+                          echo "[Deploy Prod] nginx reload failed, restoring previous active backend"
                           restore_active_backend
                           rm -f "${PREVIOUS_ACTIVE_BACKEND_FILE}"
                           exit 1
@@ -217,7 +349,7 @@ EOF
 
                         rm -f "${PREVIOUS_ACTIVE_BACKEND_FILE}"
 
-                        echo "[Deploy] blue-green switch complete: ${CURRENT_ACTIVE} -> ${INACTIVE_BACKEND}"
+                        echo "[Deploy Prod] blue-green switch complete: ${CURRENT_ACTIVE} -> ${INACTIVE_BACKEND}"
                     '''
                 }
 
@@ -233,9 +365,9 @@ EOF
             }
             steps {
                 script {
-                    env.DEPLOY_STATUS = 'Deploy: skipped (master branch handled by CD job)'
-                    currentBuild.description = 'Skipped on CI for master branch'
-                    echo 'Skipping CI pipeline for master branch. CD job is responsible for validation and deployment.'
+                    env.DEPLOY_STATUS = 'Deploy: skipped (branch handled by CD job)'
+                    currentBuild.description = 'Skipped on CI for cd-target branch'
+                    echo 'Skipping CI pipeline for branch. CD job is responsible for validation and deployment.'
                 }
             }
         }

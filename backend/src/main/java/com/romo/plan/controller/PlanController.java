@@ -1,5 +1,6 @@
 package com.romo.plan.controller;
 
+import com.romo.auth.service.AuthSessionValidator;
 import com.romo.common.dto.ApiResponse;
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
@@ -13,6 +14,8 @@ import com.romo.plan.dto.UnifiedPlanCreateRequest;
 import com.romo.plan.service.PlanService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -31,6 +34,7 @@ public class PlanController {
 
     private final PlanService planService;
     private final SecurityUtil securityUtil;
+    private final AuthSessionValidator authSessionValidator;
 
     private Long getUserId(Authentication authentication) {
         Long userId = securityUtil.getCurrentUserId(authentication);
@@ -45,9 +49,13 @@ public class PlanController {
     @PostMapping("/simple")
     public ResponseEntity<ApiResponse<PlanDetailResponse>> createPlan(
             Authentication authentication
-          , @Valid @RequestBody PlanCreateRequest request) {
+          , @Valid @RequestBody PlanCreateRequest request
+          , HttpServletRequest httpRequest
+          , HttpServletResponse httpResponse) {
 
         Long userId = getUserId(authentication);
+        // accessToken만 살아 있고 Redis refresh 세션이 끊긴 상태에서 새 플랜이 생성되지 않도록 막는다.
+        authSessionValidator.requireActiveRefreshSession(httpRequest, httpResponse);
         PlanDetailResponse response = planService.createPlan(userId, request);
 
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -58,9 +66,13 @@ public class PlanController {
     @PostMapping
     public ResponseEntity<ApiResponse<PlanDetailResponse>> createUnifiedPlan(
             Authentication authentication
-          , @Valid @RequestBody UnifiedPlanCreateRequest request) {
+          , @Valid @RequestBody UnifiedPlanCreateRequest request
+          , HttpServletRequest httpRequest
+          , HttpServletResponse httpResponse) {
 
         Long userId = getUserId(authentication);
+        // 통합 플랜 생성은 멤버/예산까지 함께 만들 수 있으므로 refresh 세션이 유효할 때만 허용한다.
+        authSessionValidator.requireActiveRefreshSession(httpRequest, httpResponse);
         PlanDetailResponse response = planService.createUnifiedPlan(userId, request);
 
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -106,9 +118,13 @@ public class PlanController {
     public ResponseEntity<ApiResponse<String>> uploadPlanThumbnail(
             Authentication authentication,
             @PathVariable Long planId,
-            @RequestParam("file") MultipartFile file) {
+            @RequestParam("file") MultipartFile file,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
 
         Long userId = getUserId(authentication);
+        // 파일 업로드는 저장소에 부작용이 생기므로 만료된 refresh 세션에서는 실행하지 않는다.
+        authSessionValidator.requireActiveRefreshSession(httpRequest, httpResponse);
         String thumbnailUrl = planService.uploadPlanThumbnail(userId, planId, file);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 썸네일을 업로드했습니다.", thumbnailUrl));
@@ -119,9 +135,13 @@ public class PlanController {
     public ResponseEntity<ApiResponse<Void>> updatePlan(
             Authentication authentication
           , @PathVariable Long planId
-          , @Valid @RequestBody PlanUpdateRequest request) {
+          , @Valid @RequestBody PlanUpdateRequest request
+          , HttpServletRequest httpRequest
+          , HttpServletResponse httpResponse) {
 
         Long userId = getUserId(authentication);
+        // 플랜 수정은 주요 데이터 변경이므로 accessToken 단독 인증이 아니라 refresh 세션까지 확인한다.
+        authSessionValidator.requireActiveRefreshSession(httpRequest, httpResponse);
         planService.updatePlan(userId, planId, request);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜이 수정되었습니다."));
@@ -132,9 +152,13 @@ public class PlanController {
     public ResponseEntity<ApiResponse<Void>> updatePublicEditAllowed(
             Authentication authentication
           , @PathVariable Long planId
-          , @Valid @RequestBody PlanPublicEditAllowedUpdateRequest request) {
+          , @Valid @RequestBody PlanPublicEditAllowedUpdateRequest request
+          , HttpServletRequest httpRequest
+          , HttpServletResponse httpResponse) {
 
         Long userId = getUserId(authentication);
+        // 링크 접근/편집 권한 변경은 권한 정책 변경이므로 refresh 세션이 끊긴 사용자는 막는다.
+        authSessionValidator.requireActiveRefreshSession(httpRequest, httpResponse);
         planService.updatePublicEditAllowed(userId, planId, request.getIsPublicEditAllowed());
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "Plan public edit allowed updated."));
@@ -144,9 +168,13 @@ public class PlanController {
     @DeleteMapping("/{planId}")
     public ResponseEntity<ApiResponse<Void>> deletePlan(
             Authentication authentication
-          , @PathVariable Long planId) {
+          , @PathVariable Long planId
+          , HttpServletRequest httpRequest
+          , HttpServletResponse httpResponse) {
 
         Long userId = getUserId(authentication);
+        // 플랜 삭제는 되돌리기 어려운 변경이라 만료된 refresh 세션에서는 실행하지 않는다.
+        authSessionValidator.requireActiveRefreshSession(httpRequest, httpResponse);
         planService.deletePlan(userId, planId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜이 삭제되었습니다."));

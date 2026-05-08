@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "jwt.cookie.same-site=Lax",
     "romo.cors.allowed-origins=https://zeromemo.site",
     "romo.auth.email-verification.enabled=true",
-    "AWS_ACCESS_KEY=a-w-s-access-key",
+    "AWS_ACCESS_KEY_ID=a-w-s-access-key",
     "AWS_SECRET_ACCESS_KEY=a-w-s-secret-key",
     "AWS_S3_BUCKET=a-w-s-bucket",
     "AWS_REGION=ap-northeast-2",
@@ -41,7 +41,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "romo.data.initializer.admin.password=a-very-strong-and-unique-admin-p-a-s-s-w-o-r-d-2024!",
     "management.health.redis.enabled=false",
     "management.health.mail.enabled=false",
-    "management.health.db.enabled=false"
+    "management.health.db.enabled=false",
+    "ADMIN_EMAIL=admin@romo.com",
+    "ADMIN_PASSWORD=a-very-strong-and-unique-admin-p-a-s-s-w-o-r-d-2024!",
+    "KAKAO_CLIENT_ID=dummy-kakao-id",
+    "KAKAO_CLIENT_SECRET=dummy-kakao-secret",
+    "OAUTH2_REDIRECT_URI=https://zeromemo.site/oauth/callback"
 })
 class SecurityConfigProdTest {
  

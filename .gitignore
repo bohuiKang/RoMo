@@ -29,6 +29,11 @@ target/
 !.env.example
 *.pem
 infra/nginx/certs/
+# Docker
+.env.prod
+.env.dev
+.env.local
+ai/.env
 
 # --- Python ---
 __pycache__/

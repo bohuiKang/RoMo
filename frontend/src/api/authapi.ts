@@ -74,8 +74,9 @@ export function resetPassword(request: ResetPasswordRequest) {
   });
 }
 
-export function getMe() {
-  return apiRequest<UserProfile>("/api/users/me");
+// 앱 최초 진입처럼 조용히 로그인 상태만 확인해야 할 때는 refresh 만료 이벤트를 숨길 수 있다.
+export function getMe(options: { suppressAuthExpiredEvent?: boolean } = {}) {
+  return apiRequest<UserProfile>("/api/users/me", options);
 }
 
 /**

@@ -1,1 +1,1 @@
-export const ENABLE_SHARED_BUDGET_SETTING = false;
+export const ENABLE_SHARED_BUDGET_SETTING = true;

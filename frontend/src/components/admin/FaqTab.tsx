@@ -42,12 +42,15 @@ const emptyFaqForm: FaqPayload = {
 };
 
 const FAQ_CATEGORIES = [
-  { value: "ACCOUNT", label: "계정/로그인" },
-  { value: "BUG", label: "오류 제보" },
-  { value: "USAGE", label: "사용법 문의" },
-  { value: "REPORT", label: "신고" },
-  { value: "FEATURE", label: "기능 요청" },
-  { value: "ETC", label: "기타" },
+  { value: "PAYMENT", label: "결제" },
+  { value: "SETTLEMENT", label: "정산" },
+  { value: "ACCOUNT", label: "계정" },
+  { value: "PLAN", label: "플랜/여행" },
+  { value: "EXPENSE", label: "지출" },
+  { value: "MEMBER", label: "멤버" },
+  { value: "NOTIFICATION", label: "알림" },
+  { value: "SECURITY", label: "보안" },
+  { value: "OTHER", label: "기타" },
 ];
 
 const getCategoryLabel = (value: string) => {

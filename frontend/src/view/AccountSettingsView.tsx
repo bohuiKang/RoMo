@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Camera, CreditCard, Lock, UserX, ClipboardList, User as UserIcon } from "lucide-react";
+import { ChevronLeft, Camera, Lock, UserX, ClipboardList } from "lucide-react";
 
 import { AppShell } from "@/components/layout/AppShell";
 import { useAuthStore } from "@/stores/auth.store";
 import { updateMyUsername, onboardUser, uploadProfileImage, deleteMyAccount } from "@/api/userapi";
 import { logout } from "@/api/authapi";
+import { ensureAuthenticated } from "@/api/client";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthSelect } from "@/components/auth/AuthSelect";
@@ -15,7 +16,6 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { logger } from "@/lib/logger";
-import { cn } from "@/lib/utils/cn";
 import { validateImageFile, compressImageWithFallback } from "@/lib/utils/imageUtils";
 
 const BANKS = [
@@ -40,6 +40,11 @@ export function AccountSettingsView() {
   const [isWithdrawing, setIsWithdrawing] = useState(false);
   const compressionSeqRef = useRef(0);
   const blobUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    // 계정 설정은 민감 정보 수정 화면이라 진입 시 refresh 세션이 만료됐으면 전역 로그아웃 처리로 돌린다.
+    void ensureAuthenticated().catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     return () => {

@@ -862,7 +862,7 @@ export function SettlementView() {
 
                   <div className="mt-3 flex items-center gap-1.5 text-[12px] text-[#6a7282]">
                     <FileText size={14} />
-                    <span>정산 대상: {history.settledDates.split(',').length}일분 지출</span>
+                    <span>정산 대상: {history.settledDates?.split(',').filter(Boolean).length ?? 0}일분 지출</span>
                   </div>
                 </div>
               ))

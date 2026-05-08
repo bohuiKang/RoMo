@@ -1427,10 +1427,17 @@ public class ExpenseService {
         Map<Long, BigDecimal> paidAmounts = new HashMap<>();
         Map<Long, BigDecimal> usedAmounts = new HashMap<>();
 
-        // 1. 실제 지출 내역 1차 합산 (공금 포함)
+        // 1. 실제 지출 내역 1차 합산 (원화 환산 금액 기준)
         targetExpenses.forEach(expense -> {
-            expense.getPayers().forEach(payer -> paidAmounts.merge(payer.getMemberId(), payer.getAmount(), BigDecimal::add));
-            expense.getParticipants().forEach(participant -> usedAmounts.merge(participant.getMemberId(), participant.getAmount(), BigDecimal::add));
+            BigDecimal rate = expense.getExchangeRate() != null ? expense.getExchangeRate() : BigDecimal.ONE;
+            expense.getPayers().forEach(payer -> {
+                BigDecimal krwAmount = payer.getAmount().multiply(rate);
+                paidAmounts.merge(payer.getMemberId(), krwAmount, BigDecimal::add);
+            });
+            expense.getParticipants().forEach(participant -> {
+                BigDecimal krwAmount = participant.getAmount().multiply(rate);
+                usedAmounts.merge(participant.getMemberId(), krwAmount, BigDecimal::add);
+            });
         });
 
         // 2. 중간 정산 여부 확인 및 누적 정산 데이터 계산
@@ -1442,11 +1449,16 @@ public class ExpenseService {
                 .filter(Expense::isSettled)
                 .toList();
 
-        // 이전에 이미 정산 완료된 지출들에서 공금이 결제한 총액
+        // 이전에 이미 정산 완료된 지출들에서 공금이 결제한 총액 (원화 환산 기준)
         BigDecimal prevSettledPfPaid = settledExpenses.stream()
-                .flatMap(e -> e.getPayers().stream())
-                .filter(p -> PUBLIC_FUNDS_ID.equals(p.getMemberId()))
-                .map(ExpensePayer::getAmount)
+                .filter(e -> e.getDeletedAt() == null)
+                .map(e -> {
+                    BigDecimal rate = e.getExchangeRate() != null ? e.getExchangeRate() : BigDecimal.ONE;
+                    return e.getPayers().stream()
+                            .filter(p -> PUBLIC_FUNDS_ID.equals(p.getMemberId()))
+                            .map(p -> p.getAmount().multiply(rate))
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         // 공금 잔액 환급은 실제 FINAL 요청에서만 반영합니다.
@@ -1477,10 +1489,26 @@ public class ExpenseService {
 
             // 예산 분배 (기여 비율대로)
             if (amountToDistribute.compareTo(BigDecimal.ZERO) > 0) {
+                BigDecimal allocatedTotal = BigDecimal.ZERO;
+
+                // 1. 비율대로 분배 (원 단위 절사)
                 for (BudgetContribution bc : budgetContributions) {
                     BigDecimal ratioAmount = amountToDistribute.multiply(bc.getContributionAmount())
-                            .divide(totalBudget, 2, java.math.RoundingMode.HALF_UP);
+                            .divide(totalBudget, 0, java.math.RoundingMode.DOWN);
+
                     paidAmounts.merge(bc.getMember().getId(), ratioAmount, BigDecimal::add);
+                    allocatedTotal = allocatedTotal.add(ratioAmount);
+                }
+
+                // 2. 사라지는 자투리 금액(1원 등)은 방장(Owner)에게 할당
+                BigDecimal remainder = amountToDistribute.subtract(allocatedTotal);
+                if (remainder.compareTo(BigDecimal.ZERO) > 0) {
+                    Plan plan = planRepository.findById(planId).orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+                    Long ownerMemberId = memberRepository.findByPlanIdAndUserId(planId, plan.getOwnerId())
+                            .map(Member::getId)
+                            .orElse(budgetContributions.get(0).getMember().getId()); // 방장을 못 찾을 경우 예외적으로 첫 멤버에게 할당
+
+                    paidAmounts.merge(ownerMemberId, remainder, BigDecimal::add);
                 }
             }
 
@@ -1561,7 +1589,7 @@ public class ExpenseService {
                 .expenseDates(expenseDates)
                 .expenseCount(targetExpenses.size())
                 .totalAmount(targetExpenses.stream()
-                        .map(Expense::getTotalAmount)
+                        .map(Expense::getAmountInKrw)
                         .reduce(BigDecimal.ZERO, BigDecimal::add))
                 .memberSummaries(memberSummaries)
                 .transfers(buildTransfers(memberSummaries))

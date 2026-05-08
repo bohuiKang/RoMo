@@ -15,6 +15,7 @@ bin/
 out/
 target/
 .gradle-local/
+.gradle-home/
 
 # --- IDE (VS Code & IntelliJ) ---
 .vscode/

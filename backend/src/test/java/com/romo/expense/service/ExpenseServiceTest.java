@@ -464,8 +464,8 @@ class ExpenseServiceTest {
                         ExpenseSettlementMemberSummaryDto::getBalanceAmount
                 )
                 .containsExactlyInAnyOrder(
-                        tuple(1L, new BigDecimal("20000.00"), BigDecimal.valueOf(20000), new BigDecimal("0.00")),
-                        tuple(2L, new BigDecimal("20000.00"), BigDecimal.valueOf(20000), new BigDecimal("0.00"))
+                        tuple(1L, BigDecimal.valueOf(20000), BigDecimal.valueOf(20000), BigDecimal.ZERO),
+                        tuple(2L, BigDecimal.valueOf(20000), BigDecimal.valueOf(20000), BigDecimal.ZERO)
                 );
     }
 

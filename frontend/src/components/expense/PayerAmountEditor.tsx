@@ -10,6 +10,7 @@ type PayerAmountEditorProps = {
   onChangeAmount: (memberId: number, value: string) => void;
   onSplitEvenly: () => void;
   readOnly?: boolean;
+  currencySymbol?: string;
 };
 
 export function PayerAmountEditor({
@@ -20,6 +21,7 @@ export function PayerAmountEditor({
   onChangeAmount,
   onSplitEvenly,
   readOnly = false,
+  currencySymbol = "원",
 }: PayerAmountEditorProps) {
   const targetTotal = parseAmountInput(totalAmount);
   const assignedTotal = selectedMemberIds.reduce(
@@ -35,7 +37,7 @@ export function PayerAmountEditor({
       <div className="mb-4 flex items-start justify-between gap-3 text-sm">
         <p className="shrink-0 whitespace-nowrap font-semibold text-[#101828]">결제자별 금액</p>
         <p className={`min-w-0 text-right font-medium leading-5 ${isComplete ? "text-[#55d2c3]" : "text-[#fb2c36]"}`}>
-          {assignedTotal.toLocaleString()}원 / {targetTotal.toLocaleString()}원
+          {assignedTotal.toLocaleString()}{currencySymbol} / {targetTotal.toLocaleString()}{currencySymbol}
         </p>
       </div>
       

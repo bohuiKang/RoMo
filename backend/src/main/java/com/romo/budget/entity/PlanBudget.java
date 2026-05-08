@@ -81,29 +81,39 @@ public class PlanBudget extends BaseEntity {
 
     /**
      * 예산 최초 등록용 정적 팩토리 메서드
-     * - MVP에서 실제로 받는 값은 plan + budgetAmount 만으로 제한 (ERD 보존 필드 제외)
      *
-     * @param plan         대상 플랜 (TRAVEL 타입 등 도메인 검증은 서비스 계층 담당)
-     * @param budgetAmount 예산 총액 (0 초과 및 정수 검증은 서비스 계층 담당)
+     * @param plan         대상 플랜
+     * @param budgetAmount 예산 총액 (외화 기준)
+     * @param currency     통화 (예: JPY)
+     * @param exchangeRate 환율 (1 외화 당 KRW)
      */
-    public static PlanBudget create(Plan plan, BigDecimal budgetAmount) {
+    public static PlanBudget create(Plan plan, BigDecimal budgetAmount, String currency, BigDecimal exchangeRate) {
         Objects.requireNonNull(plan, "plan must not be null");
         Objects.requireNonNull(budgetAmount, "budgetAmount must not be null");
         PlanBudget planBudget = new PlanBudget();
         planBudget.plan = plan;
         planBudget.budgetAmount = budgetAmount;
+        planBudget.currency = currency != null ? currency : "KRW";
+        planBudget.exchangeRate = exchangeRate != null ? exchangeRate : BigDecimal.ONE;
+        planBudget.amountInKrw = budgetAmount.multiply(planBudget.exchangeRate);
         return planBudget;
     }
 
     /**
-     * 예산 금액 덮어쓰기 (Overwrite 방식)
-     * - MVP source of truth는 budgetAmount만이며, amountInKrw 등 ERD 보존 필드는 수정하지 않음
-     *
-     * @param budgetAmount 새로운 예산 총액 (0 초과 및 정수 검증은 서비스 계층 담당)
+     * 예산 기본 설정 업데이트 (통화 및 환율)
+     */
+    public void updateSettings(String currency, BigDecimal exchangeRate) {
+        this.currency = currency != null ? currency : this.currency;
+        this.exchangeRate = exchangeRate != null ? exchangeRate : this.exchangeRate;
+        this.amountInKrw = this.budgetAmount.multiply(this.exchangeRate);
+    }
+
+    /**
+     * 예산 금액 덮어쓰기
      */
     public void updateAmount(BigDecimal budgetAmount) {
         Objects.requireNonNull(budgetAmount, "budgetAmount must not be null");
         this.budgetAmount = budgetAmount;
-        // TODO: 다중 통화 고도화 시 exchangeRate, amountInKrw 동기화 로직 추가 필요
+        this.amountInKrw = this.budgetAmount.multiply(this.exchangeRate != null ? this.exchangeRate : BigDecimal.ONE);
     }
 }

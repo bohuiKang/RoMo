@@ -104,12 +104,17 @@ export type PlanDetailResponse = {
   personalBudgetEnabled: boolean;
   publicEditAllowed: boolean;
   inviteToken?: string | null;
+  currency?: string;
+  exchangeRate?: number;
 };
 
 export type BudgetContribution = {
   memberId: number;
   memberName: string;
   contributionAmount: number;
+  currency: string;
+  exchangeRate: number;
+  amountInKrw: number;
 };
 
 export type PlanBudgetResponse = {
@@ -119,6 +124,9 @@ export type PlanBudgetResponse = {
   usageRate: number | null;
   isOverBudget: boolean | null;
   contributions: BudgetContribution[];
+  currency: string;
+  exchangeRate: number;
+  amountInKrw: number | null;
 };
 
 export type PersonalBudgetResponse = {
@@ -144,15 +152,21 @@ export type PlanMemberResponse = {
 export type BudgetContributionRequest = {
   memberId: number;
   amount: number;
+  currency?: string;
+  exchangeRate?: number;
 };
 
 export type BudgetCreateRequest = {
   budgetAmount: number;
+  currency?: string;
+  exchangeRate?: number;
   contributions: BudgetContributionRequest[] | null;
 };
 
 export type BudgetUpdateRequest = {
   budgetAmount: number;
+  currency?: string;
+  exchangeRate?: number;
   contributions: BudgetContributionRequest[] | null;
 };
 
@@ -205,7 +219,18 @@ export type ExpenseResponse = {
     quantity: number;
     discountAmount: number;
     unitPrice: number;
+    participants: Array<{
+      memberId: number;
+      amount: number;
+    }>;
   }>;
+  participantDiscounts: Array<{
+    memberId: number;
+    discountAmount: number;
+  }>;
+  discountDistributionType: "RATIO" | "EQUAL" | "CUSTOM";
+  exchangeRate: number;
+  memo: string | null;
   createdAt: string;
   settled: boolean;
 };

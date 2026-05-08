@@ -71,7 +71,7 @@ public class BudgetService {
         }
 
         // 4. 엔티티 생성 및 저장
-        PlanBudget planBudget = PlanBudget.create(plan, request.budgetAmount());
+        PlanBudget planBudget = PlanBudget.create(plan, request.budgetAmount(), request.currency(), request.exchangeRate());
         planBudgetRepository.save(planBudget);
 
         // 5. 멤버별 기여 내역(Contribution) 생성
@@ -108,9 +108,14 @@ public class BudgetService {
             Member member = memberMap.get(req.memberId());
             if (member == null) throw new CustomException(ErrorCode.MEMBER_NOT_FOUND);
 
+            BigDecimal currencyRate = req.exchangeRate() != null ? req.exchangeRate() : 
+                                   (req.currency() != null && req.currency().equals("KRW") ? BigDecimal.ONE : planBudget.getExchangeRate());
+            String currency = req.currency() != null ? req.currency() : planBudget.getCurrency();
+            BigDecimal amountInKrw = req.amount().multiply(currencyRate != null ? currencyRate : BigDecimal.ONE);
+
             if (currentMap.containsKey(req.memberId())) {
-                // [기존 항목] 금액만 업데이트 (Dirty Checking)
-                currentMap.get(req.memberId()).updateAmount(req.amount());
+                // [기존 항목] 업데이트 (Dirty Checking)
+                currentMap.get(req.memberId()).updateAmount(req.amount(), currency, currencyRate, amountInKrw);
                 currentMap.remove(req.memberId()); // 처리된 항목은 Map에서 제거
             } else {
                 // [신규 항목] 새로 생성
@@ -118,6 +123,9 @@ public class BudgetService {
                         .planBudget(planBudget)
                         .member(member)
                         .contributionAmount(req.amount())
+                        .currency(currency)
+                        .exchangeRate(currencyRate)
+                        .amountInKrw(amountInKrw)
                         .build());
             }
         }
@@ -147,13 +155,16 @@ public class BudgetService {
             BigDecimal amount = (i == count - 1) ? evenAmount.add(remainder) : evenAmount;
 
             if (currentMap.containsKey(m.getId())) {
-                currentMap.get(m.getId()).updateAmount(amount);
+                currentMap.get(m.getId()).updateAmount(amount, planBudget.getCurrency(), planBudget.getExchangeRate(), amount.multiply(planBudget.getExchangeRate() != null ? planBudget.getExchangeRate() : BigDecimal.ONE));
                 currentMap.remove(m.getId());
             } else {
                 budgetContributionRepository.save(BudgetContribution.builder()
                         .planBudget(planBudget)
                         .member(m)
                         .contributionAmount(amount)
+                        .currency(planBudget.getCurrency())
+                        .exchangeRate(planBudget.getExchangeRate())
+                        .amountInKrw(amount.multiply(planBudget.getExchangeRate() != null ? planBudget.getExchangeRate() : BigDecimal.ONE))
                         .build());
             }
         }
@@ -190,6 +201,7 @@ public class BudgetService {
 
         // 4. 예산 정보 업데이트 (Overwrite)
         planBudget.updateAmount(request.budgetAmount());
+        planBudget.updateSettings(request.currency(), request.exchangeRate());
 
         // 5. 기여 내역 업데이트 (In-place Update 방식으로 고도화)
         List<Member> activeMembers = memberRepository.findAllByPlanIdAndStatus(planId,

@@ -33,6 +33,7 @@ type ExpenseItemEditorProps = {
     value: string | number | "" | number[] | Record<number, string> | boolean,
   ) => void;
   onPatchItem: (index: number, patch: Partial<ExpenseItemFormDto>) => void;
+  currencySymbol?: string;
 };
 
 export function ExpenseItemEditor({
@@ -46,6 +47,7 @@ export function ExpenseItemEditor({
   onRemoveItem,
   onChangeItem,
   onPatchItem,
+  currencySymbol = "원",
 }: ExpenseItemEditorProps) {
   const [pinnedDiscountInfoIndex, setPinnedDiscountInfoIndex] = useState<number | null>(null);
 
@@ -227,7 +229,7 @@ export function ExpenseItemEditor({
                   />
                   {originalItemAmount ? (
                     <span className="whitespace-nowrap text-xs text-[#364153]">
-                      (원래 가격: {originalItemAmount.toLocaleString()})
+                      (원래 가격: {originalItemAmount.toLocaleString()}{currencySymbol})
                     </span>
                   ) : null}
                 </div>
@@ -290,6 +292,7 @@ export function ExpenseItemEditor({
                       }}
                       onSplitEvenly={() => splitItemAmountEvenly(item, index)}
                       readOnly={readOnly}
+                      currencySymbol={currencySymbol}
                     />
                   </div>
                   {itemErrors?.[index]?.participantError ? (

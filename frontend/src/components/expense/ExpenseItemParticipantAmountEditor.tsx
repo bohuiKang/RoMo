@@ -9,6 +9,7 @@ type ExpenseItemParticipantAmountEditorProps = {
   onChangeAmount: (memberId: number, value: string) => void;
   onSplitEvenly: () => void;
   readOnly?: boolean;
+  currencySymbol?: string;
 };
 
 export function ExpenseItemParticipantAmountEditor({
@@ -19,6 +20,7 @@ export function ExpenseItemParticipantAmountEditor({
   onChangeAmount,
   onSplitEvenly,
   readOnly = false,
+  currencySymbol = "원",
 }: ExpenseItemParticipantAmountEditorProps) {
   const itemTotal = parseAmountInput(itemPrice);
   const assignedTotal = selectedMemberIds.reduce(
@@ -31,7 +33,7 @@ export function ExpenseItemParticipantAmountEditor({
       <div className="mb-3 flex items-center justify-between text-sm">
         <p className="font-medium text-[#364153]">참가자별 금액</p>
         <p className="text-[#6a7282]">
-          {assignedTotal.toLocaleString()}원 / {itemTotal.toLocaleString()}원
+          {assignedTotal.toLocaleString()}{currencySymbol} / {itemTotal.toLocaleString()}{currencySymbol}
         </p>
       </div>
       <div className="flex flex-col gap-2">

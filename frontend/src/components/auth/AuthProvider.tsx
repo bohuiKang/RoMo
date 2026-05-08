@@ -15,6 +15,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let ignore = false;
 
     async function initializeAuth() {
+      if (typeof window !== "undefined" && window.location.pathname.startsWith("/oauth/callback")) {
+        // OAuth callback 화면에서는 loginCode를 토큰 쿠키로 교환하기 전이라 /me를 먼저 호출하면 401이 난다.
+        // 이 401이 전역 로그아웃 처리로 이어져 callback 교환이 중단되지 않도록 초기 세션 확인을 건너뛴다.
+        setIsLoading(false);
+        return;
+      }
+
       setIsLoading(true);
 
       try {
@@ -50,6 +57,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setIsLoading(false);
 
       const currentPath = window.location.pathname + window.location.search;
+      if (window.location.pathname.startsWith("/oauth/callback")) {
+        // OAuth callback 처리 중 refresh 실패 이벤트가 먼저 와도 loginCode 교환 흐름을 끊지 않는다.
+        return;
+      }
+
       if (!window.location.pathname.startsWith("/login")) {
         // 로그인 후 원래 작업 위치로 돌아올 수 있도록 현재 경로를 next 파라미터로 보존합니다.
         router.replace(`/login?next=${encodeURIComponent(currentPath)}`);

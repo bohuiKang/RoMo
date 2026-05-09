@@ -20,6 +20,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "SPRING_DATASOURCE_URL=jdbc:h2:mem:testdb",
     "SPRING_DATASOURCE_USERNAME=sa",
     "SPRING_DATASOURCE_PASSWORD=",
+    "spring.flyway.enabled=false",
+    "spring.jpa.hibernate.ddl-auto=create-drop",
     "REDIS_HOST=localhost",
     "REDIS_PORT=6379",
     "MAIL_HOST=localhost",

@@ -19,6 +19,8 @@ spring:
     redis:
       host: localhost
       port: 6379
+  flyway:
+    enabled: false
 
 aws:
   region: ap-northeast-2

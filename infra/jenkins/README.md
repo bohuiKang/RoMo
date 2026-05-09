@@ -70,7 +70,7 @@ Jenkins 컨트롤러 이미지는 최소 도구만 포함한다. 프론트엔드
 
 - MR 생성 시 동작한다.
 - 열려 있는 MR의 source branch에 새 커밋이 push되면 다시 동작한다.
-- `dev` 브랜치 push의 경우 파이프라인 내부에서 실제 검증은 스킵한다.
+- `dev` -> `master` MR도 source branch 기준으로 CI 검증을 수행한다.
 
 ### gitlab-cd
 
@@ -124,9 +124,9 @@ CI 모드에서는 일반 브랜치 검증을 수행한다.
 
 예외:
 
-- `ci`에서 `dev` 브랜치인 경우 `SKIP_PIPELINE=true`
-- 이 경우 `Skip Dev On CI` 단계만 실행되고 나머지는 스킵된다.
-- 이유: `dev` 브랜치는 `gitlab-cd`가 검증과 배포를 담당하기 때문
+- `ci`에서 `master` 브랜치인 경우 `SKIP_PIPELINE=true`
+- 이 경우 `Skip Master On CI` 단계만 실행되고 나머지는 스킵된다.
+- 이유: `master` 브랜치는 배포 대상 브랜치이며, MR source branch 검증과 CD job이 담당 범위를 나눈다.
 
 ### CD 모드
 

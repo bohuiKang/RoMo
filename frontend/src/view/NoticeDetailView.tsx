@@ -36,6 +36,7 @@ export function NoticeDetailView() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchNotice();
   }, [id]);
 

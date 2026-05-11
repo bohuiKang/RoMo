@@ -31,4 +31,7 @@ public class OcrWebhookRequest {
 
     @Schema(description = "Elapsed seconds", example = "2.5")
     private Double elapsedSec;
+
+    @Schema(description = "Task type (OCR or STT)", example = "OCR")
+    private String taskType;
 }

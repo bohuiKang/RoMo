@@ -184,6 +184,7 @@ export interface ExpenseResponse {
   discountDistributionType?: DiscountDistributionType;
   participantDiscounts?: ExpenseParticipantDiscountDto[];
   currency: ExpenseCurrency;
+  exchangeRate: number;
   currencySymbol?: string;
   convertedAmount?: number;
   sourceType?: ExpenseSourceType;

@@ -41,7 +41,8 @@ public class OcrWebhookService {
                 request.getElapsedSec(),
                 request.getRawText(),
                 success,
-                category
+                category,
+                request.getTaskType()
         );
 
         OcrWebhookEvent event = OcrWebhookEvent.builder()
@@ -54,7 +55,8 @@ public class OcrWebhookService {
                 .ocrConfidence(request.getOcrConfidence())
                 .modelUsed(request.getModelUsed())
                 .elapsedSec(request.getElapsedSec())
-                .message(success ? "OCR analysis completed." : "OCR analysis failed.")
+                .message(success ? "AI analysis completed." : "AI analysis failed.")
+                .taskType(request.getTaskType())
                 .build();
 
         eventPublisher.publishEvent(new OcrWebhookSsePublishEvent(ocr.getRequesterId(), event));

@@ -56,6 +56,7 @@ public enum ErrorCode {
     DUPLICATE_BUDGET_CONTRIBUTION(400, "한 멤버가 중복된 기여 내역을 가질 수 없습니다."),
     PERSONAL_BUDGET_DISABLED(400, "개인 예산 기능이 활성화되지 않은 플랜입니다."),
     PUBLIC_FUNDS_BUDGET_EXCEEDED(400, "공금 지출액은 남은 공동 예산을 초과할 수 없습니다."),
+    EXCHANGE_RATE_NOT_FOUND(404, "환율 정보를 가져올 수 없습니다. 통화 코드를 확인해주세요."),
 
     // Validation
     INVALID_INPUT_VALUE(400, "입력값이 올바르지 않습니다."),

@@ -10,8 +10,8 @@ import {
   requestReceiptOcrScan,
   uploadTempReceipt,
 } from "@/api/expenseapi";
-import { getPlanMembers } from "@/api/memberapi";
-import { getPlanDetail } from "@/api/planapi";
+import { budgetApi } from "@/api/budgetapi";
+import { getPlanDetail, getPlanMembers } from "@/api/planapi";
 import type { PlanDetailResponse } from "@/types/plan";
 import { mapOcrEventToReceiptDraft, toExpenseCreateRequest } from "@/api/expense.mapper";
 import {
@@ -66,6 +66,28 @@ const CATEGORY_LABEL_BY_VALUE: Record<ExpenseCategoryUiValue, string> = {
   FOOD: "식비",
   SHOPPING: "쇼핑",
   OTHER: "기타",
+};
+
+const CURRENCY_OPTIONS = [
+  { label: "원화 (KRW)", value: "KRW" },
+  { label: "달러 (USD)", value: "USD" },
+  { label: "엔화 (JPY)", value: "JPY" },
+  { label: "유로 (EUR)", value: "EUR" },
+  { label: "위안 (CNY)", value: "CNY" },
+  { label: "동 (VND)", value: "VND" },
+  { label: "바트 (THB)", value: "THB" },
+  { label: "페소 (PHP)", value: "PHP" },
+];
+
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  KRW: "₩",
+  USD: "$",
+  JPY: "¥",
+  EUR: "€",
+  CNY: "¥",
+  VND: "₫",
+  THB: "฿",
+  PHP: "₱",
 };
 
 
@@ -274,6 +296,26 @@ export function ExpenseCreateView() {
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isDirty]);
+
+  // ─── 환율 자동 조회 로직 ───────────────────────────────────────────────────
+  useEffect(() => {
+    if (form.currency === "KRW" || !safePlanId) {
+      setForm((prev) => ({ ...prev, exchangeRate: 1 }));
+      return;
+    }
+
+    const fetchRate = async () => {
+      try {
+        const rate = await budgetApi.getExchangeRate(safePlanId, form.currency);
+        setForm((prev) => ({ ...prev, exchangeRate: rate }));
+      } catch (error) {
+        console.error("Failed to fetch exchange rate", error);
+        // API 실패 시 기본값 0 유지 (사용자가 직접 입력할 수 있도록)
+      }
+    };
+
+    fetchRate();
+  }, [form.currency, safePlanId]);
 
   const handleBackToPlanDetail = () => {
     if (isDirty) {
@@ -528,6 +570,39 @@ export function ExpenseCreateView() {
       isCancelled = true;
     };
   }, [safePlanId]);
+
+  // 플랜 정보 로드 시 폼 초기값 설정 (통화, 환율)
+  useEffect(() => {
+    if (plan) {
+      setForm((prev) => ({
+        ...prev,
+        currency: (plan.currency as any) || "KRW",
+        exchangeRate: plan.exchangeRate || 1.0,
+      }));
+    }
+  }, [plan]);
+
+  // ─── 환율 자동 조회 로직 (통화 또는 날짜 변경 시) ────────────────────────
+  useEffect(() => {
+    if (!safePlanId || !form.currency || form.currency === "KRW") {
+      if (form.currency === "KRW" && form.exchangeRate !== 1) {
+        setForm((prev) => ({ ...prev, exchangeRate: 1 }));
+      }
+      return;
+    }
+
+    const fetchRate = async () => {
+      try {
+        const dateParam = form.expenseDate ? form.expenseDate.split("T")[0] : undefined;
+        const rate = await budgetApi.getExchangeRate(safePlanId, form.currency, dateParam);
+        setForm((prev) => ({ ...prev, exchangeRate: rate }));
+      } catch (error) {
+        console.error("Failed to fetch exchange rate", error);
+      }
+    };
+
+    fetchRate();
+  }, [form.currency, form.expenseDate, safePlanId]);
 
   useEffect(() => {
     if (hasInitializedCurrentMemberRef.current) {
@@ -1271,18 +1346,49 @@ export function ExpenseCreateView() {
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-3">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={formatAmountInput(form.totalAmount)}
-                placeholder="예: 40,000"
-                maxLength={12}
-                onChange={(event) => handleTotalAmountChange(event.target.value)}
-                className={`h-12 min-w-0 flex-1 rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8] ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
-              />
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <select
+                  value={form.currency}
+                  onChange={(e) => {
+                    const newCurrency = e.target.value as any;
+                    setForm((prev) => ({ ...prev, currency: newCurrency }));
+                  }}
+                  className="h-12 rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none"
+                >
+                  {CURRENCY_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.value}
+                    </option>
+                  ))}
+                </select>
+                <div className="relative flex-1">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={formatAmountInput(form.totalAmount)}
+                    placeholder="예: 40,000"
+                    maxLength={12}
+                    onChange={(event) => handleTotalAmountChange(event.target.value)}
+                    className={`h-12 w-full rounded-2xl bg-[#f3f3f5] pl-3 pr-8 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8] ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
+                  />
+                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm text-[#9aa1ae]">
+                    {CURRENCY_SYMBOLS[form.currency]}
+                  </span>
+                </div>
+              </div>
+              {form.currency !== "KRW" && form.totalAmount && form.exchangeRate > 0 && (
+                <div className="mt-[-8px] flex items-center justify-end px-1">
+                  <p className="text-[11px] text-[#9aa1ae]">
+                    약 ₩{(toNumberAmount(form.totalAmount) * form.exchangeRate).toLocaleString()}
+                    <span className="ml-2 text-[10px] opacity-60">(적용 환율: {form.exchangeRate.toLocaleString()})</span>
+                  </p>
+                </div>
+              )}
+
+
               {originalTotalAmount ? (
-                <p className="shrink-0 text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()})</p>
+                <p className="shrink-0 text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]})</p>
               ) : null}
             </div>
             {fieldErrors.totalAmount ? <p className="text-xs text-[#fb2c36]">총 금액을 입력해 주세요.</p> : null}
@@ -1319,7 +1425,9 @@ export function ExpenseCreateView() {
                 <h2 className="shrink-0 whitespace-nowrap text-[20px] font-bold text-[#101828]">
                   결제한 사람 <span className="text-[#fb2c36]">*</span>
                 </h2>
-                <span className="text-sm font-medium leading-5 text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
+                <span className="text-sm font-medium leading-5 text-[#6a7282]">
+                  {payerTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]} / {totalAmountValue.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]}
+                </span>
               </div>
               {selectedPayerIds.length > 1 && (
                 <button
@@ -1386,6 +1494,7 @@ export function ExpenseCreateView() {
                     setIsManualPayerSplit(false);
                     updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
                   }}
+                  currencySymbol={CURRENCY_SYMBOLS[form.currency]}
                 />
               </div>
             )}
@@ -1407,7 +1516,9 @@ export function ExpenseCreateView() {
                     </button>
                   )}
                 </div>
-                <p className="text-sm leading-5 text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
+                <p className="text-sm leading-5 text-[#6a7282]">
+                  {participantTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]} / {totalAmountValue.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]}
+                </p>
               </div>
             </div>
             {membersLoading ? (
@@ -1427,7 +1538,7 @@ export function ExpenseCreateView() {
 
           <section ref={itemsSectionRef} className="flex flex-col gap-3">
             <h2 className="text-[20px] font-bold text-[#101828]">
-              세부 내역 <span className={`text-sm font-medium ${fieldErrors.items && itemTotal !== expectedItemTotal ? "text-[#fb2c36]" : "text-[#6a7282]"}`}>{itemTotal.toLocaleString()}원 / {expectedItemTotal.toLocaleString()}원</span>
+              세부 내역 <span className={`text-sm font-medium ${fieldErrors.items && itemTotal !== expectedItemTotal ? "text-[#fb2c36]" : "text-[#6a7282]"}`}>{itemTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]} / {expectedItemTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]}</span>
             </h2>
             {shouldShowItemMismatchWarning ? (
               <p className="text-xs text-[#f79009]">세부 내역 합계와 총 금액이 다릅니다. 저장 전 금액을 다시 확인해 주세요.</p>
@@ -1443,6 +1554,7 @@ export function ExpenseCreateView() {
               onRemoveItem={handleRemoveItem}
               onChangeItem={handleChangeItem}
               onPatchItem={handlePatchItem}
+              currencySymbol={CURRENCY_SYMBOLS[form.currency]}
             />
           </section>
 
@@ -1473,7 +1585,7 @@ export function ExpenseCreateView() {
               type="text"
               inputMode="numeric"
               value={formatAmountInput(String(form.totalDiscountAmount || ""))}
-              placeholder="할인받은 금액 (원)"
+              placeholder={`할인받은 금액 (${CURRENCY_SYMBOLS[form.currency]})`}
               maxLength={12}
               onChange={(event) => {
                 const nextDiscountAmount = Number(onlyDigits(event.target.value) || "0");
@@ -1514,7 +1626,7 @@ export function ExpenseCreateView() {
                     {isDiscountDetailOpen ? "세부 할인 내역 닫기" : "세부 할인 내역 보기"}
                   </button>
                   <span className={`text-xs font-semibold ${participantDiscountTotal === form.totalDiscountAmount ? "text-[#55d2c3]" : "text-[#fb2c36]"}`}>
-                    {participantDiscountTotal.toLocaleString()}원 / {form.totalDiscountAmount.toLocaleString()}원
+                    {participantDiscountTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]} / {form.totalDiscountAmount.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]}
                   </span>
                 </div>
 
@@ -1562,7 +1674,7 @@ export function ExpenseCreateView() {
                           <div className="min-w-0">
                             <p className="truncate text-sm font-bold text-[#364153]">{item.username}</p>
                             <p className="text-xs text-[#6a7282]">
-                              항목 {item.grossAmount.toLocaleString()}원 · 최종 {item.finalAmount.toLocaleString()}원
+                              항목 {item.grossAmount.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]} · 최종 {item.finalAmount.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]}
                             </p>
                           </div>
                           <div className="flex items-center gap-1">

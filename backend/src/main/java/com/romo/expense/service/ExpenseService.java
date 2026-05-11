@@ -279,6 +279,28 @@ public class ExpenseService {
 
         ExpenseOcr ocr = resolveAndValidateOcrJob(request.getOcrJobId(), userId);
 
+        // 환율 및 통화 결정 (PlanBudget 기본값 활용)
+        Expense.Currency currency = request.getCurrency();
+        BigDecimal exchangeRate = request.getExchangeRate();
+
+        if (currency == null || exchangeRate == null) {
+            PlanBudget pb = planBudgetRepository.findByPlanId(plan.getId()).orElse(null);
+            if (pb != null) {
+                if (currency == null && pb.getCurrency() != null) {
+                    try {
+                        currency = Expense.Currency.valueOf(pb.getCurrency());
+                    } catch (IllegalArgumentException e) {
+                        currency = Expense.Currency.KRW;
+                    }
+                }
+                if (exchangeRate == null) {
+                    exchangeRate = pb.getExchangeRate();
+                }
+            }
+        }
+        if (currency == null) currency = Expense.Currency.KRW;
+        if (exchangeRate == null) exchangeRate = BigDecimal.ONE;
+
         Expense expense = Expense.builder()
                 .plan(plan)
                 .title(request.getTitle())
@@ -286,8 +308,8 @@ public class ExpenseService {
                 .totalAmount(request.getTotalAmount())
                 .totalDiscountAmount(request.getTotalDiscountAmount())
                 .discountDistributionType(resolveDiscountDistributionType(request.getDiscountDistributionType()))
-                .currency(request.getCurrency())
-                .exchangeRate(request.getExchangeRate())
+                .currency(currency)
+                .exchangeRate(exchangeRate)
                 .expenseType(request.getExpenseType())
                 .expenseDate(request.getExpenseDate())
                 .receiptUrl(request.getReceiptUrl())
@@ -356,8 +378,27 @@ public class ExpenseService {
         );
         validatePublicFundsPaymentWithinBudget(expense.getPlan().getId(), request.getPayers(), expense.getId());
 
-        User creator = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("사용자 정보를 찾을 수 없습니다."));
+        // 환율 및 통화 결정 (PlanBudget 기본값 활용)
+        Expense.Currency currency = request.getCurrency();
+        BigDecimal exchangeRate = request.getExchangeRate();
+
+        if (currency == null || exchangeRate == null) {
+            PlanBudget pb = planBudgetRepository.findByPlanId(expense.getPlan().getId()).orElse(null);
+            if (pb != null) {
+                if (currency == null && pb.getCurrency() != null) {
+                    try {
+                        currency = Expense.Currency.valueOf(pb.getCurrency());
+                    } catch (IllegalArgumentException e) {
+                        currency = Expense.Currency.KRW;
+                    }
+                }
+                if (exchangeRate == null) {
+                    exchangeRate = pb.getExchangeRate();
+                }
+            }
+        }
+        if (currency == null) currency = expense.getCurrency(); // 수정 시에는 기존 값 유지 시도
+        if (exchangeRate == null) exchangeRate = expense.getExchangeRate();
 
         // presigned URL의 쿼리스트링을 제거하고 순수 object URL만 저장합니다.
         String receiptUrl = request.getReceiptUrl();
@@ -370,8 +411,8 @@ public class ExpenseService {
                 request.getCategory(),
                 request.getTotalAmount(),
                 request.getTotalDiscountAmount(),
-                request.getCurrency(),
-                request.getExchangeRate(),
+                currency,
+                exchangeRate,
                 request.getExpenseType(),
                 request.getExpenseDate(),
                 receiptUrl,
@@ -819,6 +860,7 @@ public class ExpenseService {
                         .collect(Collectors.toList()))
                 .currency(expense.getCurrency())
                 .currencySymbol(expense.getCurrency() != null ? expense.getCurrency().getSymbol() : null)
+                .exchangeRate(expense.getExchangeRate())
                 .convertedAmount(expense.getTotalAmount().multiply(expense.getExchangeRate()))
                 .sourceType(expense.getSourceType())
                 .expenseType(expense.getExpenseType())

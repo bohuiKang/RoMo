@@ -124,7 +124,7 @@ async def run() -> None:
         channel = await connection.channel()
         await channel.set_qos(prefetch_count=1)
 
-        # DLX/DLQ — nack(requeue=False) 시 메시지 수신
+        # DLX/DLQ — receives nack(requeue=False) messages
         dlx = await channel.declare_exchange(DLX_NAME, ExchangeType.DIRECT, durable=True)
         dlq = await channel.declare_queue(DLQ_NAME, durable=True)
         await dlq.bind(dlx, routing_key=ROUTING_KEY)

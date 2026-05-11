@@ -108,8 +108,13 @@ async def _on_message(r: Redis, message: AbstractIncomingMessage) -> None:
             logger.error("Malformed JSON, skipping: %.200s", raw)
             return  # ack -- unprocessable message, discard
         msg.pop("@class", None)  # Spring GenericJackson2JsonRedisSerializer type field
+        job_id = msg.get("jobId")
+        s3_key = msg.get("s3Key")
+        if job_id is None or not str(job_id).strip() or s3_key is None or not str(s3_key).strip():
+            logger.error("Missing required fields (jobId, s3Key), skipping: %.200s", raw)
+            return  # ack -- invalid message, discard
         enqueued_at = _parse_enqueued_at(msg.get("enqueuedAt", msg.get("enqueued_at")))
-        await _process(r, msg["jobId"], msg["s3Key"], msg.get("requesterId"), enqueued_at)
+        await _process(r, job_id, s3_key, msg.get("requesterId"), enqueued_at)
 
 
 async def run() -> None:

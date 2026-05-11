@@ -3,6 +3,8 @@ import json
 import logging
 import time
 import boto3
+from aio_pika import connect_robust, ExchangeType
+from aio_pika.abc import AbstractIncomingMessage
 from redis.asyncio import Redis
 from app.core.config import settings
 from app.core.constants import OCR_JOB_KEY_PREFIX, OCR_JOB_TTL, JobStatus
@@ -17,8 +19,11 @@ from app.engines.gemini import GeminiVisionOCRAdapter
 
 logger = logging.getLogger(__name__)
 
-OCR_QUEUE_KEY = "ocr:request:queue"
-BLPOP_TIMEOUT = 5  # seconds — allows graceful shutdown check
+EXCHANGE_NAME = "ai.ocr.exchange"
+QUEUE_NAME = "ocr.request.queue"
+ROUTING_KEY = "ocr.request"
+DLX_NAME = "ai.ocr.dlx"
+DLQ_NAME = "ocr.dlq"
 
 _adapter = GeminiVisionOCRAdapter()
 _s3 = boto3.client(
@@ -91,29 +96,57 @@ async def _process(
         )
         observe_ocr_job_failure("ocr_consumer", elapsed_sec)
         logger.exception("OCR failed for job_id=%s", job_id)
+        raise  # nack → DLQ
+
+
+async def _on_message(r: Redis, message: AbstractIncomingMessage) -> None:
+    async with message.process(requeue=False):
+        raw = message.body.decode()
+        try:
+            msg = json.loads(raw)
+        except json.JSONDecodeError:
+            logger.error("Malformed JSON, skipping: %.200s", raw)
+            return  # ack — unprocessable message, discard
+        msg.pop("@class", None)  # Spring GenericJackson2JsonRedisSerializer type field
+        enqueued_at = _parse_enqueued_at(msg.get("enqueuedAt", msg.get("enqueued_at")))
+        await _process(r, msg["jobId"], msg["s3Key"], msg.get("requesterId"), enqueued_at)
 
 
 async def run() -> None:
     start_metrics_server(settings.AI_METRICS_PORT, "ocr_consumer")
     if not settings.AWS_S3_BUCKET:
         logger.warning("AWS_S3_BUCKET is not set — S3 downloads will fail")
+
     r = Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, decode_responses=True)
-    logger.info("OCR consumer started — queue: %s", OCR_QUEUE_KEY)
-    try:
-        while True:
-            result = await r.blpop([OCR_QUEUE_KEY], timeout=BLPOP_TIMEOUT)
-            if result is None:
-                continue
-            _, raw = result
-            try:
-                msg = json.loads(raw)
-                msg.pop("@class", None)  # Spring GenericJackson2JsonRedisSerializer type field
-                enqueued_at = _parse_enqueued_at(msg.get("enqueuedAt", msg.get("enqueued_at")))
-                await _process(r, msg["jobId"], msg["s3Key"], msg.get("requesterId"), enqueued_at)
-            except Exception:
-                logger.exception("Failed to handle message: %.200s", raw)
-    finally:
-        await r.aclose()
+    connection = await connect_robust(settings.RABBITMQ_URL)
+
+    async with connection:
+        channel = await connection.channel()
+        await channel.set_qos(prefetch_count=1)
+
+        # DLX/DLQ — nack(requeue=False) 시 메시지 수신
+        dlx = await channel.declare_exchange(DLX_NAME, ExchangeType.DIRECT, durable=True)
+        dlq = await channel.declare_queue(DLQ_NAME, durable=True)
+        await dlq.bind(dlx, routing_key=ROUTING_KEY)
+
+        exchange = await channel.declare_exchange(EXCHANGE_NAME, ExchangeType.DIRECT, durable=True)
+        queue = await channel.declare_queue(
+            QUEUE_NAME,
+            durable=True,
+            arguments={
+                "x-dead-letter-exchange": DLX_NAME,
+                "x-dead-letter-routing-key": ROUTING_KEY,
+            },
+        )
+        await queue.bind(exchange, routing_key=ROUTING_KEY)
+        logger.info("OCR consumer started — exchange: %s queue: %s", EXCHANGE_NAME, QUEUE_NAME)
+
+        await queue.consume(lambda msg: _on_message(r, msg))
+
+        try:
+            await asyncio.Future()  # run forever
+        finally:
+            await r.aclose()
 
 
 if __name__ == "__main__":

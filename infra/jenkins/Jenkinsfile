@@ -157,7 +157,7 @@ EOF
                         git reset --hard FETCH_HEAD
 
                         echo "[Deploy Dev] config validation"
-                        docker compose --env-file .env.prod -f docker-compose.dev.yml config --quiet
+                        docker compose --env-file .env.dev -f docker-compose.dev.yml config --quiet
 
                         echo "[Deploy Dev] detect current active backend"
                         CURRENT_ACTIVE="$(grep -o 'backend-blue\\|backend-green' "${ACTIVE_BACKEND_FILE}" | head -n 1)"
@@ -280,6 +280,8 @@ EOF
 
                         echo "[Deploy Prod] config validation"
                         docker compose --env-file .env.prod -f docker-compose.prod.yml config --quiet
+                        echo "[Deploy Prod] rendered backend env preview"
+                        docker compose --env-file .env.prod -f docker-compose.prod.yml config | grep -A80 -E "backend-blue:|backend-green:"
 
                         echo "[Deploy Prod] detect current active backend"
                         CURRENT_ACTIVE="$(grep -o 'backend-blue\\|backend-green' "${ACTIVE_BACKEND_FILE}" | head -n 1)"
@@ -300,7 +302,34 @@ EOF
                         echo "[Deploy Prod] current active=${CURRENT_ACTIVE}, target=${INACTIVE_BACKEND}"
 
                         echo "[Deploy Prod] recreate target backend and shared services"
-                        docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build frontend ai ai-worker ocr-consumer "${INACTIVE_BACKEND}"
+                        docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build frontend ai ai-worker ocr-consumer
+                        docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build --force-recreate --no-deps "${INACTIVE_BACKEND}"
+
+                        echo "[Deploy Prod] verify recreated ${INACTIVE_BACKEND} env"
+                        docker inspect "${INACTIVE_BACKEND}" --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -E 'SPRING_PROFILES_ACTIVE|SPRING_DATASOURCE_URL|REDIS_HOST'
+                        ACTUAL_PROFILE="$(docker inspect "${INACTIVE_BACKEND}" --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^SPRING_PROFILES_ACTIVE=' | cut -d= -f2-)"
+                        ACTUAL_DB_URL="$(docker inspect "${INACTIVE_BACKEND}" --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^SPRING_DATASOURCE_URL=' | cut -d= -f2-)"
+                        ACTUAL_REDIS_HOST="$(docker inspect "${INACTIVE_BACKEND}" --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^REDIS_HOST=' | cut -d= -f2-)"
+
+                        if [ "${ACTUAL_PROFILE}" != "prod" ]; then
+                          echo "[Deploy Prod] invalid SPRING_PROFILES_ACTIVE=${ACTUAL_PROFILE}"
+                          exit 1
+                        fi
+
+                        case "${ACTUAL_DB_URL}" in
+                          *"/romo_prod")
+                            echo "[Deploy Prod] datasource points to romo_prod"
+                            ;;
+                          *)
+                            echo "[Deploy Prod] invalid SPRING_DATASOURCE_URL=${ACTUAL_DB_URL}"
+                            exit 1
+                            ;;
+                        esac
+
+                        if [ "${ACTUAL_REDIS_HOST}" != "redis" ]; then
+                          echo "[Deploy Prod] invalid REDIS_HOST=${ACTUAL_REDIS_HOST}"
+                          exit 1
+                        fi
 
                         echo "[Deploy Prod] wait for ${INACTIVE_BACKEND} health"
                         BACKEND_URL="http://${INACTIVE_BACKEND}:8080/actuator/health"

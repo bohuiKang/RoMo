@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getNotice, deleteNotice } from "@/api/notice";
 import type { NoticeDetailResponse } from "@/types/notice";
-import { Loader2, ArrowLeft, Trash2, Edit2, Calendar, User } from "lucide-react";
+import { Loader2, Trash2, Edit2, Calendar, User } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import DOMPurify from "dompurify";
 import { useAuthStore } from "@/stores/auth.store";
@@ -22,21 +22,32 @@ export function NoticeDetailView() {
   const [notice, setNotice] = useState<NoticeDetailResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const fetchNotice = async () => {
-    if (!id) return;
-    setIsLoading(true);
-    try {
-      const result = await getNotice(Number(id));
-      setNotice(result);
-    } catch (error) {
-      console.error("공지사항 불러오기 실패:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchNotice();
+    // 공지 상세 요청이 끝나기 전에 화면을 벗어나면 이후 상태 갱신을 막습니다.
+    let cancelled = false;
+
+    void Promise.resolve().then(async () => {
+      if (!id) return;
+
+      setIsLoading(true);
+      try {
+        const result = await getNotice(Number(id));
+        if (cancelled) return;
+        setNotice(result);
+      } catch (error) {
+        if (!cancelled) {
+      console.error("공지사항 불러오기 실패:", error);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
   const handleDelete = async () => {

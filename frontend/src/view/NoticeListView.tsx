@@ -23,22 +23,32 @@ export function NoticeListView() {
   const [totalPages, setTotalPages] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
 
-  const fetchNotices = async () => {
-    setIsLoading(true);
-    try {
-      const result = await getNotices(page, size);
-      setNotices(result.content);
-      setTotalPages(result.totalPages);
-    } catch (error) {
-      console.error("공지사항 불러오기 실패:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchNotices();
-  }, [page]);
+    // 페이지 이동이나 언마운트 이후 늦게 도착한 목록 응답은 화면 상태에 반영하지 않습니다.
+    let cancelled = false;
+
+    void Promise.resolve().then(async () => {
+      setIsLoading(true);
+      try {
+        const result = await getNotices(page, size);
+        if (cancelled) return;
+        setNotices(result.content);
+        setTotalPages(result.totalPages);
+      } catch (error) {
+        if (!cancelled) {
+      console.error("공지사항 불러오기 실패:", error);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [page, size]);
 
   return (
     <AppShell className="bg-[#f9fafb]">

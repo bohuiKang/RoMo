@@ -159,11 +159,23 @@ EOF
                         echo "[Deploy Dev] config validation"
                         docker compose --env-file .env.dev -f docker-compose.dev.yml config --quiet
                         echo "[Deploy Dev] required AWS/webhook env presence check (.env.dev)"
+                        XTRACE_WAS_ON=0
+                        case "$-" in
+                          *x*) XTRACE_WAS_ON=1 ;;
+                        esac
                         set +x
                         for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_S3_BUCKET SPRING_OCR_WEBHOOK_URL OCR_WEBHOOK_SECRET; do
                           if awk -v key="${key}" '
+                            BEGIN {
+                              found = 0
+                              status = 1
+                            }
                             /^[[:space:]]*#/ { next }
                             {
+                              if (found == 1) {
+                                next
+                              }
+
                               pos = index($0, "=")
                               if (pos == 0) {
                                 next
@@ -174,25 +186,40 @@ EOF
                               if (k != key) {
                                 next
                               }
+                              found = 1
 
                               v = substr($0, pos + 1)
                               gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
 
+                              dq = "\""
+                              sq = sprintf("%c", 39)
+                              is_quoted = 0
                               if (length(v) >= 2) {
                                 first = substr(v, 1, 1)
                                 last = substr(v, length(v), 1)
-                                if ((first == "\"" && last == "\"") || (first == "\047" && last == "\047")) {
+                                if ((first == dq && last == dq) || (first == sq && last == sq)) {
+                                  is_quoted = 1
                                   v = substr(v, 2, length(v) - 2)
                                 }
                               }
 
-                              if (length(v) > 0) {
-                                exit 0
+                              if (!is_quoted) {
+                                sub(/[[:space:]]+#.*/, "", v)
+                                gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
                               }
 
+                              if (length(v) > 0) {
+                                status = 0
+                              } else {
+                                status = 1
+                              }
+                            }
+                            END {
+                              if (found == 1) {
+                                exit status
+                              }
                               exit 1
                             }
-                            END { exit 2 }
                           ' .env.dev >/dev/null 2>&1; then
                             echo "[Deploy Dev] ${key} set"
                           else
@@ -200,6 +227,9 @@ EOF
                             exit 1
                           fi
                         done
+                        if [ "${XTRACE_WAS_ON}" -eq 1 ]; then
+                          set -x
+                        fi
 
                         echo "[Deploy Dev] detect current active backend"
                         CURRENT_ACTIVE="$(grep -o 'backend-blue\\|backend-green' "${ACTIVE_BACKEND_FILE}" | head -n 1)"
@@ -330,11 +360,23 @@ EOF
                         echo "[Deploy Prod] config validation"
                         docker compose --env-file .env.prod -f docker-compose.prod.yml config --quiet
                         echo "[Deploy Prod] required AWS/webhook env presence check (.env.prod)"
+                        XTRACE_WAS_ON=0
+                        case "$-" in
+                          *x*) XTRACE_WAS_ON=1 ;;
+                        esac
                         set +x
                         for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_S3_BUCKET SPRING_OCR_WEBHOOK_URL OCR_WEBHOOK_SECRET; do
                           if awk -v key="${key}" '
+                            BEGIN {
+                              found = 0
+                              status = 1
+                            }
                             /^[[:space:]]*#/ { next }
                             {
+                              if (found == 1) {
+                                next
+                              }
+
                               pos = index($0, "=")
                               if (pos == 0) {
                                 next
@@ -345,25 +387,40 @@ EOF
                               if (k != key) {
                                 next
                               }
+                              found = 1
 
                               v = substr($0, pos + 1)
                               gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
 
+                              dq = "\""
+                              sq = sprintf("%c", 39)
+                              is_quoted = 0
                               if (length(v) >= 2) {
                                 first = substr(v, 1, 1)
                                 last = substr(v, length(v), 1)
-                                if ((first == "\"" && last == "\"") || (first == "\047" && last == "\047")) {
+                                if ((first == dq && last == dq) || (first == sq && last == sq)) {
+                                  is_quoted = 1
                                   v = substr(v, 2, length(v) - 2)
                                 }
                               }
 
-                              if (length(v) > 0) {
-                                exit 0
+                              if (!is_quoted) {
+                                sub(/[[:space:]]+#.*/, "", v)
+                                gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
                               }
 
+                              if (length(v) > 0) {
+                                status = 0
+                              } else {
+                                status = 1
+                              }
+                            }
+                            END {
+                              if (found == 1) {
+                                exit status
+                              }
                               exit 1
                             }
-                            END { exit 2 }
                           ' .env.prod >/dev/null 2>&1; then
                             echo "[Deploy Prod] ${key} set"
                           else
@@ -371,6 +428,9 @@ EOF
                             exit 1
                           fi
                         done
+                        if [ "${XTRACE_WAS_ON}" -eq 1 ]; then
+                          set -x
+                        fi
                         echo "[Deploy Prod] rendered compose datasource check"
                         docker compose --env-file .env.prod -f docker-compose.prod.yml config | grep -E 'SPRING_PROFILES_ACTIVE|SPRING_DATASOURCE_URL|REDIS_HOST'
                         echo "[Deploy Prod] detect current active backend"

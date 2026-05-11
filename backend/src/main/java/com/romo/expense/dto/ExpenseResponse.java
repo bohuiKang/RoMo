@@ -52,6 +52,9 @@ public class ExpenseResponse {
     @Schema(description = "통화 기호 (프론트 표시용)", example = "₩")
     private String currencySymbol;
 
+    @Schema(description = "적용 환율", example = "9.12")
+    private BigDecimal exchangeRate;
+
     @Schema(description = "거주국 통화(KRW) 환산 금액", example = "49500")
     private BigDecimal convertedAmount;
 

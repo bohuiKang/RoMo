@@ -36,9 +36,10 @@ public class BudgetController {
     @Operation(summary = "실시간 환율 조회", description = "한국수출입은행 API를 통해 특정 통화의 실시간 환율을 조회합니다.")
     @GetMapping("/exchange-rate")
     public ResponseEntity<ApiResponse<BigDecimal>> getExchangeRate(
-            @RequestParam String currencyCode) {
+            @RequestParam String currencyCode,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date) {
 
-        BigDecimal rate = exchangeRateService.getExchangeRate(currencyCode, null)
+        BigDecimal rate = exchangeRateService.getExchangeRate(currencyCode, date)
                 .orElseThrow(() -> new CustomException(ErrorCode.EXCHANGE_RATE_NOT_FOUND));
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "환율 조회가 완료되었습니다.", rate));

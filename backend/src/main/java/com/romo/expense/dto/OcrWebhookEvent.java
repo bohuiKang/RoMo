@@ -17,4 +17,5 @@ public class OcrWebhookEvent {
     private String modelUsed;
     private Double elapsedSec;
     private String message;
+    private String taskType;
 }

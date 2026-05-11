@@ -3,17 +3,11 @@ package com.romo.budget.service;
 import com.romo.budget.dto.KeximExchangeRateResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
-import org.springframework.web.util.UriComponentsBuilder;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,16 +16,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class ExchangeRateService {
 
-    private final RestTemplate restTemplate;
-
-    @Value("${romo.exchange-rate.api-key}")
-    private String authKey;
-
-    @Value("${romo.exchange-rate.url}")
-    private String apiUrl;
-
-    @Value("${romo.exchange-rate.data-type}")
-    private String dataType;
+    private final KeximApiClient keximApiClient;
 
     /**
      * 특정 통화의 매매 기준율을 가져옵니다. (KRW 기준)
@@ -45,42 +30,44 @@ public class ExchangeRateService {
         }
 
         LocalDate targetDate = date != null ? date : LocalDate.now();
-        List<KeximExchangeRateResponse> rates = fetchExchangeRates(targetDate);
+        List<KeximExchangeRateResponse> rates = keximApiClient.fetchExchangeRates(targetDate);
 
         // 만약 비영업일이라 데이터가 없으면 전일 데이터를 시도 (최대 7일 전까지)
         int retryCount = 0;
         while (rates.isEmpty() && retryCount < 7) {
             targetDate = targetDate.minusDays(1);
-            rates = fetchExchangeRates(targetDate);
+            rates = keximApiClient.fetchExchangeRates(targetDate);
             retryCount++;
         }
 
         String targetCode = currencyCode.toUpperCase();
-        return rates.stream()
-                .filter(r -> r.getCurUnit().startsWith(targetCode))
+        String keximTargetCode = "CNY".equals(targetCode) ? "CNH" : targetCode;
+
+        Optional<BigDecimal> rateOpt = rates.stream()
+                .filter(r -> r.getCurUnit().startsWith(keximTargetCode))
                 .findFirst()
                 .map(this::parseRate);
-    }
 
-    private List<KeximExchangeRateResponse> fetchExchangeRates(LocalDate date) {
-        try {
-            String dateStr = date.format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-            String url = UriComponentsBuilder.fromHttpUrl(apiUrl)
-                    .queryParam("authkey", authKey)
-                    .queryParam("searchdate", dateStr)
-                    .queryParam("data", dataType)
-                    .build()
-                    .toUriString();
-
-            KeximExchangeRateResponse[] response = restTemplate.getForObject(url, KeximExchangeRateResponse[].class);
-            if (response == null || response.length == 0) {
-                return Collections.emptyList();
-            }
-            return Arrays.asList(response);
-        } catch (Exception e) {
-            log.error("Failed to fetch exchange rates from Kexim API", e);
-            return Collections.emptyList();
+        if (rateOpt.isPresent()) {
+            return rateOpt;
         }
+
+        // Kexim API에 없는 통화(VND, PHP, TWD 등)는 대체 오픈 API 사용
+        try {
+            String url = "https://open.er-api.com/v6/latest/" + targetCode;
+            org.springframework.web.client.RestTemplate restTemplate = new org.springframework.web.client.RestTemplate();
+            java.util.Map<String, Object> response = restTemplate.getForObject(url, java.util.Map.class);
+            if (response != null && "success".equals(response.get("result"))) {
+                java.util.Map<String, Number> erRates = (java.util.Map<String, Number>) response.get("rates");
+                if (erRates != null && erRates.containsKey("KRW")) {
+                    return Optional.of(new BigDecimal(erRates.get("KRW").toString()));
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Failed to fetch fallback exchange rate for {}", targetCode, e);
+        }
+
+        return Optional.empty();
     }
 
     private BigDecimal parseRate(KeximExchangeRateResponse response) {

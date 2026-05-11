@@ -860,6 +860,7 @@ public class ExpenseService {
                         .collect(Collectors.toList()))
                 .currency(expense.getCurrency())
                 .currencySymbol(expense.getCurrency() != null ? expense.getCurrency().getSymbol() : null)
+                .exchangeRate(expense.getExchangeRate())
                 .convertedAmount(expense.getTotalAmount().multiply(expense.getExchangeRate()))
                 .sourceType(expense.getSourceType())
                 .expenseType(expense.getExpenseType())

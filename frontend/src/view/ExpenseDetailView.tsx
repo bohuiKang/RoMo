@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Info, Receipt, Trash2 } from "lucide-react";
 import { deleteExpense, getExpenseDetail, updateExpense } from "@/api/expenseapi";
 import { getPlanDetail, getPlanMembers } from "@/api/planapi";
+import { budgetApi } from "@/api/budgetapi";
 import type { PlanDetailResponse, PlanMemberResponse } from "@/types/plan";
 import { toExpenseUpdateRequest } from "@/api/expense.mapper";
 import { CategorySelector, type ExpenseCategoryUiValue } from "@/components/expense/CategorySelector";
@@ -39,7 +40,6 @@ const CURRENCY_OPTIONS = [
   { label: "동 (VND)", value: "VND" },
   { label: "바트 (THB)", value: "THB" },
   { label: "페소 (PHP)", value: "PHP" },
-  { label: "기타 (ETC)", value: "ETC" },
 ];
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
@@ -51,7 +51,6 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
   VND: "₫",
   THB: "฿",
   PHP: "₱",
-  ETC: "",
 };
 
 type ExpenseDetailViewProps = {
@@ -252,7 +251,40 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     setIsPayerAmountOpen(snapshot.isPayerAmountOpen);
     setIsManualPayerSplit(snapshot.isManualPayerSplit ?? false);
     setIsDiscountDetailOpen(snapshot.isDiscountDetailOpen);
+    setIsDiscountDetailOpen(snapshot.isDiscountDetailOpen);
   };
+
+  // ─── 환율 자동 조회 로직 (수정 모드 전용) ──────────────────────────────
+  useEffect(() => {
+    if (!isEditMode || !form || form.currency === "KRW" || !planId) {
+      if (isEditMode && form && form.currency === "KRW") {
+        updateForm((prev) => ({ ...prev, exchangeRate: 1 }));
+      }
+      return;
+    }
+
+    // 통화나 날짜가 원래 저장되어 있던 것과 다르거나 환율이 0일 때만 자동 조회합니다.
+    const isCurrencyChanged = originalSnapshot && originalSnapshot.form.currency !== form.currency;
+    const isDateChanged = originalSnapshot && originalSnapshot.form.expenseDate !== form.expenseDate;
+    const isRateMissing = !form.exchangeRate || form.exchangeRate === 0;
+
+    if (!isCurrencyChanged && !isDateChanged && !isRateMissing) {
+      return;
+    }
+
+    const fetchRate = async () => {
+      try {
+        const dateParam = form.expenseDate ? form.expenseDate.split("T")[0] : undefined;
+        const rate = await budgetApi.getExchangeRate(planId, form.currency, dateParam);
+        updateForm((prev) => ({ ...prev, exchangeRate: rate }));
+      } catch (error) {
+        console.error("Failed to fetch exchange rate", error);
+      }
+    };
+
+    fetchRate();
+  }, [form?.currency, form?.expenseDate, planId, isEditMode, originalSnapshot]);
+
 
   useEffect(() => {
     const loadPlan = async () => {
@@ -1172,11 +1204,13 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     </p>
                   ) : null}
                 </div>
-                {form.currency !== "KRW" && (
-                  <p className="text-[13px] font-medium text-[#8c5a2b]">
-                    원화 환산액: {(parseAmountInput(form.totalAmount) * (form.exchangeRate || 1)).toLocaleString()}원 
-                    <span className="ml-2 opacity-70">(적용 환율: {form.exchangeRate})</span>
-                  </p>
+                {form.currency !== "KRW" && form.totalAmount && form.exchangeRate > 0 && (
+                  <div className="mt-[-4px] flex items-center justify-end px-1">
+                    <p className="text-[11px] text-[#9aa1ae]">
+                      약 ₩{(parseAmountInput(form.totalAmount) * form.exchangeRate).toLocaleString()}
+                      <span className="ml-2 text-[10px] opacity-60">(적용 환율: {form.exchangeRate.toLocaleString()})</span>
+                    </p>
+                  </div>
                 )}
               </div>
             ) : (
@@ -1215,29 +1249,15 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     </span>
                   </div>
                 </div>
-                {form.currency !== "KRW" && (
-                  <div className="flex flex-col gap-2 rounded-2xl bg-[#fff9f0] p-4 border border-[#feeacc]">
-                    <p className="text-[13px] font-semibold text-[#8c5a2b]">적용 환율 (1 {form.currency} 당 원화)</p>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={form.exchangeRate}
-                        onChange={(e) => {
-                          const rate = parseFloat(e.target.value);
-                          updateForm((prev) => ({ ...prev, exchangeRate: isNaN(rate) ? 0 : rate }));
-                        }}
-                        className="h-10 flex-1 rounded-xl bg-white border border-[#feeacc] px-3 text-sm text-[#364153] outline-none focus:ring-1 focus:ring-orange-300"
-                      />
-                      <div className="flex flex-col items-end">
-                        <span className="text-[11px] text-[#8c5a2b] opacity-70">원화 환산액</span>
-                        <p className="text-sm font-bold text-[#8c5a2b]">
-                          {(parseAmountInput(form.totalAmount) * (form.exchangeRate || 1)).toLocaleString()}원
-                        </p>
-                      </div>
-                    </div>
+                {form.currency !== "KRW" && form.totalAmount && form.exchangeRate > 0 && (
+                  <div className="mt-[-8px] flex items-center justify-end px-1">
+                    <p className="text-[11px] text-[#9aa1ae]">
+                      약 ₩{(parseAmountInput(form.totalAmount) * form.exchangeRate).toLocaleString()}
+                      <span className="ml-2 text-[10px] opacity-60">(적용 환율: {form.exchangeRate.toLocaleString()})</span>
+                    </p>
                   </div>
                 )}
+
                 {originalTotalAmount ? (
                   <p className="shrink-0 text-xs text-[#364153]">
                     (원래 가격: {originalTotalAmount.toLocaleString()}{CURRENCY_SYMBOLS[form.currency ?? "KRW"]})

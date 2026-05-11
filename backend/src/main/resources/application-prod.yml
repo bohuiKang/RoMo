@@ -67,5 +67,5 @@ sentry:
   enabled: true
   dsn: ${SENTRY_DSN:}
   environment: prod
-  release: ${SENTRY_RELEASE:${spring.application.name}@unknown}
+  release: ${SENTRY_RELEASE:backend@unknown}
   send-default-pii: false

@@ -186,7 +186,9 @@ public class GlobalExceptionHandler {
             Exception ex,
             HttpServletRequest request) {
         log.error("[User: {}] Unexpected Error: ", getCurrentUserId(), ex);
-        Sentry.captureException(ex);
+        if (Sentry.isEnabled()) {
+            Sentry.captureException(ex);
+        }
 
         ApiResponse<?> response = ApiResponse.error(
                 HttpStatus.INTERNAL_SERVER_ERROR.value(),

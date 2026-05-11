@@ -96,7 +96,7 @@ async def _process(
         )
         observe_ocr_job_failure("ocr_consumer", elapsed_sec)
         logger.exception("OCR failed for job_id=%s", job_id)
-        raise  # nack → DLQ
+        raise  # nack -> DLQ
 
 
 async def _on_message(r: Redis, message: AbstractIncomingMessage) -> None:
@@ -106,16 +106,18 @@ async def _on_message(r: Redis, message: AbstractIncomingMessage) -> None:
             msg = json.loads(raw)
         except json.JSONDecodeError:
             logger.error("Malformed JSON, skipping: %.200s", raw)
-            return  # ack — unprocessable message, discard
+            return  # ack -- unprocessable message, discard
         msg.pop("@class", None)  # Spring GenericJackson2JsonRedisSerializer type field
         enqueued_at = _parse_enqueued_at(msg.get("enqueuedAt", msg.get("enqueued_at")))
         await _process(r, msg["jobId"], msg["s3Key"], msg.get("requesterId"), enqueued_at)
 
 
 async def run() -> None:
+    if not settings.RABBITMQ_URL:
+        raise RuntimeError("RABBITMQ_URL is required")
     start_metrics_server(settings.AI_METRICS_PORT, "ocr_consumer")
     if not settings.AWS_S3_BUCKET:
-        logger.warning("AWS_S3_BUCKET is not set — S3 downloads will fail")
+        logger.warning("AWS_S3_BUCKET is not set -- S3 downloads will fail")
 
     r = Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, decode_responses=True)
     connection = await connect_robust(settings.RABBITMQ_URL)
@@ -124,7 +126,7 @@ async def run() -> None:
         channel = await connection.channel()
         await channel.set_qos(prefetch_count=1)
 
-        # DLX/DLQ — receives nack(requeue=False) messages
+        # DLX/DLQ --receives nack(requeue=False) messages
         dlx = await channel.declare_exchange(DLX_NAME, ExchangeType.DIRECT, durable=True)
         dlq = await channel.declare_queue(DLQ_NAME, durable=True)
         await dlq.bind(dlx, routing_key=ROUTING_KEY)
@@ -139,9 +141,12 @@ async def run() -> None:
             },
         )
         await queue.bind(exchange, routing_key=ROUTING_KEY)
-        logger.info("OCR consumer started — exchange: %s queue: %s", EXCHANGE_NAME, QUEUE_NAME)
+        logger.info("OCR consumer started --exchange: %s queue: %s", EXCHANGE_NAME, QUEUE_NAME)
 
-        await queue.consume(lambda msg: _on_message(r, msg))
+        async def on_message(msg: AbstractIncomingMessage) -> None:
+            await _on_message(r, msg)
+
+        await queue.consume(on_message)
 
         try:
             await asyncio.Future()  # run forever

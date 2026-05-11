@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     REDIS_HOST: str = "localhost"
     REDIS_PORT: int = 6379
 
-    RABBITMQ_URL: str = "amqp://guest:guest@localhost:5672/"
+    RABBITMQ_URL: str = ""
 
     SPRING_OCR_WEBHOOK_URL: str = ""
     OCR_WEBHOOK_SECRET: str = ""

@@ -642,7 +642,7 @@ export function PlanDetailView() {
                   onClick={handleOpenPlanShareSheet}
                   className="flex items-center"
                 >
-                  <Share2 className="size-[22px]" strokeWidth={2} />
+                  <Share2 className="size-[22px]" strokeWidth={1} />
                 </button>
               )}
               <button
@@ -651,7 +651,7 @@ export function PlanDetailView() {
                 onClick={() => setMenuSheetOpen(true)}
                 className="flex items-center"
               >
-                <Menu className="size-[25px]" strokeWidth={2} />
+                <Menu className="size-[25px]" strokeWidth={1} />
               </button>
             </div>
           }

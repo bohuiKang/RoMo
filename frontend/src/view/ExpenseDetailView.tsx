@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Info, Receipt, Trash2 } from "lucide-react";
+import { Info, Pencil, Receipt, Trash2 } from "lucide-react";
 import { deleteExpense, getExpenseDetail, updateExpense } from "@/api/expenseapi";
 import { getPlanDetail, getPlanMembers } from "@/api/planapi";
 import { budgetApi } from "@/api/budgetapi";
@@ -1109,15 +1109,25 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         onBack={handleBackToPlanDetail}
         right={
           !isGuestView && !isEditMode && !isSettled ? (
-            <button
-              type="button"
-              disabled={isDeleting}
-              onClick={() => setIsDeleteConfirmOpen(true)}
-              className="flex items-center justify-center p-2 text-[#9aa1ae] hover:text-[#da4346] transition-colors disabled:opacity-40"
-              aria-label="지출 삭제"
-            >
-              <Trash2 className="size-5" />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleStartEditExpense}
+                className="flex items-center justify-center p-2 text-[#9aa1ae] hover:text-[#55d2c3] transition-colors"
+                aria-label="지출 수정"
+              >
+                <Pencil className="size-5" />
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setIsDeleteConfirmOpen(true)}
+                className="flex items-center justify-center p-2 text-[#9aa1ae] hover:text-[#da4346] transition-colors disabled:opacity-40"
+                aria-label="지출 삭제"
+              >
+                <Trash2 className="size-5" />
+              </button>
+            </div>
           ) : null
         }
       />
@@ -1928,9 +1938,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                   })();
                 }}>{isSubmitting ? "저장 중..." : "저장하기"}</Button>
               </>
-            ) : (
-              <Button fullWidth className="h-12 rounded-2xl bg-[#55d2c3] text-white font-bold shadow-none" onClick={handleStartEditExpense}>수정하기</Button>
-            )}
+            ) : null}
           </div>
         </div>
       </div>

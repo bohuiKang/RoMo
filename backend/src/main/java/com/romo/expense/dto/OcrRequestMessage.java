@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 
 import java.io.Serializable;
+import java.util.List;
 
 /**
  * Redis OCR 분석 큐에 전달할 메시지 규격
@@ -19,7 +20,7 @@ public class OcrRequestMessage implements Serializable {
     private String jobId;
 
     @Schema(description = "S3 객체 키", example = "receipts/temp/user1_img.jpg")
-    private String s3Key;
+    private List<String> s3Keys;
 
     @Schema(description = "요청 사용자 ID", example = "10")
     private Long requesterId;

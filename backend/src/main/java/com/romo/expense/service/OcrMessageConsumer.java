@@ -1,0 +1,30 @@
+package com.romo.expense.service;
+
+import com.romo.common.config.RabbitMQConfig;
+import com.romo.expense.dto.OcrWebhookRequest;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.stereotype.Service;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class OcrMessageConsumer {
+
+    private final OcrWebhookService ocrWebhookService;
+
+    /**
+     * AI 워커로부터 RabbitMQ를 통해 OCR 분석 결과를 수신
+     */
+    @RabbitListener(queues = RabbitMQConfig.OCR_RESPONSE_QUEUE)
+    public void consumeOcrResult(OcrWebhookRequest result) {
+        log.info("[OCR-CONSUMER] 분석 결과 수신: jobId={}", result.getJobId());
+        try {
+            // 기존 웹훅 처리 로직 재사용
+            ocrWebhookService.handleWebhook(result);
+        } catch (Exception e) {
+            log.error("[OCR-CONSUMER] 분석 결과 처리 중 오류 발생: jobId={}", result.getJobId(), e);
+        }
+    }
+}

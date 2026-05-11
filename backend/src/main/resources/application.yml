@@ -54,6 +54,12 @@ spring:
             user-info-uri: https://kapi.kakao.com/v2/user/me
             user-name-attribute: id
 
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USERNAME:guest}
+    password: ${SPRING_RABBITMQ_PASSWORD:guest}
+
 oauth2:
   redirect-uri: ${OAUTH2_REDIRECT_URI}
 
@@ -82,8 +88,6 @@ server:
 
 # 초기 데이터 및 보안 설정
 romo:
-  ocr:
-    webhook-secret: ${OCR_WEBHOOK_SECRET}
   auth:
     email-verification:
       enabled: ${ROMO_AUTH_EMAIL_VERIFICATION_ENABLED:false}

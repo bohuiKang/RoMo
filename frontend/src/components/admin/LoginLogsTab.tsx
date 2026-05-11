@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { getAdminLoginLogs, deleteAllAdminLoginLogs } from "@/api/adminapi";
 import { Card } from "@/components/ui/Card";
 import type { AdminLoginLog } from "@/types/admin";
@@ -15,28 +15,20 @@ interface LoginLogsTabProps {
 export function LoginLogsTab({ setError, setNotice }: LoginLogsTabProps) {
   const [logs, setLogs] = useState<AdminLoginLog[]>([]);
   const [isBusy, setIsBusy] = useState(false);
-  // API 응답이 늦게 도착해도 언마운트된 컴포넌트에는 상태를 반영하지 않기 위한 플래그입니다.
-  const isMountedRef = useRef(true);
 
-  const loadLogs = useCallback(async () => {
-    if (!isMountedRef.current) return;
-
+  const loadLogs = async () => {
     setIsBusy(true);
     setError(null);
     try {
       const response = await getAdminLoginLogs();
-      if (!isMountedRef.current) return;
       // 최신순 정렬 (이미 백엔드에서 정렬되어 올 수 있지만 확실히 하기 위해)
       setLogs(response.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
     } catch (caughtError) {
-      if (!isMountedRef.current) return;
       setError(caughtError instanceof Error ? caughtError.message : "로그인 기록을 불러오지 못했습니다.");
     } finally {
-      if (isMountedRef.current) {
-        setIsBusy(false);
-      }
+      setIsBusy(false);
     }
-  }, [setError]);
+  };
 
   const handleDeleteAll = async () => {
     if (window.confirm("정말로 모든 로그인 기록을 삭제하시겠습니까? (이 작업은 되돌릴 수 없습니다)")) {
@@ -55,14 +47,8 @@ export function LoginLogsTab({ setError, setNotice }: LoginLogsTabProps) {
   };
 
   useEffect(() => {
-    isMountedRef.current = true;
-    // set-state-in-effect 규칙을 피하면서 최초 진입 시 로그인 기록을 비동기로 불러옵니다.
-    void Promise.resolve().then(() => loadLogs());
-
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, [loadLogs]);
+    void loadLogs();
+  }, []);
 
   return (
     <section className="space-y-4">

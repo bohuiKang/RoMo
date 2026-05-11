@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getNotices, deleteNotice, toggleFloating } from "@/api/notice";
 import type { Notice } from "@/types/notice";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Loader2, Trash2, Edit2, Plus, ExternalLink, Bell } from "lucide-react";
+import { Loader2, Megaphone, Trash2, Edit2, Plus, ExternalLink, Bell } from "lucide-react";
+import { cn } from "@/lib/utils/cn";
 import { Switch } from "@/components/ui/Switch";
 
 interface NoticesTabProps {
@@ -19,39 +20,25 @@ export function NoticesTab({ setError, setNotice }: NoticesTabProps) {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isBusy, setIsBusy] = useState(false);
-  // 목록 조회 중 탭이 닫혀도 언마운트된 컴포넌트에 setState가 실행되지 않도록 확인합니다.
-  const isMountedRef = useRef(true);
 
-  const fetchNotices = useCallback(async () => {
-    if (!isMountedRef.current) return;
-
+  const fetchNotices = async () => {
     setIsLoading(true);
     try {
       // 관리자 탭에서는 페이지네이션 없이 일단 상위 20개 정도만 보여주거나
       // 필요시 페이지네이션을 추가할 수 있습니다.
       const result = await getNotices(0, 20);
-      if (!isMountedRef.current) return;
       setNotices(result.content);
     } catch (error) {
-      if (!isMountedRef.current) return;
       console.error("Failed to fetch notices:", error);
       setError("공지사항 목록을 불러오는데 실패했습니다.");
     } finally {
-      if (isMountedRef.current) {
-        setIsLoading(false);
-      }
+      setIsLoading(false);
     }
-  }, [setError]);
+  };
 
   useEffect(() => {
-    isMountedRef.current = true;
-    // effect 안에서 직접 상태를 바꾸지 않고 비동기 작업으로 넘겨 hook lint 규칙을 만족시킵니다.
-    void Promise.resolve().then(() => fetchNotices());
-
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, [fetchNotices]);
+    fetchNotices();
+  }, []);
 
   const handleDelete = async (id: number) => {
     if (!window.confirm("정말 이 공지사항을 삭제하시겠습니까?")) return;

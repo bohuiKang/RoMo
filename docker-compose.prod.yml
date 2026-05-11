@@ -180,7 +180,11 @@ services:
     env_file:
       - ./ai/.env
     environment:
-      SPRING_OCR_WEBHOOK_URL: http://nginx/api/v1/ocr/webhook
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
+      AWS_REGION: ${AWS_REGION}
+      SPRING_OCR_WEBHOOK_URL: ${SPRING_OCR_WEBHOOK_URL}
     depends_on:
       redis:
         condition: service_healthy
@@ -201,7 +205,11 @@ services:
       - ./ai/.env
     environment:
       AI_METRICS_PORT: 9101
-      SPRING_OCR_WEBHOOK_URL: http://nginx/api/v1/ocr/webhook
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
+      AWS_REGION: ${AWS_REGION}
+      SPRING_OCR_WEBHOOK_URL: ${SPRING_OCR_WEBHOOK_URL}
     depends_on:
       redis:
         condition: service_healthy
@@ -219,7 +227,11 @@ services:
       - ./ai/.env
     environment:
       AI_METRICS_PORT: 9102
-      SPRING_OCR_WEBHOOK_URL: http://nginx/api/v1/ocr/webhook
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
+      AWS_REGION: ${AWS_REGION}
+      SPRING_OCR_WEBHOOK_URL: ${SPRING_OCR_WEBHOOK_URL}
     depends_on:
       redis:
         condition: service_healthy

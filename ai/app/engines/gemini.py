@@ -1,6 +1,7 @@
 import io
 import json
 import asyncio
+import logging
 import time
 
 import PIL.Image
@@ -10,6 +11,8 @@ from google.generativeai.types import GenerationConfig
 from app.engines.base import OCRAdapter
 from app.schemas.ocr import OCRResult, OCRItem
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 # 지원 카테고리 목록 (프롬프트와 단일 출처로 관리)
 _RECEIPT_CATEGORIES = ["숙박", "항공", "교통", "관광", "식비", "쇼핑"]
@@ -25,8 +28,8 @@ _RESPONSE_SCHEMA = {
         "category":        {"type": "string",  "nullable": True},
         "date":            {"type": "string",  "nullable": True},
         "time":            {"type": "string",  "nullable": True},
-        "total_amount":    {"type": "integer", "nullable": True},
-        "total_discount":  {"type": "integer", "nullable": True},
+        "total_amount":    {"type": "number", "nullable": True},
+        "total_discount":  {"type": "number", "nullable": True},
         "currency":        {"type": "string",  "nullable": True},
         "business_number": {"type": "string",  "nullable": True},
         "items": {
@@ -36,9 +39,9 @@ _RESPONSE_SCHEMA = {
                 "properties": {
                     "name":     {"type": "string"},
                     "name_translated": {"type": "string"},
-                    "price":    {"type": "integer"},
+                    "price":    {"type": "number"},
                     "quantity": {"type": "integer"},
-                    "discount": {"type": "integer"},
+                    "discount": {"type": "number"},
                 },
                 "required": ["name", "price", "quantity"],
             },
@@ -68,15 +71,15 @@ _PROMPT = f"""영수증 이미지에서 아래 필드를 추출하세요. 영수
 - category: merchant_name과 items를 보고 판단하여 {_CATEGORIES_STR} 중 하나로 작성 (없으면 null)
 - date: 날짜를 YYYY-MM-DD 형식으로 변환하여 반환. MM/DD/YYYY(미국), DD/MM/YYYY(유럽) 등 다양한 표기를 country를 참고하여 정규화할 것. 없으면 null
 - time: 시간 (HH:MM 24시간제로 변환, 없으면 null)
-- total_amount: 최종 실결제 금액. 달러 등 소수점이 있는 통화는 100을 곱해 정수(센트 단위)로 변환 (예: $12.99 → 1299). 없으면 null
-- total_discount: 영수증 하단에 별도 항목으로 표시된 총액 차감 할인. 소수점이 있다면 100을 곱해 정수로 변환. 개별 품목 discount 합산이 아님. 명시되지 않은 경우 반드시 null
+- total_amount: 최종 실결제 금액. 소수점 그대로 실수(float)로 반환 (예: $12.99 → 12.99). 없으면 null
+- total_discount: 영수증 하단에 별도 항목으로 표시된 총액 차감 할인. 실수(float)로 반환. 개별 품목 discount 합산이 아님. 명시되지 않은 경우 반드시 null
 - currency: 영수증에 사용된 통화 (ISO 4217 코드, 예: KRW, USD, JPY. 없으면 null)
 - business_number: 사업자 식별 번호를 표기된 형식 그대로 반환 (한국 사업자등록번호, VAT Number, ABN 등. 없으면 null)
 - items: 상품 목록. 각 항목은:
     name: 상품명을 원문 언어 그대로 반환 (특수기호, 불필요한 괄호 제거)
     name_translated: 해당 품목명이 한국어가 아닌 경우 한국어로 번역 (한국어면 null)
-    price: 할인 전 해당 품목 총금액(단가×수량). 소수점이 있다면 100을 곱해 정수로 변환 (예: 12.99 → 1299)
-    discount: 해당 품목의 총 할인 금액 (없으면 생략). 소수점이 있다면 정수로 변환.
+    price: 할인 전 해당 품목 총금액(단가×수량). 소수점 그대로 실수(float)로 반환 (예: 12.99)
+    discount: 해당 품목의 총 할인 금액 (없으면 생략). 실수(float)로 반환.
     quantity: 총 수량
     중요: 동일 상품이 1+1, 증정 등으로 여러 줄에 걸쳐 있는 경우 하나로 합산 (price 합산, quantity 합산, discount 합산)"""
 
@@ -117,17 +120,17 @@ class GeminiVisionOCRAdapter(OCRAdapter):
 
         for item in data.get("items", []):
             try:
+                raw_discount = item.get("discount")
                 i = OCRItem(
                     name=item.get("name", ""),
                     name_translated=item.get("name_translated", None),
-                    price=int(item.get("price") or 0),
+                    price=round(float(item.get("price") or 0), 2),
                     quantity=int(item.get("quantity") or 1),
-                    discount=int(item.get("discount") or 0),
+                    discount=round(float(raw_discount), 2) if raw_discount is not None else None,
                 )
                 items.append(i)
             except (TypeError, ValueError):
-                # price/quantity/discount가 숫자가 아닌 경우 → 스킵 또는 fallback 처리
-                continue
+                logger.warning("OCR item 파싱 실패로 해당 항목을 건너뜁니다. raw_item=%s", item)
 
         parsed_total   = data.get("total_amount")
         total_discount = data.get("total_discount")

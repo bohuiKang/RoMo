@@ -30,7 +30,7 @@ pipeline {
 
                     env.BUILT_BRANCH = checkedOutBranch ?: env.gitlabBranch ?: env.BRANCH_NAME ?: 'unknown'
                     env.DEPLOY_STATUS = env.PIPELINE_MODE == 'cd' ? 'Deploy: pending' : 'Deploy: skipped (CI job)'
-                    env.SKIP_PIPELINE = env.PIPELINE_MODE == 'ci' && (env.BUILT_BRANCH == 'master' || env.BUILT_BRANCH == 'dev') ? 'true' : 'false'
+                    env.SKIP_PIPELINE = env.PIPELINE_MODE == 'ci' && env.BUILT_BRANCH == 'master' ? 'true' : 'false'
 
                     echo "JOB_NAME=${env.JOB_NAME}"
                     echo "PIPELINE_MODE=${env.PIPELINE_MODE}"
@@ -359,15 +359,15 @@ EOF
             }
         }
 
-        stage('Skip Dev On CI') {
+        stage('Skip Master On CI') {
             when {
                 expression { env.SKIP_PIPELINE == 'true' }
             }
             steps {
                 script {
-                    env.DEPLOY_STATUS = 'Deploy: skipped (branch handled by CD job)'
-                    currentBuild.description = 'Skipped on CI for cd-target branch'
-                    echo 'Skipping CI pipeline for branch. CD job is responsible for validation and deployment.'
+                    env.DEPLOY_STATUS = 'Deploy: skipped (master handled by CD job)'
+                    currentBuild.description = 'Skipped on CI for master branch'
+                    echo 'Skipping CI pipeline for master branch. CD job is responsible for validation and deployment.'
                 }
             }
         }

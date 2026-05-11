@@ -7,7 +7,6 @@ spring:
   # JPA 공통
   jpa:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
-    defer-datasource-initialization: true
 
   # 한글 깨짐 방지를 위한 SQL 초기화 설정
   sql:

@@ -9,13 +9,21 @@ spring:
       connection-timeout: ${SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT:30000}
       idle-timeout: ${SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT:600000}
       max-lifetime: ${SPRING_DATASOURCE_HIKARI_MAX_LIFETIME:1800000}
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
+    locations: classpath:db/migration
+
   sql:
     init:
       mode: never
 
   jpa:
     hibernate:
-      ddl-auto: update
+      # Flyway가 DB 스키마를 생성/변경하고,
+      # Hibernate는 Entity와 DB 구조가 일치하는지만 검증합니다.
+      ddl-auto: validate
     show-sql: true
     properties:
       hibernate:

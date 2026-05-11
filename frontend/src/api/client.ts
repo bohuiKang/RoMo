@@ -16,6 +16,8 @@ export class ApiError extends Error {
 
 type ApiRequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
+  // 앱 최초 진입 시 /me 확인은 로그인 복구용 확인이므로 refresh 실패 이벤트를 숨길 수 있게 한다.
+  suppressAuthExpiredEvent?: boolean;
 };
 
 const AUTH_EXPIRED_EVENT = "auth:expired";
@@ -89,7 +91,7 @@ function notifyAuthExpired() {
   }
 }
 
-async function refreshSession() {
+async function refreshSession({ notifyOnFailure = true }: { notifyOnFailure?: boolean } = {}) {
   if (!refreshPromise) {
     // refresh token rotation 중 동시 refresh가 발생하면 서로의 토큰을 무효화할 수 있어 한 요청으로 합칩니다.
     refreshPromise = (async () => {
@@ -99,7 +101,10 @@ async function refreshSession() {
       });
 
       if (!refreshRes.ok) {
-        notifyAuthExpired();
+        // 보호 화면/일반 API에서는 로그인 만료를 알리고, 최초 진입 확인에서는 intro가 유지되도록 알리지 않는다.
+        if (notifyOnFailure) {
+          notifyAuthExpired();
+        }
         throw new Error("Refresh failed");
       }
     })().finally(() => {
@@ -124,7 +129,7 @@ export async function apiRequest<T>(
   options: ApiRequestOptions = {},
   isRetry = false
 ): Promise<T> {
-  const { body, headers, ...rest } = options;
+  const { body, headers, suppressAuthExpiredEvent = false, ...rest } = options;
   const requestHeaders = new Headers(headers);
 
   // FormData 업로드 요청은 브라우저가 multipart boundary를 자동으로 세팅해야 하므로
@@ -160,7 +165,8 @@ export async function apiRequest<T>(
       try {
         // 백엔드로 토큰 재발급 요청 (쿠키에 있는 Refresh Token 자동 포함)
         // 일반 API에서 accessToken 만료가 확인되면 refresh 후 원 요청을 한 번만 재시도합니다.
-        await refreshSession();
+        // suppressAuthExpiredEvent가 켜진 요청은 refresh 실패를 전역 로그인 만료 이벤트로 전파하지 않는다.
+        await refreshSession({ notifyOnFailure: !suppressAuthExpiredEvent });
 
         // 백엔드가 accessToken을 쿠키로 내려주므로, 응답 바디의 토큰을 저장할 필요가 없습니다.
         processQueue(null);

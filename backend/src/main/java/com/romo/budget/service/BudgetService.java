@@ -323,6 +323,12 @@ public class BudgetService {
     }
 
 
+    public void validateMembership(Long userId, Long planId) {
+        Plan plan = planRepository.findById(planId)
+                .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+        validatePlanAccessForRead(plan, userId);
+    }
+
     private void validatePlanStatusForUpdate(Plan plan) {
         if (plan.getStatus() == PlanStatus.CLOSED) {
             throw new CustomException(ErrorCode.PLAN_CLOSED_FOR_BUDGET);

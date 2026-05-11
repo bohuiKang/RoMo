@@ -33,11 +33,17 @@ public class BudgetController {
     private final ExchangeRateService exchangeRateService;
     private final SecurityUtil securityUtil;
 
-    @Operation(summary = "실시간 환율 조회", description = "한국수출입은행 API를 통해 특정 통화의 실시간 환율을 조회합니다.")
+    @Operation(summary = "실시간 환율 조회", description = "한국수출입은행 API를 통해 특정 통화의 실시간 환율을 조회합니다. **[권한: Member]**")
     @GetMapping("/exchange-rate")
     public ResponseEntity<ApiResponse<BigDecimal>> getExchangeRate(
+            Authentication authentication,
+            @PathVariable Long planId,
             @RequestParam String currencyCode,
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date) {
+
+        Long userId = getUserId(authentication);
+        // 플랜 멤버 여부 확인
+        budgetService.validateMembership(userId, planId);
 
         BigDecimal rate = exchangeRateService.getExchangeRate(currencyCode, date)
                 .orElseThrow(() -> new CustomException(ErrorCode.EXCHANGE_RATE_NOT_FOUND));

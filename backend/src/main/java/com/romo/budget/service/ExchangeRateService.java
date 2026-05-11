@@ -17,6 +17,7 @@ import java.util.Optional;
 public class ExchangeRateService {
 
     private final KeximApiClient keximApiClient;
+    private final org.springframework.web.client.RestTemplate restTemplate;
 
     /**
      * 특정 통화의 매매 기준율을 가져옵니다. (KRW 기준)
@@ -24,6 +25,7 @@ public class ExchangeRateService {
      * @param date 조회 날짜 (null일 경우 오늘)
      * @return 환율 (1 외화 당 KRW). 데이터를 찾을 수 없으면 Optional.empty()
      */
+    @org.springframework.cache.annotation.Cacheable(value = "exchangeRates", key = "#currencyCode + '-' + (#date ?: T(java.time.LocalDate).now())", unless = "#result.isEmpty()")
     public Optional<BigDecimal> getExchangeRate(String currencyCode, LocalDate date) {
         if ("KRW".equalsIgnoreCase(currencyCode)) {
             return Optional.of(BigDecimal.ONE);
@@ -55,7 +57,6 @@ public class ExchangeRateService {
         // Kexim API에 없는 통화(VND, PHP, TWD 등)는 대체 오픈 API 사용
         try {
             String url = "https://open.er-api.com/v6/latest/" + targetCode;
-            org.springframework.web.client.RestTemplate restTemplate = new org.springframework.web.client.RestTemplate();
             java.util.Map<String, Object> response = restTemplate.getForObject(url, java.util.Map.class);
             if (response != null && "success".equals(response.get("result"))) {
                 java.util.Map<String, Number> erRates = (java.util.Map<String, Number>) response.get("rates");
@@ -71,14 +72,20 @@ public class ExchangeRateService {
     }
 
     private BigDecimal parseRate(KeximExchangeRateResponse response) {
-        // "1,234.56" 포맷 대응을 위해 콤마 제거
-        String rateStr = response.getDealBasR().replace(",", "");
-        BigDecimal rate = new BigDecimal(rateStr);
+        try {
+            if (response.getDealBasR() == null) return null;
+            // "1,234.56" 포맷 대응을 위해 콤마 제거
+            String rateStr = response.getDealBasR().replace(",", "");
+            BigDecimal rate = new BigDecimal(rateStr);
 
         // JPY(100), IDR(100) 등 100단위 통화인 경우 100으로 나눔
         if (response.getCurUnit().contains("(100)")) {
             return rate.divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP);
         }
-        return rate;
+            return rate;
+        } catch (Exception e) {
+            log.warn("Failed to parse exchange rate for unit: {}", response.getCurUnit());
+            return null;
+        }
     }
 }

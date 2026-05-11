@@ -278,8 +278,17 @@ EOF
                         echo "[Deploy Prod] reset to fetched master"
                         git reset --hard FETCH_HEAD
 
+                        echo "[Deploy Prod] Jenkins shell env check"
+                        env | grep -E '^SPRING_PROFILES_ACTIVE=|^SPRING_DATASOURCE_URL=|^RDS_URL=' || true
+
+                        unset SPRING_DATASOURCE_URL
+                        unset SPRING_PROFILES_ACTIVE
+                        unset RDS_URL
+
                         echo "[Deploy Prod] config validation"
                         docker compose --env-file .env.prod -f docker-compose.prod.yml config --quiet
+                        echo "[Deploy Prod] rendered compose datasource check"
+                        docker compose --env-file .env.prod -f docker-compose.prod.yml config | grep -E 'SPRING_PROFILES_ACTIVE|SPRING_DATASOURCE_URL|REDIS_HOST'
                         echo "[Deploy Prod] detect current active backend"
                         CURRENT_ACTIVE="$(grep -o 'backend-blue\\|backend-green' "${ACTIVE_BACKEND_FILE}" | head -n 1)"
 

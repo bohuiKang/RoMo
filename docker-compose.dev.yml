@@ -33,7 +33,7 @@ services:
       - "8080"
     environment:
       TZ: Asia/Seoul
-      SPRING_PROFILES_ACTIVE: dev
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
       SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL}
       SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME}
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
@@ -76,6 +76,8 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: backend-blue
+    env_file:
+      - .env.dev
     expose:
       - "8080"
     environment:
@@ -124,6 +126,8 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: backend-green
+    env_file:
+      - .env.dev
     expose:
       - "8080"
     environment:

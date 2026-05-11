@@ -31,3 +31,10 @@ spring:
 
 # jwt.cookie.secure / CORS / RATE_LIMIT 는 env 변수로 주입 (application.yml 참조)
 # dev 허용 origin은 .env.dev의 CORS_ALLOWED_ORIGINS에서 주입
+
+sentry:
+  enabled: true
+  dsn: ${SENTRY_DSN:}
+  environment: dev
+  release: ${SENTRY_RELEASE:${spring.application.name}@unknown}
+  send-default-pii: false

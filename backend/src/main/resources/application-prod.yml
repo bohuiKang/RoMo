@@ -62,3 +62,10 @@ jwt:
   cookie:
     secure: true
     same-site: Lax
+
+sentry:
+  enabled: true
+  dsn: ${SENTRY_DSN:}
+  environment: prod
+  release: ${SENTRY_RELEASE:${spring.application.name}@unknown}
+  send-default-pii: false

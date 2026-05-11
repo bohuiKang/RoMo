@@ -159,20 +159,41 @@ EOF
                         echo "[Deploy Dev] config validation"
                         docker compose --env-file .env.dev -f docker-compose.dev.yml config --quiet
                         echo "[Deploy Dev] required AWS/webhook env presence check (.env.dev)"
+                        set +x
                         for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_S3_BUCKET SPRING_OCR_WEBHOOK_URL OCR_WEBHOOK_SECRET; do
-                          value="$(awk -F= -v key="${key}" '
+                          if awk -v key="${key}" '
                             /^[[:space:]]*#/ { next }
-                            $1 ~ "^[[:space:]]*"key"[[:space:]]*$" {
-                              v = substr($0, index($0, "=") + 1)
-                              gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
-                              if ((v ~ /^".*"$/) || (v ~ /^'\''.*'\''$/)) {
-                                v = substr(v, 2, length(v) - 2)
+                            {
+                              pos = index($0, "=")
+                              if (pos == 0) {
+                                next
                               }
-                              print v
-                              exit
+
+                              k = substr($0, 1, pos - 1)
+                              gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
+                              if (k != key) {
+                                next
+                              }
+
+                              v = substr($0, pos + 1)
+                              gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+
+                              if (length(v) >= 2) {
+                                first = substr(v, 1, 1)
+                                last = substr(v, length(v), 1)
+                                if ((first == "\"" && last == "\"") || (first == "\047" && last == "\047")) {
+                                  v = substr(v, 2, length(v) - 2)
+                                }
+                              }
+
+                              if (length(v) > 0) {
+                                exit 0
+                              }
+
+                              exit 1
                             }
-                          ' .env.dev)"
-                          if [ -n "${value}" ]; then
+                            END { exit 2 }
+                          ' .env.dev >/dev/null 2>&1; then
                             echo "[Deploy Dev] ${key} set"
                           else
                             echo "[Deploy Dev] ${key} missing"
@@ -309,20 +330,41 @@ EOF
                         echo "[Deploy Prod] config validation"
                         docker compose --env-file .env.prod -f docker-compose.prod.yml config --quiet
                         echo "[Deploy Prod] required AWS/webhook env presence check (.env.prod)"
+                        set +x
                         for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_S3_BUCKET SPRING_OCR_WEBHOOK_URL OCR_WEBHOOK_SECRET; do
-                          value="$(awk -F= -v key="${key}" '
+                          if awk -v key="${key}" '
                             /^[[:space:]]*#/ { next }
-                            $1 ~ "^[[:space:]]*"key"[[:space:]]*$" {
-                              v = substr($0, index($0, "=") + 1)
-                              gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
-                              if ((v ~ /^".*"$/) || (v ~ /^'\''.*'\''$/)) {
-                                v = substr(v, 2, length(v) - 2)
+                            {
+                              pos = index($0, "=")
+                              if (pos == 0) {
+                                next
                               }
-                              print v
-                              exit
+
+                              k = substr($0, 1, pos - 1)
+                              gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
+                              if (k != key) {
+                                next
+                              }
+
+                              v = substr($0, pos + 1)
+                              gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+
+                              if (length(v) >= 2) {
+                                first = substr(v, 1, 1)
+                                last = substr(v, length(v), 1)
+                                if ((first == "\"" && last == "\"") || (first == "\047" && last == "\047")) {
+                                  v = substr(v, 2, length(v) - 2)
+                                }
+                              }
+
+                              if (length(v) > 0) {
+                                exit 0
+                              }
+
+                              exit 1
                             }
-                          ' .env.prod)"
-                          if [ -n "${value}" ]; then
+                            END { exit 2 }
+                          ' .env.prod >/dev/null 2>&1; then
                             echo "[Deploy Prod] ${key} set"
                           else
                             echo "[Deploy Prod] ${key} missing"

@@ -141,8 +141,7 @@ export function ProfileSetupForm() {
         accountNumber: trimmedAccountNumber || undefined,
       });
       setUser(updatedUser);
-      // 프로필 설정이 완료되면 mock 튜토리얼로 이어서 사용 흐름을 체험하게 한다.
-      router.replace("/onboarding");
+      router.replace("/plans");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "프로필 저장에 실패했습니다.");
     } finally {

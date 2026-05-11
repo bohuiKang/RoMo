@@ -141,12 +141,6 @@ export function MyPageView() {
       href: "/me/inquiries",
       icon: "inquiry",
     },
-    {
-      // 온보딩 완료 사용자도 review 모드로 체험 흐름을 다시 확인할 수 있습니다.
-      label: "튜토리얼 다시 보기",
-      href: "/onboarding?mode=review",
-      icon: "account",
-    },
   ];
 
   // 어드민 권한인 경우 관리자 도구 메뉴 추가

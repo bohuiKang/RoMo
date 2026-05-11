@@ -2,6 +2,7 @@ package com.romo.common.exception;
 
 import com.romo.common.dto.ApiResponse;
 import com.romo.common.ratelimit.RateLimitExceededException;
+import io.sentry.Sentry;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -185,6 +186,9 @@ public class GlobalExceptionHandler {
             Exception ex,
             HttpServletRequest request) {
         log.error("[User: {}] Unexpected Error: ", getCurrentUserId(), ex);
+        if (Sentry.isEnabled()) {
+            Sentry.captureException(ex);
+        }
 
         ApiResponse<?> response = ApiResponse.error(
                 HttpStatus.INTERNAL_SERVER_ERROR.value(),

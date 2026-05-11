@@ -59,6 +59,24 @@ OCR_QUEUE_WAIT_SECONDS = Histogram(
     ["source"],
 )
 
+STT_JOBS_PROCESSED_TOTAL = Counter(
+    "ai_stt_jobs_processed_total",
+    "Total STT jobs processed by AI workers.",
+    ["source", "status"],
+)
+
+STT_JOB_DURATION_SECONDS = Histogram(
+    "ai_stt_job_duration_seconds",
+    "STT job processing duration in seconds.",
+    ["source"],
+)
+
+STT_QUEUE_WAIT_SECONDS = Histogram(
+    "ai_stt_queue_wait_seconds",
+    "STT job queue wait duration in seconds.",
+    ["source"],
+)
+
 WEBHOOK_REQUESTS_TOTAL = Counter(
     "ai_webhook_requests_total",
     "Total webhook requests from AI services to the backend.",
@@ -81,10 +99,23 @@ def init_worker_metric_series(source: str) -> None:
         WEBHOOK_REQUESTS_TOTAL.labels(status=status)
 
 
-def start_metrics_server(port: int, source: str) -> bool:
+def init_stt_metric_series(source: str) -> None:
+    for status in ("success", "failure"):
+        STT_JOBS_PROCESSED_TOTAL.labels(source=source, status=status)
+    STT_JOB_DURATION_SECONDS.labels(source=source)
+    STT_QUEUE_WAIT_SECONDS.labels(source=source)
+
+    for status in ("success", "failure", "skipped"):
+        WEBHOOK_REQUESTS_TOTAL.labels(status=status)
+
+
+def start_metrics_server(port: int, source: str, consumer_type: str = "ocr") -> bool:
     started = False
     if port > 0:
-        init_worker_metric_series(source)
+        if consumer_type == "stt":
+            init_stt_metric_series(source)
+        else:
+            init_worker_metric_series(source)
         try:
             start_http_server(port)
             started = True
@@ -123,6 +154,21 @@ def observe_ocr_job_failure(source: str, elapsed_seconds: float) -> None:
 def observe_ocr_queue_wait(source: str, elapsed_seconds: float | None) -> None:
     if elapsed_seconds is not None and elapsed_seconds >= 0:
         OCR_QUEUE_WAIT_SECONDS.labels(source=source).observe(elapsed_seconds)
+
+
+def observe_stt_job_success(source: str, elapsed_seconds: float) -> None:
+    STT_JOBS_PROCESSED_TOTAL.labels(source=source, status="success").inc()
+    STT_JOB_DURATION_SECONDS.labels(source=source).observe(elapsed_seconds)
+
+
+def observe_stt_job_failure(source: str, elapsed_seconds: float) -> None:
+    STT_JOBS_PROCESSED_TOTAL.labels(source=source, status="failure").inc()
+    STT_JOB_DURATION_SECONDS.labels(source=source).observe(elapsed_seconds)
+
+
+def observe_stt_queue_wait(source: str, elapsed_seconds: float | None) -> None:
+    if elapsed_seconds is not None and elapsed_seconds >= 0:
+        STT_QUEUE_WAIT_SECONDS.labels(source=source).observe(elapsed_seconds)
 
 
 def observe_webhook_success(elapsed_seconds: float) -> None:

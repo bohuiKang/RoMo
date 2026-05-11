@@ -78,6 +78,7 @@ services:
       JWT_COOKIE_SAME_SITE: ${JWT_COOKIE_SAME_SITE}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
       OCR_WEBHOOK_SECRET: ${OCR_WEBHOOK_SECRET}
+      STT_WEBHOOK_SECRET: ${STT_WEBHOOK_SECRET}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_USERNAME: ${ADMIN_USERNAME}
@@ -151,7 +152,6 @@ services:
       - ./ai/.env
     environment:
 
-      # local: backend 컨테이너 직접 호출
       SPRING_OCR_WEBHOOK_URL: http://backend:8080/api/v1/ocr/webhook
     depends_on:
       redis:
@@ -185,6 +185,22 @@ services:
     environment:
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-admin}:${RABBITMQ_PASSWORD:-romo_rabbitmq_local}@rabbitmq:5672/
       SPRING_OCR_WEBHOOK_URL: http://backend:8080/api/v1/ocr/webhook
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  stt-consumer:
+    image: romo-ai
+    container_name: stt-consumer
+    command: python -m app.worker.stt_consumer
+    env_file:
+      - ./ai/.env
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-admin}:${RABBITMQ_PASSWORD:-romo_rabbitmq_local}@rabbitmq:5672/
+      SPRING_STT_WEBHOOK_URL: http://backend:8080/api/v1/stt/expense/webhook
     depends_on:
       redis:
         condition: service_healthy

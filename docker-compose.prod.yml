@@ -116,10 +116,11 @@ services:
       JWT_COOKIE_SAME_SITE: ${JWT_COOKIE_SAME_SITE:-Lax}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
       OCR_WEBHOOK_SECRET: ${OCR_WEBHOOK_SECRET}
+      STT_WEBHOOK_SECRET: ${STT_WEBHOOK_SECRET}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_USERNAME: ${ADMIN_USERNAME}
-      # TEST_USER_* 는 prod에서 DataInitializer가 실행되지 않으므로 주입하지 않음
+      # TEST_USER_* is not injected in prod (DataInitializer does not run)
     depends_on:
       redis:
         condition: service_healthy
@@ -172,10 +173,11 @@ services:
       JWT_COOKIE_SAME_SITE: ${JWT_COOKIE_SAME_SITE:-Lax}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
       OCR_WEBHOOK_SECRET: ${OCR_WEBHOOK_SECRET}
+      STT_WEBHOOK_SECRET: ${STT_WEBHOOK_SECRET}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_USERNAME: ${ADMIN_USERNAME}
-      # TEST_USER_* 는 prod에서 DataInitializer가 실행되지 않으므로 주입하지 않음
+      # TEST_USER_* is not injected in prod (DataInitializer does not run)
     depends_on:
       redis:
         condition: service_healthy
@@ -238,10 +240,31 @@ services:
     depends_on:
       redis:
         condition: service_healthy
-      ai:
-        condition: service_started
       rabbitmq:
         condition: service_healthy
+      ai:
+        condition: service_started
+    restart: unless-stopped
+
+  stt-consumer:
+    image: romo-ai
+    container_name: stt-consumer
+    command: python -m app.worker.stt_consumer
+    expose:
+      - "9103"
+    env_file:
+      - ./ai/.env
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?RABBITMQ_USER is required}:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@rabbitmq:5672/
+      AI_METRICS_PORT: 9103
+      SPRING_STT_WEBHOOK_URL: http://nginx/api/v1/stt/expense/webhook
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      ai:
+        condition: service_started
     restart: unless-stopped
 
   n8n:

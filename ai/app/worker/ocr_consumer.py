@@ -127,15 +127,19 @@ async def _on_message(r: Redis, response_exchange, message: AbstractIncomingMess
             logger.error("Malformed JSON, skipping: %.200s", raw)
             return  # ack -- unprocessable message, discard
         msg.pop("@class", None)  # Spring GenericJackson2JsonRedisSerializer type field
-        enqueued_at = _parse_enqueued_at(msg.get("enqueuedAt", msg.get("enqueued_at")))
-        
-        # 다중 영수증 조각 지원 (s3Keys 리스트 또는 단일 s3Key 대응)
+
+        job_id = msg.get("jobId")
         s3_keys = msg.get("s3Keys")
         if not s3_keys:
             single_key = msg.get("s3Key")
             s3_keys = [single_key] if single_key else []
-            
-        await _process(r, response_exchange, msg["jobId"], s3_keys, msg.get("requesterId"), enqueued_at)
+
+        if job_id is None or not str(job_id).strip() or not s3_keys:
+            logger.error("Missing required fields (jobId, s3Keys), skipping: %.200s", raw)
+            return  # ack -- invalid message, discard
+
+        enqueued_at = _parse_enqueued_at(msg.get("enqueuedAt", msg.get("enqueued_at")))
+        await _process(r, response_exchange, str(job_id), s3_keys, msg.get("requesterId"), enqueued_at)
 
 
 async def run() -> None:
@@ -152,7 +156,6 @@ async def run() -> None:
         channel = await connection.channel()
         await channel.set_qos(prefetch_count=1)
 
-        # DLX/DLQ --receives nack(requeue=False) messages
         dlx = await channel.declare_exchange(DLX_NAME, ExchangeType.DIRECT, durable=True)
         dlq = await channel.declare_queue(DLQ_NAME, durable=True)
         await dlq.bind(dlx, routing_key=ROUTING_KEY)

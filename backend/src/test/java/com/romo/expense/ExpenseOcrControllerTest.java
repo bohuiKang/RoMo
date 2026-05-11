@@ -1,5 +1,6 @@
 package com.romo.expense;
 
+import com.romo.auth.service.AuthSessionValidator;
 import com.romo.common.exception.ErrorCode;
 import com.romo.common.util.SecurityUtil;
 import com.romo.expense.config.OcrWebhookProperties;
@@ -53,6 +54,9 @@ class ExpenseOcrControllerTest {
 
     @MockBean
     private com.romo.common.ratelimit.RateLimitService rateLimitService;
+
+    @MockBean
+    private AuthSessionValidator authSessionValidator;
 
     @Test
     @WithMockUser

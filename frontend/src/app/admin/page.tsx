@@ -10,18 +10,20 @@ import { PlansTab } from "@/components/admin/PlansTab";
 import { InquiriesTab } from "@/components/admin/InquiriesTab";
 import { FaqTab } from "@/components/admin/FaqTab";
 import { TermsTab } from "@/components/admin/TermsTab";
+import { NoticesTab } from "@/components/admin/NoticesTab";
 import { LoginLogsTab } from "@/components/admin/LoginLogsTab";
 import { cn } from "@/lib/utils/cn";
 import { logout } from "@/api/authapi";
 import { useAuthStore } from "@/stores/auth.store";
 
-type AdminTab = "users" | "plans" | "inquiries" | "faq" | "terms" | "logs";
+type AdminTab = "users" | "plans" | "inquiries" | "faq" | "notices" | "terms" | "logs";
 
 const tabs: { id: AdminTab; label: string }[] = [
   { id: "users", label: "유저" },
   { id: "plans", label: "플랜" },
   { id: "inquiries", label: "문의" },
   { id: "faq", label: "FAQ" },
+  { id: "notices", label: "공지" },
   { id: "terms", label: "약관" },
   { id: "logs", label: "기록" },
 ];
@@ -117,6 +119,7 @@ function AdminPageContent() {
               {activeTab === "plans" ? <PlansTab setError={setError} setNotice={setNotice} /> : null}
               {activeTab === "inquiries" ? <InquiriesTab setError={setError} setNotice={setNotice} /> : null}
               {activeTab === "faq" ? <FaqTab setError={setError} setNotice={setNotice} /> : null}
+              {activeTab === "notices" ? <NoticesTab setError={setError} setNotice={setNotice} /> : null}
               {activeTab === "terms" ? <TermsTab setError={setError} setNotice={setNotice} /> : null}
               {activeTab === "logs" ? <LoginLogsTab setError={setError} setNotice={setNotice} /> : null}
             </div>

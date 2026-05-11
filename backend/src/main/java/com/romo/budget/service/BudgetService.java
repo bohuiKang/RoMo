@@ -172,9 +172,16 @@ public class BudgetService {
         // 2. 상태 검증 (CLOSED 상태 방어)
         validatePlanStatusForUpdate(plan);
 
-        // 2-1. 정산 완료된 내역이 있으면 예산 수정 차단 (비율 정합성 보호)
-        if (expenseRepository.existsByPlanIdAndIsSettledTrueAndDeletedAtIsNull(planId)) {
-            throw new CustomException(ErrorCode.BUDGET_LOCKED_AFTER_SETTLEMENT);
+        // 이미 사용한 공금보다 적게 수정하는 것은 방어
+        BigDecimal usedPublicFunds = expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(
+                planId, -1L, null); // -1L은 공금을 의미
+
+        if (usedPublicFunds == null) {
+            usedPublicFunds = BigDecimal.ZERO;
+        }
+
+        if (request.budgetAmount().compareTo(usedPublicFunds) < 0) {
+            throw new CustomException(ErrorCode.PUBLIC_FUNDS_BUDGET_EXCEEDED);
         }
 
         // 3. 기존 예산 레코드 조회

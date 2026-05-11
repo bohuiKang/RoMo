@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils/cn";
 
+import { NoticeBanner } from "@/components/notice/NoticeBanner";
+
 type AppShellProps = {
   children: ReactNode;
   className?: string;
@@ -17,6 +19,7 @@ export function AppShell({ children, className }: AppShellProps) {
           className,
         )}
       >
+        <NoticeBanner />
         {children}
       </div>
     </div>

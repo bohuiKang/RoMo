@@ -49,8 +49,6 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
 
     long countByPlanIdAndDeletedAtIsNull(Long planId);
 
-    boolean existsByPlanIdAndIsSettledTrueAndDeletedAtIsNull(Long planId);
-
     @Query("""
             SELECT COALESCE(SUM(p.amount), 0)
             FROM Expense e

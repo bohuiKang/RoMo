@@ -21,6 +21,10 @@ import {
   ExpenseSettlementDateSummary,
   ExpenseSettlementPreviewResponse,
 } from "@/api/expenseapi";
+
+import { ensureAuthenticated } from "@/api/client";
+import type { ExpenseSettlementTransfer } from "@/api/expenseapi";
+import { SettlementHistoryResponse } from "@/types/expense";
 import { useAuthStore } from "@/stores/auth.store";
 import { getPlanMembers, getPlanDetail } from "@/api/planapi";
 import type { PlanDetailResponse } from "@/types/plan";
@@ -40,7 +44,7 @@ import {
   formatAllTransfersWithAccount
 } from "@/lib/utils/settlementShare";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import type { ExpenseSettlementTransfer } from "@/api/expenseapi";
+import { History, FileText, X } from "lucide-react";
 
 export function SettlementView() {
   const router = useRouter();
@@ -66,7 +70,18 @@ export function SettlementView() {
   const [showFinalCancelConfirm, setShowFinalCancelConfirm] = useState(false);
   const [showSettlementWarning, setShowSettlementWarning] = useState(false);
 
+  // 이력 탭 관련 상태
+  const [activeTab, setActiveTab] = useState<"settle" | "history">("settle");
+  const [histories, setHistories] = useState<SettlementHistoryResponse[]>([]);
+  const [isHistoriesLoading, setIsHistoriesLoading] = useState(false);
+  const [selectedHistory, setSelectedHistory] = useState<SettlementHistoryResponse | null>(null);
+
   const [plan, setPlan] = useState<PlanDetailResponse | null>(null);
+
+  useEffect(() => {
+    // 정산 관리는 송금/정산 정보가 노출되는 화면이라 refresh 세션이 만료됐으면 진입 전에 로그아웃 처리한다.
+    void ensureAuthenticated().catch(() => undefined);
+  }, []);
 
   // 계좌 정보 포함 액션 상태
   type AccountAction =
@@ -158,6 +173,27 @@ export function SettlementView() {
     }
   }, [planId, inviteToken]);
 
+  const fetchHistories = useCallback(async () => {
+    if (!planId) return;
+    try {
+      setIsHistoriesLoading(true);
+      const data = await expenseApi.getSettlementHistories(planId);
+      setHistories(data);
+    } catch (error) {
+      logger.error("정산 이력 조회 실패", error, { planId });
+    } finally {
+      setIsHistoriesLoading(false);
+    }
+  }, [planId]);
+
+  useEffect(() => {
+    if (activeTab === "history") {
+      queueMicrotask(() => {
+        void fetchHistories();
+      });
+    }
+  }, [activeTab, fetchHistories]);
+
   useEffect(() => {
     if (planId) {
       queueMicrotask(() => {
@@ -236,6 +272,8 @@ export function SettlementView() {
     if (selectedDates.size === 0) return;
     try {
       setIsCalculating(true);
+      // 중간/최종 정산 미리보기는 민감한 정산 결과를 만들기 때문에 클릭 시점에도 refresh 세션을 재확인한다.
+      await ensureAuthenticated();
       setSettlementType(type);
       const datesArray = Array.from(selectedDates);
       const normalizedType = normalizeSettlementType(type);
@@ -451,6 +489,24 @@ export function SettlementView() {
     return { mySummary: mySum, myTransfers: myTrs, otherTransfers: otherTrs, hasOutgoingTransfers: hasOutgoing };
   }, [previewData, myMemberId]);
 
+  // 이력 상세 데이터 가공
+  const historyPreviewData = useMemo(() => {
+    if (!selectedHistory) return null;
+    try {
+      return JSON.parse(selectedHistory.transferData) as ExpenseSettlementPreviewResponse;
+    } catch (e) {
+      logger.error("이력 데이터 파싱 실패", e);
+      return null;
+    }
+  }, [selectedHistory]);
+
+  const historyMyTransfers = useMemo(() => {
+    if (!historyPreviewData || myMemberId === null) return [];
+    return historyPreviewData.transfers.filter(
+      t => String(t.fromMemberId) === String(myMemberId)
+    );
+  }, [historyPreviewData, myMemberId]);
+
   // 계좌 포함 복사/공유 핸들러
   const handleRequestAccountAction = useCallback((action: AccountAction) => {
     // 내 송금 정보 복사인 경우 방어 로직 추가
@@ -555,7 +611,32 @@ export function SettlementView() {
     <AppShell className="bg-[#f9fafb]">
       <DetailHeader title="정산하기" onBack={handleBackToPlanDetail} />
 
+      {/* 탭 네비게이션 */}
+      <div className="flex bg-white border-b border-[#f3f4f6] px-4 sticky top-0 z-20">
+        <button
+          onClick={() => setActiveTab("settle")}
+          className={cn(
+            "flex-1 py-4 text-[14px] font-semibold transition-all border-b-2",
+            activeTab === "settle" ? "text-[#55d2c3] border-[#55d2c3]" : "text-[#99a1af] border-transparent"
+          )}
+        >
+          정산하기
+        </button>
+        <button
+          onClick={() => setActiveTab("history")}
+          className={cn(
+            "flex-1 py-4 text-[14px] font-semibold transition-all border-b-2",
+            activeTab === "history" ? "text-[#55d2c3] border-[#55d2c3]" : "text-[#99a1af] border-transparent"
+          )}
+        >
+          정산 이력
+        </button>
+      </div>
+
       <main className="flex-1 overflow-y-auto pb-32">
+        {activeTab === "settle" ? (
+          <>
+            {/* 기존 정산하기 컨텐츠 */}
         {/* 1. 총 미정산 금액 헤더 - 프리미엄 스타일 */}
         <div className="relative overflow-hidden bg-white px-6 py-10 shadow-sm mb-6 border-b border-[#f3f4f6]">
           <div className="relative z-10 flex flex-col items-center text-center">
@@ -730,10 +811,84 @@ export function SettlementView() {
             </div>
           )}
         </div>
+          </>
+        ) : (
+          /* 정산 이력 컨텐츠 */
+          <div className="px-4 py-6 space-y-4">
+            {isHistoriesLoading ? (
+              <div className="flex flex-col items-center justify-center py-20">
+                <div className="size-8 rounded-full border-2 border-[#55d2c3] border-t-transparent animate-spin mb-3" />
+                <p className="text-[14px] text-[#6a7282]">이력을 불러오는 중...</p>
+              </div>
+            ) : histories.length > 0 ? (
+              histories.map((history) => (
+                <div
+                  key={history.id}
+                  onClick={() => setSelectedHistory(history)}
+                  className={cn(
+                    "relative overflow-hidden rounded-[24px] border border-[#f3f4f6] bg-white p-5 transition-all cursor-pointer hover:shadow-md",
+                    history.isCancelled && "opacity-60 bg-[#f9fafb]"
+                  )}
+                >
+                  <div className="flex items-start justify-between mb-3">
+                    <div>
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="text-[15px] font-bold text-[#101828]">
+                          {history.settlementTitle}
+                        </span>
+                        {history.isCancelled && (
+                          <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-[#da4346]">
+                            취소됨
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[12px] text-[#99a1af]">
+                        {new Date(history.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className={cn(
+                      "px-3 py-1 rounded-full text-[11px] font-bold",
+                      history.settlementType === "FINAL" ? "bg-[#55d2c3]/10 text-[#55d2c3]" : "bg-gray-100 text-gray-500"
+                    )}>
+                      {history.settlementType === "FINAL" ? "최종" : "중간"}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4 pt-3 border-t border-[#f3f4f6]">
+                    <div>
+                      <p className="text-[11px] text-[#99a1af] uppercase mb-0.5">정산 금액</p>
+                      <p className="text-[16px] font-bold text-[#101828]">
+                        {history.totalSettledAmount.toLocaleString()}원
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-[#99a1af] uppercase mb-0.5">당시 예산</p>
+                      <p className="text-[16px] font-bold text-[#101828]">
+                        {history.budgetAmountAtTime.toLocaleString()}원
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex items-center gap-1.5 text-[12px] text-[#6a7282]">
+                    <FileText size={14} />
+                    <span>정산 대상: {history.settledDates?.split(',').filter(Boolean).length ?? 0}일분 지출</span>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="py-20 text-center">
+                <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-gray-50 text-gray-300">
+                  <History size={24} />
+                </div>
+                <p className="text-[14px] text-[#99a1af]">아직 완료된 정산 이력이 없습니다.</p>
+              </div>
+            )}
+          </div>
+        )}
       </main>
 
       {/* 하단 정산 플로팅 버튼 영역 */}
-      {selectedDates.size > 0 && plan?.status !== "CLOSED" && (
+      {activeTab === "settle" && selectedDates.size > 0 && plan?.status !== "CLOSED" && (
         <div className="fixed bottom-0 left-1/2 w-full max-w-[var(--app-max-width)] -translate-x-1/2 bg-white/80 backdrop-blur-md border-t border-[#f3f4f6] p-4 shadow-[0_-4px_12px_rgba(0,0,0,0.03)] z-10 pb-10">
           <div className="flex items-center justify-between mb-4 px-2">
             <span className="text-[14px] font-medium text-[#6a7282]">선택된 정산 예정 금액</span>
@@ -1110,7 +1265,7 @@ export function SettlementView() {
       <ConfirmDialog
         open={showSettlementWarning}
         title="정말 확정하시겠습니까?"
-        description={`정산이 확정되면 송금 내역을 다시 조회할 수 없습니다. 계속 진행하시겠습니까?`}
+        description="정산을 확정하면 선택한 지출이 정산 완료 상태로 변경됩니다. 송금 내역은 정산 이력에서 다시 확인할 수 있습니다. 계속 진행하시겠습니까?"
         confirmLabel="확정하기"
         cancelLabel="취소"
         confirmVariant="primary"
@@ -1152,6 +1307,121 @@ export function SettlementView() {
         }}
         confirmVariant="danger"
       />
+
+      {/* 정산 이력 상세 모달 */}
+      {selectedHistory && historyPreviewData && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center bg-black/60 backdrop-blur-md p-0 sm:p-4">
+          <div className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[32px] bg-white shadow-2xl sm:rounded-[32px]">
+            <div className="flex justify-between items-center px-6 py-5 border-b border-[#f3f4f6]">
+              <div className="flex flex-col">
+                <h3 className="text-[17px] font-bold text-[#101828]">
+                  {selectedHistory.settlementTitle} 상세
+                </h3>
+                <p className="text-[12px] text-[#99a1af]">
+                  {new Date(selectedHistory.createdAt).toLocaleString()}
+                </p>
+              </div>
+              <button
+                onClick={() => setSelectedHistory(null)}
+                className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+              >
+                <X size={20} className="text-[#6a7282]" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-6 py-5 sm:px-8">
+              {selectedHistory.isCancelled && (
+                <div className="mb-5 rounded-[16px] bg-red-50 border border-red-100 px-4 py-3 flex items-center gap-2">
+                  <X size={16} className="text-[#da4346]" />
+                  <span className="text-[13px] font-bold text-[#da4346]">이 정산은 취소된 내역입니다.</span>
+                </div>
+              )}
+
+              <div className="mb-6 grid grid-cols-2 gap-4">
+                <div className="rounded-[20px] bg-[#f9fafb] p-4">
+                  <p className="text-[11px] text-[#99a1af] uppercase mb-1">총 정산액</p>
+                  <p className="text-[18px] font-bold text-[#101828]">{selectedHistory.totalSettledAmount.toLocaleString()}원</p>
+                </div>
+                <div className="rounded-[20px] bg-[#f9fafb] p-4">
+                  <p className="text-[11px] text-[#99a1af] uppercase mb-1">당시 예산</p>
+                  <p className="text-[18px] font-bold text-[#101828]">{selectedHistory.budgetAmountAtTime.toLocaleString()}원</p>
+                </div>
+              </div>
+
+              <div className="space-y-6">
+                {/* 내가 보낼 돈 (이력) */}
+                {historyMyTransfers.length > 0 && (
+                  <section>
+                    <div className="flex items-center justify-between mb-3 px-1">
+                      <h4 className="text-[14px] font-bold text-[#101828]">내가 보낼 돈</h4>
+                      <button
+                        onClick={() => void handleCopyMyTransfers(historyMyTransfers)}
+                        className="flex items-center gap-1 text-[12px] font-bold text-[#55d2c3]"
+                      >
+                        <Copy size={12} />
+                        복사하기
+                      </button>
+                    </div>
+                    <div className="space-y-3">
+                      {historyMyTransfers.map((transfer, idx) => (
+                        <div key={idx} className="flex items-center justify-between rounded-[20px] border border-[#f3f4f6] p-4">
+                          <div className="flex items-center gap-3">
+                            <div className="size-10 rounded-full bg-gray-100 flex items-center justify-center text-[14px] font-bold">
+                              {transfer.toNickname.charAt(0)}
+                            </div>
+                            <div className="flex flex-col">
+                              <span className="text-[14px] font-bold text-[#101828]">{transfer.toNickname}</span>
+                              <span className="text-[12px] text-[#99a1af]">{transfer.toBankName || "계좌 미등록"}</span>
+                            </div>
+                          </div>
+                          <span className="text-[15px] font-bold text-[#da4346]">
+                            {transfer.amount.toLocaleString()}원
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* 전체 송금 내역 (이력) */}
+                <section>
+                  <div className="flex items-center justify-between mb-3 px-1">
+                    <h4 className="text-[14px] font-bold text-[#101828]">전체 송금 내역</h4>
+                    <button
+                      onClick={() => void handleShareAllTransfers(historyPreviewData.transfers)}
+                      className="flex items-center gap-1 text-[12px] font-bold text-[#55d2c3]"
+                    >
+                      <Share2 size={12} />
+                      공유하기
+                    </button>
+                  </div>
+                  <div className="space-y-3">
+                    {historyPreviewData.transfers.map((transfer, idx) => (
+                      <div key={idx} className="flex items-center gap-3 rounded-[20px] bg-[#f9fafb] p-4">
+                        <span className="text-[13px] font-bold text-[#101828] w-16 truncate text-right">{transfer.fromNickname}</span>
+                        <ArrowRight size={14} className="text-[#99a1af] shrink-0" />
+                        <span className="text-[13px] font-bold text-[#101828] w-16 truncate">{transfer.toNickname}</span>
+                        <span className="flex-1 text-right text-[14px] font-bold text-[#101828]">
+                          {transfer.amount.toLocaleString()}원
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </div>
+            </div>
+
+            <div className="p-6 sm:p-8 border-t border-[#f3f4f6]">
+              <Button
+                onClick={() => setSelectedHistory(null)}
+                className="w-full h-14 rounded-[20px] bg-[#f3f4f6] text-[#101828] font-bold hover:bg-gray-200"
+              >
+                닫기
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }

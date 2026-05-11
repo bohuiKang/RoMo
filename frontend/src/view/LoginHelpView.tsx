@@ -380,6 +380,10 @@ export function LoginHelpView() {
                 자주 묻는 질문
               </Link>
               <div className="h-4 w-px bg-border" />
+              <Link href="/notices" className="text-sm font-medium text-[#4a5565] hover:text-primary">
+                공지사항
+              </Link>
+              <div className="h-4 w-px bg-border" />
               <Link
                 href="/me/inquiries/new"
                 className="text-sm font-medium text-[#4a5565] hover:text-primary"

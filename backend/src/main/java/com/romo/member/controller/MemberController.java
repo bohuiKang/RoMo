@@ -1,5 +1,6 @@
 package com.romo.member.controller;
 
+import com.romo.auth.service.AuthSessionValidator;
 import com.romo.common.dto.ApiResponse;
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
@@ -17,6 +18,8 @@ import com.romo.member.service.InviteOverviewQueryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -43,6 +46,7 @@ public class MemberController {
     private final MemberService memberService;
     private final InviteOverviewQueryService inviteOverviewQueryService;
     private final SecurityUtil securityUtil;
+    private final AuthSessionValidator authSessionValidator;
 
     private Long getUserId(Authentication authentication) {
         Long userId = securityUtil.getCurrentUserId(authentication);
@@ -50,6 +54,11 @@ public class MemberController {
             throw new CustomException(ErrorCode.UNAUTHORIZED);
         }
         return userId;
+    }
+
+    private void requireActiveSession(HttpServletRequest request, HttpServletResponse response) {
+        // 멤버 권한/초대/소유권 관련 화면과 액션은 accessToken만 남은 만료 세션에서 처리하지 않는다.
+        authSessionValidator.requireActiveRefreshSession(request, response);
     }
 
     @Operation(
@@ -62,7 +71,9 @@ public class MemberController {
     public ResponseEntity<ApiResponse<List<MemberResponse>>> getMembers(
             Authentication authentication,
             @PathVariable Long planId,
-            @RequestParam(required = false) String inviteToken) {
+            @RequestParam(required = false) String inviteToken,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
 
         if (inviteToken != null && !inviteToken.isBlank()) {
             List<MemberResponse> response = memberService.getMembersByInviteToken(planId, inviteToken);
@@ -70,6 +81,8 @@ public class MemberController {
         }
 
         Long userId = getUserId(authentication);
+        // 멤버 권한 설정 화면 진입 시 만료된 refresh 세션이면 멤버 정보를 보여주지 않는다.
+        requireActiveSession(httpRequest, httpResponse);
         List<MemberResponse> response = memberService.getMembers(userId, planId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "멤버 목록 조회 완료", response));
@@ -108,9 +121,13 @@ public class MemberController {
     public ResponseEntity<ApiResponse<InviteLinkResponse>> createInviteLink(
             Authentication authentication,
             @Parameter(description = "플랜 ID", example = "1")
-            @PathVariable Long planId) {
+            @PathVariable Long planId,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
 
         Long userId = getUserId(authentication);
+        // 초대 링크 생성은 외부 접근 권한을 여는 작업이므로 refresh 세션이 유효할 때만 허용한다.
+        requireActiveSession(httpRequest, httpResponse);
         InviteLinkResponse response = memberService.createInviteLink(userId, planId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "초대 링크 생성 완료", response));
@@ -123,9 +140,13 @@ public class MemberController {
     @PostMapping("/{planId}/invite-link/reissue")
     public ResponseEntity<ApiResponse<InviteLinkResponse>> reissueInviteLink(
             Authentication authentication,
-            @PathVariable Long planId) {
+            @PathVariable Long planId,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
 
         Long userId = getUserId(authentication);
+        // 초대 링크 재발급은 기존 링크를 무효화하는 권한 작업이라 만료 세션에서는 막는다.
+        requireActiveSession(httpRequest, httpResponse);
         InviteLinkResponse response = memberService.reissueInviteLink(userId, planId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "초대 링크 재발급 완료", response));
@@ -141,9 +162,13 @@ public class MemberController {
     @PostMapping("/join")
     public ResponseEntity<ApiResponse<MemberResponse>> joinPlan(
             Authentication authentication,
-            @Valid @RequestBody JoinPlanRequest request) {
+            @Valid @RequestBody JoinPlanRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
 
         Long userId = getUserId(authentication);
+        // 플랜 참여는 멤버 상태를 변경하므로 accessToken만 남은 만료 세션에서는 처리하지 않는다.
+        requireActiveSession(httpRequest, httpResponse);
         MemberResponse response = memberService.joinPlan(userId, request.getInviteToken(), request.getTempMemberId());
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 참여 완료", response));
@@ -154,9 +179,13 @@ public class MemberController {
     public ResponseEntity<ApiResponse<Void>> transferOwner(
             Authentication authentication,
             @PathVariable Long planId,
-            @Valid @RequestBody TransferOwnerRequest request) {
+            @Valid @RequestBody TransferOwnerRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
 
         Long userId = getUserId(authentication);
+        // owner 이전은 플랜 최고 권한 변경이므로 refresh 세션까지 확인한다.
+        requireActiveSession(httpRequest, httpResponse);
         memberService.transferOwner(userId, planId, request.getNewOwnerUserId());
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "owner 이전 완료"));
@@ -166,9 +195,13 @@ public class MemberController {
     @PatchMapping("/{planId}/leave")
     public ResponseEntity<ApiResponse<Void>> leavePlan(
             Authentication authentication,
-            @PathVariable Long planId) {
+            @PathVariable Long planId,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
 
         Long userId = getUserId(authentication);
+        // 플랜 나가기는 멤버 상태를 바꾸므로 만료된 refresh 세션에서는 실행하지 않는다.
+        requireActiveSession(httpRequest, httpResponse);
         memberService.leavePlan(userId, planId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "플랜 나가기 완료"));
@@ -184,9 +217,13 @@ public class MemberController {
     public ResponseEntity<ApiResponse<MemberResponse>> createTempMember(
             Authentication authentication,
             @PathVariable Long planId,
-            @Valid @RequestBody TempMemberCreateRequest request) {
+            @Valid @RequestBody TempMemberCreateRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
 
         Long userId = getUserId(authentication);
+        // 임시 멤버 추가는 정산 대상 구성을 바꾸므로 refresh 세션이 유효할 때만 허용한다.
+        requireActiveSession(httpRequest, httpResponse);
         MemberResponse response = memberService.createTempMember(userId, planId, request);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.CREATED.value(), "임시 멤버 추가 완료", response));
@@ -202,9 +239,13 @@ public class MemberController {
             Authentication authentication,
             @PathVariable Long planId,
             @PathVariable Long memberId,
-            @Valid @RequestBody TempMemberUpdateRequest request) {
+            @Valid @RequestBody TempMemberUpdateRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
 
         Long userId = getUserId(authentication);
+        // 임시 멤버 수정도 정산 대상 정보 변경이므로 만료 세션에서는 막는다.
+        requireActiveSession(httpRequest, httpResponse);
         MemberResponse response = memberService.updateTempMember(userId, planId, memberId, request);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "임시 멤버 수정 완료", response));
@@ -221,9 +262,13 @@ public class MemberController {
     public ResponseEntity<ApiResponse<Void>> deleteTempMember(
             Authentication authentication,
             @PathVariable Long planId,
-            @PathVariable Long memberId) {
+            @PathVariable Long memberId,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
 
         Long userId = getUserId(authentication);
+        // 임시 멤버 삭제는 정산 대상 제거라 refresh 세션이 끊긴 상태에서는 처리하지 않는다.
+        requireActiveSession(httpRequest, httpResponse);
         memberService.deleteTempMember(userId, planId, memberId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "임시 멤버 제거 처리 완료"));

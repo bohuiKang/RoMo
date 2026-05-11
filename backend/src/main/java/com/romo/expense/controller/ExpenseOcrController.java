@@ -1,5 +1,6 @@
 package com.romo.expense.controller;
 
+import com.romo.auth.service.AuthSessionValidator;
 import com.romo.common.dto.ApiResponse;
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
@@ -47,6 +48,7 @@ public class ExpenseOcrController {
     private final ReceiptStorageService receiptStorageService;
     private final SecurityUtil securityUtil;
     private final com.romo.common.ratelimit.RateLimitService rateLimitService;
+    private final AuthSessionValidator authSessionValidator;
 
     @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.trust-forwarded-header:false}")
     private boolean trustForwardedHeader;
@@ -67,9 +69,12 @@ public class ExpenseOcrController {
     public ResponseEntity<ApiResponse<Map<String, String>>> scanReceipt(
             @RequestParam("s3Key") String s3Key,
             Authentication authentication,
-            jakarta.servlet.http.HttpServletRequest httpRequest
+            jakarta.servlet.http.HttpServletRequest httpRequest,
+            jakarta.servlet.http.HttpServletResponse httpResponse
     ) {
         Long userId = getRequiredUserId(authentication);
+        // OCR 요청도 비용성 작업이므로 refresh 세션이 유효한 로그인 상태에서만 큐에 넣습니다.
+        authSessionValidator.requireActiveRefreshSession(httpRequest, httpResponse);
 
         String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("ocr-scan", httpRequest, userId.toString(), trustForwardedHeader, trustedProxies);
         rateLimitService.checkRateLimit(key, ocrScanLimit, ocrScanWindow);

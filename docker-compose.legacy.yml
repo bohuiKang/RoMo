@@ -1,3 +1,4 @@
+﻿# LEGACY - 신규 실행 금지 (이 파일은 사용하지 않습니다)
 services:
   nginx:
     image: nginx:1.27-alpine
@@ -187,3 +188,4 @@ volumes:
   postgres-data:
   redis-data:
   gradle-cache:
+

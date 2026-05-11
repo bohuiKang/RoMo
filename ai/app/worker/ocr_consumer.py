@@ -23,7 +23,7 @@ BLPOP_TIMEOUT = 5  # seconds — allows graceful shutdown check
 _adapter = GeminiVisionOCRAdapter()
 _s3 = boto3.client(
     "s3",
-    aws_access_key_id=settings.AWS_ACCESS_KEY,
+    aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
     aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
     region_name=settings.AWS_REGION,
 )

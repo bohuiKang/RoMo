@@ -384,3 +384,16 @@ export interface ExpenseFormState {
 }
 
 export const SHARED_BUDGET_MEMBER_ID = -1;
+
+export interface SettlementHistoryResponse {
+  id: number;
+  settlementTitle: string;
+  settlementType: "MID" | "FINAL";
+  totalSettledAmount: number;
+  budgetAmountAtTime: number;
+  settledExpenseCount: number;
+  settledDates: string;
+  transferData: string;
+  isCancelled: boolean;
+  createdAt: string;
+}

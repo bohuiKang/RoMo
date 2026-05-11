@@ -5,6 +5,7 @@ python-multipart==0.0.20
 pydantic-settings==2.7.0
 arq==0.26.1
 redis==5.2.1
+aio-pika==9.4.3
 google-generativeai==0.8.5
 Pillow==11.2.1
 faster-whisper==1.1.1

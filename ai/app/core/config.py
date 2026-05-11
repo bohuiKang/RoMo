@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     SPRING_OCR_WEBHOOK_URL: str = ""
     OCR_WEBHOOK_SECRET: str = ""
 
+    SPRING_STT_WEBHOOK_URL: str = ""
+    STT_WEBHOOK_SECRET: str = ""
+
     AWS_ACCESS_KEY_ID: str = ""
     AWS_SECRET_ACCESS_KEY: str = ""
     AWS_REGION: str = "ap-northeast-2"

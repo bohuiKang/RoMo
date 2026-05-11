@@ -144,7 +144,6 @@ services:
       - ./ai/.env
     environment:
 
-      # local: backend 컨테이너 직접 호출
       SPRING_OCR_WEBHOOK_URL: http://backend:8080/api/v1/ocr/webhook
     depends_on:
       redis:
@@ -176,6 +175,21 @@ services:
       - ./ai/.env
     environment:
       SPRING_OCR_WEBHOOK_URL: http://backend:8080/api/v1/ocr/webhook
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  stt-consumer:
+    image: romo-ai
+    container_name: stt-consumer
+    command: python -m app.worker.stt_consumer
+    env_file:
+      - ./ai/.env
+    environment:
+      SPRING_STT_WEBHOOK_URL: http://backend:8080/api/v1/stt/expense/webhook
     depends_on:
       redis:
         condition: service_healthy

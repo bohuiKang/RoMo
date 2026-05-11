@@ -112,12 +112,19 @@ services:
       JWT_COOKIE_SAME_SITE: ${JWT_COOKIE_SAME_SITE:-Lax}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
       OCR_WEBHOOK_SECRET: ${OCR_WEBHOOK_SECRET}
+      STT_WEBHOOK_SECRET: ${STT_WEBHOOK_SECRET}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_USERNAME: ${ADMIN_USERNAME}
-      # TEST_USER_* 는 prod에서 DataInitializer가 실행되지 않으므로 주입하지 않음
+      # TEST_USER_* is not injected in prod (DataInitializer does not run)
     depends_on:
       redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     restart: unless-stopped
 
@@ -162,13 +169,37 @@ services:
       JWT_COOKIE_SAME_SITE: ${JWT_COOKIE_SAME_SITE:-Lax}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
       OCR_WEBHOOK_SECRET: ${OCR_WEBHOOK_SECRET}
+      STT_WEBHOOK_SECRET: ${STT_WEBHOOK_SECRET}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_USERNAME: ${ADMIN_USERNAME}
-      # TEST_USER_* 는 prod에서 DataInitializer가 실행되지 않으므로 주입하지 않음
+      # TEST_USER_* is not injected in prod (DataInitializer does not run)
     depends_on:
       redis:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    expose:
+      - "5672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_port_connectivity"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     restart: unless-stopped
 
   ai:
@@ -222,6 +253,28 @@ services:
       SPRING_OCR_WEBHOOK_URL: http://nginx/api/v1/ocr/webhook
     depends_on:
       redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      ai:
+        condition: service_started
+    restart: unless-stopped
+
+  stt-consumer:
+    image: romo-ai
+    container_name: stt-consumer
+    command: python -m app.worker.stt_consumer
+    expose:
+      - "9103"
+    env_file:
+      - ./ai/.env
+    environment:
+      AI_METRICS_PORT: 9103
+      SPRING_STT_WEBHOOK_URL: http://nginx/api/v1/stt/expense/webhook
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
       ai:
         condition: service_started
@@ -368,6 +421,7 @@ services:
 volumes:
   jenkins-home:
   deploy-redis-data:
+  rabbitmq-data:
   n8n-data:
   prometheus-data:
   alertmanager-data:

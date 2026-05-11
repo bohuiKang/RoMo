@@ -25,7 +25,7 @@ public class ExpenseImage {
     @Column(name = "s3_key", nullable = false, length = 255)
     private String s3Key;
 
-    @Column(name = "image_url", nullable = false, length = 512)
+    @Column(name = "image_url", nullable = true, length = 512)
     private String imageUrl;
 
     @Column(name = "display_order", nullable = false)

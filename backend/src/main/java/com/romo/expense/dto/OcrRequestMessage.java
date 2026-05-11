@@ -7,7 +7,7 @@ import java.io.Serializable;
 import java.util.List;
 
 /**
- * Redis OCR 분석 큐에 전달할 메시지 규격
+ * RabbitMQ OCR 분석 큐에 전달할 메시지 규격
  */
 @Getter
 @Builder

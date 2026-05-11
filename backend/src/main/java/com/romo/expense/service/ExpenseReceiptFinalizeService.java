@@ -52,9 +52,10 @@ public class ExpenseReceiptFinalizeService {
 
                     // 2. 모든 ExpenseImage 엔티티의 URL 업데이트
                     expense.getImages().forEach(img -> {
-                        String finalUrl = receiptStorageService.finalizeReceiptUrl(img.getImageUrl(), userId, planId, expenseId);
+                        // imageUrl이 null일 수 있으므로(조회 시점 생성 의도), s3Key를 기반으로 최종화 수행
+                        String finalUrl = receiptStorageService.finalizeReceiptUrl(img.getS3Key(), userId, planId, expenseId);
                         img.setImageUrl(finalUrl);
-                        // S3 키도 final 경로로 업데이트 (필요 시)
+                        // S3 키도 final 경로로 업데이트
                         if (img.getS3Key().startsWith("temp/")) {
                              img.setS3Key(img.getS3Key().replace("temp/", "final/"));
                         }

@@ -25,8 +25,7 @@ import { ReceiptScanButton } from "@/components/expense/ReceiptScanButton";
 import { PayerAmountEditor } from "@/components/expense/PayerAmountEditor";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
-import {
-  ReceiptPhotoPreviewDialog,
+import ReceiptPhotoPreviewDialog, {
   type ReceiptAnalyzeStep,
 } from "@/components/receipt/ReceiptPhotoPreviewDialog";
 import { ReceiptOcrReviewDialog } from "@/components/receipt/ReceiptOcrReviewDialog";
@@ -192,7 +191,7 @@ export function ExpenseCreateView() {
   const [isReceiptPreviewOpen, setIsReceiptPreviewOpen] = useState(false);
   const [receiptScanOpenRequestKey, setReceiptScanOpenRequestKey] = useState(0);
   const [receiptAnalyzeStep, setReceiptAnalyzeStep] = useState<ReceiptAnalyzeStep>("preview");
-  const [receiptUploadResult, setReceiptUploadResult] = useState<ReceiptUploadResponse | null>(null);
+  const [receiptUploadResults, setReceiptUploadResults] = useState<ReceiptUploadResponse[]>([]);
   const [receiptUploadError, setReceiptUploadError] = useState<string | null>(null);
   const ocrSubscriptionRef = useRef<{ close: () => void } | null>(null);
   const [currentOcrJobId, setCurrentOcrJobId] = useState<string | null>(null);
@@ -988,28 +987,26 @@ export function ExpenseCreateView() {
     updateDistribution(form.totalAmount, selectedPayerIds, nextGlobalParticipantIds, payerAmounts, nextItems);
   };
 
+  const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
+  // ... (기존에 수정한 handleReceiptFileSelected, handleAnalyzeReceipt 등은 유지됨)
+
   const handleReceiptFileSelected = async (file: File | null) => {
+    if (!file) {
+      setReceiptFileName(null);
+      setSelectedReceiptFile(null);
+      // 이미 확정된 조각이 있으면 기존 프리뷰를 다시 열어줍니다 (추가만 취소).
+      if (receiptUploadResults.length > 0) {
+        setIsReceiptPreviewOpen(true);
+      }
+      return;
+    }
+
     setReceiptUploadError(null);
-    setReceiptUploadResult(null);
     setOcrDraft(null);
     setIsOcrReviewOpen(false);
     setCurrentOcrJobId(null);
     ocrSubscriptionRef.current?.close();
     ocrSubscriptionRef.current = null;
-
-    setForm((prev) => ({
-      ...prev,
-      receiptKey: undefined,
-      receiptUrl: undefined,
-      ocrJobId: undefined,
-      ocrImageUrl: undefined,
-    }));
-
-    if (!file) {
-      setReceiptFileName(null);
-      setSelectedReceiptFile(null);
-      return;
-    }
 
     const validation = await validateImageFile(file);
     if (!validation.valid) {
@@ -1025,61 +1022,118 @@ export function ExpenseCreateView() {
     setIsReceiptPreviewOpen(true);
   };
 
-  const handleAnalyzeReceipt = async () => {
+  const handleUploadAndAddMore = async () => {
     if (!selectedReceiptFile) {
+      if (receiptUploadResults.length > 0) {
+        setReceiptUploadError(null);
+        setIsReceiptPreviewOpen(false);
+        setReceiptScanOpenRequestKey((prev) => prev + 1);
+      }
+      return;
+    }
+
+    try {
+      setReceiptUploadError(null);
+      setReceiptAnalyzeStep("adding-piece");
+      const uploadResult = await uploadTempReceipt(selectedReceiptFile);
+
+      if (!uploadResult.receiptKey) {
+        throw new Error("업로드 실패");
+      }
+
+      setReceiptUploadResults((prev) => [...prev, uploadResult]);
+      setReceiptFiles((prev) => [...prev, selectedReceiptFile]);
+      
+      // 다음 사진을 위해 현재 선택된 파일 초기화
+      setSelectedReceiptFile(null);
+      setReceiptFileName(null);
+      setIsReceiptPreviewOpen(false);
+      setReceiptAnalyzeStep("preview");
+      
+      // UX: 사진 추가하기 버튼 클릭 시 파일 선택창 다시 띄워주기 위함
+      setReceiptScanOpenRequestKey(prev => prev + 1);
+    } catch (error) {
+      logger.error("사진 조각 업로드 실패", error);
+      setReceiptAnalyzeStep("error");
+      setReceiptUploadError("사진 업로드 중 오류가 발생했습니다.");
+    }
+  };
+
+  const handleRemoveReceiptPiece = (index: number) => {
+    setReceiptUploadError(null);
+
+    const isConfirmedPiece = index < receiptFiles.length;
+    const nextReceiptFiles = isConfirmedPiece
+      ? receiptFiles.filter((_, fileIndex) => fileIndex !== index)
+      : receiptFiles;
+    const nextUploadResults = isConfirmedPiece
+      ? receiptUploadResults.filter((_, resultIndex) => resultIndex !== index)
+      : receiptUploadResults;
+    const nextSelectedReceiptFile = isConfirmedPiece ? selectedReceiptFile : null;
+
+    setReceiptFiles(nextReceiptFiles);
+    setReceiptUploadResults(nextUploadResults);
+
+    if (!isConfirmedPiece) {
+      setSelectedReceiptFile(null);
+      setReceiptFileName(null);
+    }
+
+    setForm((prev) => ({
+      ...prev,
+      receiptKeys: nextUploadResults
+        .map((result) => result.receiptKey)
+        .filter((receiptKey): receiptKey is string => !!receiptKey),
+    }));
+
+    if (nextReceiptFiles.length === 0 && !nextSelectedReceiptFile) {
+      setIsReceiptPreviewOpen(false);
+    }
+  };
+
+  const handleAnalyzeReceipt = async () => {
+    if (!selectedReceiptFile && receiptUploadResults.length === 0) {
       return;
     }
 
     let failReason: "upload_failed" | "request_failed" = "upload_failed";
-    // 선택 파일 검증이 끝난 뒤 OCR 분석 시작 시점을 기록합니다.
-    trackEvent("start_receipt_ocr", {
-      source: "receipt_scan",
-    });
+    trackEvent("start_receipt_ocr", { source: "receipt_scan" });
 
     try {
       setReceiptUploadError(null);
       setReceiptAnalyzeStep("uploading");
-      const uploadResult = await uploadTempReceipt(selectedReceiptFile);
 
-      if (!uploadResult.receiptKey) {
-        throw new Error("영수증 업로드 결과를 확인하지 못했습니다. 다시 시도해 주세요.");
+      const currentResults = [...receiptUploadResults];
+
+      // 마지막으로 선택된 파일이 아직 업로드 전이라면 업로드
+      if (selectedReceiptFile) {
+        const uploadResult = await uploadTempReceipt(selectedReceiptFile);
+        if (!uploadResult.receiptKey) throw new Error("업로드 실패");
+        currentResults.push(uploadResult);
+        setReceiptUploadResults(currentResults);
       }
-
-      setReceiptUploadResult(uploadResult);
-      // receipt key나 URL은 보내지 않고 업로드 성공 여부만 기록합니다.
-      trackEvent("complete_receipt_upload");
-      setForm((prev) => ({
-        ...prev,
-        receiptKey: uploadResult.receiptKey,
-        receiptUrl: uploadResult.receiptUrl,
-        ocrImageUrl: uploadResult.ocrImageUrl,
-      }));
 
       setReceiptAnalyzeStep("requesting-ocr");
       failReason = "request_failed";
-      const scanResult = await requestReceiptOcrScan(uploadResult.receiptKey);
+      
+      const allKeys = currentResults.map(r => r.receiptKey).filter((k): k is string => !!k);
+      const scanResult = await requestReceiptOcrScan(allKeys);
       const ocrJobId = resolveOcrJobId(scanResult);
-      // OCR jobId는 보내지 않고 요청 성공 시점만 기록합니다.
+      
       trackEvent("request_receipt_ocr");
       setCurrentOcrJobId(ocrJobId);
 
-      // 새로고침/이탈 이후에도 같은 OCR 작업을 복구할 수 있도록 pending job을 저장합니다.
-      // pending OCR job 저장 로직은 제거했습니다(GET 복구 미사용 정책).
-
-      setForm((prev) => ({ ...prev, ocrJobId }));
+      setForm((prev) => ({ ...prev, ocrJobId, receiptKeys: allKeys }));
       setReceiptAnalyzeStep("waiting-result");
-      startOcrSseSubscription(ocrJobId, uploadResult.receiptUrl);
+      
+      // 결과 통지용 대표 이미지 URL (첫 번째 조각 사용)
+      startOcrSseSubscription(ocrJobId, currentResults[0]?.receiptUrl);
     } catch (error) {
-      logger.error("영수증 업로드 또는 OCR 요청 실패", error, {
-        planId: safePlanId,
-      });
-      // 실패 원문 대신 업로드/요청 단계만 구분해서 전송합니다.
-      trackEvent("fail_receipt_ocr", {
-        reason: failReason,
-      });
+      logger.error("영수증 업로드 또는 OCR 요청 실패", error, { planId: safePlanId });
+      trackEvent("fail_receipt_ocr", { reason: failReason });
       setReceiptAnalyzeStep("error");
       setCurrentOcrJobId(null);
-      setReceiptUploadError("죄송합니다. 사진 등록 오류가 있습니다. 조금 있다 다시 시도해 주세요.");
+      setReceiptUploadError("죄송합니다. 분석 요청 중 오류가 발생했습니다.");
     }
   };
 
@@ -1087,7 +1141,8 @@ export function ExpenseCreateView() {
     setSelectedReceiptFile(null);
     setReceiptFileName(null);
     setReceiptUploadError(null);
-    setReceiptUploadResult(null);
+    setReceiptUploadResults([]);
+    setReceiptFiles([]);
     setReceiptAnalyzeStep("preview");
     setOcrDraft(null);
     setIsOcrReviewOpen(false);
@@ -1192,7 +1247,13 @@ export function ExpenseCreateView() {
       setIsSubmitting(true);
       // 화면 진입 후 refresh 세션이 삭제된 경우에도 지출 생성 요청이 나가지 않도록 제출 직전에 다시 확인한다.
       await ensureAuthenticated();
-      const finalForm = { ...form, category: (form.category || "OTHER") as ExpenseCategory, memo: memo.trim() || undefined };
+      const allKeys = receiptUploadResults.map(r => r.receiptKey).filter((k): k is string => !!k);
+      const finalForm = { 
+        ...form, 
+        category: (form.category || "OTHER") as ExpenseCategory, 
+        memo: memo.trim() || undefined,
+        receiptKeys: allKeys.length > 0 ? allKeys : form.receiptKeys
+      };
       const requestBody = toExpenseCreateRequest(finalForm);
       await createExpense(requestBody);
       // 지출명, 금액, planId 없이 생성 결과의 구조적 속성만 전송합니다.
@@ -1245,7 +1306,7 @@ export function ExpenseCreateView() {
       };
     });
   }, [form.participantDiscountAmounts, form.participants, members, selectedParticipantIds]);
-  const hasUploadedReceipt = Boolean(receiptUploadResult?.receiptKey);
+  const hasUploadedReceipt = receiptUploadResults.length > 0;
   const shouldShowItemMismatchWarning = !fieldErrors.items && form.items.length > 0 && itemTotal !== expectedItemTotal;
   const itemErrors = fieldErrors.items
     ? form.items.map((item) => ({
@@ -1783,11 +1844,14 @@ export function ExpenseCreateView() {
         file={selectedReceiptFile}
         step={receiptAnalyzeStep}
         errorMessage={receiptUploadError}
+        confirmedFiles={receiptFiles}
         onClose={handleCloseReceiptPreview}
         onReselect={handleReselectReceipt}
         onConfirmAnalyze={() => {
           void handleAnalyzeReceipt();
         }}
+        onAddMore={handleUploadAndAddMore}
+        onRemovePiece={handleRemoveReceiptPiece}
       />
 
       <ReceiptOcrReviewDialog
@@ -1795,7 +1859,7 @@ export function ExpenseCreateView() {
         open={isOcrReviewOpen}
         draft={ocrDraft}
         receiptImageUrl={
-          receiptUploadResult?.ocrImageUrl ??
+          receiptUploadResults[0]?.ocrImageUrl ??
           ocrDraft?.receiptUrl ??
           form.ocrImageUrl ??
           form.receiptUrl

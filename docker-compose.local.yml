@@ -54,6 +54,10 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
       SPRING_DATA_REDIS_HOST: ${REDIS_HOST:-redis}
       SPRING_DATA_REDIS_PORT: ${REDIS_PORT:-6379}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-admin}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-romo_rabbitmq_local}
       MAIL_HOST: ${MAIL_HOST}
       MAIL_PORT: ${MAIL_PORT}
       MAIL_USERNAME: ${MAIL_USERNAME}
@@ -85,6 +89,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     restart: unless-stopped
 
@@ -125,8 +131,8 @@ services:
       - "5672:5672"
       - "15672:15672"
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-admin}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-romo_rabbitmq_local}
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
@@ -163,6 +169,7 @@ services:
     env_file:
       - ./ai/.env
     environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-admin}:${RABBITMQ_PASSWORD:-romo_rabbitmq_local}@rabbitmq:5672/
       SPRING_OCR_WEBHOOK_URL: http://backend:8080/api/v1/ocr/webhook
     depends_on:
       redis:
@@ -176,6 +183,7 @@ services:
     env_file:
       - ./ai/.env
     environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-admin}:${RABBITMQ_PASSWORD:-romo_rabbitmq_local}@rabbitmq:5672/
       SPRING_OCR_WEBHOOK_URL: http://backend:8080/api/v1/ocr/webhook
     depends_on:
       redis:

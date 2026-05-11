@@ -451,6 +451,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           items: nextItems,
           isSettled: response.settled ?? false,
           memo: response.memo ?? "",
+          images: response.images,
         };
         const nextSnapshot: ExpenseDetailSnapshot = {
           form: nextForm,
@@ -1142,12 +1143,49 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       <main className="flex-1 overflow-y-auto px-5 py-8">
         <div className="mx-auto flex w-full max-w-[var(--app-max-width)] flex-col gap-8 pb-32">
           
-          {form.receiptUrl ? (
-            <section className="flex flex-col gap-2">
-              <p className="text-sm font-medium text-[#364153]">영수증</p>
-              <a href={form.receiptUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-sm text-[#364153] underline">
-                <Receipt className="size-4" /> 영수증 보기
-              </a>
+          {/* 영수증 이미지 섹션 (멀티 이미지 지원) */}
+          {(form.images && form.images.length > 0) || form.receiptUrl ? (
+            <section className="flex flex-col gap-3">
+              <div className="flex items-center justify-between px-1">
+                <p className="text-sm font-medium text-[#364153]">영수증</p>
+                <span className="text-[10px] font-bold text-[#9aa1ae] uppercase tracking-wider">
+                  {form.images && form.images.length > 1 ? `${form.images.length} RECEIPTS` : "1 RECEIPT"}
+                </span>
+              </div>
+              
+              <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide snap-x px-0.5">
+                {form.images && form.images.length > 0 ? (
+                  [...form.images].sort((a, b) => a.displayOrder - b.displayOrder).map((img, idx) => (
+                    <div 
+                      key={`receipt-${idx}`}
+                      className="group relative h-40 w-32 shrink-0 snap-start overflow-hidden rounded-2xl bg-white shadow-sm border border-[#e5e7eb] active:scale-95 transition-transform"
+                      onClick={() => window.open(img.imageUrl, "_blank")}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img 
+                        src={img.imageUrl} 
+                        alt={`영수증 조각 ${idx + 1}`}
+                        className="h-full w-full object-cover cursor-pointer group-hover:brightness-95 transition"
+                      />
+                      <div className="absolute bottom-2 right-2 flex size-6 items-center justify-center rounded-full bg-black/40 text-[10px] font-bold text-white backdrop-blur-sm">
+                        {idx + 1}
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div 
+                    className="group relative h-40 w-32 shrink-0 snap-start overflow-hidden rounded-2xl bg-white shadow-sm border border-[#e5e7eb] active:scale-95 transition-transform"
+                    onClick={() => window.open(form.receiptUrl, "_blank")}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img 
+                      src={form.receiptUrl} 
+                      alt="영수증"
+                      className="h-full w-full object-cover cursor-pointer group-hover:brightness-95 transition"
+                    />
+                  </div>
+                )}
+              </div>
             </section>
           ) : null}
 

@@ -6,6 +6,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 @Service
@@ -18,27 +20,45 @@ public class ExpenseReceiptFinalizeService {
     private final TransactionTemplate transactionTemplate;
     private final ExpensePostCommitTaskExecutor postCommitTaskExecutor;
 
-    public void submitFinalizeReceipt(Long expenseId, String receiptUrl, Long userId, Long planId) {
+    public void submitFinalizeReceipts(Long expenseId, List<String> receiptUrls, Long userId, Long planId) {
+        if (receiptUrls == null || receiptUrls.isEmpty()) return;
+        
         postCommitTaskExecutor.execute(() -> {
             try {
-                finalizeReceipt(expenseId, receiptUrl, userId, planId);
+                finalizeReceipts(expenseId, receiptUrls, userId, planId);
             } catch (Exception e) {
-                log.warn("[지출 영수증] 영수증 final 이동 실패: expenseId={}", expenseId, e);
+                log.warn("[지출 영수증] 영수증들 final 이동 실패: expenseId={}", expenseId, e);
             }
         });
     }
 
-    private void finalizeReceipt(Long expenseId, String receiptUrl, Long userId, Long planId) {
-        String finalReceiptUrl = receiptStorageService.finalizeReceiptUrl(receiptUrl, userId, planId, expenseId);
-        if (Objects.equals(finalReceiptUrl, receiptUrl)) {
-            return;
-        }
+    /**
+     * Backward compatibility for single receipt finalization.
+     */
+    public void submitFinalizeReceipt(Long expenseId, String receiptUrl, Long userId, Long planId) {
+        if (receiptUrl == null) return;
+        submitFinalizeReceipts(expenseId, List.of(receiptUrl), userId, planId);
+    }
 
+    private void finalizeReceipts(Long expenseId, List<String> receiptUrls, Long userId, Long planId) {
         transactionTemplate.executeWithoutResult(status ->
                 expenseRepository.findById(expenseId).ifPresent(expense -> {
-                    if (Objects.equals(expense.getReceiptUrl(), receiptUrl)) {
-                        expense.setReceiptUrl(finalReceiptUrl);
+                    // 1. 대표 이미지(receiptUrl) 업데이트 (첫 번째 조각 기준)
+                    String primaryUrl = receiptUrls.get(0);
+                    String finalizedPrimaryUrl = receiptStorageService.finalizeReceiptUrl(primaryUrl, userId, planId, expenseId);
+                    if (!Objects.equals(expense.getReceiptUrl(), finalizedPrimaryUrl)) {
+                        expense.setReceiptUrl(finalizedPrimaryUrl);
                     }
+
+                    // 2. 모든 ExpenseImage 엔티티의 URL 업데이트
+                    expense.getImages().forEach(img -> {
+                        String finalUrl = receiptStorageService.finalizeReceiptUrl(img.getImageUrl(), userId, planId, expenseId);
+                        img.setImageUrl(finalUrl);
+                        // S3 키도 final 경로로 업데이트 (필요 시)
+                        if (img.getS3Key().startsWith("temp/")) {
+                             img.setS3Key(img.getS3Key().replace("temp/", "final/"));
+                        }
+                    });
                 })
         );
     }

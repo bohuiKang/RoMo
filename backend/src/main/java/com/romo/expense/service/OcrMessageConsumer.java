@@ -4,6 +4,9 @@ import com.romo.common.config.RabbitMQConfig;
 import com.romo.expense.dto.OcrWebhookRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.rabbit.annotation.Exchange;
+import org.springframework.amqp.rabbit.annotation.Queue;
+import org.springframework.amqp.rabbit.annotation.QueueBinding;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Service;
 
@@ -17,7 +20,11 @@ public class OcrMessageConsumer {
     /**
      * AI 워커로부터 RabbitMQ를 통해 OCR 분석 결과를 수신
      */
-    @RabbitListener(queues = RabbitMQConfig.OCR_RESPONSE_QUEUE)
+    @RabbitListener(bindings = @QueueBinding(
+            value = @Queue(value = RabbitMQConfig.OCR_RESPONSE_QUEUE, durable = "true"),
+            exchange = @Exchange(value = RabbitMQConfig.OCR_EXCHANGE, type = "topic", durable = "true"),
+            key = RabbitMQConfig.OCR_RESPONSE_ROUTING_KEY
+    ))
     public void consumeOcrResult(OcrWebhookRequest result) {
         log.info("[OCR-CONSUMER] 분석 결과 수신: jobId={}", result.getJobId());
         try {

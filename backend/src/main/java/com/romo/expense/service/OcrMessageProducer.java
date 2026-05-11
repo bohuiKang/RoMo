@@ -1,9 +1,12 @@
 package com.romo.expense.service;
 
 import com.romo.common.config.RabbitMQConfig;
+import com.romo.common.exception.CustomException;
+import com.romo.common.exception.ErrorCode;
 import com.romo.expense.dto.OcrRequestMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 import java.util.List;
@@ -33,9 +36,9 @@ public class OcrMessageProducer {
             // RabbitMQ Exchange로 메시지 전송
             rabbitTemplate.convertAndSend(RabbitMQConfig.OCR_EXCHANGE, RabbitMQConfig.OCR_ROUTING_KEY, message);
             log.info("[OCR-QUEUE] RabbitMQ 분석 작업 투입 성공: jobId={}, s3Keys={}", jobId, s3Keys);
-        } catch (Exception e) {
+        } catch (AmqpException e) {
             log.error("[OCR-QUEUE] RabbitMQ 분석 작업 투입 실패: jobId={}", jobId, e);
-            throw new RuntimeException("OCR 분석 요청 처리 중 오류가 발생했습니다.");
+            throw new CustomException(ErrorCode.QUEUE_UNAVAILABLE);
         }
     }
 }

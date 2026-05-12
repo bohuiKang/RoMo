@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { DollarSign, Info, Menu, Plus, Share2, TrendingUp, UserRound, UserRoundPlus } from "lucide-react";
 
@@ -19,7 +19,7 @@ import { DetailHeader } from "@/components/layout/DetailHeader";
 import { MemberAddSheet } from "@/components/plan/MemberAddSheet";
 import { PlanMenuSheet } from "@/components/plan/PlanMenuSheet";
 import { PlanShareSheet } from "@/components/plan/PlanShareSheet";
-import { ExpenseCreateOnboardingOverlay } from "@/components/expense/ExpenseCreateOnboardingOverlay";
+import { ExpenseCreateOnboardingOverlay, type CoachmarkStep } from "@/components/expense/ExpenseCreateOnboardingOverlay";
 import { useAuthStore } from "@/stores/auth.store";
 import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils/cn";
@@ -480,6 +480,10 @@ export function PlanDetailView() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW_STATE);
+  const shareButtonRef = useRef<HTMLButtonElement | null>(null);
+  const addRecordButtonRef = useRef<HTMLDivElement | null>(null);
+  const tabSwitcherRef = useRef<HTMLDivElement | null>(null);
+  const firstExpenseCardRef = useRef<HTMLDivElement | null>(null);
 
   const { user } = useAuthStore();
   const isGuestView = Boolean(inviteToken && !user);
@@ -516,6 +520,75 @@ export function PlanDetailView() {
 
   const data = !loading && !criticalError ? viewState.data : null;
   const onboardingStorageKey = `romo:onboarding:plan-detail:v1:${user?.userId ?? "anonymous"}`;
+  const onboardingSteps = useMemo<CoachmarkStep[]>(
+    () => [
+      {
+        id: "share",
+        targetRef: shareButtonRef,
+        placement: "bottom",
+        padding: 10,
+        radius: 999,
+        tooltipOffsetX: -72,
+        tooltipOffsetY: 10,
+        description: (
+          <>
+            공유 버튼으로
+            <br />
+            <span className="text-[#8ee6d8]">친구를 초대</span>해 함께
+            <br />
+            지출을 관리해요
+          </>
+        ),
+      },
+      {
+        id: "add-record",
+        targetRef: addRecordButtonRef,
+        placement: "top",
+        padding: 6,
+        radius: 18,
+        tooltipOffsetY: -14,
+        keepPlacement: true,
+        description: (
+          <>
+            새 지출/정산 기록을
+            <br />
+            여기서 <span className="text-[#8ee6d8]">추가해요</span>
+          </>
+        ),
+      },
+      {
+        id: "tabs",
+        targetRef: tabSwitcherRef,
+        placement: "top",
+        padding: 6,
+        radius: 18,
+        tooltipOffsetY: 0,
+        description: (
+          <>
+            탭을 눌러
+            <br />
+            <span className="text-[#8ee6d8]">보기 방식</span>을 바꿔보세요
+          </>
+        ),
+      },
+      {
+        id: "expense-card",
+        targetRef: firstExpenseCardRef,
+        placement: "top",
+        padding: 6,
+        radius: 18,
+        tooltipOffsetY: 0,
+        description: (
+          <>
+            항목을 눌러
+            <br />
+            <span className="text-[#8ee6d8]">상세 내역</span>을 확인할 수 있어요
+          </>
+        ),
+      },
+    ],
+    [],
+  );
 
   useEffect(() => {
     if (isInvalidId) {
@@ -611,9 +684,6 @@ export function PlanDetailView() {
     if (typeof window === "undefined") return;
     if (!data || !user?.userId || isGuestView) return;
 
-    const isOwner = data.members.some((member) => member.userId === user.userId && member.owner);
-    if (!isOwner) return;
-
     const hasSeen = window.localStorage.getItem(onboardingStorageKey) === "1";
     if (!hasSeen) {
       const timerId = window.setTimeout(() => setShowOnboarding(true), 0);
@@ -665,6 +735,30 @@ export function PlanDetailView() {
     setActiveTab(tab);
   }
 
+  const exampleExpenseItem: ExpenseCardItem = {
+    id: "onboarding-example-expense",
+    title: "저녁 식사",
+    categoryLabel: "기타",
+    amount: "40,000원",
+    currency: "KRW",
+    payer: {
+      id: "example-payer",
+      name: "R",
+      fullName: "RoMo",
+      variant: "purple",
+    },
+    participants: [
+      { id: "example-1", name: "합", fullName: "함께", variant: "red" },
+      { id: "example-2", name: "R", fullName: "RoMo", variant: "purple" },
+      { id: "example-3", name: "친", fullName: "친구", variant: "yellow" },
+    ],
+  };
+  const shouldShowExampleExpense =
+    showOnboarding &&
+    activeTab === "expense" &&
+    !loading &&
+    (data?.expenseGroups ?? []).length === 0;
+
   return (
     <>
       <AppShell className="bg-[#f9fafb]">
@@ -685,6 +779,7 @@ export function PlanDetailView() {
                 <button
                   type="button"
                   aria-label="공유하기"
+                  ref={shareButtonRef}
                   onClick={handleOpenPlanShareSheet}
                   className="flex items-center"
                 >
@@ -703,7 +798,12 @@ export function PlanDetailView() {
           }
         />
 
-        <main className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 pb-6 pt-2">
+        <main
+          className={cn(
+            "flex flex-1 flex-col gap-6 overflow-y-auto px-5 pt-2",
+            showOnboarding ? "pb-36" : "pb-6",
+          )}
+        >
           {criticalError && (
             <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
               <p className="text-[16px] font-medium text-[#101828]">
@@ -846,6 +946,7 @@ export function PlanDetailView() {
               </div>
 
               {!isGuestView && data?.plan?.status !== "CLOSED" && (
+              <div ref={addRecordButtonRef} className={showOnboarding ? "mb-24" : undefined}>
               <Button
                 fullWidth
                 className="h-14 rounded-[16px] bg-[#55d2c3] text-[16px] font-medium text-white shadow-[0px_1px_3px_0px_rgba(0,0,0,0.1),0px_1px_2px_0px_rgba(0,0,0,0.1)] hover:brightness-95"
@@ -854,10 +955,11 @@ export function PlanDetailView() {
               >
                 기록 추가
               </Button>
+              </div>
               )}
 
-              <div className="flex flex-col gap-6">
-                <div className="flex items-center rounded-[16px] bg-[#f3f4f6] p-1">
+              <div className={cn("flex flex-col", showOnboarding ? "gap-24" : "gap-6")}>
+                <div ref={tabSwitcherRef} className="flex items-center rounded-[16px] bg-[#f3f4f6] p-1">
                   <button
                     type="button"
                     onClick={() => handleChangePlanTab("expense")}
@@ -893,25 +995,42 @@ export function PlanDetailView() {
                       <p className="py-8 text-center text-[14px] text-[#6a7282]">
                         불러오는 중...
                       </p>
+                    ) : shouldShowExampleExpense ? (
+                      <div className="flex flex-col gap-3">
+                        <p className="text-[14px] leading-5 text-[#6a7282]">
+                          예시
+                        </p>
+                        <div ref={firstExpenseCardRef}>
+                          <ExpenseCard
+                            item={exampleExpenseItem}
+                            planId={planId}
+                            inviteToken={inviteToken}
+                          />
+                        </div>
+                      </div>
                     ) : (data?.expenseGroups ?? []).length === 0 ? (
                       <p className="py-8 text-center text-[14px] text-[#6a7282]">
                         지출 내역이 없습니다.
                       </p>
                     ) : (
-                      (data?.expenseGroups ?? []).map((group) => (
+                      (data?.expenseGroups ?? []).map((group, groupIndex) => (
                         <div key={group.date} className="flex flex-col gap-3">
                           <p className="text-[14px] leading-5 text-[#6a7282]">
                             {group.date}
                           </p>
 
                           <div className="flex flex-col gap-3">
-                            {group.items.map((item) => (
-                              <ExpenseCard
+                            {group.items.map((item, itemIndex) => (
+                              <div
                                 key={item.id}
-                                item={item}
-                                planId={planId}
-                                inviteToken={inviteToken}
-                              />
+                                ref={groupIndex === 0 && itemIndex === 0 ? firstExpenseCardRef : undefined}
+                              >
+                                <ExpenseCard
+                                  item={item}
+                                  planId={planId}
+                                  inviteToken={inviteToken}
+                                />
+                              </div>
                             ))}
                           </div>
                         </div>
@@ -993,9 +1112,7 @@ export function PlanDetailView() {
       <ExpenseCreateOnboardingOverlay
         open={showOnboarding}
         onClose={closeOnboarding}
-        imageSrc="/plan-detail-onboarding.png"
-        imageAlt="플랜 상세 가이드"
-        cropBottomPercent={13}
+        steps={onboardingSteps}
         confirmLabel="확인"
       />
     </>

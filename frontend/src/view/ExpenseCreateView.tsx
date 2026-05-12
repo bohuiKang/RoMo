@@ -23,7 +23,7 @@ import { ParticipantSelector } from "@/components/expense/ParticipantSelector";
 import { PayerSelector, type ExpenseMemberOption } from "@/components/expense/PayerSelector";
 import { ReceiptScanButton } from "@/components/expense/ReceiptScanButton";
 import { PayerAmountEditor } from "@/components/expense/PayerAmountEditor";
-import { ExpenseCreateOnboardingOverlay } from "@/components/expense/ExpenseCreateOnboardingOverlay";
+import { ExpenseCreateOnboardingOverlay, type CoachmarkStep } from "@/components/expense/ExpenseCreateOnboardingOverlay";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import ReceiptPhotoPreviewDialog, {
@@ -222,6 +222,48 @@ export function ExpenseCreateView() {
     const userId = user?.userId ?? "anonymous";
     return `romo:onboarding:expense-create:v1:${userId}`;
   }, [user?.userId]);
+  const receiptScanSectionRef = useRef<HTMLDivElement | null>(null);
+  const payerParticipantGuideRef = useRef<HTMLDivElement | null>(null);
+  const onboardingSteps = useMemo<CoachmarkStep[]>(
+    () => [
+      {
+        id: "receipt-scan",
+        targetRef: receiptScanSectionRef,
+        placement: "bottom",
+        padding: 6,
+        radius: 20,
+        description: (
+          <>
+            영수증 사진을 촬영하면
+            <br />
+            항목이 <span className="text-[#8ee6d8]">자동으로 채워져요.</span>
+          </>
+        ),
+      },
+      {
+        id: "payer-participant",
+        targetRef: payerParticipantGuideRef,
+        placement: "bottom",
+        padding: 6,
+        radius: 20,
+        tooltipOffsetY: 8,
+        keepPlacement: true,
+        description: (
+          <>
+            <span className="text-[#8ee6d8]">결제한 사람:</span>
+            <br />
+            실제로 돈을 지불한 사람을 입력해요
+            <br />
+            <br />
+            <span className="text-[#8ee6d8]">함께한 사람:</span>
+            <br />
+            나중에 정산에 참여하는 사람이에요
+          </>
+        ),
+      },
+    ],
+    [],
+  );
 
   const isDirty = useMemo(() => {
     if (isLeavingAfterSubmit) return false;
@@ -587,6 +629,7 @@ export function ExpenseCreateView() {
     }
   }, [plan]);
 
+
   // ─── 환율 자동 조회 로직 (통화 또는 날짜 변경 시) ────────────────────────
   useEffect(() => {
     if (!safePlanId || !form.currency || form.currency === "KRW") {
@@ -646,10 +689,6 @@ export function ExpenseCreateView() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (!user?.userId || membersLoading || members.length === 0) return;
-
-    const currentMember = members.find((member) => member.userId === user.userId);
-    const isPlanOwner = Boolean(currentMember?.owner);
-    if (!isPlanOwner) return;
 
     const hasSeen = window.localStorage.getItem(onboardingStorageKey) === "1";
     if (!hasSeen) {
@@ -1389,12 +1428,14 @@ export function ExpenseCreateView() {
 
       <main className="flex-1 overflow-y-auto px-5 py-8">
         <div className="mx-auto flex w-full max-w-[var(--app-max-width)] flex-col gap-8 pb-28">
-          <ReceiptScanButton
-            fileName={receiptFileName}
-            onFileSelected={handleReceiptFileSelected}
-            hasUploadedReceipt={hasUploadedReceipt}
-            openRequestKey={receiptScanOpenRequestKey}
-          />
+          <div ref={receiptScanSectionRef}>
+            <ReceiptScanButton
+              fileName={receiptFileName}
+              onFileSelected={handleReceiptFileSelected}
+              hasUploadedReceipt={hasUploadedReceipt}
+              openRequestKey={receiptScanOpenRequestKey}
+            />
+          </div>
           {receiptUploadError && !isReceiptPreviewOpen ? (
             <p className="text-sm text-[#fb2c36]">{receiptUploadError}</p>
           ) : null}
@@ -1519,6 +1560,7 @@ export function ExpenseCreateView() {
             </div>
           </section>
 
+          <div ref={payerParticipantGuideRef} className="flex flex-col gap-8">
           <section ref={payerSectionRef} className="flex flex-col gap-3">
             {/* 결제 금액 합계는 제목 아래에 배치해 좁은 폭에서도 제목 줄이 밀리지 않게 한다. */}
             <div className="flex items-start justify-between gap-3">
@@ -1636,6 +1678,8 @@ export function ExpenseCreateView() {
             </div>
             {fieldErrors.participants ? <p className="text-xs text-[#fb2c36]">함께한 사람을 최소 1명 이상 선택해 주세요.</p> : null}
           </section>
+
+          </div>
 
           <section ref={itemsSectionRef} className="flex flex-col gap-3">
             <h2 className="text-[20px] font-bold text-[#101828]">
@@ -1921,7 +1965,12 @@ export function ExpenseCreateView() {
         onConfirm={handleConfirmLeave}
         onCancel={() => setShowLeaveConfirm(false)}
       />
-      <ExpenseCreateOnboardingOverlay open={showOnboarding} onClose={closeOnboarding} />
+      <ExpenseCreateOnboardingOverlay
+        open={showOnboarding}
+        onClose={closeOnboarding}
+        steps={onboardingSteps}
+        lockScroll
+      />
     </AppShell>
   );
 }

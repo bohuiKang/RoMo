@@ -81,7 +81,14 @@ export default function RichTextEditor({ value, onChange, placeholder, maxLength
             if (!response || !response.url) {
                 throw new Error("이미지 업로드 응답을 받을 수 없습니다.");
             }
-            editor.chain().focus().setImage({ src: response.url }).run();
+            
+            // XSS 방지를 위한 URL 스킴 검증
+            const safeUrl = response.url.trim();
+            if (!safeUrl.startsWith("http://") && !safeUrl.startsWith("https://") && !safeUrl.startsWith("data:image/") && !safeUrl.startsWith("/")) {
+                throw new Error("안전하지 않은 이미지 URL입니다.");
+            }
+            
+            editor.chain().focus().setImage({ src: safeUrl }).run();
         } catch (error) {
             console.error("Image upload failed:", error);
             alert("이미지 업로드에 실패했습니다.");

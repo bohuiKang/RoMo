@@ -1037,7 +1037,7 @@ export function ExpenseCreateView() {
       setReceiptAnalyzeStep("adding-piece");
       const uploadResult = await uploadTempReceipt(selectedReceiptFile);
 
-      if (!uploadResult.receiptKey) {
+      if (!uploadResult || !uploadResult.receiptKey) {
         throw new Error("업로드 실패");
       }
 
@@ -1108,7 +1108,7 @@ export function ExpenseCreateView() {
       // 마지막으로 선택된 파일이 아직 업로드 전이라면 업로드
       if (selectedReceiptFile) {
         const uploadResult = await uploadTempReceipt(selectedReceiptFile);
-        if (!uploadResult.receiptKey) throw new Error("업로드 실패");
+        if (!uploadResult || !uploadResult.receiptKey) throw new Error("업로드 실패");
         currentResults.push(uploadResult);
         setReceiptUploadResults(currentResults);
       }

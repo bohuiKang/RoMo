@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Info } from "lucide-react";
-import { subscribeOcrResult } from "@/api/ocrapi";
+import { getOcrResult, subscribeOcrResult } from "@/api/ocrapi";
 import { ensureAuthenticated } from "@/api/client";
 import {
   createExpense,
@@ -464,6 +464,22 @@ export function ExpenseCreateView() {
       onCompleted: (event) => handleOcrCompleted(event, receiptUrl),
       onFailed: handleOcrFailed,
       onError: () => {
+        void getOcrResult(ocrJobId)
+          .then((result) => {
+            if (result.success || result.status === "DONE") {
+              handleOcrCompleted(result, receiptUrl);
+              return;
+            }
+            if (result.status === "FAILED") {
+              handleOcrFailed(result);
+            }
+          })
+          .catch((error) => {
+            logger.warn("OCR fallback result fetch failed", error, {
+              planId: safePlanId,
+              jobId: ocrJobId,
+            });
+          });
         // GET fallback 로직은 제거하고 SSE 에러만 로깅합니다.
 
       },
@@ -768,6 +784,7 @@ export function ExpenseCreateView() {
     }
   };
 
+
   useEffect(() => {
     if (receiptAnalyzeStep !== "waiting-result") return;
 
@@ -777,10 +794,54 @@ export function ExpenseCreateView() {
       setCurrentOcrJobId(null);
       ocrSubscriptionRef.current?.close();
       ocrSubscriptionRef.current = null;
-    }, 60_000);
+    }, 300_000);
 
     return () => window.clearTimeout(timerId);
   }, [receiptAnalyzeStep]);
+  
+  useEffect(() => {
+    if (receiptAnalyzeStep !== "waiting-result") return;
+    if (!currentOcrJobId) return;
+
+    let cancelled = false;
+    const pollResult = async () => {
+      try {
+        const result = await getOcrResult(currentOcrJobId);
+        if (cancelled) return;
+
+        if (result.success || result.status === "DONE") {
+          handleOcrCompleted(result, receiptUploadResult?.receiptUrl);
+          return;
+        }
+
+        if (result.status === "FAILED") {
+          handleOcrFailed(result);
+        }
+      } catch (error) {
+        logger.warn("OCR polling result fetch failed", error, {
+          planId: safePlanId,
+          jobId: currentOcrJobId,
+        });
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void pollResult();
+    }, 2000);
+    void pollResult();
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [
+    currentOcrJobId,
+    handleOcrCompleted,
+    handleOcrFailed,
+    receiptAnalyzeStep,
+    receiptUploadResult?.receiptUrl,
+    safePlanId,
+  ]);
 
   const handleAddItem = () => {
     const nextItem: ExpenseItemFormDto = {

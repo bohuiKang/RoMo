@@ -58,15 +58,57 @@ async def _process(
 ) -> None:
     key = f"{OCR_JOB_KEY_PREFIX}{job_id}"
     started_at = time.perf_counter()
-    observe_ocr_queue_wait("ocr_consumer", time.time() - enqueued_at if enqueued_at else None)
+    queue_wait_sec = time.time() - enqueued_at if enqueued_at else None
+    observe_ocr_queue_wait("ocr_consumer", queue_wait_sec)
+    logger.info(
+        "[OCR-TIMELINE] ai queue_dequeued job_id=%s requester_id=%s s3_key=%s at=%s epoch_ms=%d queue_wait_sec=%s",
+        job_id,
+        requester_id,
+        s3_key,
+        time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        int(time.time() * 1000),
+        round(queue_wait_sec, 3) if queue_wait_sec is not None else None,
+    )
 
     await r.setex(key, OCR_JOB_TTL, json.dumps({"status": JobStatus.PROCESSING}))
     try:
+        logger.info(
+            "[OCR-TIMELINE] ai s3_download_start job_id=%s at=%s epoch_ms=%d",
+            job_id,
+            time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            int(time.time() * 1000),
+        )
         image_bytes = await _download_from_s3(s3_key)
+        logger.info(
+            "[OCR-TIMELINE] ai s3_download_done job_id=%s bytes=%d at=%s epoch_ms=%d",
+            job_id,
+            len(image_bytes),
+            time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            int(time.time() * 1000),
+        )
+        logger.info(
+            "[OCR-TIMELINE] ai analysis_start job_id=%s at=%s epoch_ms=%d",
+            job_id,
+            time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            int(time.time() * 1000),
+        )
         result = await _adapter.process(image_bytes)
         result_payload = result.model_dump(mode="json")
         elapsed_sec = result.elapsed_sec or round(time.perf_counter() - started_at, 3)
+        logger.info(
+            "[OCR-TIMELINE] ai analysis_done job_id=%s elapsed_sec=%s at=%s epoch_ms=%d",
+            job_id,
+            elapsed_sec,
+            time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            int(time.time() * 1000),
+        )
         await r.setex(key, OCR_JOB_TTL, json.dumps({"status": JobStatus.DONE, "result": result_payload}))
+        logger.info(
+            "[OCR-TIMELINE] ai->backend webhook_send_start job_id=%s at=%s epoch_ms=%d",
+            job_id,
+            time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            int(time.time() * 1000),
+        )
         await notify_spring_webhook(
             job_id=job_id,
             user_id=requester_id,
@@ -77,6 +119,12 @@ async def _process(
             ocr_confidence=result.ocr_confidence,
             model_used=result.ocr_model,
             elapsed_sec=elapsed_sec,
+        )
+        logger.info(
+            "[OCR-TIMELINE] ai->backend webhook_send_done job_id=%s at=%s epoch_ms=%d",
+            job_id,
+            time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            int(time.time() * 1000),
         )
         observe_ocr_job_success("ocr_consumer", elapsed_sec)
     except Exception as e:

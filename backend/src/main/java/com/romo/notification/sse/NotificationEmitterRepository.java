@@ -14,7 +14,7 @@ public class NotificationEmitterRepository {
     private final Map<Long, List<SseEmitter>> emitters = new ConcurrentHashMap<>();
 
     public SseEmitter save(Long userId, SseEmitter emitter) {
-        emitters.computeIfAbsent(userId, key -> new CopyOnWriteArrayList()).add(emitter);
+        emitters.computeIfAbsent(userId, key -> new CopyOnWriteArrayList<>()).add(emitter);
         return emitter;
     }
 
@@ -33,5 +33,15 @@ public class NotificationEmitterRepository {
         if (userEmitters.isEmpty()) {
             emitters.remove(userId);
         }
+    }
+
+    public int count(Long userId) {
+        return get(userId).size();
+    }
+
+    public int countAll() {
+        return emitters.values().stream()
+                .mapToInt(List::size)
+                .sum();
     }
 }

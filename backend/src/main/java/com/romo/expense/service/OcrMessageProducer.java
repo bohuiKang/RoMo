@@ -23,15 +23,21 @@ public class OcrMessageProducer {
      * @param userId 요청한 사용자 ID
      */
     public void pushOcrTask(String jobId, String s3Key, Long userId) {
+        long enqueuedAt = System.currentTimeMillis();
         OcrRequestMessage message = OcrRequestMessage.builder()
                 .jobId(jobId)
                 .s3Key(s3Key)
                 .requesterId(userId)
+                .enqueuedAt(enqueuedAt)
                 .build();
         
         try {
             // Redis List의 오른쪽(Tail)에 밀어 넣어 큐에 등록
+            log.info("[OCR-TIMELINE] backend->ai.queue enqueue_start jobId={} userId={} s3Key={} at={} epochMs={}",
+                    jobId, userId, s3Key, java.time.Instant.ofEpochMilli(enqueuedAt), enqueuedAt);
             redisTemplate.opsForList().rightPush(OCR_QUEUE_KEY, message);
+            log.info("[OCR-TIMELINE] backend->ai.queue enqueue_done jobId={} userId={} at={} epochMs={}",
+                    jobId, userId, java.time.Instant.now(), System.currentTimeMillis());
             log.info("[OCR-QUEUE] 분석 작업 투입 성공: jobId={}, s3Key={}", jobId, s3Key);
         } catch (Exception e) {
             log.error("[OCR-QUEUE] 분석 작업 투입 실패: jobId={}", jobId, e);

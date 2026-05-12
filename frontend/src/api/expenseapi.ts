@@ -159,10 +159,22 @@ export async function uploadTempReceipt(
   const formData = new FormData();
   formData.append("file", file);
 
-  return apiRequest<ReceiptUploadResponse>("/api/expense/receipt/temp", {
+  const startedAt = performance.now();
+  console.info("[OCR-TIMELINE] frontend->backend upload_temp_start", {
+    fileName: file.name,
+    fileSize: file.size,
+    at: new Date().toISOString(),
+  });
+  const response = await apiRequest<ReceiptUploadResponse>("/api/expense/receipt/temp", {
     method: "POST",
     body: formData,
   });
+  console.info("[OCR-TIMELINE] backend->frontend upload_temp_done", {
+    receiptKey: response.receiptKey,
+    durationMs: Math.round(performance.now() - startedAt),
+    at: new Date().toISOString(),
+  });
+  return response;
 }
 
 /**
@@ -174,10 +186,22 @@ export async function requestReceiptOcrScan(
   // 업로드 후 OCR 큐 적재 시점에도 세션을 다시 확인해 만료 세션의 비용성 작업을 막습니다.
   await ensureAuthenticated();
 
-  return apiRequest<OcrScanResponse>(
+  const startedAt = performance.now();
+  console.info("[OCR-TIMELINE] frontend->backend scan_request_start", {
+    receiptKey,
+    at: new Date().toISOString(),
+  });
+  const response = await apiRequest<OcrScanResponse>(
     `/api/v1/ocr/scan?s3Key=${encodeURIComponent(receiptKey)}`,
     {
       method: "POST",
     },
   );
+  console.info("[OCR-TIMELINE] backend->frontend scan_request_done", {
+    jobId: response.jobId,
+    status: response.status,
+    durationMs: Math.round(performance.now() - startedAt),
+    at: new Date().toISOString(),
+  });
+  return response;
 }

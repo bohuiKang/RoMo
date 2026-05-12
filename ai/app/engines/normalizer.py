@@ -76,7 +76,7 @@ def _normalize_mixed_amounts(text: str) -> str:
 
 # 스텝 1: "만오천 사백팔십오원" 처럼 공백으로 쪼개진 숫자를 먼저 붙임
 _MERGE_SPLIT_RE = re.compile(
-    rf'([일이삼사오육칠팔구십백천만]+)\s+([일이삼사오육칠팔구십백천만]+{_CURRENCY_SUFFIX})'
+    rf'([일이삼사오육칠팔구십백천만]+)\s+([일이삼사오육칠팔구십백천만]+\s*{_CURRENCY_SUFFIX})'
 )
 
 def _merge_split_amounts(text: str) -> str:
@@ -89,7 +89,7 @@ def _merge_split_amounts(text: str) -> str:
 
 
 # 스텝 2: 한자어+통화 패턴을 아라비아 숫자로 치환
-_SINO_AMOUNT_RE = re.compile(rf'[일이삼사오육칠팔구십백천만]+\s?{_CURRENCY_SUFFIX}')
+_SINO_AMOUNT_RE = re.compile(rf'[일이삼사오육칠팔구십백천만]+\s*{_CURRENCY_SUFFIX}')
 
 def _normalize_amounts(text: str) -> str:
     """'삼만이천원' → '32000원', '백십오 달러' → '115 달러'"""
@@ -150,8 +150,8 @@ def _normalize_quantities(text: str) -> str:
 # ──────────────────────────────────────────
 # 문장 경계 삽입
 # ──────────────────────────────────────────
-# 숫자+통화 뒤에 다음 항목이 이어지면 쉼표 삽입 → 기존 파서의 문장 분리 활용
-_POST_PRICE_RE = re.compile(rf'(\d+\s?{_CURRENCY_SUFFIX})\s+(?=\S)')
+# 숫자+통화 뒤에 다음 항목이 이어지면 쉼표 삽입 (단, 바로 뒤에 불용어 패턴이 오지 않을 때만)
+_POST_PRICE_RE = re.compile(rf'(\d+\s?{_CURRENCY_SUFFIX})\s+(?!짜리|샀고|사고|이고|인데)')
 
 def _insert_sentence_boundaries(text: str) -> str:
     """'아메리카노 5000원 라떼 12000원' → '아메리카노 5000원, 라떼 12000원'"""
@@ -161,20 +161,49 @@ def _insert_sentence_boundaries(text: str) -> str:
 # ──────────────────────────────────────────
 # 공개 API
 # ──────────────────────────────────────────
+
+def _cleanup_whisper_noise(text: str) -> str:
+    """
+    Whisper 고유의 오염 토큰 및 불필요한 서술어를 일반화된 형태로 정리.
+    메뉴명 손상을 막기 위해 보수적으로 형태 기반(샀-, 했- 등)으로만 접근.
+    """
+    # 1. 문장 맨 앞 filler 제거
+    text = re.sub(r"^(?:어|음|이제)\s+", "", text.strip())
+    
+    # 2. 일반화된 형태의 서술어/접속사/잡음 제거
+    # \b(단어 경계)를 사용하여 독립된 단어일 때만 제거 (예: '샀고', '짜 리', '그 다음')
+    noise_patterns = [
+        r"\b샀\w*\b",          # 샀고, 샀어, 샀는데 등
+        r"\b했\w*\b",          # 했고, 했어 등
+        r"\b그리고\b",
+        r"\b그\s*다음\w*\b",    # 그 다음, 그 다음에
+        r"\b다음에\b",
+        r"\b이제\b",
+        r"\b짜\s*리\w*\b",      # 짜리, 짜리를, 짜 리 (띄어쓰기 오염 대응)
+        r"\b하고\b",
+        r"\b개나\b"
+    ]
+    
+    for p in noise_patterns:
+        text = re.sub(p, " ", text)
+        
+    return re.sub(r"\s+", " ", text).strip()
+
 def normalize_stt_text(raw: str) -> str:
     """
     Whisper 출력 텍스트를 파서가 처리 가능한 형태로 정규화.
 
     처리 순서:
+        0. Whisper 오염 텍스트 및 서술어 Cleanup
         1. 공백으로 쪼개진 금액 토큰 병합
         2. 한자어 금액 수사 → 아라비아 숫자 (삼만원 → 30000원)
         3. 아라비아+한자어 혼합 금액 → 아라비아 숫자 (3만원 → 30000원)
         4. 한자어/고유어 수량 수사 → 아라비아 숫자 (두잔 → 2잔)
-        5. 가격 패턴 뒤 문장 경계 쉼표 삽입
     """
-    text = _merge_split_amounts(raw)
+    text = _cleanup_whisper_noise(raw)
+    text = _merge_split_amounts(text)
     text = _normalize_amounts(text)
     text = _normalize_mixed_amounts(text)
     text = _normalize_quantities(text)
-    text = _insert_sentence_boundaries(text)
+    # text = _insert_sentence_boundaries(text)  # Whisper 띄어쓰기 깨짐 파괴 방지를 위해 비활성화
     return text

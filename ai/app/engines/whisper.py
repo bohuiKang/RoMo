@@ -44,7 +44,7 @@ class WhisperSTTAdapter:
             initial_prompt=prompt,
             beam_size=5,
             temperature=0,
-            condition_on_previous_text=True,
+            condition_on_previous_text=False,
             vad_filter=True
         )
         # segment 병합 시 띄어쓰기 유실 방지

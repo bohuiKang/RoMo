@@ -1,21 +1,14 @@
-"""
-STT 텍스트 파싱 모듈
-normalize_stt_text()로 정규화된 텍스트에서 지출 항목을 추출한다.
-
-아키텍처:
-    정규화 텍스트 → [이 모듈] → STTResult (JSON)
-"""
 import re
+import logging
+from collections import Counter
 from app.schemas.stt import STTItem, STTResult
 from app.engines.normalizer import normalize_stt_text
 
 # ──────────────────────────────────────────
 # 금액 패턴
-# 파서는 순수 아라비아 숫자 + 원 패턴 하나만 담당한다.
 # ──────────────────────────────────────────
 _AMOUNT_PATTERN = re.compile(r"(\d[\d,]*)\s*원")
 
-# 외화 패턴 (ISO 코드, 한국어 구어 단위어, 소수점 허용)
 _CURRENCY_PATTERNS = [
     ("USD", re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(?:달러|달라|불|USD|\$)", re.IGNORECASE)),
     ("JPY", re.compile(r"(\d[\d,]*)\s*(?:엔|円|JPY)",                     re.IGNORECASE)),
@@ -30,41 +23,42 @@ _CURRENCY_PATTERNS = [
 _QUANTITY_PATTERN = re.compile(r"(\d+)\s*(?:개|인분|잔|병|캔|봉|그릇)")
 
 # 항목명 뒤에 붙는 한국어 조사/접미사
-_TRAILING_PARTICLE = re.compile(r"(에서|으로|짜리|에|은|는|이|가|을|를|의|와|과|로|씩)$")
+_TRAILING_PARTICLE = re.compile(r"(에서|으로|에|은|는|이|가|을|를|의|와|과|로|씩)$")
 _COUNTER_WORDS = {"잔", "개", "병", "캔", "봉", "그릇", "인분"}
+_QTY_TOKEN_PATTERN = re.compile(r"^\d+(?:" + "|".join(_COUNTER_WORDS) + r")?$")
 
 _SILENCE_THRESHOLD = 3  # 의미 있는 텍스트 최소 글자 수
 
-
-def _detect_currency(sentences: list[str]) -> str:
-    """전체 발화에서 외화 단위를 감지하여 ISO 코드 반환. 없으면 'KRW'."""
-    counts: dict[str, int] = {}
-    for sentence in sentences:
-        for iso_code, pattern in _CURRENCY_PATTERNS:
-            if pattern.search(sentence):
-                counts[iso_code] = counts.get(iso_code, 0) + 1
-    if counts:
-        return max(counts, key=lambda k: counts[k])
-    return "KRW"
+logger = logging.getLogger(__name__)
 
 
-def _extract_quantity(text: str) -> int:
-    m = _QUANTITY_PATTERN.search(text)
+def _extract_quantity(chunk: str) -> int:
+    m = _QUANTITY_PATTERN.search(chunk)
     return int(m.group(1)) if m else 1
 
 
-def _extract_name(text: str, amount_match_start: int) -> str:
-    candidate = text[:amount_match_start].strip()
-    tokens = candidate.split()
+def _extract_name(chunk: str) -> str:
+    tokens = chunk.split()
     name_tokens = []
     for t in tokens:
-        if re.search(r"\d", t):           # 숫자 포함 토큰 제거
+        cleaned = _TRAILING_PARTICLE.sub("", t)  # 조사/접미사 우선 제거
+        
+        # 상품명 보호 규칙 (예: "3호", "2호" 등이 Whisper 띄어쓰기 오류로 "3호 를"처럼 분리되었을 때 보호)
+        if re.match(r"^\d+호$", cleaned):
+            name_tokens.append(cleaned)
+            continue
+            
+        if _QTY_TOKEN_PATTERN.match(t):   # 수량 토큰 제거
             continue
         if t in _COUNTER_WORDS:           # 단위 명사 단독 토큰 제거
             continue
-        cleaned = _TRAILING_PARTICLE.sub("", t)  # 조사/접미사 제거
+            
         if cleaned:
             name_tokens.append(cleaned)
+    
+    # 만약 이름으로 추출된 것이 없다면 원래 청크 반환 (비상 폴백)
+    if not name_tokens:
+        return chunk.strip()
     return " ".join(name_tokens).strip()
 
 
@@ -80,66 +74,83 @@ def _classify_failure(raw: str) -> str:
 
 def parse_stt_text(raw: str) -> STTResult:
     """
-    Whisper 원시 텍스트를 받아 정규화 후 지출 항목을 추출한다.
-
-    Args:
-        raw: Whisper가 출력한 원시 한국어 텍스트
-
-    Returns:
-        STTResult: 추출된 항목, 총액, 통화, 신뢰도, 원본 텍스트 포함
+    정규화된 텍스트에서 가격을 Anchor로 탐색하여 각 품목을 추출한다.
     """
+    logger.info("STT Pipeline [1] 원문: %s", raw)
     normalized = normalize_stt_text(raw)
-    sentences = re.split(r"[,.。]", normalized)
+    logger.info("STT Pipeline [2] 정규화 후: %s", normalized)
+    
+    # 1. 전체 텍스트에서 모든 가격 Anchor 탐색
+    anchors = []
+    for m in _AMOUNT_PATTERN.finditer(normalized):
+        anchors.append((m, "KRW"))
+    for iso, pattern in _CURRENCY_PATTERNS:
+        for m in pattern.finditer(normalized):
+            anchors.append((m, iso))
+            
+    # 매칭 시작 위치순으로 정렬
+    anchors.sort(key=lambda x: x[0].start())
+    
+    # 겹치는 Anchor 제거 (예: 동일 금액을 여러 번 잡은 경우 방지)
+    valid_anchors = []
+    last_end = -1
+    for m, iso in anchors:
+        if m.start() >= last_end:
+            valid_anchors.append((m, iso))
+            last_end = m.end()
+
     items: list[STTItem] = []
+    iso_counter = Counter()
+    
+    chunk_start = 0
+    # 2. 각 Anchor별로 앞쪽 텍스트를 Chunk로 분리하여 파싱
+    for match, iso in valid_anchors:
+        # 현재 가격 바로 앞까지의 텍스트가 현재 품목의 Chunk
+        chunk = normalized[chunk_start:match.start()].strip()
+        
+        # 쉼표(,)나 마침표(.) 등 기존 문장 경계가 Chunk 앞에 남아있을 수 있으므로 제거
+        chunk = re.sub(r"^[,.。\s]+", "", chunk)
+        chunk = re.sub(r"[,.。\s]+$", "", chunk).strip()
+        
+        # 단가 추출
+        raw_val_str = match.group(1).replace(",", "")
+        raw_val = float(raw_val_str)
+        
+        # 수량 및 품목명 추출
+        quantity = _extract_quantity(chunk)
+        unit_price = raw_val / quantity if quantity > 1 else raw_val
+        name = _extract_name(chunk)
+        
+        if not name:
+            name = "알 수 없는 항목"
+            
+        items.append(STTItem(name=name, price=unit_price, quantity=quantity))
+        iso_counter[iso] += 1
+        
+        chunk_start = match.end()
 
-    detected_currency = _detect_currency(sentences)
-
-    for sentence in sentences:
-        sentence = sentence.strip()
-        if not sentence:
-            continue
-
-        matched = False
-
-        # 1순위: 외화 단위가 감지된 경우 외화 패턴 적용
-        if detected_currency != "KRW":
-            for iso_code, pattern in _CURRENCY_PATTERNS:
-                if iso_code != detected_currency:
-                    continue
-                m = pattern.search(sentence)
-                if m:
-                    raw_val = float(m.group(1).replace(",", ""))
-                    quantity = _extract_quantity(sentence)
-                    unit_price = raw_val / quantity if quantity > 1 else raw_val
-                    name = _extract_name(sentence, m.start())
-                    if not name:
-                        name = sentence
-                    items.append(STTItem(name=name, price=unit_price, quantity=quantity))
-                    matched = True
-                    break
-
-        # 2순위: 원화 패턴 (normalizer 이후 순수 아라비아 숫자만 남아 있음)
-        if not matched:
-            m = _AMOUNT_PATTERN.search(sentence)
-            if m:
-                line_total = float(int(m.group(1).replace(",", "")))
-                quantity = _extract_quantity(sentence)
-                unit_price = line_total / quantity if quantity > 1 else line_total
-                name = _extract_name(sentence, m.start())
-                if not name:
-                    name = sentence
-                items.append(STTItem(name=name, price=unit_price, quantity=quantity))
-
+    # 전체의 대표 통화 결정 (가장 많이 감지된 통화, 기본은 KRW)
+    detected_currency = iso_counter.most_common(1)[0][0] if iso_counter else "KRW"
+    
+    # 합계는 환율 상관없이 단순히 숫자를 합산함 (STT 결과 스키마 한계상)
     total = sum(item.price * item.quantity for item in items)
-    non_empty_sentences = [s for s in sentences if s.strip()]
-    confidence = min(1.0, len(items) / max(len(non_empty_sentences), 1))
+    
+    # 신뢰도는 발견된 Anchor 대비 실제 추출된 아이템 비율로 대략적 계산
+    # anchor 기반에서는 items 길이가 valid_anchors 길이와 같으므로 1.0에 가까움
+    # 의미 있는 문장 길이가 짧은데 item이 적으면 패널티 부여
+    word_count = len(normalized.split())
+    confidence = min(1.0, (len(items) * 3) / max(word_count, 1)) if items else 0.0
+    
+    # Anchor가 하나도 없는데 텍스트가 의미있게 존재한다면 오류 처리
     error = None if items else _classify_failure(raw)
+
+    logger.info("STT Pipeline [3] 파싱 결과: 품목수=%d, 총액=%s, 에러=%s", len(items), total, error)
 
     return STTResult(
         items=items,
         total=total,
         currency=detected_currency,
-        confidence=confidence,
+        confidence=round(confidence, 2),
         raw_text=raw,
         error=error,
     )

@@ -129,7 +129,7 @@ class GeminiVisionOCRAdapter(OCRAdapter):
                     discount=round(float(raw_discount), 2) if raw_discount is not None else None,
                 )
                 items.append(i)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, AttributeError):
                 logger.warning("OCR item 파싱 실패로 해당 항목을 건너뜁니다. raw_item=%s", item)
 
         parsed_total   = data.get("total_amount")
@@ -146,7 +146,7 @@ class GeminiVisionOCRAdapter(OCRAdapter):
 
         # warning: total_amount가 명시된 경우에만 불일치 검증
         warning = None
-        if items and parsed_total is not None and parsed_total != expected_total:
+        if items and parsed_total is not None and abs(parsed_total - expected_total) > 0.01:
             warning = f"계산된 합계({expected_total})와 명시된 총액({parsed_total})이 일치하지 않습니다."
 
         return OCRResult(

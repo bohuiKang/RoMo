@@ -77,7 +77,9 @@ const CURRENCY_OPTIONS = [
   { label: "동 (VND)", value: "VND" },
   { label: "바트 (THB)", value: "THB" },
   { label: "페소 (PHP)", value: "PHP" },
-];
+] as const;
+
+type CurrencyCode = (typeof CURRENCY_OPTIONS)[number]["value"];
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
   KRW: "₩",
@@ -347,6 +349,7 @@ export function ExpenseCreateView() {
   // ─── 환율 자동 조회 로직 ───────────────────────────────────────────────────
   useEffect(() => {
     if (form.currency === "KRW" || !safePlanId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 통화가 원화로 바뀌면 환율 상태도 즉시 1로 동기화해야 한다.
       setForm((prev) => ({ ...prev, exchangeRate: 1 }));
       return;
     }
@@ -621,9 +624,10 @@ export function ExpenseCreateView() {
   // 플랜 정보 로드 시 폼 초기값 설정 (통화, 환율)
   useEffect(() => {
     if (plan) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 플랜 통화/환율이 로드된 직후 폼 초기값에 반영한다.
       setForm((prev) => ({
         ...prev,
-        currency: (plan.currency as any) || "KRW",
+        currency: (plan.currency as CurrencyCode) || "KRW",
         exchangeRate: plan.exchangeRate || 1.0,
       }));
     }
@@ -634,6 +638,7 @@ export function ExpenseCreateView() {
   useEffect(() => {
     if (!safePlanId || !form.currency || form.currency === "KRW") {
       if (form.currency === "KRW" && form.exchangeRate !== 1) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- 통화가 원화로 바뀌면 환율 상태도 즉시 1로 동기화해야 한다.
         setForm((prev) => ({ ...prev, exchangeRate: 1 }));
       }
       return;
@@ -1493,7 +1498,7 @@ export function ExpenseCreateView() {
                 <select
                   value={form.currency}
                   onChange={(e) => {
-                    const newCurrency = e.target.value as any;
+                    const newCurrency = e.target.value as CurrencyCode;
                     setForm((prev) => ({ ...prev, currency: newCurrency }));
                   }}
                   className="h-12 rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none"

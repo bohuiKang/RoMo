@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Info } from "lucide-react";
-import { subscribeOcrResult } from "@/api/ocrapi";
+import { getOcrResult, subscribeOcrResult } from "@/api/ocrapi";
 import { ensureAuthenticated } from "@/api/client";
 import {
   createExpense,
@@ -456,6 +456,7 @@ export function ExpenseCreateView() {
 
   const startOcrSseSubscription = useCallback((ocrJobId: string, receiptUrl?: string) => {
     ocrSubscriptionRef.current?.close();
+    setUsePollingFallback(false);
 
     ocrSubscriptionRef.current = subscribeOcrResult({
       jobId: ocrJobId,
@@ -464,8 +465,24 @@ export function ExpenseCreateView() {
       onCompleted: (event) => handleOcrCompleted(event, receiptUrl),
       onFailed: handleOcrFailed,
       onError: () => {
-        // GET fallback 로직은 제거하고 SSE 에러만 로깅합니다.
-
+        // SSE 에러 발생 시 즉시 폴링Fallback을 활성화합니다.
+        setUsePollingFallback(true);
+        void getOcrResult(ocrJobId)
+          .then((result) => {
+            if (result.success || result.status === "DONE") {
+              handleOcrCompleted(result, receiptUrl);
+              return;
+            }
+            if (result.status === "FAILED") {
+              handleOcrFailed(result);
+            }
+          })
+          .catch((error) => {
+            logger.warn("OCR fallback result fetch failed", error, {
+              planId: safePlanId,
+              jobId: ocrJobId,
+            });
+          });
       },
     });
   }, [handleOcrCompleted, handleOcrFailed, safePlanId]);
@@ -768,6 +785,7 @@ export function ExpenseCreateView() {
     }
   };
 
+
   useEffect(() => {
     if (receiptAnalyzeStep !== "waiting-result") return;
 
@@ -777,10 +795,72 @@ export function ExpenseCreateView() {
       setCurrentOcrJobId(null);
       ocrSubscriptionRef.current?.close();
       ocrSubscriptionRef.current = null;
-    }, 60_000);
+    }, 300_000);
 
     return () => window.clearTimeout(timerId);
   }, [receiptAnalyzeStep]);
+  
+  const [usePollingFallback, setUsePollingFallback] = useState(false);
+
+  useEffect(() => {
+    if (receiptAnalyzeStep !== "waiting-result") {
+      setUsePollingFallback(false);
+      return;
+    }
+    if (!currentOcrJobId) return;
+
+    // SSE가 정상적으로 작동할 것이라 가정하고, 10초 동안 소식이 없거나 SSE 에러 발생 시에만 폴링을 시작합니다.
+    const fallbackTimer = window.setTimeout(() => {
+      setUsePollingFallback(true);
+    }, 10000);
+
+    return () => window.clearTimeout(fallbackTimer);
+  }, [currentOcrJobId, receiptAnalyzeStep]);
+
+  useEffect(() => {
+    if (receiptAnalyzeStep !== "waiting-result" || !currentOcrJobId || !usePollingFallback) return;
+
+    let cancelled = false;
+    const pollResult = async () => {
+      try {
+        const result = await getOcrResult(currentOcrJobId);
+        if (cancelled) return;
+
+        if (result.success || result.status === "DONE") {
+          handleOcrCompleted(result, receiptUploadResult?.receiptUrl);
+          return;
+        }
+
+        if (result.status === "FAILED") {
+          handleOcrFailed(result);
+        }
+      } catch (error) {
+        logger.warn("OCR polling result fetch failed", error, {
+          planId: safePlanId,
+          jobId: currentOcrJobId,
+        });
+      }
+    };
+
+    // 폴링 주기를 2초에서 3초로 약간 완화합니다.
+    const intervalId = window.setInterval(() => {
+      void pollResult();
+    }, 3000);
+    void pollResult();
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [
+    currentOcrJobId,
+    handleOcrCompleted,
+    handleOcrFailed,
+    receiptAnalyzeStep,
+    receiptUploadResult?.receiptUrl,
+    safePlanId,
+    usePollingFallback,
+  ]);
 
   const handleAddItem = () => {
     const nextItem: ExpenseItemFormDto = {

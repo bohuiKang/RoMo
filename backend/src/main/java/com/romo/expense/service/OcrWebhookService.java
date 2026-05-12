@@ -31,6 +31,9 @@ public class OcrWebhookService {
 
         ExpenseOcr ocr = expenseOcrRepository.findByJobId(request.getJobId())
                 .orElseThrow(() -> new IllegalArgumentException("OCR job not found: " + request.getJobId()));
+        log.info("[OCR-TIMELINE] ai->backend result_persist_start jobId={} userId={} success={} elapsedSec={} at={} epochMs={}",
+                request.getJobId(), ocr.getRequesterId(), request.getSuccess(), request.getElapsedSec(),
+                java.time.Instant.now(), System.currentTimeMillis());
 
         boolean success = Boolean.TRUE.equals(request.getSuccess());
         Expense.ExpenseCategory category = resolveCategory(request.getCategory());
@@ -59,6 +62,8 @@ public class OcrWebhookService {
 
         try {
             eventPublisher.publishEvent(new OcrWebhookSsePublishEvent(ocr.getRequesterId(), event));
+            log.info("[OCR-TIMELINE] backend->frontend sse_publish_requested jobId={} userId={} status={} at={} epochMs={}",
+                    request.getJobId(), ocr.getRequesterId(), event.getStatus(), java.time.Instant.now(), System.currentTimeMillis());
             log.info("[OCR-WEBHOOK] OCR result received and event published. jobId={}, userId={}, success={}",
                     request.getJobId(), ocr.getRequesterId(), success);
         } catch (Exception e) {

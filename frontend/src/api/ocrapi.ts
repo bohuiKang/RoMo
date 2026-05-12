@@ -79,6 +79,15 @@ export function subscribeOcrResult(
       return;
     }
 
+    console.info("[OCR-TIMELINE] backend->frontend sse_event_received", {
+      jobId: data.jobId,
+      eventName,
+      status: data.status,
+      success: data.success,
+      elapsedSec: data.elapsedSec,
+      at: new Date().toISOString(),
+    });
+
     if (eventName === "ocr_completed") {
       params.onCompleted(data);
       close();
@@ -95,6 +104,10 @@ export function subscribeOcrResult(
     }
 
     try {
+      console.info("[OCR-TIMELINE] frontend->backend sse_connect_start", {
+        jobId: params.jobId,
+        at: new Date().toISOString(),
+      });
       const headers = new Headers({
         Accept: "text/event-stream",
       });
@@ -120,6 +133,11 @@ export function subscribeOcrResult(
       if (!response.ok) {
         throw new Error(`SSE request failed: ${response.status}`);
       }
+      console.info("[OCR-TIMELINE] backend->frontend sse_connect_done", {
+        jobId: params.jobId,
+        status: response.status,
+        at: new Date().toISOString(),
+      });
 
       const reader = response.body?.getReader();
       if (!reader) {
@@ -176,10 +194,25 @@ export function subscribeOcrResult(
 }
 
 export function getOcrResult(jobId: string): Promise<OcrResultResponse> {
+  const startedAt = performance.now();
+  console.info("[OCR-TIMELINE] frontend->backend poll_request_start", {
+    jobId,
+    at: new Date().toISOString(),
+  });
   return apiRequest<OcrResultResponse>(
     `/api/v1/ocr/${encodeURIComponent(jobId)}`,
     {
       method: "GET",
     },
-  );
+  ).then((response) => {
+    console.info("[OCR-TIMELINE] backend->frontend poll_response_done", {
+      jobId,
+      status: response.status,
+      success: response.success,
+      elapsedSec: response.elapsedSec,
+      durationMs: Math.round(performance.now() - startedAt),
+      at: new Date().toISOString(),
+    });
+    return response;
+  });
 }

@@ -77,10 +77,11 @@ export default function RichTextEditor({ value, onChange, placeholder, maxLength
             const compressedFile = await compressImageWithFallback(file);
 
             // 3. S3 업로드
-            const { url } = await uploadNoticeImage(compressedFile);
-            if (url) {
-                editor.chain().focus().setImage({ src: url }).run();
+            const response = await uploadNoticeImage(compressedFile);
+            if (!response || !response.url) {
+                throw new Error("이미지 업로드 응답을 받을 수 없습니다.");
             }
+            editor.chain().focus().setImage({ src: response.url }).run();
         } catch (error) {
             console.error("Image upload failed:", error);
             alert("이미지 업로드에 실패했습니다.");

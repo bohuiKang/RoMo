@@ -73,8 +73,12 @@ public class ProfileImageService {
             return null;
         }
 
-        // 이미 전체 URL 형태라면 Key만 추출 (하위 호환성)
+        // 이미 전체 URL 형태라면
         if (key.startsWith("http")) {
+            // 외부 URL (예: 구글/카카오 프로필)은 Presigned URL을 생성하지 않고 그대로 반환
+            if (StringUtils.hasText(bucket) && !key.contains(bucket)) {
+                return key;
+            }
             key = extractKey(key);
         }
 

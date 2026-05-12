@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Info } from "lucide-react";
-import { subscribeOcrResult } from "@/api/ocrapi";
-import { ensureAuthenticated } from "@/api/client";
+import { getOcrResult, subscribeOcrResult } from "@/api/ocrapi";
+import { ApiError, ensureAuthenticated } from "@/api/client";
 import {
   createExpense,
   requestReceiptOcrScan,
@@ -88,6 +88,8 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
   THB: "฿",
   PHP: "₱",
 };
+
+const MAX_RECEIPT_OCR_IMAGES = 5;
 
 
 function toNumberAmount(totalAmount: ExpenseFormState["totalAmount"]) {
@@ -495,6 +497,48 @@ export function ExpenseCreateView() {
     ocrSubscriptionRef.current = null;
   }, [safePlanId]);
 
+  const recoverOcrResult = useCallback(async (ocrJobId: string, receiptUrl?: string) => {
+    const delay = (ms: number) =>
+      new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        if (attempt > 0) {
+          await delay(2000);
+        }
+
+        const result = await getOcrResult(ocrJobId);
+        if (result.success || result.status === "DONE") {
+          handleOcrCompleted(result, receiptUrl);
+          return;
+        }
+
+        if (result.status === "FAILED") {
+          handleOcrFailed(result);
+          return;
+        }
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          return;
+        }
+
+        if (attempt === 4) {
+          logger.error("OCR fallback result fetch failed", error, {
+            planId: safePlanId,
+            jobId: ocrJobId,
+          });
+          setReceiptAnalyzeStep("error");
+          setCurrentOcrJobId(null);
+          setReceiptUploadError("OCR 결과를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
+        }
+      }
+    }
+
+    setReceiptAnalyzeStep("error");
+    setCurrentOcrJobId(null);
+    setReceiptUploadError("OCR 결과가 아직 도착하지 않았어요. 잠시 후 다시 시도해 주세요.");
+  }, [handleOcrCompleted, handleOcrFailed, safePlanId]);
+
   const startOcrSseSubscription = useCallback((ocrJobId: string, receiptUrl?: string) => {
     ocrSubscriptionRef.current?.close();
 
@@ -505,11 +549,12 @@ export function ExpenseCreateView() {
       onCompleted: (event) => handleOcrCompleted(event, receiptUrl),
       onFailed: handleOcrFailed,
       onError: () => {
+        void recoverOcrResult(ocrJobId, receiptUrl);
         // GET fallback 로직은 제거하고 SSE 에러만 로깅합니다.
 
       },
     });
-  }, [handleOcrCompleted, handleOcrFailed, safePlanId]);
+  }, [handleOcrCompleted, handleOcrFailed, recoverOcrResult, safePlanId]);
 
   // 재진입 시 GET으로 OCR 상태를 복구하던 로직은 제거했습니다.
 
@@ -1001,6 +1046,14 @@ export function ExpenseCreateView() {
       return;
     }
 
+    if (receiptFiles.length >= MAX_RECEIPT_OCR_IMAGES) {
+      setReceiptFileName(null);
+      setSelectedReceiptFile(null);
+      setReceiptUploadError(`영수증 OCR은 최대 ${MAX_RECEIPT_OCR_IMAGES}장까지 처리할 수 있어요.`);
+      setIsReceiptPreviewOpen(true);
+      return;
+    }
+
     setReceiptUploadError(null);
     setOcrDraft(null);
     setIsOcrReviewOpen(false);
@@ -1023,6 +1076,14 @@ export function ExpenseCreateView() {
   };
 
   const handleUploadAndAddMore = async () => {
+    const currentPieceCount = receiptUploadResults.length + (selectedReceiptFile ? 1 : 0);
+    if (currentPieceCount >= MAX_RECEIPT_OCR_IMAGES) {
+      setReceiptUploadError(`영수증 OCR은 최대 ${MAX_RECEIPT_OCR_IMAGES}장까지 처리할 수 있어요.`);
+      setReceiptAnalyzeStep("preview");
+      setIsReceiptPreviewOpen(true);
+      return;
+    }
+
     if (!selectedReceiptFile) {
       if (receiptUploadResults.length > 0) {
         setReceiptUploadError(null);
@@ -1093,6 +1154,14 @@ export function ExpenseCreateView() {
 
   const handleAnalyzeReceipt = async () => {
     if (!selectedReceiptFile && receiptUploadResults.length === 0) {
+      return;
+    }
+
+    const requestedPieceCount = receiptUploadResults.length + (selectedReceiptFile ? 1 : 0);
+    if (requestedPieceCount > MAX_RECEIPT_OCR_IMAGES) {
+      setReceiptUploadError(`영수증 OCR은 최대 ${MAX_RECEIPT_OCR_IMAGES}장까지 처리할 수 있어요.`);
+      setReceiptAnalyzeStep("preview");
+      setIsReceiptPreviewOpen(true);
       return;
     }
 
@@ -1844,6 +1913,7 @@ export function ExpenseCreateView() {
         file={selectedReceiptFile}
         step={receiptAnalyzeStep}
         errorMessage={receiptUploadError}
+        maxFiles={MAX_RECEIPT_OCR_IMAGES}
         confirmedFiles={receiptFiles}
         onClose={handleCloseReceiptPreview}
         onReselect={handleReselectReceipt}

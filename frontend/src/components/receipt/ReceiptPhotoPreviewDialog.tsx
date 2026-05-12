@@ -19,6 +19,7 @@ interface ReceiptPhotoPreviewDialogProps {
   confirmedFiles: File[];
   step: ReceiptAnalyzeStep;
   errorMessage: string | null;
+  maxFiles?: number;
   onClose: () => void;
   onReselect: () => void;
   onConfirmAnalyze: () => void;
@@ -32,6 +33,7 @@ export default function ReceiptPhotoPreviewDialog({
   confirmedFiles,
   step,
   errorMessage,
+  maxFiles = 5,
   onClose,
   onReselect,
   onConfirmAnalyze,
@@ -61,6 +63,7 @@ export default function ReceiptPhotoPreviewDialog({
       : Math.max(imageUrls.length - 1, 0);
   const activeImageUrl = imageUrls[activeIndex] || "";
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const canAddMore = allFiles.length < maxFiles;
 
   if (!open) return null;
 
@@ -98,6 +101,9 @@ export default function ReceiptPhotoPreviewDialog({
               <h2 className="text-xl font-bold text-[#101828]">
                 {isProcessing ? processingTitle : "영수증 확인"}
               </h2>
+              <p className="mt-1 text-sm font-semibold text-[#101828]">
+                영수증 조각 {allFiles.length}/{maxFiles}장
+              </p>
               <p className="mt-1 text-sm text-[#6a7282]">
                 {allFiles.length}개의 조각이 준비되었습니다.
               </p>
@@ -216,6 +222,7 @@ export default function ReceiptPhotoPreviewDialog({
               <div className="flex gap-3">
                 <Button
                   variant="outline"
+                  disabled={!canAddMore}
                   className="h-14 min-w-0 flex-1 rounded-2xl border-none bg-[#f3f4f6] px-2 text-[11px] font-bold text-[#4b5563] shadow-none hover:bg-[#e5e7eb] sm:text-sm [&>span]:inline-flex [&>span]:items-center [&>span]:justify-center [&>span]:whitespace-nowrap [&_span]:whitespace-nowrap"
                   onClick={onAddMore}
                 >

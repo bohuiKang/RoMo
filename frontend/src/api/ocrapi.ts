@@ -1,4 +1,4 @@
-import { apiRequest } from "./client";
+import { apiRequest, refreshSession } from "./client";
 import { logger, type LogContext } from "@/lib/logger";
 import type { OcrResultResponse, OcrSseEvent } from "@/types/expense";
 
@@ -109,12 +109,9 @@ export function subscribeOcrResult(
       if (response.status === 401 && !retriedAfterRefresh) {
         retriedAfterRefresh = true;
         // 백엔드 리프레시 API 호출 (쿠키 기반)
-        const refreshRes = await fetch("/api/auth/refresh", {
-          method: "POST",
-          credentials: "include",
-        });
+        await refreshSession();
 
-        if (refreshRes.ok && !isClosed) {
+        if (!isClosed) {
           await connect();
           return;
         }

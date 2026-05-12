@@ -1,5 +1,5 @@
 
-import { apiRequest } from "@/api/client";
+import { apiRequest, ensureAuthenticated } from "@/api/client";
 import { getPlanMembers as getPlanMembersById } from "@/api/memberapi";
 import { toPlanCardModel } from "@/api/plan.mapper";
 import { logger } from "@/lib/logger";
@@ -213,6 +213,8 @@ export function deletePlan(planId: number) {
 }
 
 export async function uploadPlanThumbnail(planId: number, file: File): Promise<string> {
+  await ensureAuthenticated();
+
   const formData = new FormData();
   formData.append("file", file);
 

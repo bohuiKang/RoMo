@@ -89,7 +89,8 @@ export function SignupForm() {
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [isVerifyingEmail, setIsVerifyingEmail] = useState(false);
   const [isEmailCodeSent, setIsEmailCodeSent] = useState(false);
-  const [isEmailVerified, setIsEmailVerified] = useState(false);
+  const emailVerificationBypass = process.env.NEXT_PUBLIC_EMAIL_VERIFICATION_ENABLED === "false";
+  const [isEmailVerified, setIsEmailVerified] = useState(emailVerificationBypass);
   const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
   const [terms, setTerms] = useState<TermResponse[]>([]);
   const [isTermsLoading, setIsTermsLoading] = useState(true);
@@ -260,7 +261,7 @@ export function SignupForm() {
     setFormError(null);
     setFormMessage(null);
 
-    const nextErrors = validateSignup(values, isEmailVerified && verifiedEmail === email);
+    const nextErrors = validateSignup(values, emailVerificationBypass || (isEmailVerified && verifiedEmail === email));
     setErrors(nextErrors);
 
     if (Object.keys(nextErrors).length > 0) {
@@ -341,21 +342,23 @@ export function SignupForm() {
               invalid={Boolean(errors.email)}
               maxLength={EMAIL_MAX_LENGTH}
             />
-            <button
-              type="button"
-              disabled={!isEmailReady || isSendingEmail}
-              onClick={handleSendEmail}
-              className={cn(
-                "h-14 w-16 shrink-0 rounded-[var(--radius-pill)] bg-primary text-sm font-medium leading-5 text-primary-foreground shadow-[0_6px_20px_rgba(0,0,0,0.05)] transition",
-                isEmailReady && !isSendingEmail ? "opacity-100" : "opacity-50",
-              )}
-            >
-              {isSendingEmail ? "전송중" : isEmailCodeSent ? "재전송" : "전송"}
-            </button>
+            {!emailVerificationBypass && (
+              <button
+                type="button"
+                disabled={!isEmailReady || isSendingEmail}
+                onClick={handleSendEmail}
+                className={cn(
+                  "h-14 w-16 shrink-0 rounded-[var(--radius-pill)] bg-primary text-sm font-medium leading-5 text-primary-foreground shadow-[0_6px_20px_rgba(0,0,0,0.05)] transition",
+                  isEmailReady && !isSendingEmail ? "opacity-100" : "opacity-50",
+                )}
+              >
+                {isSendingEmail ? "전송중" : isEmailCodeSent ? "재전송" : "전송"}
+              </button>
+            )}
           </div>
         </AuthField>
 
-        {isEmailCodeSent ? (
+        {isEmailCodeSent && !emailVerificationBypass ? (
           <AuthField
             label="인증번호"
             htmlFor="signup-verification-code"

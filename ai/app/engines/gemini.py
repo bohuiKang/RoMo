@@ -102,14 +102,11 @@ class GeminiVisionOCRAdapter(OCRAdapter):
         )
 
     async def process(self, images: list[bytes]) -> OCRResult:
-        payload = [_PROMPT]
-        for image_bytes in images:
-            img = PIL.Image.open(io.BytesIO(image_bytes))
-            payload.append(img)
+        imgs = [PIL.Image.open(io.BytesIO(img)) for img in images]
 
         t0 = time.time()
         response = await asyncio.to_thread(
-            self._pro_model.generate_content, payload
+            self._pro_model.generate_content, [_PROMPT, *imgs]
         )
         elapsed_sec = round(time.time() - t0, 2)
 

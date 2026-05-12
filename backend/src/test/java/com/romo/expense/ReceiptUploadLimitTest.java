@@ -1,5 +1,6 @@
 package com.romo.expense;
 
+import com.romo.auth.service.AuthSessionValidator;
 import com.romo.common.exception.ErrorCode;
 import com.romo.expense.controller.ExpenseController;
 import com.romo.expense.service.ExpenseService;
@@ -41,6 +42,9 @@ class ReceiptUploadLimitTest {
 
     @MockBean
     private com.romo.common.ratelimit.RateLimitService rateLimitService;
+
+    @MockBean
+    private AuthSessionValidator authSessionValidator;
 
     @Test
     @WithMockUser

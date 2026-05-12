@@ -6,8 +6,8 @@ import { ChevronLeft, Plus, MessageCircle, Clock, CheckCircle2, ChevronRight } f
 
 import { AppShell } from "@/components/layout/AppShell";
 import { getMyInquiries, type InquiryListItem, type InquiryDetail } from "@/api/inquiryapi";
+import { ensureAuthenticated } from "@/api/client";
 import { logger } from "@/lib/logger";
-import { cn } from "@/lib/utils/cn";
 export function InquiryListView() {
   const router = useRouter();
   const [inquiries, setInquiries] = useState<InquiryListItem[]>([]);
@@ -18,6 +18,8 @@ export function InquiryListView() {
   useEffect(() => {
     const fetchInquiries = async () => {
       try {
+        // 문의 내역은 개인 문의 내용이 포함되므로 화면 진입 전에 refresh 세션이 살아있는지 확인한다.
+        await ensureAuthenticated();
         const response = await getMyInquiries();
         setInquiries(response.content || []);
       } catch (error) {
@@ -32,6 +34,8 @@ export function InquiryListView() {
   const handleInquiryClick = async (id: number) => {
     setIsDetailLoading(true);
     try {
+      // 상세 보기 역시 개인 문의 내용 접근이므로 refresh 세션 만료 상태에서는 열지 않는다.
+      await ensureAuthenticated();
       const detail = await import("@/api/inquiryapi").then(m => m.getInquiryDetail(id));
       setSelectedInquiry(detail);
     } catch (error) {

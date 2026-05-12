@@ -89,6 +89,10 @@ export function BudgetView() {
   const [memberBudgets, setMemberBudgets] = useState<Record<string, string>>({});
   const [initialTotalBudget, setInitialTotalBudget] = useState("");
   const [initialMemberBudgets, setInitialMemberBudgets] = useState<Record<string, string>>({});
+  const [currency, setCurrency] = useState("KRW");
+  const [exchangeRate, setExchangeRate] = useState("1.0");
+  const [initialCurrency, setInitialCurrency] = useState("KRW");
+  const [initialExchangeRate, setInitialExchangeRate] = useState("1.0");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [savedToastOpen, setSavedToastOpen] = useState(false);
@@ -149,14 +153,22 @@ export function BudgetView() {
 
         if (budget?.totalBudget != null) {
           setTotalBudget(String(budget.totalBudget));
+          setCurrency(budget.currency || "KRW");
+          setExchangeRate(String(budget.exchangeRate || 1.0));
           for (const c of budget.contributions) {
             initialBudgets[String(c.memberId)] = String(c.contributionAmount);
           }
+        } else {
+          // 신규 생성 시 기본값
+          setCurrency("KRW");
+          setExchangeRate("1.0");
         }
 
         setMemberBudgets(initialBudgets);
         setInitialTotalBudget(budget?.totalBudget != null ? String(budget.totalBudget) : "");
         setInitialMemberBudgets(initialBudgets);
+        setInitialCurrency(budget?.currency || "KRW");
+        setInitialExchangeRate(String(budget?.exchangeRate || 1.0));
         setStatus("ready");
       } catch (error) {
         logger.error("공동 예산 정보 조회 실패", error, { planId });
@@ -178,10 +190,19 @@ export function BudgetView() {
   const hasAnyContribution = allocatedSum > 0;
   const isAllocationValid = !hasAnyContribution || allocatedSum === totalNum;
   const hasBudgetChanged = totalBudget !== initialTotalBudget;
+  const hasCurrencyChanged = currency !== initialCurrency;
+  const hasExchangeRateChanged = exchangeRate !== initialExchangeRate;
   const hasContributionChanged = members.some(
     (member) => (memberBudgets[member.id] ?? "") !== (initialMemberBudgets[member.id] ?? ""),
   );
-  const hasChanges = hasBudgetChanged || hasContributionChanged;
+  const hasChanges =
+    hasBudgetChanged ||
+    hasCurrencyChanged ||
+    hasExchangeRateChanged ||
+    hasContributionChanged;
+
+  const rateNum = parseFloat(exchangeRate) || 1.0;
+  const totalAmountInKrw = Math.round(totalNum * rateNum);
 
   useEffect(() => {
     if (!savedToastOpen) return;
@@ -222,14 +243,26 @@ export function BudgetView() {
         : null;
 
       if (isCreateMode) {
-        await createPlanBudget(planId, { budgetAmount: totalNum, contributions });
+        await createPlanBudget(planId, {
+          budgetAmount: totalNum,
+          currency,
+          exchangeRate: rateNum,
+          contributions,
+        });
       } else {
-        await updatePlanBudget(planId, { budgetAmount: totalNum, contributions });
+        await updatePlanBudget(planId, {
+          budgetAmount: totalNum,
+          currency,
+          exchangeRate: rateNum,
+          contributions,
+        });
       }
 
       setIsCreateMode(false);
       setInitialTotalBudget(String(totalNum));
       setInitialMemberBudgets({ ...memberBudgets });
+      setInitialCurrency(currency);
+      setInitialExchangeRate(exchangeRate);
       setSavedToastOpen(true);
       window.dispatchEvent(new CustomEvent("plan-budget-saved", { detail: { planId } }));
     } catch (err) {
@@ -256,16 +289,55 @@ export function BudgetView() {
           <div className="flex flex-col gap-5 px-5 pb-6 pt-2">
             <h1 className="text-[22px] font-bold leading-8 text-[#101828]">공금 관리</h1>
 
-            {/* 통화 설정 (추후 구현 예정) */}
-            {/*
-            <section>
-              <p className="mb-2 text-[13px] font-medium text-[#6a7282]">통화 설정</p>
-              <div className="flex items-center justify-between rounded-[14px] bg-white px-4 py-3 shadow-sm">
-                <span className="text-[15px] text-[#101828]">KRW(₩)</span>
-                <ChevronDown className="size-5 text-[#6a7282]" />
+            {/* 통화 및 환율 설정 */}
+            <section className="flex flex-col gap-4">
+              <div className="flex flex-col gap-2">
+                <p className="text-[13px] font-medium text-[#6a7282]">통화 설정</p>
+                <div className="relative">
+                  <select
+                    value={currency}
+                    onChange={(e) => {
+                      const newCurrency = e.target.value;
+                      setCurrency(newCurrency);
+                      // 통화 변경 시 기본 환율 설정
+                      if (newCurrency === "KRW") setExchangeRate("1.0");
+                      else if (newCurrency === "JPY") setExchangeRate("9.0");
+                      else if (newCurrency === "USD") setExchangeRate("1350");
+                    }}
+                    className="h-14 w-full appearance-none rounded-[var(--radius-md)] border border-transparent bg-surface px-6 text-base text-[#101828] shadow-[0_6px_20px_2px_rgba(0,0,0,0.05)] outline-none hover:border-primary/50 focus:border-primary/50 focus:ring-1 focus:ring-primary/50"
+                  >
+                    <option value="KRW">대한민국 원 (KRW)</option>
+                    <option value="JPY">일본 엔 (JPY)</option>
+                    <option value="USD">미국 달러 (USD)</option>
+                    <option value="EUR">유로 (EUR)</option>
+                    <option value="VND">베트남 동 (VND)</option>
+                    <option value="TWD">대만 달러 (TWD)</option>
+                    <option value="THB">태국 바트 (THB)</option>
+                  </select>
+                  <div className="pointer-events-none absolute right-6 top-1/2 -translate-y-1/2">
+                    <svg className="size-4 text-[#6a7282]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </div>
+                </div>
               </div>
+
+              {currency !== "KRW" && (
+                <div className="flex flex-col gap-2">
+                  <p className="text-[13px] font-medium text-[#6a7282]">기준 환율 (1 {currency}당 KRW)</p>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={exchangeRate}
+                    onChange={(e) => setExchangeRate(e.target.value)}
+                    placeholder="환율을 입력하세요"
+                  />
+                  <p className="text-[12px] text-[#6a7282]">
+                    * 지출 기록 시 이 환율이 기본으로 적용됩니다.
+                  </p>
+                </div>
+              )}
             </section>
-            */}
 
             {status === "loading" && (
               <div className="flex items-center justify-center py-20">
@@ -292,7 +364,14 @@ export function BudgetView() {
                     value={formatAmountInput(totalBudget)}
                     onChange={(e) => setTotalBudget(onlyDigits(e.target.value))}
                     placeholder="예산을 입력해주세요"
-                  />
+                  >
+                    <span className="ml-2 font-medium text-[#101828]">{currency}</span>
+                  </Input>
+                  {currency !== "KRW" && totalNum > 0 && (
+                    <p className="mt-2 text-right text-[14px] font-semibold text-[#55d2c3]">
+                      약 {totalAmountInKrw.toLocaleString()}원
+                    </p>
+                  )}
                   <ContributionBar
                     members={members}
                     memberBudgets={memberBudgets}
@@ -310,7 +389,7 @@ export function BudgetView() {
                         isAllocationValid ? "text-[#6a7282]" : "text-[#da4346]"
                       }`}
                     >
-                      {allocatedSum.toLocaleString("ko-KR")}원 / {totalNum.toLocaleString("ko-KR")}원
+                      {allocatedSum.toLocaleString("ko-KR")} {currency} / {totalNum.toLocaleString("ko-KR")} {currency}
                     </span>
                   </div>
                   <div className="overflow-hidden rounded-[var(--radius-md)] border border-border bg-surface">
@@ -366,7 +445,7 @@ export function BudgetView() {
 
                   {hasAnyContribution && !isAllocationValid && (
                     <p className="mt-2 text-[13px] text-[#da4346]">
-                      멤버별 금액 합계({allocatedSum.toLocaleString("ko-KR")}원)가 총 예산({totalNum.toLocaleString("ko-KR")}원)과 일치해야 합니다.
+                      멤버별 금액 합계({allocatedSum.toLocaleString("ko-KR")} {currency})가 총 예산({totalNum.toLocaleString("ko-KR")} {currency})과 일치해야 합니다.
                     </p>
                   )}
                 </section>

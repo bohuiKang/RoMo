@@ -31,12 +31,15 @@ public enum ErrorCode {
     // OCR
     OCR_ACCESS_DENIED(403, "OCR 결과에 접근할 권한이 없습니다."),
     OCR_S3_KEY_FORBIDDEN(403, "해당 S3 키에 대한 OCR 요청 권한이 없습니다."),
+    QUEUE_UNAVAILABLE(503, "OCR 분석 서버가 현재 연결되지 않았습니다."),
 
     // Expense
     EXPENSE_VERSION_CONFLICT(409, "이미 다른 사용자가 수정한 지출입니다. 최신 데이터를 확인한 뒤 다시 시도해주세요."),
     EXPENSE_ALREADY_SETTLED(400, "이미 정산 완료된 지출은 수정하거나 삭제할 수 없습니다."),
     SETTLEMENT_CANCEL_TARGET_NOT_FOUND(400, "취소할 정산 내역이 없습니다."),
     FINAL_SETTLEMENT_REQUIRES_ALL_UNSETTLED_EXPENSES(400, "최종 정산은 남은 모든 미정산 공동 지출을 포함해야 합니다."),
+
+    SETTLEMENT_HISTORY_SAVE_FAILED(500, "정산 이력 저장에 실패했습니다."),
 
     // Notification
     NOTIFICATION_NOT_FOUND(404, "알림 정보를 찾을 수 없습니다."),
@@ -53,9 +56,8 @@ public enum ErrorCode {
     INVALID_BUDGET_CONTRIBUTION_SUM(400, "멤버별 기여 금액의 합계가 총 예산과 일치해야 합니다."),
     DUPLICATE_BUDGET_CONTRIBUTION(400, "한 멤버가 중복된 기여 내역을 가질 수 없습니다."),
     PERSONAL_BUDGET_DISABLED(400, "개인 예산 기능이 활성화되지 않은 플랜입니다."),
-    BUDGET_LOCKED_AFTER_SETTLEMENT(400, "정산이 완료된 내역이 있어 예산을 수정할 수 없습니다. 정산을 취소한 뒤 다시 시도해주세요."),
-
     PUBLIC_FUNDS_BUDGET_EXCEEDED(400, "공금 지출액은 남은 공동 예산을 초과할 수 없습니다."),
+    EXCHANGE_RATE_NOT_FOUND(404, "환율 정보를 가져올 수 없습니다. 통화 코드를 확인해주세요."),
 
     // Validation
     INVALID_INPUT_VALUE(400, "입력값이 올바르지 않습니다."),

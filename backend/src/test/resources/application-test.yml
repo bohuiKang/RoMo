@@ -19,6 +19,8 @@ spring:
     redis:
       host: localhost
       port: 6379
+  flyway:
+    enabled: false
 
 aws:
   region: ap-northeast-2
@@ -35,10 +37,22 @@ jwt:
     secure: false
     same-site: Lax
 
+romo:
+  cors:
+    allowed-origins: https://zeromemo.site
+
 MAIL_HOST: localhost
 MAIL_PORT: 587
 MAIL_USERNAME: test
 MAIL_PASSWORD: test
-AWS_ACCESS_KEY: test-access-key
+ADMIN_EMAIL: testadmin@romo.com
+ADMIN_PASSWORD: testadminpassword
+KAKAO_CLIENT_ID: dummy-kakao-id
+KAKAO_CLIENT_SECRET: dummy-kakao-secret
+OAUTH2_REDIRECT_URI: http://localhost:8080/oauth/callback
+AWS_ACCESS_KEY_ID: test-access-key
 AWS_SECRET_ACCESS_KEY: test-secret-key
 OCR_WEBHOOK_SECRET: test-webhook-secret
+
+sentry:
+  enabled: false

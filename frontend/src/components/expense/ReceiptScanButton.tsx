@@ -108,10 +108,16 @@ export function ReceiptScanButton({
   };
 
   const handleCloseSheet = () => {
+    const shouldNotifyExternalCancel = isOpenByExternalRequest;
+
     // 내부/외부 열림 상태를 모두 닫기 위해 사용자 열림 상태를 내리고,
     // 현재 요청 키를 처리 완료로 기록합니다.
     setIsSheetOpenByUser(false);
     setHandledOpenRequestKey(openRequestKey);
+
+    if (shouldNotifyExternalCancel) {
+      onFileSelected(null);
+    }
   };
 
   return (

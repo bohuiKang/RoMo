@@ -154,6 +154,7 @@ export function toExpenseCreateRequest(
     expenseDate: requestForm.expenseDate.length === 16 ? requestForm.expenseDate + ":00" : requestForm.expenseDate,
 
     receiptUrl: requestForm.receiptUrl,
+    receiptKeys: requestForm.receiptKeys,
     locationName: requestForm.locationName.trim() || undefined,
     latitude: requestForm.latitude,
     longitude: requestForm.longitude,
@@ -203,6 +204,7 @@ export function toExpenseUpdateRequest(
     expenseType: safeExpenseType,
     expenseDate: requestForm.expenseDate.length === 16 ? requestForm.expenseDate + ":00" : requestForm.expenseDate,
     receiptUrl: requestForm.receiptUrl,
+    receiptKeys: requestForm.receiptKeys,
     payers: requestForm.payers,
     participants: requestForm.participants,
     items: requestForm.items.map((item) => ({

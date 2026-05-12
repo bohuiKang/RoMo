@@ -41,11 +41,33 @@ async def notify_spring_webhook(
 
     started_at = time.perf_counter()
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        # Nginx can redirect internal HTTP webhook calls to HTTPS (301/302).
+        # Follow redirects so OCR completion callbacks are not dropped.
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
             response = await client.post(
                 settings.SPRING_OCR_WEBHOOK_URL, json=payload, headers=headers
             )
             response.raise_for_status()
+        final_url = str(response.url)
+        final_host = response.url.host or "unknown"
+        if response.history:
+            logger.warning(
+                "Webhook request redirected. job_id=%s user_id=%s redirects=%s final_url=%s final_host=%s",
+                job_id,
+                user_id,
+                len(response.history),
+                final_url,
+                final_host,
+            )
+        else:
+            logger.info(
+                "Webhook request completed. job_id=%s user_id=%s status=%s final_url=%s final_host=%s",
+                job_id,
+                user_id,
+                response.status_code,
+                final_url,
+                final_host,
+            )
         observe_webhook_success(time.perf_counter() - started_at)
     except Exception:
         observe_webhook_failure(time.perf_counter() - started_at)

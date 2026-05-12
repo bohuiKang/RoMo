@@ -61,10 +61,9 @@ async def _process(
     queue_wait_sec = time.time() - enqueued_at if enqueued_at else None
     observe_ocr_queue_wait("ocr_consumer", queue_wait_sec)
     logger.info(
-        "[OCR-TIMELINE] ai queue_dequeued job_id=%s requester_id=%s s3_key=%s at=%s epoch_ms=%d queue_wait_sec=%s",
+        "[OCR-TIMELINE] ai queue_dequeued job_id=%s requester_id=%s at=%s epoch_ms=%d queue_wait_sec=%s",
         job_id,
         requester_id,
-        s3_key,
         time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         int(time.time() * 1000),
         round(queue_wait_sec, 3) if queue_wait_sec is not None else None,

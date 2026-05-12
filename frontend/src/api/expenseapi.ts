@@ -161,7 +161,6 @@ export async function uploadTempReceipt(
 
   const startedAt = performance.now();
   console.info("[OCR-TIMELINE] frontend->backend upload_temp_start", {
-    fileName: file.name,
     fileSize: file.size,
     at: new Date().toISOString(),
   });
@@ -170,7 +169,6 @@ export async function uploadTempReceipt(
     body: formData,
   });
   console.info("[OCR-TIMELINE] backend->frontend upload_temp_done", {
-    receiptKey: response.receiptKey,
     durationMs: Math.round(performance.now() - startedAt),
     at: new Date().toISOString(),
   });
@@ -188,7 +186,6 @@ export async function requestReceiptOcrScan(
 
   const startedAt = performance.now();
   console.info("[OCR-TIMELINE] frontend->backend scan_request_start", {
-    receiptKey,
     at: new Date().toISOString(),
   });
   const response = await apiRequest<OcrScanResponse>(

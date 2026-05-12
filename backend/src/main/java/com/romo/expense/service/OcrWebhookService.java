@@ -60,11 +60,17 @@ public class OcrWebhookService {
                 .message(success ? "OCR analysis completed." : "OCR analysis failed.")
                 .build();
 
-        eventPublisher.publishEvent(new OcrWebhookSsePublishEvent(ocr.getRequesterId(), event));
-        log.info("[OCR-TIMELINE] backend->frontend sse_publish_requested jobId={} userId={} status={} at={} epochMs={}",
-                request.getJobId(), ocr.getRequesterId(), event.getStatus(), java.time.Instant.now(), System.currentTimeMillis());
-        log.info("[OCR-WEBHOOK] OCR result received and event published. jobId={}, userId={}, success={}",
-                request.getJobId(), ocr.getRequesterId(), success);
+        try {
+            eventPublisher.publishEvent(new OcrWebhookSsePublishEvent(ocr.getRequesterId(), event));
+            log.info("[OCR-TIMELINE] backend->frontend sse_publish_requested jobId={} userId={} status={} at={} epochMs={}",
+                    request.getJobId(), ocr.getRequesterId(), event.getStatus(), java.time.Instant.now(), System.currentTimeMillis());
+            log.info("[OCR-WEBHOOK] OCR result received and event published. jobId={}, userId={}, success={}",
+                    request.getJobId(), ocr.getRequesterId(), success);
+        } catch (Exception e) {
+            // Persisting OCR result is more critical than SSE fan-out. Keep webhook response path resilient.
+            log.error("[OCR-WEBHOOK] SSE publish enqueue failed. jobId={}, userId={}",
+                    request.getJobId(), ocr.getRequesterId(), e);
+        }
 
         return event;
     }

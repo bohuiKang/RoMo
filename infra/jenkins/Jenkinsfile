@@ -165,62 +165,13 @@ EOF
                         esac
                         set +x
                         for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_S3_BUCKET SPRING_OCR_WEBHOOK_URL OCR_WEBHOOK_SECRET; do
-                          if awk -v key="${key}" '
-                            BEGIN {
-                              found = 0
-                              status = 1
-                            }
-                            /^[[:space:]]*#/ { next }
-                            {
-                              if (found == 1) {
-                                next
-                              }
+                          value="$(grep -E "^[[:space:]]*${key}[[:space:]]*=" .env.dev \
+                            | head -n 1 \
+                            | cut -d= -f2- \
+                            | sed -E 's/[[:space:]]+#.*$//' \
+                            | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
 
-                              pos = index($0, "=")
-                              if (pos == 0) {
-                                next
-                              }
-
-                              k = substr($0, 1, pos - 1)
-                              gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
-                              if (k != key) {
-                                next
-                              }
-                              found = 1
-
-                              v = substr($0, pos + 1)
-                              gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
-
-                              dq = "\""
-                              sq = sprintf("%c", 39)
-                              is_quoted = 0
-                              if (length(v) >= 2) {
-                                first = substr(v, 1, 1)
-                                last = substr(v, length(v), 1)
-                                if ((first == dq && last == dq) || (first == sq && last == sq)) {
-                                  is_quoted = 1
-                                  v = substr(v, 2, length(v) - 2)
-                                }
-                              }
-
-                              if (!is_quoted) {
-                                sub(/[[:space:]]+#.*/, "", v)
-                                gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
-                              }
-
-                              if (length(v) > 0) {
-                                status = 0
-                              } else {
-                                status = 1
-                              }
-                            }
-                            END {
-                              if (found == 1) {
-                                exit status
-                              }
-                              exit 1
-                            }
-                          ' .env.dev >/dev/null 2>&1; then
+                          if [ -n "${value}" ]; then
                             echo "[Deploy Dev] ${key} set"
                           else
                             echo "[Deploy Dev] ${key} missing"
@@ -366,62 +317,13 @@ EOF
                         esac
                         set +x
                         for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_S3_BUCKET SPRING_OCR_WEBHOOK_URL OCR_WEBHOOK_SECRET; do
-                          if awk -v key="${key}" '
-                            BEGIN {
-                              found = 0
-                              status = 1
-                            }
-                            /^[[:space:]]*#/ { next }
-                            {
-                              if (found == 1) {
-                                next
-                              }
+                          value="$(grep -E "^[[:space:]]*${key}[[:space:]]*=" .env.prod \
+                            | head -n 1 \
+                            | cut -d= -f2- \
+                            | sed -E 's/[[:space:]]+#.*$//' \
+                            | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
 
-                              pos = index($0, "=")
-                              if (pos == 0) {
-                                next
-                              }
-
-                              k = substr($0, 1, pos - 1)
-                              gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
-                              if (k != key) {
-                                next
-                              }
-                              found = 1
-
-                              v = substr($0, pos + 1)
-                              gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
-
-                              dq = "\""
-                              sq = sprintf("%c", 39)
-                              is_quoted = 0
-                              if (length(v) >= 2) {
-                                first = substr(v, 1, 1)
-                                last = substr(v, length(v), 1)
-                                if ((first == dq && last == dq) || (first == sq && last == sq)) {
-                                  is_quoted = 1
-                                  v = substr(v, 2, length(v) - 2)
-                                }
-                              }
-
-                              if (!is_quoted) {
-                                sub(/[[:space:]]+#.*/, "", v)
-                                gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
-                              }
-
-                              if (length(v) > 0) {
-                                status = 0
-                              } else {
-                                status = 1
-                              }
-                            }
-                            END {
-                              if (found == 1) {
-                                exit status
-                              }
-                              exit 1
-                            }
-                          ' .env.prod >/dev/null 2>&1; then
+                          if [ -n "${value}" ]; then
                             echo "[Deploy Prod] ${key} set"
                           else
                             echo "[Deploy Prod] ${key} missing"

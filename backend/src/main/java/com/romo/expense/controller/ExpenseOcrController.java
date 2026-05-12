@@ -86,8 +86,8 @@ public class ExpenseOcrController {
         }
 
         String jobId = "ocr_" + UUID.randomUUID().toString().substring(0, 8);
-        log.info("[OCR-TIMELINE] frontend->backend scan_received jobId={} userId={} s3Key={} at={} epochMs={}",
-                jobId, userId, s3Key, java.time.Instant.now(), System.currentTimeMillis());
+        log.info("[OCR-TIMELINE] frontend->backend scan_received jobId={} userId={} at={} epochMs={}",
+                jobId, userId, java.time.Instant.now(), System.currentTimeMillis());
 
         ExpenseOcr ocrResult = ExpenseOcr.builder()
                 .jobId(jobId)

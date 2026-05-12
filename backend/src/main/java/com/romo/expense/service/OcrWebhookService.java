@@ -57,9 +57,15 @@ public class OcrWebhookService {
                 .message(success ? "OCR analysis completed." : "OCR analysis failed.")
                 .build();
 
-        eventPublisher.publishEvent(new OcrWebhookSsePublishEvent(ocr.getRequesterId(), event));
-        log.info("[OCR-WEBHOOK] OCR result received and event published. jobId={}, userId={}, success={}",
-                request.getJobId(), ocr.getRequesterId(), success);
+        try {
+            eventPublisher.publishEvent(new OcrWebhookSsePublishEvent(ocr.getRequesterId(), event));
+            log.info("[OCR-WEBHOOK] OCR result received and event published. jobId={}, userId={}, success={}",
+                    request.getJobId(), ocr.getRequesterId(), success);
+        } catch (Exception e) {
+            // Persisting OCR result is more critical than SSE fan-out. Keep webhook response path resilient.
+            log.error("[OCR-WEBHOOK] SSE publish enqueue failed. jobId={}, userId={}",
+                    request.getJobId(), ocr.getRequesterId(), e);
+        }
 
         return event;
     }

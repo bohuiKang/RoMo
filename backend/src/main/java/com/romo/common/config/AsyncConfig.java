@@ -20,7 +20,8 @@ public class AsyncConfig {
         executor.setThreadNamePrefix("ocrSseTaskExecutor-");
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(30);
-        executor.setRejectedExecutionHandler(new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy());
+        // Avoid running SSE work on request threads under saturation.
+        executor.setRejectedExecutionHandler(new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
         executor.initialize();
         return executor;
     }

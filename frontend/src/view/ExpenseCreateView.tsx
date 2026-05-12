@@ -456,6 +456,7 @@ export function ExpenseCreateView() {
 
   const startOcrSseSubscription = useCallback((ocrJobId: string, receiptUrl?: string) => {
     ocrSubscriptionRef.current?.close();
+    setUsePollingFallback(false);
 
     ocrSubscriptionRef.current = subscribeOcrResult({
       jobId: ocrJobId,
@@ -464,6 +465,8 @@ export function ExpenseCreateView() {
       onCompleted: (event) => handleOcrCompleted(event, receiptUrl),
       onFailed: handleOcrFailed,
       onError: () => {
+        // SSE 에러 발생 시 즉시 폴링Fallback을 활성화합니다.
+        setUsePollingFallback(true);
         void getOcrResult(ocrJobId)
           .then((result) => {
             if (result.success || result.status === "DONE") {
@@ -480,8 +483,6 @@ export function ExpenseCreateView() {
               jobId: ocrJobId,
             });
           });
-        // GET fallback 로직은 제거하고 SSE 에러만 로깅합니다.
-
       },
     });
   }, [handleOcrCompleted, handleOcrFailed, safePlanId]);
@@ -799,9 +800,25 @@ export function ExpenseCreateView() {
     return () => window.clearTimeout(timerId);
   }, [receiptAnalyzeStep]);
   
+  const [usePollingFallback, setUsePollingFallback] = useState(false);
+
   useEffect(() => {
-    if (receiptAnalyzeStep !== "waiting-result") return;
+    if (receiptAnalyzeStep !== "waiting-result") {
+      setUsePollingFallback(false);
+      return;
+    }
     if (!currentOcrJobId) return;
+
+    // SSE가 정상적으로 작동할 것이라 가정하고, 10초 동안 소식이 없거나 SSE 에러 발생 시에만 폴링을 시작합니다.
+    const fallbackTimer = window.setTimeout(() => {
+      setUsePollingFallback(true);
+    }, 10000);
+
+    return () => window.clearTimeout(fallbackTimer);
+  }, [currentOcrJobId, receiptAnalyzeStep]);
+
+  useEffect(() => {
+    if (receiptAnalyzeStep !== "waiting-result" || !currentOcrJobId || !usePollingFallback) return;
 
     let cancelled = false;
     const pollResult = async () => {
@@ -825,9 +842,10 @@ export function ExpenseCreateView() {
       }
     };
 
+    // 폴링 주기를 2초에서 3초로 약간 완화합니다.
     const intervalId = window.setInterval(() => {
       void pollResult();
-    }, 2000);
+    }, 3000);
     void pollResult();
 
     return () => {
@@ -841,6 +859,7 @@ export function ExpenseCreateView() {
     receiptAnalyzeStep,
     receiptUploadResult?.receiptUrl,
     safePlanId,
+    usePollingFallback,
   ]);
 
   const handleAddItem = () => {

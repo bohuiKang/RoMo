@@ -3,6 +3,7 @@ package com.romo.notification.service;
 import com.romo.expense.dto.OcrWebhookEvent;
 import com.romo.notification.dto.NotificationResponse;
 import com.romo.notification.sse.NotificationEmitterRepository;
+import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -24,11 +25,25 @@ public class NotificationSseService {
     private static final long DEFAULT_TIMEOUT = 30L * 60 * 1000;
     private static final long HEARTBEAT_INTERVAL_SECONDS = 25L;
     private final NotificationEmitterRepository emitterRepository;
-    private final ScheduledExecutorService heartbeatExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+    private final ScheduledExecutorService heartbeatExecutor = Executors.newScheduledThreadPool(4, runnable -> {
         Thread thread = new Thread(runnable, "notification-sse-heartbeat");
         thread.setDaemon(true);
         return thread;
     });
+
+    @PreDestroy
+    public void shutdown() {
+        log.info("Shutting down NotificationSseService heartbeat executor...");
+        heartbeatExecutor.shutdown();
+        try {
+            if (!heartbeatExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                heartbeatExecutor.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            heartbeatExecutor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
 
     public SseEmitter subscribe(Long userId) {
         SseEmitter emitter = new SseEmitter(DEFAULT_TIMEOUT);

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { DollarSign, Menu, Plus, Share2, TrendingUp, UserRound, UserRoundPlus } from "lucide-react";
+import { DollarSign, Info, Menu, Plus, Share2, TrendingUp, UserRound, UserRoundPlus } from "lucide-react";
 
 import {
   getPersonalBudget,
@@ -19,6 +19,7 @@ import { DetailHeader } from "@/components/layout/DetailHeader";
 import { MemberAddSheet } from "@/components/plan/MemberAddSheet";
 import { PlanMenuSheet } from "@/components/plan/PlanMenuSheet";
 import { PlanShareSheet } from "@/components/plan/PlanShareSheet";
+import { ExpenseCreateOnboardingOverlay } from "@/components/expense/ExpenseCreateOnboardingOverlay";
 import { useAuthStore } from "@/stores/auth.store";
 import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils/cn";
@@ -462,6 +463,7 @@ export function PlanDetailView() {
   const [memberSheetOpen, setMemberSheetOpen] = useState(false);
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const [menuSheetOpen, setMenuSheetOpen] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW_STATE);
 
@@ -499,6 +501,7 @@ export function PlanDetailView() {
       viewState.forRetryCount === retryCount);
 
   const data = !loading && !criticalError ? viewState.data : null;
+  const onboardingStorageKey = `romo:onboarding:plan-detail:v1:${user?.userId ?? "anonymous"}`;
 
   useEffect(() => {
     if (isInvalidId) {
@@ -590,6 +593,27 @@ export function PlanDetailView() {
     return () => window.removeEventListener("plan-budget-saved", handleBudgetSaved);
   }, [planId]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!data || !user?.userId || isGuestView) return;
+
+    const isOwner = data.members.some((member) => member.userId === user.userId && member.owner);
+    if (!isOwner) return;
+
+    const hasSeen = window.localStorage.getItem(onboardingStorageKey) === "1";
+    if (!hasSeen) {
+      const timerId = window.setTimeout(() => setShowOnboarding(true), 0);
+      return () => window.clearTimeout(timerId);
+    }
+  }, [data, isGuestView, onboardingStorageKey, user?.userId]);
+
+  function closeOnboarding() {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(onboardingStorageKey, "1");
+    }
+    setShowOnboarding(false);
+  }
+
   function handleOpenPlanShareSheet() {
     // 공유 시트를 연 시점의 플랜 상태와 소유자 여부만 기록합니다.
     trackEvent("open_plan_share_sheet", {
@@ -635,6 +659,14 @@ export function PlanDetailView() {
           onBack={handleBackFromPlanDetail}
           right={
             <div className="flex items-center gap-4">
+              <button
+                type="button"
+                aria-label="플랜 상세 가이드 보기"
+                onClick={() => setShowOnboarding(true)}
+                className="flex items-center"
+              >
+                <Info className="size-[20px]" strokeWidth={1.8} />
+              </button>
               {!isGuestView && (
                 <button
                   type="button"
@@ -943,6 +975,14 @@ export function PlanDetailView() {
         isOwner={isCurrentUserOwner}
         sharedBudgetEnabled={data?.plan?.sharedBudgetEnabled ?? false}
         inviteToken={inviteToken}
+      />
+      <ExpenseCreateOnboardingOverlay
+        open={showOnboarding}
+        onClose={closeOnboarding}
+        imageSrc="/plan-detail-onboarding.png"
+        imageAlt="플랜 상세 가이드"
+        cropBottomPercent={13}
+        confirmLabel="확인"
       />
     </>
   );

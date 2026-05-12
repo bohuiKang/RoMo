@@ -23,6 +23,7 @@ import { ParticipantSelector } from "@/components/expense/ParticipantSelector";
 import { PayerSelector, type ExpenseMemberOption } from "@/components/expense/PayerSelector";
 import { ReceiptScanButton } from "@/components/expense/ReceiptScanButton";
 import { PayerAmountEditor } from "@/components/expense/PayerAmountEditor";
+import { ExpenseCreateOnboardingOverlay } from "@/components/expense/ExpenseCreateOnboardingOverlay";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import {
@@ -119,6 +120,7 @@ export function ExpenseCreateView() {
   const [isPrivateView, setIsPrivateView] = useState(false);
   const [showDiscountTooltip, setShowDiscountTooltip] = useState(false);
   const [showTotalAmountTooltip, setShowTotalAmountTooltip] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
   useEffect(() => {
     if (!showDiscountTooltip) return;
@@ -195,6 +197,10 @@ export function ExpenseCreateView() {
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const [initialDate] = useState(form.expenseDate);
   const [isLeavingAfterSubmit, setIsLeavingAfterSubmit] = useState(false);
+  const onboardingStorageKey = useMemo(() => {
+    const userId = user?.userId ?? "anonymous";
+    return `romo:onboarding:expense-create:v1:${userId}`;
+  }, [user?.userId]);
 
   const isDirty = useMemo(() => {
     if (isLeavingAfterSubmit) return false;
@@ -579,6 +585,30 @@ export function ExpenseCreateView() {
       window.clearTimeout(timerId);
     };
   }, [members, membersLoading, user?.userId, form.totalAmount, payerAmounts, updateDistribution]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!user?.userId || membersLoading || members.length === 0) return;
+
+    const currentMember = members.find((member) => member.userId === user.userId);
+    const isPlanOwner = Boolean(currentMember?.owner);
+    if (!isPlanOwner) return;
+
+    const hasSeen = window.localStorage.getItem(onboardingStorageKey) === "1";
+    if (!hasSeen) {
+      const timerId = window.setTimeout(() => {
+        setShowOnboarding(true);
+      }, 0);
+      return () => window.clearTimeout(timerId);
+    }
+  }, [members, membersLoading, onboardingStorageKey, user?.userId]);
+
+  const closeOnboarding = useCallback(() => {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(onboardingStorageKey, "1");
+    }
+    setShowOnboarding(false);
+  }, [onboardingStorageKey]);
 
 
   const handleConfirmOcrDraft = (draft: ReceiptOcrDraft) => {
@@ -1289,6 +1319,16 @@ export function ExpenseCreateView() {
         title="지출 추가"
         className="h-[61px] border-b border-[#e5e7eb] bg-white"
         onBack={handleBackToPlanDetail}
+        right={(
+          <button
+            type="button"
+            onClick={() => setShowOnboarding(true)}
+            aria-label="지출 추가 가이드 보기"
+            className="inline-flex size-8 items-center justify-center rounded-full border border-[#d0d5dd] text-[#6a7282]"
+          >
+            <Info className="size-4" />
+          </button>
+        )}
       />
 
       <main className="flex-1 overflow-y-auto px-5 py-8">
@@ -1785,6 +1825,7 @@ export function ExpenseCreateView() {
         onConfirm={handleConfirmLeave}
         onCancel={() => setShowLeaveConfirm(false)}
       />
+      <ExpenseCreateOnboardingOverlay open={showOnboarding} onClose={closeOnboarding} />
     </AppShell>
   );
 }

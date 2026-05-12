@@ -239,6 +239,28 @@ services:
         condition: service_started
     restart: unless-stopped
 
+  ocr-consumer-2:
+    image: romo-ai
+    container_name: ocr-consumer-2
+    command: python -m app.worker.ocr_consumer
+    expose:
+      - "9103"
+    env_file:
+      - ./ai/.env
+    environment:
+      AI_METRICS_PORT: 9103
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
+      AWS_REGION: ${AWS_REGION}
+      SPRING_OCR_WEBHOOK_URL: ${SPRING_OCR_WEBHOOK_URL}
+    depends_on:
+      redis:
+        condition: service_healthy
+      ai:
+        condition: service_started
+    restart: unless-stopped
+
   n8n:
     image: n8nio/n8n:latest
     container_name: n8n

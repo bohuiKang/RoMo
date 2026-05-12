@@ -41,7 +41,9 @@ async def notify_spring_webhook(
 
     started_at = time.perf_counter()
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        # Nginx can redirect internal HTTP webhook calls to HTTPS (301/302).
+        # Follow redirects so OCR completion callbacks are not dropped.
+        async with httpx.AsyncClient(timeout=5.0, follow_redirects=True) as client:
             response = await client.post(
                 settings.SPRING_OCR_WEBHOOK_URL, json=payload, headers=headers
             )

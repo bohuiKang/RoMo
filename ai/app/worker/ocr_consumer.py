@@ -71,6 +71,7 @@ async def _process(
 
     await r.setex(key, OCR_JOB_TTL, json.dumps({"status": JobStatus.PROCESSING}))
     try:
+        s3_start = time.perf_counter()
         logger.info(
             "[OCR-TIMELINE] ai s3_download_start job_id=%s at=%s epoch_ms=%d",
             job_id,
@@ -78,13 +79,16 @@ async def _process(
             int(time.time() * 1000),
         )
         image_bytes = await _download_from_s3(s3_key)
+        s3_download_sec = round(time.perf_counter() - s3_start, 3)
         logger.info(
-            "[OCR-TIMELINE] ai s3_download_done job_id=%s bytes=%d at=%s epoch_ms=%d",
+            "[OCR-TIMELINE] ai s3_download_done job_id=%s bytes=%d s3_download_sec=%s at=%s epoch_ms=%d",
             job_id,
             len(image_bytes),
+            s3_download_sec,
             time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             int(time.time() * 1000),
         )
+        
         logger.info(
             "[OCR-TIMELINE] ai analysis_start job_id=%s at=%s epoch_ms=%d",
             job_id,
@@ -93,15 +97,23 @@ async def _process(
         )
         result = await _adapter.process(image_bytes)
         result_payload = result.model_dump(mode="json")
-        elapsed_sec = result.elapsed_sec or round(time.perf_counter() - started_at, 3)
+        
+        # gemini_infer_sec는 어댑터에서 측정한 순수 AI 처리 시간
+        gemini_infer_sec = result.elapsed_sec
+        total_sec = round(time.perf_counter() - started_at, 3)
+
         logger.info(
-            "[OCR-TIMELINE] ai analysis_done job_id=%s elapsed_sec=%s at=%s epoch_ms=%d",
+            "[OCR-TIMELINE] ai analysis_done job_id=%s gemini_infer_sec=%s total_sec=%s s3_download_sec=%s at=%s epoch_ms=%d",
             job_id,
-            elapsed_sec,
+            gemini_infer_sec,
+            total_sec,
+            s3_download_sec,
             time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             int(time.time() * 1000),
         )
+        
         await r.setex(key, OCR_JOB_TTL, json.dumps({"status": JobStatus.DONE, "result": result_payload}))
+        
         logger.info(
             "[OCR-TIMELINE] ai->backend webhook_send_start job_id=%s at=%s epoch_ms=%d",
             job_id,
@@ -117,7 +129,7 @@ async def _process(
             ocr_engine=result.ocr_engine,
             ocr_confidence=result.ocr_confidence,
             model_used=result.ocr_model,
-            elapsed_sec=elapsed_sec,
+            elapsed_sec=total_sec,
         )
         logger.info(
             "[OCR-TIMELINE] ai->backend webhook_send_done job_id=%s at=%s epoch_ms=%d",
@@ -125,18 +137,18 @@ async def _process(
             time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             int(time.time() * 1000),
         )
-        observe_ocr_job_success("ocr_consumer", elapsed_sec)
+        observe_ocr_job_success("ocr_consumer", total_sec)
     except Exception as e:
-        elapsed_sec = round(time.perf_counter() - started_at, 3)
+        total_sec = round(time.perf_counter() - started_at, 3)
         await r.setex(key, OCR_JOB_TTL, json.dumps({"status": JobStatus.FAILED, "error": str(e)}))
         await notify_spring_webhook(
             job_id=job_id,
             user_id=requester_id,
             success=False,
             raw_text=json.dumps({"error": str(e)}, ensure_ascii=False),
-            elapsed_sec=elapsed_sec,
+            elapsed_sec=total_sec,
         )
-        observe_ocr_job_failure("ocr_consumer", elapsed_sec)
+        observe_ocr_job_failure("ocr_consumer", total_sec)
         logger.exception("OCR failed for job_id=%s", job_id)
 
 

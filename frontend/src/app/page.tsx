@@ -1,23 +1,39 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
+import { OnboardingSlides } from "@/components/onboarding/OnboardingSlides";
 import { useAuthStore } from "@/stores/auth.store";
 import { getPostLoginPath } from "@/lib/auth/getPostLoginPath";
 
 export default function Home() {
   const router = useRouter();
   const { user, isLoading } = useAuthStore();
+  // 온보딩은 방문할 때마다 보여야 하므로 localStorage에 완료 여부를 저장하지 않는다.
+  const [showIntro, setShowIntro] = useState(false);
 
   useEffect(() => {
     if (!isLoading && user) {
       router.replace(getPostLoginPath(user.role));
     }
   }, [user, isLoading, router]);
+
+  if (isLoading) {
+    return null;
+  }
+
+  // 비로그인 사용자는 온보딩을 먼저 보고, 마지막 슬라이드 이후 기존 인트로로 진입한다.
+  if (!user && !showIntro) {
+    return (
+      <AppShell>
+        <OnboardingSlides onComplete={() => setShowIntro(true)} />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell>

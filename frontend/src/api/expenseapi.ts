@@ -166,18 +166,19 @@ export async function uploadTempReceipt(
 }
 
 /**
- * 업로드된 영수증 키를 기준으로 OCR 스캔을 요청합니다.
+ * 업로드된 영수증 키들을 기준으로 OCR 스캔을 요청합니다.
  */
 export async function requestReceiptOcrScan(
-  receiptKey: string,
+  receiptKeys: string[],
 ): Promise<OcrScanResponse> {
   // 업로드 후 OCR 큐 적재 시점에도 세션을 다시 확인해 만료 세션의 비용성 작업을 막습니다.
   await ensureAuthenticated();
 
-  return apiRequest<OcrScanResponse>(
-    `/api/v1/ocr/scan?s3Key=${encodeURIComponent(receiptKey)}`,
-    {
-      method: "POST",
-    },
-  );
+  const query = receiptKeys
+    .map((key) => `s3Keys=${encodeURIComponent(key)}`)
+    .join("&");
+
+  return apiRequest<OcrScanResponse>(`/api/v1/ocr/scan?${query}`, {
+    method: "POST",
+  });
 }

@@ -99,4 +99,7 @@ public class ExpenseResponse {
 
     @Schema(description = "메모")
     private String memo;
+
+    @Schema(description = "영수증 이미지 리스트 (모든 조각)")
+    private List<ExpenseImageResponse> images;
 }

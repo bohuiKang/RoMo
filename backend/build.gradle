@@ -33,6 +33,7 @@ dependencies {
 	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.16'
 	implementation 'me.paulschwarz:spring-dotenv:4.0.0'
 	implementation 'software.amazon.awssdk:s3:2.31.78'
+	implementation 'org.springframework.boot:spring-boot-starter-amqp'
 
 	// Database
 	runtimeOnly 'org.postgresql:postgresql'
@@ -57,7 +58,6 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
-	// Force isolated test config to avoid CI env var/profile leakage into integration tests.
 	systemProperty 'spring.profiles.active', 'test'
 	systemProperty 'spring.datasource.url', 'jdbc:h2:mem:testdb;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE'
 	systemProperty 'spring.datasource.driver-class-name', 'org.h2.Driver'

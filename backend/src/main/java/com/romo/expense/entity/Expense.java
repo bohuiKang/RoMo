@@ -143,9 +143,12 @@ public class Expense {
     private List<ExpensePayer> payers = new ArrayList<>();
 
     @Builder.Default
-    @BatchSize(size = 20)
     @OneToMany(mappedBy = "expense", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ExpenseParticipant> participants = new ArrayList<>();
+
+    @Builder.Default
+    @OneToMany(mappedBy = "expense", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ExpenseImage> images = new ArrayList<>();
 
     public void update(
             String title,

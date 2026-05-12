@@ -323,6 +323,31 @@ public class ExpenseService {
                 .isSettled(false)
                 .creatorId(userId)
                 .build();
+
+        // 모든 영수증 조각 저장 처리
+        List<String> allTempUrls = new ArrayList<>();
+        if (request.getReceiptKeys() != null && !request.getReceiptKeys().isEmpty()) {
+            List<ExpenseImage> expenseImages = new ArrayList<>();
+            for (int i = 0; i < request.getReceiptKeys().size(); i++) {
+                String key = request.getReceiptKeys().get(i);
+                allTempUrls.add(receiptStorageService.toObjectUrl(key));
+                
+                expenseImages.add(ExpenseImage.builder()
+                        .expense(expense)
+                        .s3Key(key)
+                        .imageUrl(null) // URL은 조회 시점에 동적 생성
+                        .displayOrder(i)
+                        .build());
+            }
+            expense.setImages(expenseImages);
+            
+            // 대표 이미지 키 설정
+            if (expense.getReceiptUrl() == null || expense.getReceiptUrl().isBlank()) {
+                expense.setReceiptUrl(request.getReceiptKeys().get(0));
+            }
+        } else if (expense.getReceiptUrl() != null && !expense.getReceiptUrl().isBlank()) {
+            allTempUrls.add(receiptStorageService.toObjectUrl(expense.getReceiptUrl()));
+        }
         
         // KRW 환산 금액 자동 계산
         expense.setAmountInKrw(expense.calculateKrwAmount());
@@ -337,12 +362,17 @@ public class ExpenseService {
         );
 
         Expense savedExpense = expenseRepository.save(expense);
-        scheduleReceiptFinalizeAfterCommit(
-                savedExpense.getId(),
-                savedExpense.getReceiptUrl(),
-                userId,
-                savedExpense.getPlan().getId()
-        );
+        
+        // 모든 영수증 조각에 대해 최종 경로 이동 및 URL 확정 처리 (비동기)
+        if (!allTempUrls.isEmpty()) {
+            expenseReceiptFinalizeService.submitFinalizeReceipts(
+                    savedExpense.getId(),
+                    allTempUrls,
+                    userId,
+                    savedExpense.getPlan().getId()
+            );
+        }
+        
         scheduleExpenseNotificationsAfterCommit(savedExpense, userId, creator.getUsername());
         log.info("[지출 생성] 수동 지출 생성 완료: ID={}, 생성자={}", savedExpense.getId(), creator.getUsername());
 
@@ -921,6 +951,12 @@ public class ExpenseService {
                                                 .amount(ip.getAmount())
                                                 .build())
                                         .collect(Collectors.toList()))
+                                .build())
+                        .collect(Collectors.toList()))
+                .images(expense.getImages().stream()
+                        .map(img -> ExpenseImageResponse.builder()
+                                .imageUrl(receiptStorageService.getPresignedReceiptUrl(img.getS3Key()))
+                                .displayOrder(img.getDisplayOrder())
                                 .build())
                         .collect(Collectors.toList()))
                 .createdAt(expense.getCreatedAt())

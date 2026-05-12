@@ -257,7 +257,7 @@ public class ReceiptStorageService {
         return path;
     }
 
-    private String toObjectUrl(String key) {
+    public String toObjectUrl(String key) {
         return "https://" + bucket + ".s3." + region + ".amazonaws.com/" + encodeKey(key);
     }
 

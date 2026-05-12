@@ -31,6 +31,7 @@ public enum ErrorCode {
     // OCR
     OCR_ACCESS_DENIED(403, "OCR 결과에 접근할 권한이 없습니다."),
     OCR_S3_KEY_FORBIDDEN(403, "해당 S3 키에 대한 OCR 요청 권한이 없습니다."),
+    QUEUE_UNAVAILABLE(503, "OCR 분석 서버가 현재 연결되지 않았습니다."),
 
     // Expense
     EXPENSE_VERSION_CONFLICT(409, "이미 다른 사용자가 수정한 지출입니다. 최신 데이터를 확인한 뒤 다시 시도해주세요."),

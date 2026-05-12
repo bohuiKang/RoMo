@@ -67,6 +67,9 @@ public class ExpenseCreateRequest {
     @Schema(description = "영수증 이미지 URL")
     private String receiptUrl;
 
+    @Schema(description = "영수증 이미지 S3 키 리스트 (멀티 조각 지원)")
+    private List<String> receiptKeys;
+
     @Schema(description = "장소 이름/주소", example = "도쿄 타워 이치란 라멘")
     private String locationName;
 

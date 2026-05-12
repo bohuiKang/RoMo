@@ -62,8 +62,9 @@ def _calc_confidence(parsed: dict) -> float:
 
 _CATEGORIES_STR = ", ".join(f'"{c}"' for c in _RECEIPT_CATEGORIES)
 _PROMPT = f"""영수증 이미지에서 아래 필드를 추출하세요. 영수증은 어떤 나라, 어떤 언어로 작성되어 있어도 됩니다.
-여러 장의 서로 다른 영수증 이미지가 입력될 수 있습니다. 이 경우 모든 영수증의 내용을 분석하여 품목(items)을 종합하고, 결제 금액을 합산하여 하나의 데이터로 추출하세요.
 
+입력되는 이미지는 **본래 하나의 매우 긴 영수증을 여러 장으로 나누어 찍은 사진들**일 수 있습니다. 
+따라서 여러 장의 사진이 입력되었을 경우 모든 영수증의 내용을 분석하여 품목(items)을 종합하고, 결제 금액을 합산하여 하나의 데이터로 추출하세요.
 먼저 영수증이 발행된 나라를 파악한 뒤, 그 나라의 날짜 표기 관습, 세금/할인 처리 방식, 사업자 식별번호 형식을 고려하여 아래 필드를 채우세요.
 
 - country: 영수증 발행 국가 (ISO 3166-1 alpha-2 코드, 예: KR, US, JP, FR. 불명확하면 null)
@@ -100,12 +101,15 @@ class GeminiVisionOCRAdapter(OCRAdapter):
             generation_config=self._GENERATION_CONFIG,
         )
 
-    async def process(self, image: bytes) -> OCRResult:
-        img = PIL.Image.open(io.BytesIO(image))
+    async def process(self, images: list[bytes]) -> OCRResult:
+        payload = [_PROMPT]
+        for image_bytes in images:
+            img = PIL.Image.open(io.BytesIO(image_bytes))
+            payload.append(img)
 
         t0 = time.time()
         response = await asyncio.to_thread(
-            self._pro_model.generate_content, [_PROMPT, img]
+            self._pro_model.generate_content, payload
         )
         elapsed_sec = round(time.time() - t0, 2)
 

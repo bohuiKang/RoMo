@@ -105,14 +105,6 @@ class ExpenseReceiptFinalizeServiceTest {
                 postCommitTaskExecutor
         );
 
-        when(receiptStorageService.finalizeReceiptUrl("final/receipt.jpg", 1L, 2L, 10L))
-                .thenReturn("final/receipt.jpg");
-        doAnswer(invocation -> {
-            Runnable task = invocation.getArgument(0);
-            task.run();
-            return null;
-        }).when(postCommitTaskExecutor).execute(any(Runnable.class));
-
         service.submitFinalizeReceipt(10L, "final/receipt.jpg", 1L, 2L);
 
         verify(transactionTemplate, never()).executeWithoutResult(any());

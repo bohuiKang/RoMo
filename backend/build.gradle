@@ -63,4 +63,6 @@ tasks.named('test') {
 	systemProperty 'spring.datasource.driver-class-name', 'org.h2.Driver'
 	systemProperty 'spring.datasource.username', 'sa'
 	systemProperty 'spring.datasource.password', ''
+	systemProperty 'spring.rabbitmq.listener.simple.auto-startup', 'false'
+	systemProperty 'spring.rabbitmq.listener.direct.auto-startup', 'false'
 }

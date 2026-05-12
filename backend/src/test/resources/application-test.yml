@@ -19,6 +19,12 @@ spring:
     redis:
       host: localhost
       port: 6379
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false
+      direct:
+        auto-startup: false
   flyway:
     enabled: false
 
@@ -40,6 +46,8 @@ jwt:
 romo:
   cors:
     allowed-origins: https://zeromemo.site
+  exchange-rate:
+    api-key: test-exchange-rate-key
 
 MAIL_HOST: localhost
 MAIL_PORT: 587

@@ -22,6 +22,7 @@ public class ExpenseReceiptFinalizeService {
 
     public void submitFinalizeReceipts(Long expenseId, List<String> receiptUrls, Long userId, Long planId) {
         if (receiptUrls == null || receiptUrls.isEmpty()) return;
+        if (receiptUrls.stream().noneMatch(this::requiresFinalization)) return;
         
         postCommitTaskExecutor.execute(() -> {
             try {
@@ -37,7 +38,12 @@ public class ExpenseReceiptFinalizeService {
      */
     public void submitFinalizeReceipt(Long expenseId, String receiptUrl, Long userId, Long planId) {
         if (receiptUrl == null) return;
+        if (!requiresFinalization(receiptUrl)) return;
         submitFinalizeReceipts(expenseId, List.of(receiptUrl), userId, planId);
+    }
+
+    private boolean requiresFinalization(String receiptUrl) {
+        return receiptUrl != null && (receiptUrl.startsWith("temp/") || receiptUrl.contains("/temp/"));
     }
 
     private void finalizeReceipts(Long expenseId, List<String> receiptUrls, Long userId, Long planId) {

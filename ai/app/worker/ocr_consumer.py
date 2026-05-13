@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import os
 import time
 import boto3
 from redis.asyncio import Redis
@@ -152,12 +153,31 @@ async def _process(
         logger.exception("OCR failed for job_id=%s", job_id)
 
 
+async def _process_guarded(
+    semaphore: asyncio.Semaphore,
+    r: Redis,
+    job_id: str,
+    s3_key: str,
+    requester_id: int | None,
+    enqueued_at: float | None,
+) -> None:
+    async with semaphore:
+        await _process(r, job_id, s3_key, requester_id, enqueued_at)
+
+
 async def run() -> None:
     start_metrics_server(settings.AI_METRICS_PORT, "ocr_consumer")
     if not settings.AWS_S3_BUCKET:
         logger.warning("AWS_S3_BUCKET is not set — S3 downloads will fail")
+
+    max_concurrent = int(os.environ.get("OCR_CONCURRENT", "15"))
+    semaphore = asyncio.Semaphore(max_concurrent)
+    pending: set[asyncio.Task] = set()
+
     r = Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, decode_responses=True)
-    logger.info("OCR consumer started — queue: %s", OCR_QUEUE_KEY)
+    logger.info(
+        "OCR consumer started — queue: %s, max_concurrent: %d", OCR_QUEUE_KEY, max_concurrent
+    )
     try:
         while True:
             result = await r.blpop([OCR_QUEUE_KEY], timeout=BLPOP_TIMEOUT)
@@ -168,10 +188,19 @@ async def run() -> None:
                 msg = json.loads(raw)
                 msg.pop("@class", None)  # Spring GenericJackson2JsonRedisSerializer type field
                 enqueued_at = _parse_enqueued_at(msg.get("enqueuedAt", msg.get("enqueued_at")))
-                await _process(r, msg["jobId"], msg["s3Key"], msg.get("requesterId"), enqueued_at)
+                task = asyncio.create_task(
+                    _process_guarded(
+                        semaphore, r, msg["jobId"], msg["s3Key"], msg.get("requesterId"), enqueued_at
+                    )
+                )
+                pending.add(task)
+                task.add_done_callback(pending.discard)
             except Exception:
                 logger.exception("Failed to handle message: %.200s", raw)
     finally:
+        if pending:
+            logger.info("Waiting for %d in-flight tasks to complete...", len(pending))
+            await asyncio.gather(*pending, return_exceptions=True)
         await r.aclose()
 
 

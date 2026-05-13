@@ -227,6 +227,7 @@ services:
       - ./ai/.env
     environment:
       AI_METRICS_PORT: 9102
+      OCR_CONCURRENT: 15
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       AWS_S3_BUCKET: ${AWS_S3_BUCKET}
@@ -249,6 +250,7 @@ services:
       - ./ai/.env
     environment:
       AI_METRICS_PORT: 9103
+      OCR_CONCURRENT: 15
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       AWS_S3_BUCKET: ${AWS_S3_BUCKET}

@@ -24,7 +24,7 @@ export function DetailHeader({ title, right, onBack, className }: DetailHeaderPr
   };
 
   return (
-    <header className={cn("grid h-[65px] shrink-0 grid-cols-[56px_1fr_56px] items-center px-5", className)}>
+    <header className={cn("grid h-[65px] shrink-0 grid-cols-[56px_minmax(0,1fr)_auto] items-center px-5", className)}>
       <button
         type="button"
         onClick={handleBack}
@@ -34,7 +34,7 @@ export function DetailHeader({ title, right, onBack, className }: DetailHeaderPr
         <ArrowLeft className="size-5" strokeWidth={2} />
       </button>
       
-      <h1 className="text-center text-[18px] font-semibold leading-7 text-[#101828]">
+      <h1 className="min-w-0 truncate text-center text-[18px] font-semibold leading-7 text-[#101828]">
         {title}
       </h1>
       

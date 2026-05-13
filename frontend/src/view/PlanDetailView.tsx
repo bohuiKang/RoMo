@@ -801,7 +801,9 @@ export function PlanDetailView() {
         <main
           className={cn(
             "flex flex-1 flex-col gap-6 overflow-y-auto px-5 pt-2",
-            showOnboarding ? "pb-36" : "pb-6",
+            showOnboarding
+              ? "touch-pan-y pb-36 [-webkit-overflow-scrolling:touch]"
+              : "pb-6",
           )}
         >
           {criticalError && (
@@ -946,7 +948,7 @@ export function PlanDetailView() {
               </div>
 
               {!isGuestView && data?.plan?.status !== "CLOSED" && (
-              <div ref={addRecordButtonRef} className={showOnboarding ? "mb-24" : undefined}>
+              <div ref={addRecordButtonRef} className={showOnboarding ? "mb-40 mt-20" : undefined}>
               <Button
                 fullWidth
                 className="h-14 rounded-[16px] bg-[#55d2c3] text-[16px] font-medium text-white shadow-[0px_1px_3px_0px_rgba(0,0,0,0.1),0px_1px_2px_0px_rgba(0,0,0,0.1)] hover:brightness-95"

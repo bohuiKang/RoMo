@@ -71,11 +71,13 @@ _PROMPT = f"""영수증 이미지에서 아래 필드를 추출하세요.
 class GeminiVisionOCRAdapter(OCRAdapter):
     _MODEL_PRO = "gemini-3.1-flash-lite"
 
+    _TIMEOUT_SEC = 60
+
     def __init__(self):
         # v1alpha 버전을 지정하여 신규 클라이언트 초기화
         self.client = genai.Client(
             api_key=settings.GEMINI_API_KEY,
-            http_options={'api_version': 'v1alpha'}
+            http_options={'api_version': 'v1alpha', 'timeout': self._TIMEOUT_SEC}
         )
         self._config = types.GenerateContentConfig(
             response_mime_type="application/json",

@@ -84,7 +84,7 @@ class GeminiVisionOCRAdapter(OCRAdapter):
             response_schema=_RESPONSE_SCHEMA,
         )
 
-    _SUPPORTED_MIME_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif"}
+    _SUPPORTED_MIME_TYPES = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif"})
 
     async def process(self, image: bytes) -> OCRResult:
         img = PIL.Image.open(io.BytesIO(image))

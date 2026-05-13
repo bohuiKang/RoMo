@@ -69,12 +69,12 @@ _PROMPT = f"""영수증 이미지에서 아래 필드를 추출하세요.
 
 
 class GeminiVisionOCRAdapter(OCRAdapter):
-    # Flash / Pro 공통 generation_config
     _GENERATION_CONFIG = GenerationConfig(
         response_mime_type="application/json",
         response_schema=_RESPONSE_SCHEMA,
     )
-    _MODEL_PRO = "gemini-3.1-pro-preview"
+    # 모델 수정
+    _MODEL_PRO = "gemini-2.5-pro"
 
     def __init__(self):
         genai.configure(api_key=settings.GEMINI_API_KEY)

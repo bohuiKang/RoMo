@@ -42,19 +42,21 @@ function getTooltipStyle(step: MeasuredStep): React.CSSProperties {
   const gap = 18;
   const tooltipHeight = 72;
   const bottomReserved = 120;
+  const padding = step.padding ?? 8;
   const centerX = step.rect.left + step.rect.width / 2;
   const centerY = step.rect.top + step.rect.height / 2;
   const offsetX = step.tooltipOffsetX ?? 0;
   const offsetY = step.tooltipOffsetY ?? 0;
 
   if (placement === "top") {
-    const top = step.rect.top - tooltipHeight - gap + offsetY;
+    const tooltipBottom = step.rect.top - padding - gap + offsetY;
 
     return {
       width,
       left: clamp(centerX - width / 2 + offsetX, 20, window.innerWidth - width - 20),
-      top: Math.max(20, top),
+      top: Math.max(20 + tooltipHeight, tooltipBottom),
       textAlign: "center",
+      transform: "translateY(-100%)",
     };
   }
 

@@ -726,7 +726,6 @@ export function PlanDetailView() {
     title: "저녁 식사",
     categoryLabel: "기타",
     amount: "40,000원",
-    currency: "KRW",
     payer: {
       id: "example-payer",
       name: "R",

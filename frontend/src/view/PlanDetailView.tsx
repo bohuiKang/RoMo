@@ -563,6 +563,7 @@ export function PlanDetailView() {
         padding: 6,
         radius: 18,
         tooltipOffsetY: 0,
+        keepPlacement: true,
         description: (
           <>
             탭을 눌러
@@ -578,6 +579,7 @@ export function PlanDetailView() {
         padding: 6,
         radius: 18,
         tooltipOffsetY: 0,
+        keepPlacement: true,
         description: (
           <>
             항목을 눌러

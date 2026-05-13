@@ -4,8 +4,8 @@ import asyncio
 import time
 
 import PIL.Image
-import google.generativeai as genai
-from google.generativeai.types import GenerationConfig
+from google import genai
+from google.genai import types
 
 from app.engines.base import OCRAdapter
 from app.schemas.ocr import OCRResult, OCRItem
@@ -69,26 +69,47 @@ _PROMPT = f"""영수증 이미지에서 아래 필드를 추출하세요.
 
 
 class GeminiVisionOCRAdapter(OCRAdapter):
-    # Flash / Pro 공통 generation_config
-    _GENERATION_CONFIG = GenerationConfig(
-        response_mime_type="application/json",
-        response_schema=_RESPONSE_SCHEMA,
-    )
-    _MODEL_PRO = "gemini-3.1-pro-preview"
+    _MODEL_PRO = "gemini-3.1-flash-lite"
 
     def __init__(self):
-        genai.configure(api_key=settings.GEMINI_API_KEY)
-        self._pro_model = genai.GenerativeModel(
-            self._MODEL_PRO,
-            generation_config=self._GENERATION_CONFIG,
+        # v1alpha 버전을 지정하여 신규 클라이언트 초기화
+        self.client = genai.Client(
+            api_key=settings.GEMINI_API_KEY,
+            http_options={'api_version': 'v1alpha'}
+        )
+        self._config = types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=_RESPONSE_SCHEMA,
         )
 
     async def process(self, image: bytes) -> OCRResult:
+        # MIME 타입 확인
         img = PIL.Image.open(io.BytesIO(image))
+        mime_type = f"image/{img.format.lower()}" if img.format else "image/jpeg"
 
         t0 = time.time()
+        
+        # media_resolution 옵션을 포함한 Content 구성
+        contents = [
+            types.Content(
+                parts=[
+                    types.Part.from_text(text=_PROMPT),
+                    types.Part(
+                        inline_data=types.Blob(
+                            mime_type=mime_type,
+                            data=image,
+                        ),
+                        media_resolution={"level": "media_resolution_high"}
+                    )
+                ]
+            )
+        ]
+
         response = await asyncio.to_thread(
-            self._pro_model.generate_content, [_PROMPT, img]
+            self.client.models.generate_content,
+            model=self._MODEL_PRO,
+            contents=contents,
+            config=self._config
         )
         elapsed_sec = round(time.time() - t0, 2)
 

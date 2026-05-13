@@ -176,6 +176,7 @@ export function ExpenseCreateView() {
   const [receiptUploadError, setReceiptUploadError] = useState<string | null>(null);
   const ocrSubscriptionRef = useRef<{ close: () => void } | null>(null);
   const [currentOcrJobId, setCurrentOcrJobId] = useState<string | null>(null);
+  const [usePollingFallback, setUsePollingFallback] = useState(false);
   const [ocrDraft, setOcrDraft] = useState<ReceiptOcrDraft | null>(null);
   const [isOcrReviewOpen, setIsOcrReviewOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -868,13 +869,18 @@ export function ExpenseCreateView() {
     return () => window.clearTimeout(timerId);
   }, [receiptAnalyzeStep]);
   
-  const [usePollingFallback, setUsePollingFallback] = useState(false);
+
 
   useEffect(() => {
     if (receiptAnalyzeStep !== "waiting-result") {
+      const resetTimer = window.setTimeout(() => {
       setUsePollingFallback(false);
-      return;
-    }
+    }, 0);
+
+    return () => {
+      window.clearTimeout(resetTimer);
+    };
+  }
     if (!currentOcrJobId) return;
 
     // SSE가 정상적으로 작동할 것이라 가정하고, 10초 동안 소식이 없거나 SSE 에러 발생 시에만 폴링을 시작합니다.

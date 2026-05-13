@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 async def process_ocr(
     ctx: dict,
     job_id: str,
-    image: bytes,
+    images: list[bytes],
     user_id: Optional[int] = None,
     enqueued_at: float | None = None,
 ) -> None:
@@ -26,7 +26,7 @@ async def process_ocr(
 
     await r.setex(key, OCR_JOB_TTL, json.dumps({"status": JobStatus.PROCESSING}))
     try:
-        result = await _adapter.process(image)
+        result = await _adapter.process(images)
         result_payload = result.model_dump(mode="json")
         elapsed_sec = result.elapsed_sec or round(time.perf_counter() - started_at, 3)
         await r.setex(key, OCR_JOB_TTL, json.dumps({

@@ -594,43 +594,6 @@ export function ExpenseCreateView() {
     };
   }, [safePlanId]);
 
-<<<<<<< HEAD
-=======
-  // 플랜 정보 로드 시 폼 초기값 설정 (통화, 환율)
-  useEffect(() => {
-    if (plan) {
-      setForm((prev) => ({
-        ...prev,
-        currency: (plan.currency as any) || "KRW",
-        exchangeRate: plan.exchangeRate || 1.0,
-      }));
-    }
-  }, [plan]);
-
-
-  // ─── 환율 자동 조회 로직 (통화 또는 날짜 변경 시) ────────────────────────
-  useEffect(() => {
-    if (!safePlanId || !form.currency || form.currency === "KRW") {
-      if (form.currency === "KRW" && form.exchangeRate !== 1) {
-        setForm((prev) => ({ ...prev, exchangeRate: 1 }));
-      }
-      return;
-    }
-
-    const fetchRate = async () => {
-      try {
-        const dateParam = form.expenseDate ? form.expenseDate.split("T")[0] : undefined;
-        const rate = await budgetApi.getExchangeRate(safePlanId, form.currency, dateParam);
-        setForm((prev) => ({ ...prev, exchangeRate: rate }));
-      } catch (error) {
-        console.error("Failed to fetch exchange rate", error);
-      }
-    };
-
-    fetchRate();
-  }, [form.currency, form.expenseDate, safePlanId]);
-
->>>>>>> 0d8c4c8 (feat: 플랜 내역, 지출 추가 페이지 온보딩 구현 localstorage 저장)
   useEffect(() => {
     if (hasInitializedCurrentMemberRef.current) {
       return;

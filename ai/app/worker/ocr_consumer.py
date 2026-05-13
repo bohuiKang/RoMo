@@ -170,7 +170,7 @@ async def run() -> None:
     if not settings.AWS_S3_BUCKET:
         logger.warning("AWS_S3_BUCKET is not set — S3 downloads will fail")
 
-    max_concurrent = int(os.environ.get("OCR_CONCURRENT", "15"))
+    max_concurrent = max(1, int(os.environ.get("OCR_CONCURRENT", "15")))
     semaphore = asyncio.Semaphore(max_concurrent)
     pending: set[asyncio.Task] = set()
 

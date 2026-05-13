@@ -36,6 +36,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ExpenseOcrController {
 
+    private static final int MAX_RECEIPT_OCR_IMAGES = 5;
+
     private final ExpenseOcrRepository expenseOcrRepository;
     private final OcrMessageProducer ocrMessageProducer;
     private final OcrResultQueryService ocrResultQueryService;
@@ -69,6 +71,10 @@ public class ExpenseOcrController {
         Long userId = getRequiredUserId(authentication);
         // OCR 요청도 비용성 작업이므로 refresh 세션이 유효한 로그인 상태에서만 큐에 넣음.
         authSessionValidator.requireActiveRefreshSession(httpRequest, httpResponse);
+
+        if (s3Keys == null || s3Keys.isEmpty() || s3Keys.size() > MAX_RECEIPT_OCR_IMAGES) {
+            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
+        }
 
         String key = com.romo.common.ratelimit.RateLimitKeyUtil.generateKey("ocr-scan", httpRequest, userId.toString(), trustForwardedHeader, trustedProxies);
         rateLimitService.checkRateLimit(key, ocrScanLimit, ocrScanWindow);

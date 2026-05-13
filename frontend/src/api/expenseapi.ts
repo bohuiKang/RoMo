@@ -8,6 +8,8 @@ import type {
   SettlementHistoryResponse,
 } from "@/types/expense";
 
+const MAX_RECEIPT_OCR_IMAGES = 5;
+
 export interface ExpenseSettlementDateSummary {
   expenseDate: string;
   settledExpenseCount: number;
@@ -171,6 +173,10 @@ export async function uploadTempReceipt(
 export async function requestReceiptOcrScan(
   receiptKeys: string[],
 ): Promise<OcrScanResponse> {
+  if (receiptKeys.length === 0 || receiptKeys.length > MAX_RECEIPT_OCR_IMAGES) {
+    throw new Error(`영수증 OCR은 1장 이상 ${MAX_RECEIPT_OCR_IMAGES}장 이하만 처리할 수 있어요.`);
+  }
+
   // 업로드 후 OCR 큐 적재 시점에도 세션을 다시 확인해 만료 세션의 비용성 작업을 막습니다.
   await ensureAuthenticated();
 

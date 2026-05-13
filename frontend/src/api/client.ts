@@ -91,7 +91,7 @@ function notifyAuthExpired() {
   }
 }
 
-async function refreshSession({ notifyOnFailure = true }: { notifyOnFailure?: boolean } = {}) {
+export async function refreshSession({ notifyOnFailure = true }: { notifyOnFailure?: boolean } = {}) {
   if (!refreshPromise) {
     // refresh token rotation 중 동시 refresh가 발생하면 서로의 토큰을 무효화할 수 있어 한 요청으로 합칩니다.
     refreshPromise = (async () => {
@@ -118,7 +118,7 @@ async function refreshSession({ notifyOnFailure = true }: { notifyOnFailure?: bo
 export async function ensureAuthenticated(): Promise<void> {
   try {
     // 파일 업로드 전에 세션 만료를 먼저 확인해 불필요한 multipart 전송을 줄입니다.
-    await refreshSession();
+    await apiRequest<unknown>("/api/users/me");
   } catch {
     throw new ApiError("인증이 만료되었습니다. 다시 로그인해주세요.", 401);
   }

@@ -37,6 +37,7 @@ export function NoticesTab({ setError, setNotice }: NoticesTabProps) {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 관리자 탭 진입 시 공지 목록을 즉시 조회한다.
     fetchNotices();
   }, []);
 

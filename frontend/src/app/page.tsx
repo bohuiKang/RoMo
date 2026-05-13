@@ -2,12 +2,20 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import Image from "next/image";
-import { ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
+import { OnboardingSlides } from "@/components/onboarding/OnboardingSlides";
 import { useAuthStore } from "@/stores/auth.store";
 import { getPostLoginPath } from "@/lib/auth/getPostLoginPath";
+
+function HomeLoading() {
+  return (
+    <AppShell className="bg-[#f9fafb]">
+      <div className="flex flex-1 items-center justify-center">
+        <div className="size-8 animate-spin rounded-full border-4 border-[#55d2c3]/20 border-t-[#55d2c3]" />
+      </div>
+    </AppShell>
+  );
+}
 
 export default function Home() {
   const router = useRouter();
@@ -19,65 +27,18 @@ export default function Home() {
     }
   }, [user, isLoading, router]);
 
-  return (
-    <AppShell>
-      <main className="flex flex-1 flex-col items-center justify-between px-5 py-12 relative overflow-hidden bg-background">
-        {/* Top Logo Section */}
-        <section className="flex flex-col items-center gap-4 mt-8 z-10">
-          <Image
-            src="/ROMO_symbol.svg"
-            alt="RoMo Symbol"
-            width={57}
-            height={66}
-            className="drop-shadow-sm"
-          />
-          <Image
-            src="/RoMo.svg"
-            alt="RoMo Text"
-            width={110}
-            height={37}
-          />
-        </section>
+  if (isLoading) {
+    return <HomeLoading />;
+  }
 
-        {/* Center Receipt Illustration */}
-        <section className="flex flex-1 flex-col items-center justify-center py-10 w-full relative z-0">
-          <Image
-            src="/intro_receipt.svg"
-            alt="인트로 영수증"
-            width={292}
-            height={457}
-            priority
-            className="w-auto h-auto max-h-[50vh] object-contain drop-shadow-sm"
-          />
-        </section>
+  // 비로그인 사용자는 온보딩 3장과 인트로를 하나의 슬라이드 흐름으로 본다.
+  if (!user) {
+    return (
+      <AppShell>
+        <OnboardingSlides />
+      </AppShell>
+    );
+  }
 
-        {/* Bottom Buttons Section */}
-        <section className="flex flex-col gap-3 w-full z-10 relative">
-          <div
-            className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[200vw] h-[200px] pointer-events-none"
-            style={{
-              background:
-                "linear-gradient(to top, var(--background) 30%, transparent)",
-              zIndex: -1,
-            }}
-          ></div>
-
-          <Link
-            href="/signup"
-            className="inline-flex h-14 w-full items-center justify-center gap-1.5 rounded-[var(--radius-pill)] bg-primary px-6 text-[16px] font-semibold leading-6 text-white shadow-[var(--shadow-button)] transition hover:brightness-95"
-          >
-            시작하기
-            <ChevronRight className="w-[18px] h-[18px]" strokeWidth={2.5} />
-          </Link>
-
-          <Link
-            href="/login"
-            className="inline-flex h-14 w-full items-center justify-center rounded-[var(--radius-pill)] bg-transparent px-6 text-[16px] font-medium leading-6 text-muted transition hover:bg-surface-subtle"
-          >
-            이미 계정이 있어요
-          </Link>
-        </section>
-      </main>
-    </AppShell>
-  );
+  return <HomeLoading />;
 }

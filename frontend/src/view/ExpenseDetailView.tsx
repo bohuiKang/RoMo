@@ -40,7 +40,9 @@ const CURRENCY_OPTIONS = [
   { label: "동 (VND)", value: "VND" },
   { label: "바트 (THB)", value: "THB" },
   { label: "페소 (PHP)", value: "PHP" },
-];
+] as const;
+
+type CurrencyCode = (typeof CURRENCY_OPTIONS)[number]["value"];
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
   KRW: "₩",
@@ -1267,7 +1269,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                   <select
                     value={form.currency}
                     onChange={(e) => {
-                      const newCurrency = e.target.value as any;
+                      const newCurrency = e.target.value as CurrencyCode;
                       updateForm((prev) => ({ ...prev, currency: newCurrency }));
                     }}
                     className="h-12 rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none"

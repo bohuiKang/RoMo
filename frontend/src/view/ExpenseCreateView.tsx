@@ -23,6 +23,7 @@ import { ParticipantSelector } from "@/components/expense/ParticipantSelector";
 import { PayerSelector, type ExpenseMemberOption } from "@/components/expense/PayerSelector";
 import { ReceiptScanButton } from "@/components/expense/ReceiptScanButton";
 import { PayerAmountEditor } from "@/components/expense/PayerAmountEditor";
+import { ExpenseCreateOnboardingOverlay, type CoachmarkStep } from "@/components/expense/ExpenseCreateOnboardingOverlay";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import ReceiptPhotoPreviewDialog, {
@@ -76,7 +77,9 @@ const CURRENCY_OPTIONS = [
   { label: "동 (VND)", value: "VND" },
   { label: "바트 (THB)", value: "THB" },
   { label: "페소 (PHP)", value: "PHP" },
-];
+] as const;
+
+type CurrencyCode = (typeof CURRENCY_OPTIONS)[number]["value"];
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
   KRW: "₩",
@@ -142,6 +145,7 @@ export function ExpenseCreateView() {
   const [isPrivateView, setIsPrivateView] = useState(false);
   const [showDiscountTooltip, setShowDiscountTooltip] = useState(false);
   const [showTotalAmountTooltip, setShowTotalAmountTooltip] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
   useEffect(() => {
     if (!showDiscountTooltip) return;
@@ -218,6 +222,52 @@ export function ExpenseCreateView() {
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const [initialDate] = useState(form.expenseDate);
   const [isLeavingAfterSubmit, setIsLeavingAfterSubmit] = useState(false);
+  const onboardingStorageKey = useMemo(() => {
+    const userId = user?.userId ?? "anonymous";
+    return `romo:onboarding:expense-create:v1:${userId}`;
+  }, [user?.userId]);
+  const receiptScanSectionRef = useRef<HTMLDivElement | null>(null);
+  const payerParticipantGuideRef = useRef<HTMLDivElement | null>(null);
+  const onboardingSteps = useMemo<CoachmarkStep[]>(
+    () => [
+      {
+        id: "receipt-scan",
+        targetRef: receiptScanSectionRef,
+        placement: "bottom",
+        padding: 6,
+        radius: 20,
+        description: (
+          <>
+            영수증 사진을 촬영하면
+            <br />
+            항목이 <span className="text-[#8ee6d8]">자동으로 채워져요.</span>
+          </>
+        ),
+      },
+      {
+        id: "payer-participant",
+        targetRef: payerParticipantGuideRef,
+        placement: "bottom",
+        padding: 6,
+        radius: 20,
+        tooltipOffsetY: 8,
+        keepPlacement: true,
+        description: (
+          <>
+            <span className="text-[#8ee6d8]">결제한 사람:</span>
+            <br />
+            실제로 돈을 지불한 사람을 입력해요
+            <br />
+            <br />
+            <span className="text-[#8ee6d8]">함께한 사람:</span>
+            <br />
+            나중에 정산에 참여하는 사람이에요
+          </>
+        ),
+      },
+    ],
+    [],
+  );
 
   const isDirty = useMemo(() => {
     if (isLeavingAfterSubmit) return false;
@@ -301,6 +351,7 @@ export function ExpenseCreateView() {
   // ─── 환율 자동 조회 로직 ───────────────────────────────────────────────────
   useEffect(() => {
     if (form.currency === "KRW" || !safePlanId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 통화가 원화로 바뀌면 환율 상태도 즉시 1로 동기화해야 한다.
       setForm((prev) => ({ ...prev, exchangeRate: 1 }));
       return;
     }
@@ -618,18 +669,21 @@ export function ExpenseCreateView() {
   // 플랜 정보 로드 시 폼 초기값 설정 (통화, 환율)
   useEffect(() => {
     if (plan) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 플랜 통화/환율이 로드된 직후 폼 초기값에 반영한다.
       setForm((prev) => ({
         ...prev,
-        currency: (plan.currency as any) || "KRW",
+        currency: (plan.currency as CurrencyCode) || "KRW",
         exchangeRate: plan.exchangeRate || 1.0,
       }));
     }
   }, [plan]);
 
+
   // ─── 환율 자동 조회 로직 (통화 또는 날짜 변경 시) ────────────────────────
   useEffect(() => {
     if (!safePlanId || !form.currency || form.currency === "KRW") {
       if (form.currency === "KRW" && form.exchangeRate !== 1) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- 통화가 원화로 바뀌면 환율 상태도 즉시 1로 동기화해야 한다.
         setForm((prev) => ({ ...prev, exchangeRate: 1 }));
       }
       return;
@@ -681,6 +735,26 @@ export function ExpenseCreateView() {
       window.clearTimeout(timerId);
     };
   }, [members, membersLoading, user?.userId, form.totalAmount, payerAmounts, updateDistribution]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!user?.userId || membersLoading || members.length === 0) return;
+
+    const hasSeen = window.localStorage.getItem(onboardingStorageKey) === "1";
+    if (!hasSeen) {
+      const timerId = window.setTimeout(() => {
+        setShowOnboarding(true);
+      }, 0);
+      return () => window.clearTimeout(timerId);
+    }
+  }, [members, membersLoading, onboardingStorageKey, user?.userId]);
+
+  const closeOnboarding = useCallback(() => {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(onboardingStorageKey, "1");
+    }
+    setShowOnboarding(false);
+  }, [onboardingStorageKey]);
 
 
   const handleConfirmOcrDraft = (draft: ReceiptOcrDraft) => {
@@ -1414,16 +1488,28 @@ export function ExpenseCreateView() {
         title="지출 추가"
         className="h-[61px] border-b border-[#e5e7eb] bg-white"
         onBack={handleBackToPlanDetail}
+        right={(
+          <button
+            type="button"
+            onClick={() => setShowOnboarding(true)}
+            aria-label="지출 추가 가이드 보기"
+            className="inline-flex size-8 items-center justify-center rounded-full border border-[#d0d5dd] text-[#6a7282]"
+          >
+            <Info className="size-4" />
+          </button>
+        )}
       />
 
       <main className="flex-1 overflow-y-auto px-5 py-8">
         <div className="mx-auto flex w-full max-w-[var(--app-max-width)] flex-col gap-8 pb-28">
-          <ReceiptScanButton
-            fileName={receiptFileName}
-            onFileSelected={handleReceiptFileSelected}
-            hasUploadedReceipt={hasUploadedReceipt}
-            openRequestKey={receiptScanOpenRequestKey}
-          />
+          <div ref={receiptScanSectionRef}>
+            <ReceiptScanButton
+              fileName={receiptFileName}
+              onFileSelected={handleReceiptFileSelected}
+              hasUploadedReceipt={hasUploadedReceipt}
+              openRequestKey={receiptScanOpenRequestKey}
+            />
+          </div>
           {receiptUploadError && !isReceiptPreviewOpen ? (
             <p className="text-sm text-[#fb2c36]">{receiptUploadError}</p>
           ) : null}
@@ -1481,7 +1567,7 @@ export function ExpenseCreateView() {
                 <select
                   value={form.currency}
                   onChange={(e) => {
-                    const newCurrency = e.target.value as any;
+                    const newCurrency = e.target.value as CurrencyCode;
                     setForm((prev) => ({ ...prev, currency: newCurrency }));
                   }}
                   className="h-12 rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none"
@@ -1548,6 +1634,7 @@ export function ExpenseCreateView() {
             </div>
           </section>
 
+          <div ref={payerParticipantGuideRef} className="flex flex-col gap-8">
           <section ref={payerSectionRef} className="flex flex-col gap-3">
             {/* 결제 금액 합계는 제목 아래에 배치해 좁은 폭에서도 제목 줄이 밀리지 않게 한다. */}
             <div className="flex items-start justify-between gap-3">
@@ -1665,6 +1752,8 @@ export function ExpenseCreateView() {
             </div>
             {fieldErrors.participants ? <p className="text-xs text-[#fb2c36]">함께한 사람을 최소 1명 이상 선택해 주세요.</p> : null}
           </section>
+
+          </div>
 
           <section ref={itemsSectionRef} className="flex flex-col gap-3">
             <h2 className="text-[20px] font-bold text-[#101828]">
@@ -1950,6 +2039,12 @@ export function ExpenseCreateView() {
         confirmVariant="danger"
         onConfirm={handleConfirmLeave}
         onCancel={() => setShowLeaveConfirm(false)}
+      />
+      <ExpenseCreateOnboardingOverlay
+        open={showOnboarding}
+        onClose={closeOnboarding}
+        steps={onboardingSteps}
+        lockScroll
       />
     </AppShell>
   );

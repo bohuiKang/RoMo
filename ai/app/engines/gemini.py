@@ -89,6 +89,7 @@ _PROMPT = f"""영수증 이미지에서 아래 필드를 추출하세요. 영수
 class GeminiVisionOCRAdapter(OCRAdapter):
     _MODEL_PRO = "gemini-3.1-pro-preview"
     _TIMEOUT_MS = 60_000  # HttpOptions.timeout is in milliseconds
+    _SUPPORTED_MIME_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
 
     def __init__(self):
         self.client = genai.Client(
@@ -105,6 +106,12 @@ class GeminiVisionOCRAdapter(OCRAdapter):
         for img_bytes in images:
             img = PIL.Image.open(io.BytesIO(img_bytes))
             mime_type = f"image/{img.format.lower()}" if img.format else "image/jpeg"
+            if mime_type not in self._SUPPORTED_MIME_TYPES:
+                logger.warning("Unsupported MIME type %s — converting to JPEG", mime_type)
+                buf = io.BytesIO()
+                img.convert("RGB").save(buf, format="JPEG", quality=90)
+                img_bytes = buf.getvalue()
+                mime_type = "image/jpeg"
             parts.append(types.Part(
                 inline_data=types.Blob(mime_type=mime_type, data=img_bytes),
                 media_resolution={"level": "media_resolution_high"},

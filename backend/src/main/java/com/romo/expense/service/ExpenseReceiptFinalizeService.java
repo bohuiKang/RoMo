@@ -4,11 +4,19 @@ import com.romo.expense.repository.ExpenseRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.StringUtils;
 
-import java.util.ArrayList;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 
 @Service
 @Slf4j
@@ -23,12 +31,24 @@ public class ExpenseReceiptFinalizeService {
     public void submitFinalizeReceipts(Long expenseId, List<String> receiptUrls, Long userId, Long planId) {
         if (receiptUrls == null || receiptUrls.isEmpty()) return;
         if (receiptUrls.stream().noneMatch(this::requiresFinalization)) return;
-        
-        postCommitTaskExecutor.execute(() -> {
+
+        Runnable finalizeTask = () -> postCommitTaskExecutor.execute(() -> {
             try {
                 finalizeReceipts(expenseId, receiptUrls, userId, planId);
             } catch (Exception e) {
-                log.warn("[지출 영수증] 영수증들 final 이동 실패: expenseId={}", expenseId, e);
+                log.warn("[expense-receipt-finalize] failed to move receipt to final storage. expenseId={}", expenseId, e);
+            }
+        });
+
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            finalizeTask.run();
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                finalizeTask.run();
             }
         });
     }
@@ -47,26 +67,96 @@ public class ExpenseReceiptFinalizeService {
     }
 
     private void finalizeReceipts(Long expenseId, List<String> receiptUrls, Long userId, Long planId) {
+        ReceiptSnapshot snapshot = loadReceiptSnapshot(expenseId, receiptUrls);
+        if (snapshot == null) {
+            return;
+        }
+
+        Map<String, String> finalizedUrlsBySourceKey = new LinkedHashMap<>();
+        putFinalizedUrl(finalizedUrlsBySourceKey, snapshot.primaryUrl(), userId, planId, expenseId);
+        snapshot.images().forEach(image ->
+                putFinalizedUrl(finalizedUrlsBySourceKey, image.s3Key(), userId, planId, expenseId)
+        );
+
         transactionTemplate.executeWithoutResult(status ->
                 expenseRepository.findById(expenseId).ifPresent(expense -> {
-                    // 1. 대표 이미지(receiptUrl) 업데이트 (첫 번째 조각 기준)
-                    String primaryUrl = receiptUrls.get(0);
-                    String finalizedPrimaryUrl = receiptStorageService.finalizeReceiptUrl(primaryUrl, userId, planId, expenseId);
-                    if (!Objects.equals(expense.getReceiptUrl(), finalizedPrimaryUrl)) {
+                    String finalizedPrimaryUrl = finalizedUrlsBySourceKey.get(normalizeKey(snapshot.primaryUrl()));
+                    if (finalizedPrimaryUrl != null && !Objects.equals(expense.getReceiptUrl(), finalizedPrimaryUrl)) {
                         expense.setReceiptUrl(finalizedPrimaryUrl);
                     }
 
-                    // 2. 모든 ExpenseImage 엔티티의 URL 업데이트
-                    expense.getImages().forEach(img -> {
-                        // imageUrl이 null일 수 있으므로(조회 시점 생성 의도), s3Key를 기반으로 최종화 수행
-                        String finalUrl = receiptStorageService.finalizeReceiptUrl(img.getS3Key(), userId, planId, expenseId);
-                        img.setImageUrl(finalUrl);
-                        // S3 키도 final 경로로 업데이트
-                        if (img.getS3Key().startsWith("temp/")) {
-                             img.setS3Key(img.getS3Key().replace("temp/", "final/"));
+                    Map<String, FinalizedImage> finalizedImagesBySourceKey = new LinkedHashMap<>();
+                    snapshot.images().forEach(image -> {
+                        String sourceKey = normalizeKey(image.s3Key());
+                        String finalUrl = finalizedUrlsBySourceKey.get(sourceKey);
+                        if (finalUrl != null) {
+                            finalizedImagesBySourceKey.put(sourceKey, new FinalizedImage(finalUrl, normalizeKey(finalUrl)));
                         }
+                    });
+
+                    expense.getImages().forEach(img -> {
+                        FinalizedImage finalizedImage = finalizedImagesBySourceKey.get(normalizeKey(img.getS3Key()));
+                        if (finalizedImage == null) {
+                            return;
+                        }
+                        img.setImageUrl(finalizedImage.imageUrl());
+                        img.setS3Key(finalizedImage.s3Key());
                     });
                 })
         );
+    }
+
+    private ReceiptSnapshot loadReceiptSnapshot(Long expenseId, List<String> receiptUrls) {
+        AtomicReference<ReceiptSnapshot> snapshot = new AtomicReference<>();
+        transactionTemplate.executeWithoutResult(status ->
+                expenseRepository.findById(expenseId).ifPresent(expense ->
+                        snapshot.set(new ReceiptSnapshot(
+                                receiptUrls.get(0),
+                                expense.getImages().stream()
+                                        .map(img -> new ImageSnapshot(img.getS3Key()))
+                                        .toList()
+                        ))
+                )
+        );
+        return snapshot.get();
+    }
+
+    private void putFinalizedUrl(
+            Map<String, String> finalizedUrlsBySourceKey,
+            String source,
+            Long userId,
+            Long planId,
+            Long expenseId
+    ) {
+        String sourceKey = normalizeKey(source);
+        if (finalizedUrlsBySourceKey.containsKey(sourceKey)) {
+            return;
+        }
+        finalizedUrlsBySourceKey.put(sourceKey, receiptStorageService.finalizeReceiptUrl(source, userId, planId, expenseId));
+    }
+
+    private String normalizeKey(String source) {
+        if (!StringUtils.hasText(source)) {
+            return source;
+        }
+        String key = receiptStorageService.extractKey(source);
+        if (StringUtils.hasText(key)) {
+            return key;
+        }
+        if (!source.startsWith("http://") && !source.startsWith("https://")) {
+            return source;
+        }
+        URI uri = URI.create(source);
+        String path = URLDecoder.decode(uri.getPath(), StandardCharsets.UTF_8);
+        return path.startsWith("/") ? path.substring(1) : path;
+    }
+
+    private record ReceiptSnapshot(String primaryUrl, List<ImageSnapshot> images) {
+    }
+
+    private record ImageSnapshot(String s3Key) {
+    }
+
+    private record FinalizedImage(String imageUrl, String s3Key) {
     }
 }

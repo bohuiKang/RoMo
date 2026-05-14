@@ -7,7 +7,6 @@ import com.romo.expense.controller.ExpenseOcrController;
 import com.romo.expense.repository.ExpenseOcrRepository;
 import com.romo.expense.service.OcrMessageProducer;
 import com.romo.expense.service.OcrResultQueryService;
-import com.romo.expense.service.OcrWebhookService;
 import com.romo.expense.service.ReceiptStorageService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,9 +36,6 @@ class ExpenseOcrControllerTest {
 
     @MockBean
     private OcrMessageProducer ocrMessageProducer;
-
-    @MockBean
-    private OcrWebhookService ocrWebhookService;
 
     @MockBean
     private OcrResultQueryService ocrResultQueryService;

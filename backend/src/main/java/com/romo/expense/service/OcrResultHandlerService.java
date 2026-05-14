@@ -1,10 +1,10 @@
 package com.romo.expense.service;
 
-import com.romo.expense.dto.OcrWebhookEvent;
-import com.romo.expense.dto.OcrWebhookRequest;
+import com.romo.expense.dto.OcrResultEvent;
+import com.romo.expense.dto.OcrResultMessage;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseOcr;
-import com.romo.expense.event.OcrWebhookSsePublishEvent;
+import com.romo.expense.event.OcrResultSsePublishEvent;
 import com.romo.expense.repository.ExpenseOcrRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,13 +18,13 @@ import java.util.Arrays;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class OcrWebhookService {
+public class OcrResultHandlerService {
 
     private final ExpenseOcrRepository expenseOcrRepository;
     private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
-    public OcrWebhookEvent handleWebhook(OcrWebhookRequest request) {
+    public OcrResultEvent handleResult(OcrResultMessage request) {
         if (!StringUtils.hasText(request.getJobId())) {
             throw new IllegalArgumentException("jobId is required.");
         }
@@ -45,7 +45,7 @@ public class OcrWebhookService {
                 request.getTaskType()
         );
 
-        OcrWebhookEvent event = OcrWebhookEvent.builder()
+        OcrResultEvent event = OcrResultEvent.builder()
                 .jobId(request.getJobId())
                 .success(success)
                 .status(success ? "DONE" : "FAILED")
@@ -59,8 +59,8 @@ public class OcrWebhookService {
                 .taskType(request.getTaskType())
                 .build();
 
-        eventPublisher.publishEvent(new OcrWebhookSsePublishEvent(ocr.getRequesterId(), event));
-        log.info("[OCR-WEBHOOK] OCR result received and event published. jobId={}, userId={}, success={}",
+        eventPublisher.publishEvent(new OcrResultSsePublishEvent(ocr.getRequesterId(), event));
+        log.info("[OCR-RESULT] OCR result received and event published. jobId={}, userId={}, success={}",
                 request.getJobId(), ocr.getRequesterId(), success);
 
         return event;
@@ -78,7 +78,7 @@ public class OcrWebhookService {
                 .findFirst()
                 .orElse(null);
         if (resolved == null) {
-            log.warn("[OCR-WEBHOOK] Unknown OCR category received: {}", category);
+            log.warn("[OCR-RESULT] Unknown OCR category received: {}", category);
         }
         return resolved;
     }

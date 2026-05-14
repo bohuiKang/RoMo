@@ -38,7 +38,6 @@ import static org.assertj.core.api.Assertions.assertThat;
         "OAUTH2_REDIRECT_URI=http://localhost:8080/callback",
         "JWT_SECRET=very-secret-key-at-least-32-characters",
         "JWT_COOKIE_SECURE=false",
-        "OCR_WEBHOOK_SECRET=ocr-secret",
         "EXCHANGE_RATE_API_KEY=exchange-rate-test-key",
         "ROMO_AUTH_EMAIL_VERIFICATION_ENABLED=false",
         "CORS_ALLOWED_ORIGINS=http://localhost:3000"

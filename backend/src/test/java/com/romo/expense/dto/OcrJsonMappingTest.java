@@ -12,7 +12,7 @@ class OcrJsonMappingTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
-    @DisplayName("AI 워커가 보내는 camelCase JSON이 OcrWebhookRequest로 올바르게 역직렬화되어야 한다")
+    @DisplayName("AI ?뚯빱媛 蹂대궡??camelCase JSON??OcrResultMessage濡??щ컮瑜닿쾶 ??쭅?ы솕?섏뼱???쒕떎")
     void deserialize_CamelCaseJson() throws Exception {
         // given
         String json = "{" +
@@ -28,7 +28,7 @@ class OcrJsonMappingTest {
                 "}";
 
         // when
-        OcrWebhookRequest request = objectMapper.readValue(json, OcrWebhookRequest.class);
+        OcrResultMessage request = objectMapper.readValue(json, OcrResultMessage.class);
 
         // then
         assertEquals("ocr_1234", request.getJobId());
@@ -41,3 +41,4 @@ class OcrJsonMappingTest {
         assertEquals("OCR", request.getTaskType());
     }
 }
+

@@ -6,7 +6,7 @@ import lombok.Getter;
 
 @Getter
 @Builder
-public class OcrWebhookEvent {
+public class OcrResultEvent {
     private String jobId;
     private boolean success;
     private String status;

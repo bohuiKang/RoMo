@@ -213,7 +213,7 @@ export function deletePlan(planId: number) {
 }
 
 export async function uploadPlanThumbnail(planId: number, file: File): Promise<string> {
-   await ensureAuthenticated();
+  await ensureAuthenticated();
 
   const formData = new FormData();
   formData.append("file", file);

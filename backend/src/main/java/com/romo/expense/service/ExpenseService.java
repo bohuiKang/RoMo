@@ -247,6 +247,8 @@ public class ExpenseService {
                 .orElseThrow(() -> new IllegalArgumentException("사용자 정보를 찾을 수 없습니다."));
 
         // 결제자/참여자에 플랜의 활성 멤버만 포함되어 있는지 검증
+        validatePublicFundsNotUsedAsParticipant(request.getParticipants(), request.getItems(), request.getParticipantDiscounts());
+
         validateActiveMemberIds(plan.getId(), request.getPayers().stream()
                 .map(ExpensePayerDto::getMemberId)
                 .collect(Collectors.toSet()));
@@ -279,6 +281,28 @@ public class ExpenseService {
 
         ExpenseOcr ocr = resolveAndValidateOcrJob(request.getOcrJobId(), userId);
 
+        // 환율 및 통화 결정 (PlanBudget 기본값 활용)
+        Expense.Currency currency = request.getCurrency();
+        BigDecimal exchangeRate = request.getExchangeRate();
+
+        if (currency == null || exchangeRate == null) {
+            PlanBudget pb = planBudgetRepository.findByPlanId(plan.getId()).orElse(null);
+            if (pb != null) {
+                if (currency == null && pb.getCurrency() != null) {
+                    try {
+                        currency = Expense.Currency.valueOf(pb.getCurrency());
+                    } catch (IllegalArgumentException e) {
+                        currency = Expense.Currency.KRW;
+                    }
+                }
+                if (exchangeRate == null) {
+                    exchangeRate = pb.getExchangeRate();
+                }
+            }
+        }
+        if (currency == null) currency = Expense.Currency.KRW;
+        if (exchangeRate == null) exchangeRate = BigDecimal.ONE;
+
         Expense expense = Expense.builder()
                 .plan(plan)
                 .title(request.getTitle())
@@ -286,8 +310,8 @@ public class ExpenseService {
                 .totalAmount(request.getTotalAmount())
                 .totalDiscountAmount(request.getTotalDiscountAmount())
                 .discountDistributionType(resolveDiscountDistributionType(request.getDiscountDistributionType()))
-                .currency(request.getCurrency())
-                .exchangeRate(request.getExchangeRate())
+                .currency(currency)
+                .exchangeRate(exchangeRate)
                 .expenseType(request.getExpenseType())
                 .expenseDate(request.getExpenseDate())
                 .receiptUrl(request.getReceiptUrl())
@@ -301,6 +325,31 @@ public class ExpenseService {
                 .isSettled(false)
                 .creatorId(userId)
                 .build();
+
+        // 모든 영수증 조각 저장 처리
+        List<String> allTempUrls = new ArrayList<>();
+        if (request.getReceiptKeys() != null && !request.getReceiptKeys().isEmpty()) {
+            List<ExpenseImage> expenseImages = new ArrayList<>();
+            for (int i = 0; i < request.getReceiptKeys().size(); i++) {
+                String key = request.getReceiptKeys().get(i);
+                allTempUrls.add(receiptStorageService.toObjectUrl(key));
+                
+                expenseImages.add(ExpenseImage.builder()
+                        .expense(expense)
+                        .s3Key(key)
+                        .imageUrl(null) // URL은 조회 시점에 동적 생성
+                        .displayOrder(i)
+                        .build());
+            }
+            expense.setImages(expenseImages);
+            
+            // 대표 이미지 키 설정
+            if (expense.getReceiptUrl() == null || expense.getReceiptUrl().isBlank()) {
+                expense.setReceiptUrl(request.getReceiptKeys().get(0));
+            }
+        } else if (expense.getReceiptUrl() != null && !expense.getReceiptUrl().isBlank()) {
+            allTempUrls.add(receiptStorageService.toObjectUrl(expense.getReceiptUrl()));
+        }
         
         // KRW 환산 금액 자동 계산
         expense.setAmountInKrw(expense.calculateKrwAmount());
@@ -315,12 +364,17 @@ public class ExpenseService {
         );
 
         Expense savedExpense = expenseRepository.save(expense);
-        scheduleReceiptFinalizeAfterCommit(
-                savedExpense.getId(),
-                savedExpense.getReceiptUrl(),
-                userId,
-                savedExpense.getPlan().getId()
-        );
+        
+        // 모든 영수증 조각에 대해 최종 경로 이동 및 URL 확정 처리 (비동기)
+        if (!allTempUrls.isEmpty()) {
+            expenseReceiptFinalizeService.submitFinalizeReceipts(
+                    savedExpense.getId(),
+                    allTempUrls,
+                    userId,
+                    savedExpense.getPlan().getId()
+            );
+        }
+        
         scheduleExpenseNotificationsAfterCommit(savedExpense, userId, creator.getUsername());
         log.info("[지출 생성] 수동 지출 생성 완료: ID={}, 생성자={}", savedExpense.getId(), creator.getUsername());
 
@@ -339,6 +393,8 @@ public class ExpenseService {
         validatePlanNotClosed(expense.getPlan());
         validateExpenseNotSettled(expense);
 
+        validatePublicFundsNotUsedAsParticipant(request.getParticipants(), request.getItems(), request.getParticipantDiscounts());
+
         validateActiveMemberIds(expense.getPlan().getId(), request.getPayers().stream()
                 .map(ExpensePayerDto::getMemberId)
                 .collect(Collectors.toSet()));
@@ -356,8 +412,27 @@ public class ExpenseService {
         );
         validatePublicFundsPaymentWithinBudget(expense.getPlan().getId(), request.getPayers(), expense.getId());
 
-        User creator = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("사용자 정보를 찾을 수 없습니다."));
+        // 환율 및 통화 결정 (PlanBudget 기본값 활용)
+        Expense.Currency currency = request.getCurrency();
+        BigDecimal exchangeRate = request.getExchangeRate();
+
+        if (currency == null || exchangeRate == null) {
+            PlanBudget pb = planBudgetRepository.findByPlanId(expense.getPlan().getId()).orElse(null);
+            if (pb != null) {
+                if (currency == null && pb.getCurrency() != null) {
+                    try {
+                        currency = Expense.Currency.valueOf(pb.getCurrency());
+                    } catch (IllegalArgumentException e) {
+                        currency = Expense.Currency.KRW;
+                    }
+                }
+                if (exchangeRate == null) {
+                    exchangeRate = pb.getExchangeRate();
+                }
+            }
+        }
+        if (currency == null) currency = expense.getCurrency(); // 수정 시에는 기존 값 유지 시도
+        if (exchangeRate == null) exchangeRate = expense.getExchangeRate();
 
         // presigned URL의 쿼리스트링을 제거하고 순수 object URL만 저장합니다.
         String receiptUrl = request.getReceiptUrl();
@@ -370,8 +445,8 @@ public class ExpenseService {
                 request.getCategory(),
                 request.getTotalAmount(),
                 request.getTotalDiscountAmount(),
-                request.getCurrency(),
-                request.getExchangeRate(),
+                currency,
+                exchangeRate,
                 request.getExpenseType(),
                 request.getExpenseDate(),
                 receiptUrl,
@@ -819,6 +894,7 @@ public class ExpenseService {
                         .collect(Collectors.toList()))
                 .currency(expense.getCurrency())
                 .currencySymbol(expense.getCurrency() != null ? expense.getCurrency().getSymbol() : null)
+                .exchangeRate(expense.getExchangeRate())
                 .convertedAmount(expense.getTotalAmount().multiply(expense.getExchangeRate()))
                 .sourceType(expense.getSourceType())
                 .expenseType(expense.getExpenseType())
@@ -879,6 +955,12 @@ public class ExpenseService {
                                                 .amount(ip.getAmount())
                                                 .build())
                                         .collect(Collectors.toList()))
+                                .build())
+                        .collect(Collectors.toList()))
+                .images(expense.getImages().stream()
+                        .map(img -> ExpenseImageResponse.builder()
+                                .imageUrl(receiptStorageService.getPresignedReceiptUrl(img.getS3Key()))
+                                .displayOrder(img.getDisplayOrder())
                                 .build())
                         .collect(Collectors.toList()))
                 .createdAt(expense.getCreatedAt())
@@ -1251,6 +1333,31 @@ public class ExpenseService {
                 .anyMatch(member -> !member.getPlanId().equals(planId) || member.getStatus() != MemberStatus.ACTIVE);
         if (hasInvalidMember) {
             throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+        }
+    }
+
+    private void validatePublicFundsNotUsedAsParticipant(
+            List<ExpenseParticipantDto> participants,
+            List<ExpenseItemDto> items,
+            List<ParticipantDiscountDto> participantDiscounts
+    ) {
+        boolean hasPublicFundsParticipant = participants != null && participants.stream()
+                .map(ExpenseParticipantDto::getMemberId)
+                .anyMatch(PUBLIC_FUNDS_ID::equals);
+
+        boolean hasPublicFundsItemParticipant = items != null && items.stream()
+                .filter(Objects::nonNull)
+                .filter(item -> item.getParticipants() != null)
+                .flatMap(item -> item.getParticipants().stream())
+                .map(ItemParticipantDto::getMemberId)
+                .anyMatch(PUBLIC_FUNDS_ID::equals);
+
+        boolean hasPublicFundsDiscountParticipant = participantDiscounts != null && participantDiscounts.stream()
+                .map(ParticipantDiscountDto::getMemberId)
+                .anyMatch(PUBLIC_FUNDS_ID::equals);
+
+        if (hasPublicFundsParticipant || hasPublicFundsItemParticipant || hasPublicFundsDiscountParticipant) {
+            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
     }
 

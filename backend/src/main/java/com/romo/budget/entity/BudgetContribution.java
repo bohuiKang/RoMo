@@ -39,16 +39,27 @@ public class BudgetContribution extends BaseEntity {
     @Column(name = "currency", length = 10)
     private String currency;
 
+    @Column(name = "exchange_rate", precision = 15, scale = 6)
+    private BigDecimal exchangeRate;
+
+    @Column(name = "amount_in_krw", precision = 15, scale = 2)
+    private BigDecimal amountInKrw;
+
     @Builder
     public BudgetContribution(PlanBudget planBudget, Member member, BigDecimal contributionAmount,
-            String currency) {
+            String currency, BigDecimal exchangeRate, BigDecimal amountInKrw) {
         this.planBudget = planBudget;
         this.member = member;
         this.contributionAmount = contributionAmount;
         this.currency = currency != null ? currency : "KRW";
+        this.exchangeRate = exchangeRate != null ? exchangeRate : BigDecimal.ONE;
+        this.amountInKrw = amountInKrw != null ? amountInKrw : contributionAmount;
     }
 
-    public void updateAmount(BigDecimal contributionAmount) {
+    public void updateAmount(BigDecimal contributionAmount, String currency, BigDecimal exchangeRate, BigDecimal amountInKrw) {
         this.contributionAmount = contributionAmount;
+        this.currency = currency != null ? currency : this.currency;
+        this.exchangeRate = exchangeRate != null ? exchangeRate : this.exchangeRate;
+        this.amountInKrw = amountInKrw != null ? amountInKrw : this.amountInKrw;
     }
 }

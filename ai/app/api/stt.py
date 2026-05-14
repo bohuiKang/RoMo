@@ -1,6 +1,7 @@
 import uuid
 import json
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from typing import Optional
+from fastapi import APIRouter, Form, UploadFile, File, HTTPException
 from app.core.redis import get_redis, ping_redis
 from app.core.config import settings
 from app.core.constants import STT_JOB_TTL, STT_JOB_KEY_PREFIX, JobStatus
@@ -25,7 +26,10 @@ async def model():
 
 
 @router.post("/audio", response_model=STTJobQueued)
-async def audio(file: UploadFile = File(...)):
+async def audio(
+    file: UploadFile = File(...),
+    user_id: Optional[int] = Form(None),  # 웹훅 연동 시 Spring 백엔드로 전달하기 위해 수신
+):
     if not file.content_type or not file.content_type.startswith("audio/"):
         raise HTTPException(status_code=422, detail="오디오 파일만 업로드 가능합니다.")
 
@@ -38,7 +42,7 @@ async def audio(file: UploadFile = File(...)):
     job_id = f"stt_{uuid.uuid4().hex[:8]}"
     r = await get_redis()
     await r.setex(f"{STT_JOB_KEY_PREFIX}{job_id}", STT_JOB_TTL, json.dumps({"status": JobStatus.QUEUED}))
-    await r.enqueue_job("process_stt", job_id, audio_bytes)
+    await r.enqueue_job("process_stt", job_id, audio_bytes, user_id)
 
     return STTJobQueued(job_id=job_id)
 

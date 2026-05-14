@@ -8,6 +8,8 @@ import type {
   SettlementHistoryResponse,
 } from "@/types/expense";
 
+const MAX_RECEIPT_OCR_IMAGES = 5;
+
 export interface ExpenseSettlementDateSummary {
   expenseDate: string;
   settledExpenseCount: number;
@@ -176,29 +178,23 @@ export async function uploadTempReceipt(
 }
 
 /**
- * 업로드된 영수증 키를 기준으로 OCR 스캔을 요청합니다.
+ * 업로드된 영수증 키들을 기준으로 OCR 스캔을 요청합니다.
  */
 export async function requestReceiptOcrScan(
-  receiptKey: string,
+  receiptKeys: string[],
 ): Promise<OcrScanResponse> {
+  if (receiptKeys.length === 0 || receiptKeys.length > MAX_RECEIPT_OCR_IMAGES) {
+    throw new Error(`영수증 OCR은 1장 이상 ${MAX_RECEIPT_OCR_IMAGES}장 이하만 처리할 수 있어요.`);
+  }
+
   // 업로드 후 OCR 큐 적재 시점에도 세션을 다시 확인해 만료 세션의 비용성 작업을 막습니다.
   await ensureAuthenticated();
 
-  const startedAt = performance.now();
-  console.info("[OCR-TIMELINE] frontend->backend scan_request_start", {
-    at: new Date().toISOString(),
+  const query = receiptKeys
+    .map((key) => `s3Keys=${encodeURIComponent(key)}`)
+    .join("&");
+
+  return apiRequest<OcrScanResponse>(`/api/v1/ocr/scan?${query}`, {
+    method: "POST",
   });
-  const response = await apiRequest<OcrScanResponse>(
-    `/api/v1/ocr/scan?s3Key=${encodeURIComponent(receiptKey)}`,
-    {
-      method: "POST",
-    },
-  );
-  console.info("[OCR-TIMELINE] backend->frontend scan_request_done", {
-    jobId: response.jobId,
-    status: response.status,
-    durationMs: Math.round(performance.now() - startedAt),
-    at: new Date().toISOString(),
-  });
-  return response;
 }

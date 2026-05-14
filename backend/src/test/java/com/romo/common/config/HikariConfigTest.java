@@ -18,6 +18,11 @@ import static org.assertj.core.api.Assertions.assertThat;
     properties = {
         "spring.datasource.url=jdbc:h2:mem:test;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.hikari.maximum-pool-size=10",
+        "spring.datasource.hikari.minimum-idle=2",
+        "spring.datasource.hikari.connection-timeout=30000",
+        "spring.datasource.hikari.idle-timeout=600000",
+        "spring.datasource.hikari.max-lifetime=1800000",
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "SPRING_DATASOURCE_USERNAME=sa",
@@ -33,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "OAUTH2_REDIRECT_URI=http://localhost:8080/callback",
         "JWT_SECRET=very-secret-key-at-least-32-characters",
         "JWT_COOKIE_SECURE=false",
-        "OCR_WEBHOOK_SECRET=ocr-secret",
+        "EXCHANGE_RATE_API_KEY=exchange-rate-test-key",
         "ROMO_AUTH_EMAIL_VERIFICATION_ENABLED=false",
         "CORS_ALLOWED_ORIGINS=http://localhost:3000"
     }

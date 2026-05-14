@@ -4,6 +4,7 @@ import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
 import com.romo.budget.dto.BudgetCreateRequest;
 import com.romo.budget.service.BudgetService;
+import com.romo.budget.repository.PlanBudgetRepository;
 import com.romo.member.entity.Member;
 import com.romo.member.repository.MemberRepository;
 import com.romo.plan.dto.PlanCreateRequest;
@@ -15,6 +16,7 @@ import com.romo.plan.entity.PlanStatus;
 import com.romo.plan.entity.PlanType;
 import com.romo.plan.repository.PlanRepository;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,6 +39,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -54,10 +57,19 @@ class PlanServiceTest {
     private PlanThumbnailService planThumbnailService;
 
     @Mock
+    private PlanBudgetRepository planBudgetRepository;
+
+    @Mock
     private BudgetService budgetService;
 
     @InjectMocks
     private PlanService planService;
+
+    @BeforeEach
+    void setUp() {
+        lenient().when(planBudgetRepository.findByPlanId(anyLong())).thenReturn(Optional.empty());
+        lenient().when(planThumbnailService.getPresignedUrl(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
 
     @Test
     void deletePlanDeletesMembersBeforePlan() {

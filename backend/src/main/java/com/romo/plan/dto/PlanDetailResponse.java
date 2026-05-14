@@ -46,16 +46,24 @@ public class PlanDetailResponse {
     private boolean isPublicEditAllowed;
     @Schema(description = "초대 링크 토큰")
     private String inviteToken;
+    @Schema(description = "통화", example = "KRW")
+    private String currency;
+    @Schema(description = "환율", example = "1.0")
+    private BigDecimal exchangeRate;
     @Schema(description = "생성 일시", type = "string", example = "2024-04-22T12:00:00")
     private LocalDateTime createdAt;
     @Schema(description = "수정 일시", type = "string", example = "2024-04-22T15:30:00")
     private LocalDateTime updatedAt;
 
     public static PlanDetailResponse from(Plan plan) {
-        return from(plan, plan.getThumbnail());
+        return from(plan, plan.getThumbnail(), "KRW", BigDecimal.ONE);
     }
 
     public static PlanDetailResponse from(Plan plan, String thumbnailUrl) {
+        return from(plan, thumbnailUrl, "KRW", BigDecimal.ONE);
+    }
+
+    public static PlanDetailResponse from(Plan plan, String thumbnailUrl, String currency, BigDecimal exchangeRate) {
         return PlanDetailResponse.builder()
                 .planId(plan.getId())
                 .title(plan.getTitle())
@@ -70,6 +78,8 @@ public class PlanDetailResponse {
                 .isPersonalBudgetEnabled(plan.isPersonalBudgetEnabled())
                 .isPublicEditAllowed(plan.isPublicEditAllowed())
                 .inviteToken(plan.getInviteToken())
+                .currency(currency)
+                .exchangeRate(exchangeRate)
                 .createdAt(plan.getCreatedAt())
                 .updatedAt(plan.getUpdatedAt())
                 .build();

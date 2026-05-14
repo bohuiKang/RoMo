@@ -1,5 +1,6 @@
 package com.romo.notice.controller;
 
+import com.romo.common.dto.ApiResponse;
 import com.romo.notice.service.NoticeImageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -25,10 +26,10 @@ public class NoticeImageController {
      */
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<?> uploadImage(@RequestParam("file") MultipartFile file) {
+    public ResponseEntity<ApiResponse<Map<String, String>>> uploadImage(@RequestParam("file") MultipartFile file) {
         String key = noticeImageService.uploadImage(file);
         String url = noticeImageService.getImageUrl(key);
         
-        return ResponseEntity.ok(Map.of("url", url));
+        return ResponseEntity.ok(ApiResponse.success(200, "이미지 업로드 성공", Map.of("url", url)));
     }
 }

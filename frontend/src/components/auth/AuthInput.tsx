@@ -31,6 +31,7 @@ export function AuthInput({
       <input
         className={cn(
           "min-w-0 flex-1 bg-transparent text-sm leading-normal tracking-normal text-[#101828] outline-none placeholder:text-[#717182] disabled:cursor-not-allowed",
+          "[&:-webkit-autofill]:[-webkit-text-fill-color:#101828] [&:-webkit-autofill]:[transition:background-color_9999s_ease-in-out_0s]",
           className,
         )}
         disabled={disabled}

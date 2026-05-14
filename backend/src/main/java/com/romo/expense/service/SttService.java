@@ -31,11 +31,12 @@ public class SttService {
     private final ExpenseOcrRepository expenseOcrRepository;
     private final PlanRepository planRepository;
     private final MemberRepository memberRepository;
+    private final SttMessageProducer sttMessageProducer;
 
     private static final String TASK_TYPE_STT = "STT";
 
     /**
-     * STT 분석 요청 처리 (DB PENDING row 생성)
+     * STT 분석 요청 처리 (DB PENDING row 생성 및 RabbitMQ 발행)
      */
     @Transactional
     public SttAnalyzeResponse analyze(SttAnalyzeRequest request, Long requesterId) {
@@ -53,11 +54,11 @@ public class SttService {
                 .build();
         expenseOcrRepository.save(sttRow);
 
-        log.info("[STT-ANALYZE] STT job created. jobId={}, planId={}, userId={}", jobId, request.getPlanId(),
-                requesterId);
+        // 4. RabbitMQ 메시지 발행 (비동기 분석 트리거)
+        sttMessageProducer.pushSttTask(jobId, request.getPlanId(), request.getAudioS3Key(), requesterId);
 
-        // TODO(stt): Publish STT request message after SttMessageProducer is added in
-        // the next commit.
+        log.info("[STT-ANALYZE] STT job created and queued. jobId={}, planId={}, userId={}", jobId, request.getPlanId(),
+                requesterId);
 
         return SttAnalyzeResponse.builder()
                 .jobId(jobId)

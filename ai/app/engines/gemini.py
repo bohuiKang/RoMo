@@ -5,8 +5,8 @@ import logging
 import time
 
 import PIL.Image
-import google.generativeai as genai
-from google.generativeai.types import GenerationConfig
+from google import genai
+from google.genai import types
 
 from app.engines.base import OCRAdapter
 from app.schemas.ocr import OCRResult, OCRItem
@@ -87,26 +87,41 @@ _PROMPT = f"""영수증 이미지에서 아래 필드를 추출하세요. 영수
 
 
 class GeminiVisionOCRAdapter(OCRAdapter):
-    # Flash / Pro 공통 generation_config
-    _GENERATION_CONFIG = GenerationConfig(
-        response_mime_type="application/json",
-        response_schema=_RESPONSE_SCHEMA,
-    )
-    _MODEL_PRO = "gemini-3.1-pro-preview"
+    _MODEL_PRO = "gemini-3.1-flash-lite"
 
     def __init__(self):
-        genai.configure(api_key=settings.GEMINI_API_KEY)
-        self._pro_model = genai.GenerativeModel(
-            self._MODEL_PRO,
-            generation_config=self._GENERATION_CONFIG,
+        self.client = genai.Client(
+            api_key=settings.GEMINI_API_KEY,
+            http_options={"api_version": "v1alpha", "timeout": self._TIMEOUT_MS},
+        )
+        self._config = types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=_RESPONSE_SCHEMA,
         )
 
     async def process(self, images: list[bytes]) -> OCRResult:
-        imgs = [PIL.Image.open(io.BytesIO(img)) for img in images]
+        parts = [types.Part.from_text(text=_PROMPT)]
+        for img_bytes in images:
+            img = PIL.Image.open(io.BytesIO(img_bytes))
+            mime_type = f"image/{img.format.lower()}" if img.format else "image/jpeg"
+            if mime_type not in self._SUPPORTED_MIME_TYPES:
+                logger.warning("Unsupported MIME type %s — converting to JPEG", mime_type)
+                buf = io.BytesIO()
+                img.convert("RGB").save(buf, format="JPEG", quality=90)
+                img_bytes = buf.getvalue()
+                mime_type = "image/jpeg"
+            parts.append(types.Part(
+                inline_data=types.Blob(mime_type=mime_type, data=img_bytes),
+                media_resolution={"level": "media_resolution_high"},
+            ))
+        contents = [types.Content(parts=parts)]
 
         t0 = time.time()
         response = await asyncio.to_thread(
-            self._pro_model.generate_content, [_PROMPT, *imgs]
+            self.client.models.generate_content,
+            model=self._MODEL_PRO,
+            contents=contents,
+            config=self._config,
         )
         elapsed_sec = round(time.time() - t0, 2)
 

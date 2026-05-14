@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import os
 import time
 import boto3
 from aio_pika import DeliveryMode, ExchangeType, Message, connect_robust
@@ -149,12 +150,17 @@ async def run() -> None:
     if not settings.AWS_S3_BUCKET:
         logger.warning("AWS_S3_BUCKET is not set -- S3 downloads will fail")
 
+    try:
+        max_concurrent = max(1, int(os.environ.get("OCR_CONCURRENT", "15")))
+    except ValueError:
+        logger.warning("OCR_CONCURRENT is not a valid integer, defaulting to 15")
+        max_concurrent = 15
     r = Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, decode_responses=True)
     connection = await connect_robust(settings.RABBITMQ_URL)
 
     async with connection:
         channel = await connection.channel()
-        await channel.set_qos(prefetch_count=1)
+        await channel.set_qos(prefetch_count=max_concurrent)
 
         dlx = await channel.declare_exchange(DLX_NAME, ExchangeType.DIRECT, durable=True)
         dlq = await channel.declare_queue(DLQ_NAME, durable=True)
@@ -172,7 +178,10 @@ async def run() -> None:
         await queue.bind(exchange, routing_key=ROUTING_KEY)
         response_queue = await channel.declare_queue(RESPONSE_QUEUE_NAME, durable=True)
         await response_queue.bind(exchange, routing_key=RESPONSE_ROUTING_KEY)
-        logger.info("OCR consumer started --exchange: %s queue: %s", EXCHANGE_NAME, QUEUE_NAME)
+        logger.info(
+            "OCR consumer started — exchange: %s queue: %s max_concurrent: %d",
+            EXCHANGE_NAME, QUEUE_NAME, max_concurrent,
+        )
 
         async def on_message(msg: AbstractIncomingMessage) -> None:
             await _on_message(r, exchange, msg)

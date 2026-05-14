@@ -2,13 +2,18 @@
  * 금액을 인원수대로 균등 분할합니다.
  * 나머지는 마지막 참여자에게 배분하여 합계 오차를 방지합니다.
  */
-export function splitAmount(totalAmount: number, memberIds: number[]) {
+export function splitAmount(totalAmount: number, memberIds: number[], ownerId?: number) {
   if (memberIds.length === 0 || totalAmount <= 0) return [];
   const baseAmount = Math.floor(totalAmount / memberIds.length);
   const remainder = totalAmount % memberIds.length;
+
+  // 방장(ownerId)이 참여자 목록에 있으면 방장에게 나머지를 배분하고, 없으면 마지막 사람에게 배분합니다.
+  const targetIndex = ownerId !== undefined ? memberIds.indexOf(ownerId) : -1;
+  const finalTargetIndex = targetIndex >= 0 ? targetIndex : memberIds.length - 1;
+
   return memberIds.map((memberId, index) => ({
     memberId,
-    amount: baseAmount + (index === memberIds.length - 1 ? remainder : 0),
+    amount: baseAmount + (index === finalTargetIndex ? remainder : 0),
   }));
 }
 
@@ -20,6 +25,7 @@ type MemberAmount = {
 export function distributeDiscountEqually(
   memberAmounts: MemberAmount[],
   totalDiscountAmount: number,
+  ownerId?: number,
 ): MemberAmount[] {
   // 1/N 할인은 실제 부담액이 있는 사람만 대상으로 나눈다.
   const eligibleMemberIds = memberAmounts
@@ -32,7 +38,7 @@ export function distributeDiscountEqually(
   const grossTotal = memberAmounts.reduce((sum, item) => sum + item.amount, 0);
   const discountToDistribute = Math.min(totalDiscountAmount, grossTotal);
   // 기존 금액 분배 규칙과 동일하게 나머지 원 단위는 마지막 사람에게 붙인다.
-  const split = splitAmount(discountToDistribute, eligibleMemberIds);
+  const split = splitAmount(discountToDistribute, eligibleMemberIds, ownerId);
   const discountMap = new Map(split.map((item) => [item.memberId, item.amount]));
 
   return memberAmounts.map((item) => ({
@@ -56,6 +62,7 @@ export function calculateFinalAmounts(
 export function applyProportionalDiscount(
   memberAmounts: MemberAmount[],
   totalDiscountAmount: number,
+  ownerId?: number,
 ): MemberAmount[] {
   if (memberAmounts.length === 0 || totalDiscountAmount <= 0) {
     return memberAmounts;
@@ -85,9 +92,24 @@ export function applyProportionalDiscount(
   }
 
   let remainder = discountToDistribute - allocated;
-  // 내림으로 생긴 잔여 할인액을 뒤쪽 참여자부터 채워 최종 합계가 총 결제금액과 맞도록 한다.
+  // 내림으로 생긴 잔여 할인액을 방장 우선으로 배분하고, 나머지는 뒤쪽 참여자부터 채워 최종 합계가 총 결제금액과 맞도록 한다.
+  if (ownerId !== undefined && remainder > 0) {
+    const ownerItem = sorted.find(m => m.memberId === ownerId);
+    if (ownerItem) {
+      const currentDiscount = discountMap.get(ownerItem.memberId) ?? 0;
+      const room = ownerItem.amount - currentDiscount;
+      if (room > 0) {
+        const extra = Math.min(remainder, room);
+        discountMap.set(ownerItem.memberId, currentDiscount + extra);
+        remainder -= extra;
+      }
+    }
+  }
+
   for (let index = sorted.length - 1; index >= 0 && remainder > 0; index -= 1) {
     const item = sorted[index];
+    if (item.memberId === ownerId) continue; // 방장은 이미 처리했거나 처리 시도함
+
     const currentDiscount = discountMap.get(item.memberId) ?? 0;
     const room = item.amount - currentDiscount;
     if (room <= 0) continue;
@@ -107,9 +129,10 @@ export function applyProportionalDiscount(
 export function distributeDiscountProportionally(
   memberAmounts: MemberAmount[],
   totalDiscountAmount: number,
+  ownerId?: number,
 ): MemberAmount[] {
   // 비율 할인은 최종 부담액을 먼저 계산한 뒤, 할인 전 금액과의 차이로 할인액을 역산한다.
-  const finalAmounts = applyProportionalDiscount(memberAmounts, totalDiscountAmount);
+  const finalAmounts = applyProportionalDiscount(memberAmounts, totalDiscountAmount, ownerId);
   const finalAmountMap = new Map(finalAmounts.map((item) => [item.memberId, item.amount]));
   return memberAmounts.map((item) => ({
     memberId: item.memberId,

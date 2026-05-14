@@ -235,6 +235,7 @@ services:
       - ./ai/.env
     environment:
       AI_METRICS_PORT: 9102
+      OCR_CONCURRENT: 15
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?RABBITMQ_USER is required}:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@rabbitmq:5672/
     depends_on:
       redis:
@@ -255,6 +256,7 @@ services:
       - ./ai/.env
     environment:
       AI_METRICS_PORT: 9104
+      OCR_CONCURRENT: 15
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?RABBITMQ_USER is required}:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@rabbitmq:5672/
     depends_on:
       redis:

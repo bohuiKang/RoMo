@@ -4,14 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Info } from "lucide-react";
 import { getOcrResult, subscribeOcrResult } from "@/api/ocrapi";
-import { ApiError, ensureAuthenticated } from "@/api/client";
+import { ensureAuthenticated } from "@/api/client";
 import {
   createExpense,
   requestReceiptOcrScan,
   uploadTempReceipt,
 } from "@/api/expenseapi";
-import { budgetApi } from "@/api/budgetapi";
-import { getPlanDetail, getPlanMembers } from "@/api/planapi";
+import { getPlanMembers } from "@/api/memberapi";
+import { getPlanDetail } from "@/api/planapi";
 import type { PlanDetailResponse } from "@/types/plan";
 import { mapOcrEventToReceiptDraft, toExpenseCreateRequest } from "@/api/expense.mapper";
 import {
@@ -26,7 +26,8 @@ import { PayerAmountEditor } from "@/components/expense/PayerAmountEditor";
 import { ExpenseCreateOnboardingOverlay, type CoachmarkStep } from "@/components/expense/ExpenseCreateOnboardingOverlay";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
-import ReceiptPhotoPreviewDialog, {
+import {
+  ReceiptPhotoPreviewDialog,
   type ReceiptAnalyzeStep,
 } from "@/components/receipt/ReceiptPhotoPreviewDialog";
 import { ReceiptOcrReviewDialog } from "@/components/receipt/ReceiptOcrReviewDialog";
@@ -68,50 +69,24 @@ const CATEGORY_LABEL_BY_VALUE: Record<ExpenseCategoryUiValue, string> = {
   OTHER: "기타",
 };
 
-const CURRENCY_OPTIONS = [
-  { label: "원화 (KRW)", value: "KRW" },
-  { label: "달러 (USD)", value: "USD" },
-  { label: "엔화 (JPY)", value: "JPY" },
-  { label: "유로 (EUR)", value: "EUR" },
-  { label: "위안 (CNY)", value: "CNY" },
-  { label: "동 (VND)", value: "VND" },
-  { label: "바트 (THB)", value: "THB" },
-  { label: "페소 (PHP)", value: "PHP" },
-] as const;
-
-type CurrencyCode = (typeof CURRENCY_OPTIONS)[number]["value"];
-
-const CURRENCY_SYMBOLS: Record<string, string> = {
-  KRW: "₩",
-  USD: "$",
-  JPY: "¥",
-  EUR: "€",
-  CNY: "¥",
-  VND: "₫",
-  THB: "฿",
-  PHP: "₱",
-};
-
-const MAX_RECEIPT_OCR_IMAGES = 5;
-
 
 function toNumberAmount(totalAmount: ExpenseFormState["totalAmount"]) {
   return parseAmountInput(totalAmount);
 }
 
 // 세부 금액 설정을 열 때 보여줄 기본 1/N 금액을 만듭니다.
-function toEvenParticipantAmountMap(totalPrice: string, memberIds: number[], ownerId?: number) {
+function toEvenParticipantAmountMap(totalPrice: string, memberIds: number[]) {
   const nextAmounts: Record<number, string> = {};
-  splitAmount(parseAmountInput(totalPrice), memberIds, ownerId).forEach((splitItem) => {
+  splitAmount(parseAmountInput(totalPrice), memberIds).forEach((splitItem) => {
     nextAmounts[splitItem.memberId] = String(splitItem.amount);
   });
   return nextAmounts;
 }
 
 // 결제자 세부 금액 설정을 열 때 보여줄 기본 1/N 금액을 만듭니다.
-function toEvenPayerAmountMap(totalAmount: string, memberIds: number[], ownerId?: number) {
+function toEvenPayerAmountMap(totalAmount: string, memberIds: number[]) {
   const nextAmounts: Record<number, string> = {};
-  splitAmount(parseAmountInput(totalAmount), memberIds, ownerId).forEach((splitItem) => {
+  splitAmount(parseAmountInput(totalAmount), memberIds).forEach((splitItem) => {
     nextAmounts[splitItem.memberId] = String(splitItem.amount);
   });
   return nextAmounts;
@@ -197,13 +172,12 @@ export function ExpenseCreateView() {
   const [isReceiptPreviewOpen, setIsReceiptPreviewOpen] = useState(false);
   const [receiptScanOpenRequestKey, setReceiptScanOpenRequestKey] = useState(0);
   const [receiptAnalyzeStep, setReceiptAnalyzeStep] = useState<ReceiptAnalyzeStep>("preview");
-  const [receiptUploadResults, setReceiptUploadResults] = useState<ReceiptUploadResponse[]>([]);
+  const [receiptUploadResult, setReceiptUploadResult] = useState<ReceiptUploadResponse | null>(null);
   const [receiptUploadError, setReceiptUploadError] = useState<string | null>(null);
   const ocrSubscriptionRef = useRef<{ close: () => void } | null>(null);
   const [currentOcrJobId, setCurrentOcrJobId] = useState<string | null>(null);
   const [usePollingFallback, setUsePollingFallback] = useState(false);
   const [ocrDraft, setOcrDraft] = useState<ReceiptOcrDraft | null>(null);
-  const ownerId = useMemo(() => members.find((m) => m.owner)?.memberId, [members]);
   const [isOcrReviewOpen, setIsOcrReviewOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -350,27 +324,6 @@ export function ExpenseCreateView() {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isDirty]);
 
-  // ─── 환율 자동 조회 로직 ───────────────────────────────────────────────────
-  useEffect(() => {
-    if (form.currency === "KRW" || !safePlanId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 통화가 원화로 바뀌면 환율 상태도 즉시 1로 동기화해야 한다.
-      setForm((prev) => ({ ...prev, exchangeRate: 1 }));
-      return;
-    }
-
-    const fetchRate = async () => {
-      try {
-        const rate = await budgetApi.getExchangeRate(safePlanId, form.currency);
-        setForm((prev) => ({ ...prev, exchangeRate: rate }));
-      } catch (error) {
-        console.error("Failed to fetch exchange rate", error);
-        // API 실패 시 기본값 0 유지 (사용자가 직접 입력할 수 있도록)
-      }
-    };
-
-    fetchRate();
-  }, [form.currency, safePlanId]);
-
   const handleBackToPlanDetail = () => {
     if (isDirty) {
       setShowLeaveConfirm(true);
@@ -411,7 +364,7 @@ export function ExpenseCreateView() {
       const currentPayerSum = nextPayers.reduce((sum, payer) => sum + payer.amount, 0);
       const finalPayers =
         currentPayerSum !== totalAmount && !isPayerAmountOpen && !isManualPayerSplit
-          ? splitAmount(totalAmount, nextPayerIds, ownerId)
+          ? splitAmount(totalAmount, nextPayerIds)
           : nextPayers;
 
       // 세부 금액이 직접 입력됐거나, 품목별 참여자가 전체 참여자와 다르게 설정된 경우 항목 기반 계산
@@ -425,12 +378,12 @@ export function ExpenseCreateView() {
 
       const memberSums = new Map<number, number>();
       if (nextItems.length === 0) {
-        splitAmount(totalAmount + nextTotalDiscountAmount, nextParticipantIds, ownerId).forEach((split) => {
+        splitAmount(totalAmount + nextTotalDiscountAmount, nextParticipantIds).forEach((split) => {
           memberSums.set(split.memberId, split.amount);
         });
       } else if (!hasItemDetails) {
         nextItems.forEach((item) => {
-          splitAmount(parseAmountInput(item.totalPrice), nextParticipantIds, ownerId).forEach((split) => {
+          splitAmount(parseAmountInput(item.totalPrice), nextParticipantIds).forEach((split) => {
             memberSums.set(split.memberId, (memberSums.get(split.memberId) || 0) + split.amount);
           });
         });
@@ -447,7 +400,7 @@ export function ExpenseCreateView() {
             return;
           }
 
-          splitAmount(itemPrice, itemMemberIds, ownerId).forEach((split) => {
+          splitAmount(itemPrice, itemMemberIds).forEach((split) => {
             memberSums.set(split.memberId, (memberSums.get(split.memberId) || 0) + split.amount);
           });
         });
@@ -464,8 +417,8 @@ export function ExpenseCreateView() {
               amount: parseAmountInput(nextParticipantDiscountAmounts[memberId] ?? "0"),
             }))
           : nextDiscountDistributionType === "EQUAL"
-            ? distributeDiscountEqually(grossParticipants, nextTotalDiscountAmount, ownerId)
-            : distributeDiscountProportionally(grossParticipants, nextTotalDiscountAmount, ownerId);
+            ? distributeDiscountEqually(grossParticipants, nextTotalDiscountAmount)
+            : distributeDiscountProportionally(grossParticipants, nextTotalDiscountAmount);
       // 정산에서 사용하는 participants는 할인 적용 후 최종 부담액이어야 한다.
       const finalParticipants: ExpenseParticipantDto[] = calculateFinalAmounts(
         grossParticipants,
@@ -550,48 +503,6 @@ export function ExpenseCreateView() {
     ocrSubscriptionRef.current = null;
   }, [safePlanId]);
 
-  const recoverOcrResult = useCallback(async (ocrJobId: string, receiptUrl?: string) => {
-    const delay = (ms: number) =>
-      new Promise<void>((resolve) => window.setTimeout(resolve, ms));
-
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      try {
-        if (attempt > 0) {
-          await delay(2000);
-        }
-
-        const result = await getOcrResult(ocrJobId);
-        if (result.success || result.status === "DONE") {
-          handleOcrCompleted(result, receiptUrl);
-          return;
-        }
-
-        if (result.status === "FAILED") {
-          handleOcrFailed(result);
-          return;
-        }
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 401) {
-          return;
-        }
-
-        if (attempt === 4) {
-          logger.error("OCR fallback result fetch failed", error, {
-            planId: safePlanId,
-            jobId: ocrJobId,
-          });
-          setReceiptAnalyzeStep("error");
-          setCurrentOcrJobId(null);
-          setReceiptUploadError("OCR 결과를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
-        }
-      }
-    }
-
-    setReceiptAnalyzeStep("error");
-    setCurrentOcrJobId(null);
-    setReceiptUploadError("OCR 결과가 아직 도착하지 않았어요. 잠시 후 다시 시도해 주세요.");
-  }, [handleOcrCompleted, handleOcrFailed, safePlanId]);
-
   const startOcrSseSubscription = useCallback((ocrJobId: string, receiptUrl?: string) => {
     ocrSubscriptionRef.current?.close();
     setUsePollingFallback(false);
@@ -603,12 +514,27 @@ export function ExpenseCreateView() {
       onCompleted: (event) => handleOcrCompleted(event, receiptUrl),
       onFailed: handleOcrFailed,
       onError: () => {
-        void recoverOcrResult(ocrJobId, receiptUrl);
-        // GET fallback 로직은 제거하고 SSE 에러만 로깅합니다.
-
+        // SSE 에러 발생 시 즉시 폴링Fallback을 활성화합니다.
+        setUsePollingFallback(true);
+        void getOcrResult(ocrJobId)
+          .then((result) => {
+            if (result.success || result.status === "DONE") {
+              handleOcrCompleted(result, receiptUrl);
+              return;
+            }
+            if (result.status === "FAILED") {
+              handleOcrFailed(result);
+            }
+          })
+          .catch((error) => {
+            logger.warn("OCR fallback result fetch failed", error, {
+              planId: safePlanId,
+              jobId: ocrJobId,
+            });
+          });
       },
     });
-  }, [handleOcrCompleted, handleOcrFailed, recoverOcrResult, safePlanId]);
+  }, [handleOcrCompleted, handleOcrFailed, safePlanId]);
 
   // 재진입 시 GET으로 OCR 상태를 복구하던 로직은 제거했습니다.
 
@@ -669,42 +595,6 @@ export function ExpenseCreateView() {
     };
   }, [safePlanId]);
 
-  // 플랜 정보 로드 시 폼 초기값 설정 (통화, 환율)
-  useEffect(() => {
-    if (plan) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 플랜 통화/환율이 로드된 직후 폼 초기값에 반영한다.
-      setForm((prev) => ({
-        ...prev,
-        currency: (plan.currency as CurrencyCode) || "KRW",
-        exchangeRate: plan.exchangeRate || 1.0,
-      }));
-    }
-  }, [plan]);
-
-
-  // ─── 환율 자동 조회 로직 (통화 또는 날짜 변경 시) ────────────────────────
-  useEffect(() => {
-    if (!safePlanId || !form.currency || form.currency === "KRW") {
-      if (form.currency === "KRW" && form.exchangeRate !== 1) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- 통화가 원화로 바뀌면 환율 상태도 즉시 1로 동기화해야 한다.
-        setForm((prev) => ({ ...prev, exchangeRate: 1 }));
-      }
-      return;
-    }
-
-    const fetchRate = async () => {
-      try {
-        const dateParam = form.expenseDate ? form.expenseDate.split("T")[0] : undefined;
-        const rate = await budgetApi.getExchangeRate(safePlanId, form.currency, dateParam);
-        setForm((prev) => ({ ...prev, exchangeRate: rate }));
-      } catch (error) {
-        console.error("Failed to fetch exchange rate", error);
-      }
-    };
-
-    fetchRate();
-  }, [form.currency, form.expenseDate, safePlanId]);
-
   useEffect(() => {
     if (hasInitializedCurrentMemberRef.current) {
       return;
@@ -763,10 +653,10 @@ export function ExpenseCreateView() {
   const handleConfirmOcrDraft = (draft: ReceiptOcrDraft) => {
     // OCR 반영 시에도 기존 분담 구조를 유지하고, 선택된 멤버 기준으로만 금액을 재분배합니다.
     const nextPayers: ExpensePayerDto[] =
-      selectedPayerIds.length > 0 ? splitAmount(draft.totalAmount, selectedPayerIds, ownerId) : form.payers;
+      selectedPayerIds.length > 0 ? splitAmount(draft.totalAmount, selectedPayerIds) : form.payers;
     const nextParticipants: ExpenseParticipantDto[] =
       selectedParticipantIds.length > 0
-        ? splitAmount(draft.totalAmount, selectedParticipantIds, ownerId)
+        ? splitAmount(draft.totalAmount, selectedParticipantIds)
         : form.participants;
 
     setForm((prev) => ({
@@ -838,7 +728,7 @@ export function ExpenseCreateView() {
       setIsPayerAmountOpen(true);
       // 처음 열릴 때만 1/N로 초기화 (기존에 수동 수정 중이었다면 유지)
       if (!isManualPayerSplit) {
-        const split = splitAmount(parseAmountInput(form.totalAmount), nextSelectedIds, ownerId);
+        const split = splitAmount(parseAmountInput(form.totalAmount), nextSelectedIds);
         const nextAmounts: Record<number, string> = {};
         split.forEach((splitItem) => {
           nextAmounts[splitItem.memberId] = String(splitItem.amount);
@@ -899,7 +789,7 @@ export function ExpenseCreateView() {
             nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
           });
         } else {
-          const split = splitAmount(parseAmountInput(item.totalPrice), finalItemIds, ownerId);
+          const split = splitAmount(parseAmountInput(item.totalPrice), finalItemIds);
           split.forEach((splitItem) => {
             nextAmounts[splitItem.memberId] = String(splitItem.amount);
           });
@@ -918,7 +808,7 @@ export function ExpenseCreateView() {
           nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
         });
       } else {
-        const split = splitAmount(parseAmountInput(item.totalPrice), nextSelectedIds, ownerId);
+        const split = splitAmount(parseAmountInput(item.totalPrice), nextSelectedIds);
         split.forEach((splitItem) => {
           nextAmounts[splitItem.memberId] = String(splitItem.amount);
         });
@@ -1011,7 +901,7 @@ export function ExpenseCreateView() {
         if (cancelled) return;
 
         if (result.success || result.status === "DONE") {
-          handleOcrCompleted(result, receiptUploadResults[0]?.receiptUrl);
+          handleOcrCompleted(result, receiptUploadResult?.receiptUrl);
           return;
         }
 
@@ -1041,7 +931,7 @@ export function ExpenseCreateView() {
     handleOcrCompleted,
     handleOcrFailed,
     receiptAnalyzeStep,
-    receiptUploadResults,
+    receiptUploadResult?.receiptUrl,
     safePlanId,
     usePollingFallback,
   ]);
@@ -1100,7 +990,7 @@ export function ExpenseCreateView() {
         if (value === true) {
           // 설정을 누르면 현재 항목 참여자 기준 1/N 값을 입력칸의 기본값으로 보여줍니다.
           const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
-          const nextAmounts = toEvenParticipantAmountMap(item.totalPrice, itemMemberIds, ownerId);
+          const nextAmounts = toEvenParticipantAmountMap(item.totalPrice, itemMemberIds);
           return { ...item, isParticipantAmountOpen: true, participantAmounts: nextAmounts, isManualSplit: false };
         }
         // 취소를 누르면 직접 입력값을 비워 저장 mapper의 1/N fallback을 사용하게 합니다.
@@ -1130,7 +1020,7 @@ export function ExpenseCreateView() {
           participantMemberIds: newIds,
           // 직접 수정 전이면 열린 상태에서만 1/N을 다시 보여주고, 닫힌 상태는 빈 값으로 둡니다.
           participantAmounts: item.isParticipantAmountOpen
-            ? toEvenParticipantAmountMap(item.totalPrice, newIds, ownerId)
+            ? toEvenParticipantAmountMap(item.totalPrice, newIds)
             : {},
           isManualSplit: false,
         };
@@ -1147,7 +1037,7 @@ export function ExpenseCreateView() {
           totalPrice: value as string,
           // 직접 수정 전 금액 변경은 열린 입력칸에만 즉시 1/N 재계산을 반영합니다.
           participantAmounts: item.isParticipantAmountOpen
-            ? toEvenParticipantAmountMap(value as string, itemMemberIds, ownerId)
+            ? toEvenParticipantAmountMap(value as string, itemMemberIds)
             : {},
         };
       }
@@ -1177,34 +1067,28 @@ export function ExpenseCreateView() {
     updateDistribution(form.totalAmount, selectedPayerIds, nextGlobalParticipantIds, payerAmounts, nextItems);
   };
 
-  const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
-  // ... (기존에 수정한 handleReceiptFileSelected, handleAnalyzeReceipt 등은 유지됨)
-
   const handleReceiptFileSelected = async (file: File | null) => {
-    if (!file) {
-      setReceiptFileName(null);
-      setSelectedReceiptFile(null);
-      // 이미 확정된 조각이 있으면 기존 프리뷰를 다시 열어줍니다 (추가만 취소).
-      if (receiptUploadResults.length > 0) {
-        setIsReceiptPreviewOpen(true);
-      }
-      return;
-    }
-
-    if (receiptFiles.length >= MAX_RECEIPT_OCR_IMAGES) {
-      setReceiptFileName(null);
-      setSelectedReceiptFile(null);
-      setReceiptUploadError(`영수증 OCR은 최대 ${MAX_RECEIPT_OCR_IMAGES}장까지 처리할 수 있어요.`);
-      setIsReceiptPreviewOpen(true);
-      return;
-    }
-
     setReceiptUploadError(null);
+    setReceiptUploadResult(null);
     setOcrDraft(null);
     setIsOcrReviewOpen(false);
     setCurrentOcrJobId(null);
     ocrSubscriptionRef.current?.close();
     ocrSubscriptionRef.current = null;
+
+    setForm((prev) => ({
+      ...prev,
+      receiptKey: undefined,
+      receiptUrl: undefined,
+      ocrJobId: undefined,
+      ocrImageUrl: undefined,
+    }));
+
+    if (!file) {
+      setReceiptFileName(null);
+      setSelectedReceiptFile(null);
+      return;
+    }
 
     const validation = await validateImageFile(file);
     if (!validation.valid) {
@@ -1220,134 +1104,61 @@ export function ExpenseCreateView() {
     setIsReceiptPreviewOpen(true);
   };
 
-  const handleUploadAndAddMore = async () => {
-    const currentPieceCount = receiptUploadResults.length + (selectedReceiptFile ? 1 : 0);
-    if (currentPieceCount >= MAX_RECEIPT_OCR_IMAGES) {
-      setReceiptUploadError(`영수증 OCR은 최대 ${MAX_RECEIPT_OCR_IMAGES}장까지 처리할 수 있어요.`);
-      setReceiptAnalyzeStep("preview");
-      setIsReceiptPreviewOpen(true);
-      return;
-    }
-
-    if (!selectedReceiptFile) {
-      if (receiptUploadResults.length > 0) {
-        setReceiptUploadError(null);
-        setIsReceiptPreviewOpen(false);
-        setReceiptScanOpenRequestKey((prev) => prev + 1);
-      }
-      return;
-    }
-
-    try {
-      setReceiptUploadError(null);
-      setReceiptAnalyzeStep("adding-piece");
-      const uploadResult = await uploadTempReceipt(selectedReceiptFile);
-
-      if (!uploadResult || !uploadResult.receiptKey) {
-        throw new Error("업로드 실패");
-      }
-
-      setReceiptUploadResults((prev) => [...prev, uploadResult]);
-      setReceiptFiles((prev) => [...prev, selectedReceiptFile]);
-      
-      // 다음 사진을 위해 현재 선택된 파일 초기화
-      setSelectedReceiptFile(null);
-      setReceiptFileName(null);
-      setIsReceiptPreviewOpen(false);
-      setReceiptAnalyzeStep("preview");
-      
-      // UX: 사진 추가하기 버튼 클릭 시 파일 선택창 다시 띄워주기 위함
-      setReceiptScanOpenRequestKey(prev => prev + 1);
-    } catch (error) {
-      logger.error("사진 조각 업로드 실패", error);
-      setReceiptAnalyzeStep("error");
-      setReceiptUploadError("사진 업로드 중 오류가 발생했습니다.");
-    }
-  };
-
-  const handleRemoveReceiptPiece = (index: number) => {
-    setReceiptUploadError(null);
-
-    const isConfirmedPiece = index < receiptFiles.length;
-    const nextReceiptFiles = isConfirmedPiece
-      ? receiptFiles.filter((_, fileIndex) => fileIndex !== index)
-      : receiptFiles;
-    const nextUploadResults = isConfirmedPiece
-      ? receiptUploadResults.filter((_, resultIndex) => resultIndex !== index)
-      : receiptUploadResults;
-    const nextSelectedReceiptFile = isConfirmedPiece ? selectedReceiptFile : null;
-
-    setReceiptFiles(nextReceiptFiles);
-    setReceiptUploadResults(nextUploadResults);
-
-    if (!isConfirmedPiece) {
-      setSelectedReceiptFile(null);
-      setReceiptFileName(null);
-    }
-
-    setForm((prev) => ({
-      ...prev,
-      receiptKeys: nextUploadResults
-        .map((result) => result.receiptKey)
-        .filter((receiptKey): receiptKey is string => !!receiptKey),
-    }));
-
-    if (nextReceiptFiles.length === 0 && !nextSelectedReceiptFile) {
-      setIsReceiptPreviewOpen(false);
-    }
-  };
-
   const handleAnalyzeReceipt = async () => {
-    if (!selectedReceiptFile && receiptUploadResults.length === 0) {
-      return;
-    }
-
-    const requestedPieceCount = receiptUploadResults.length + (selectedReceiptFile ? 1 : 0);
-    if (requestedPieceCount > MAX_RECEIPT_OCR_IMAGES) {
-      setReceiptUploadError(`영수증 OCR은 최대 ${MAX_RECEIPT_OCR_IMAGES}장까지 처리할 수 있어요.`);
-      setReceiptAnalyzeStep("preview");
-      setIsReceiptPreviewOpen(true);
+    if (!selectedReceiptFile) {
       return;
     }
 
     let failReason: "upload_failed" | "request_failed" = "upload_failed";
-    trackEvent("start_receipt_ocr", { source: "receipt_scan" });
+    // 선택 파일 검증이 끝난 뒤 OCR 분석 시작 시점을 기록합니다.
+    trackEvent("start_receipt_ocr", {
+      source: "receipt_scan",
+    });
 
     try {
       setReceiptUploadError(null);
       setReceiptAnalyzeStep("uploading");
+      const uploadResult = await uploadTempReceipt(selectedReceiptFile);
 
-      const currentResults = [...receiptUploadResults];
-
-      // 마지막으로 선택된 파일이 아직 업로드 전이라면 업로드
-      if (selectedReceiptFile) {
-        const uploadResult = await uploadTempReceipt(selectedReceiptFile);
-        if (!uploadResult || !uploadResult.receiptKey) throw new Error("업로드 실패");
-        currentResults.push(uploadResult);
-        setReceiptUploadResults(currentResults);
+      if (!uploadResult.receiptKey) {
+        throw new Error("영수증 업로드 결과를 확인하지 못했습니다. 다시 시도해 주세요.");
       }
+
+      setReceiptUploadResult(uploadResult);
+      // receipt key나 URL은 보내지 않고 업로드 성공 여부만 기록합니다.
+      trackEvent("complete_receipt_upload");
+      setForm((prev) => ({
+        ...prev,
+        receiptKey: uploadResult.receiptKey,
+        receiptUrl: uploadResult.receiptUrl,
+        ocrImageUrl: uploadResult.ocrImageUrl,
+      }));
 
       setReceiptAnalyzeStep("requesting-ocr");
       failReason = "request_failed";
-      
-      const allKeys = currentResults.map(r => r.receiptKey).filter((k): k is string => !!k);
-      const scanResult = await requestReceiptOcrScan(allKeys);
+      const scanResult = await requestReceiptOcrScan(uploadResult.receiptKey);
       const ocrJobId = resolveOcrJobId(scanResult);
-      
+      // OCR jobId는 보내지 않고 요청 성공 시점만 기록합니다.
       trackEvent("request_receipt_ocr");
       setCurrentOcrJobId(ocrJobId);
 
-      setForm((prev) => ({ ...prev, ocrJobId, receiptKeys: allKeys }));
+      // 새로고침/이탈 이후에도 같은 OCR 작업을 복구할 수 있도록 pending job을 저장합니다.
+      // pending OCR job 저장 로직은 제거했습니다(GET 복구 미사용 정책).
+
+      setForm((prev) => ({ ...prev, ocrJobId }));
       setReceiptAnalyzeStep("waiting-result");
-      
-      // 결과 통지용 대표 이미지 URL (첫 번째 조각 사용)
-      startOcrSseSubscription(ocrJobId, currentResults[0]?.receiptUrl);
+      startOcrSseSubscription(ocrJobId, uploadResult.receiptUrl);
     } catch (error) {
-      logger.error("영수증 업로드 또는 OCR 요청 실패", error, { planId: safePlanId });
-      trackEvent("fail_receipt_ocr", { reason: failReason });
+      logger.error("영수증 업로드 또는 OCR 요청 실패", error, {
+        planId: safePlanId,
+      });
+      // 실패 원문 대신 업로드/요청 단계만 구분해서 전송합니다.
+      trackEvent("fail_receipt_ocr", {
+        reason: failReason,
+      });
       setReceiptAnalyzeStep("error");
       setCurrentOcrJobId(null);
-      setReceiptUploadError("죄송합니다. 분석 요청 중 오류가 발생했습니다.");
+      setReceiptUploadError("죄송합니다. 사진 등록 오류가 있습니다. 조금 있다 다시 시도해 주세요.");
     }
   };
 
@@ -1355,8 +1166,7 @@ export function ExpenseCreateView() {
     setSelectedReceiptFile(null);
     setReceiptFileName(null);
     setReceiptUploadError(null);
-    setReceiptUploadResults([]);
-    setReceiptFiles([]);
+    setReceiptUploadResult(null);
     setReceiptAnalyzeStep("preview");
     setOcrDraft(null);
     setIsOcrReviewOpen(false);
@@ -1461,14 +1271,8 @@ export function ExpenseCreateView() {
       setIsSubmitting(true);
       // 화면 진입 후 refresh 세션이 삭제된 경우에도 지출 생성 요청이 나가지 않도록 제출 직전에 다시 확인한다.
       await ensureAuthenticated();
-      const allKeys = receiptUploadResults.map(r => r.receiptKey).filter((k): k is string => !!k);
-      const finalForm = { 
-        ...form, 
-        category: (form.category || "OTHER") as ExpenseCategory, 
-        memo: memo.trim() || undefined,
-        receiptKeys: allKeys.length > 0 ? allKeys : form.receiptKeys
-      };
-      const requestBody = toExpenseCreateRequest(finalForm, ownerId);
+      const finalForm = { ...form, category: (form.category || "OTHER") as ExpenseCategory, memo: memo.trim() || undefined };
+      const requestBody = toExpenseCreateRequest(finalForm);
       await createExpense(requestBody);
       // 지출명, 금액, planId 없이 생성 결과의 구조적 속성만 전송합니다.
       trackEvent("complete_create_expense", {
@@ -1520,7 +1324,7 @@ export function ExpenseCreateView() {
       };
     });
   }, [form.participantDiscountAmounts, form.participants, members, selectedParticipantIds]);
-  const hasUploadedReceipt = receiptUploadResults.length > 0;
+  const hasUploadedReceipt = Boolean(receiptUploadResult?.receiptKey);
   const shouldShowItemMismatchWarning = !fieldErrors.items && form.items.length > 0 && itemTotal !== expectedItemTotal;
   const itemErrors = fieldErrors.items
     ? form.items.map((item) => ({
@@ -1633,49 +1437,18 @@ export function ExpenseCreateView() {
                 </div>
               </div>
             </div>
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center gap-2">
-                <select
-                  value={form.currency}
-                  onChange={(e) => {
-                    const newCurrency = e.target.value as CurrencyCode;
-                    setForm((prev) => ({ ...prev, currency: newCurrency }));
-                  }}
-                  className="h-12 rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none"
-                >
-                  {CURRENCY_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.value}
-                    </option>
-                  ))}
-                </select>
-                <div className="relative flex-1">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={formatAmountInput(form.totalAmount)}
-                    placeholder="예: 40,000"
-                    maxLength={12}
-                    onChange={(event) => handleTotalAmountChange(event.target.value)}
-                    className={`h-12 w-full rounded-2xl bg-[#f3f3f5] pl-3 pr-8 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8] ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
-                  />
-                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm text-[#9aa1ae]">
-                    {CURRENCY_SYMBOLS[form.currency]}
-                  </span>
-                </div>
-              </div>
-              {form.currency !== "KRW" && form.totalAmount && form.exchangeRate > 0 && (
-                <div className="mt-[-8px] flex items-center justify-end px-1">
-                  <p className="text-[11px] text-[#9aa1ae]">
-                    약 ₩{(toNumberAmount(form.totalAmount) * form.exchangeRate).toLocaleString()}
-                    <span className="ml-2 text-[10px] opacity-60">(적용 환율: {form.exchangeRate.toLocaleString()})</span>
-                  </p>
-                </div>
-              )}
-
-
+            <div className="flex items-center gap-3">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={formatAmountInput(form.totalAmount)}
+                placeholder="예: 40,000"
+                maxLength={12}
+                onChange={(event) => handleTotalAmountChange(event.target.value)}
+                className={`h-12 min-w-0 flex-1 rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8] ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
+              />
               {originalTotalAmount ? (
-                <p className="shrink-0 text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]})</p>
+                <p className="shrink-0 text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()})</p>
               ) : null}
             </div>
             {fieldErrors.totalAmount ? <p className="text-xs text-[#fb2c36]">총 금액을 입력해 주세요.</p> : null}
@@ -1713,9 +1486,7 @@ export function ExpenseCreateView() {
                 <h2 className="shrink-0 whitespace-nowrap text-[20px] font-bold text-[#101828]">
                   결제한 사람 <span className="text-[#fb2c36]">*</span>
                 </h2>
-                <span className="text-sm font-medium leading-5 text-[#6a7282]">
-                  {payerTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]} / {totalAmountValue.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]}
-                </span>
+                <span className="text-sm font-medium leading-5 text-[#6a7282]">{payerTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</span>
               </div>
               {selectedPayerIds.length > 1 && (
                 <button
@@ -1725,7 +1496,7 @@ export function ExpenseCreateView() {
                     if (nextState) {
                       setIsPayerAmountOpen(true);
                       // 설정을 누르면 현재 결제자 기준 1/N 값을 입력칸의 기본값으로 보여줍니다.
-                      const nextAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds, ownerId);
+                      const nextAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds);
                       setPayerAmounts(nextAmounts);
                       setIsManualPayerSplit(false);
                       updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
@@ -1733,7 +1504,7 @@ export function ExpenseCreateView() {
                       setIsPayerAmountOpen(false);
                       // 결제자 금액은 저장 전 검증에서 총액과 맞아야 하므로 form.payers는 1/N으로 복구합니다.
                       // 취소를 누르면 직접 입력값은 비우고, 저장 상태는 기본 1/N으로 되돌립니다.
-                      const fallbackAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds, ownerId);
+                      const fallbackAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds);
                       setPayerAmounts({});
                       setIsManualPayerSplit(false);
                       updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, fallbackAmounts);
@@ -1773,7 +1544,7 @@ export function ExpenseCreateView() {
                     updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
                   }}
                   onSplitEvenly={() => {
-                    const split = splitAmount(parseAmountInput(form.totalAmount), selectedPayerIds, ownerId);
+                    const split = splitAmount(parseAmountInput(form.totalAmount), selectedPayerIds);
                     const nextAmounts: Record<number, string> = {};
                     split.forEach((splitItem) => {
                       nextAmounts[splitItem.memberId] = String(splitItem.amount);
@@ -1782,7 +1553,6 @@ export function ExpenseCreateView() {
                     setIsManualPayerSplit(false);
                     updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
                   }}
-                  currencySymbol={CURRENCY_SYMBOLS[form.currency]}
                 />
               </div>
             )}
@@ -1804,9 +1574,7 @@ export function ExpenseCreateView() {
                     </button>
                   )}
                 </div>
-                <p className="text-sm leading-5 text-[#6a7282]">
-                  {participantTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]} / {totalAmountValue.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]}
-                </p>
+                <p className="text-sm leading-5 text-[#6a7282]">{participantTotal.toLocaleString()}원 / {totalAmountValue.toLocaleString()}원</p>
               </div>
             </div>
             {membersLoading ? (
@@ -1828,7 +1596,7 @@ export function ExpenseCreateView() {
 
           <section ref={itemsSectionRef} className="flex flex-col gap-3">
             <h2 className="text-[20px] font-bold text-[#101828]">
-              세부 내역 <span className={`text-sm font-medium ${fieldErrors.items && itemTotal !== expectedItemTotal ? "text-[#fb2c36]" : "text-[#6a7282]"}`}>{itemTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]} / {expectedItemTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]}</span>
+              세부 내역 <span className={`text-sm font-medium ${fieldErrors.items && itemTotal !== expectedItemTotal ? "text-[#fb2c36]" : "text-[#6a7282]"}`}>{itemTotal.toLocaleString()}원 / {expectedItemTotal.toLocaleString()}원</span>
             </h2>
             {shouldShowItemMismatchWarning ? (
               <p className="text-xs text-[#f79009]">세부 내역 합계와 총 금액이 다릅니다. 저장 전 금액을 다시 확인해 주세요.</p>
@@ -1837,7 +1605,6 @@ export function ExpenseCreateView() {
             <ExpenseItemEditor
               items={form.items}
               members={members}
-              ownerId={ownerId}
               defaultParticipantIds={selectedParticipantIds}
               itemErrors={itemErrors}
               onItemRef={(index, el) => { itemCardRefs.current[index] = el; }}
@@ -1845,7 +1612,6 @@ export function ExpenseCreateView() {
               onRemoveItem={handleRemoveItem}
               onChangeItem={handleChangeItem}
               onPatchItem={handlePatchItem}
-              currencySymbol={CURRENCY_SYMBOLS[form.currency]}
             />
           </section>
 
@@ -1876,7 +1642,7 @@ export function ExpenseCreateView() {
               type="text"
               inputMode="numeric"
               value={formatAmountInput(String(form.totalDiscountAmount || ""))}
-              placeholder={`할인받은 금액 (${CURRENCY_SYMBOLS[form.currency]})`}
+              placeholder="할인받은 금액 (원)"
               maxLength={12}
               onChange={(event) => {
                 const nextDiscountAmount = Number(onlyDigits(event.target.value) || "0");
@@ -1917,7 +1683,7 @@ export function ExpenseCreateView() {
                     {isDiscountDetailOpen ? "세부 할인 내역 닫기" : "세부 할인 내역 보기"}
                   </button>
                   <span className={`text-xs font-semibold ${participantDiscountTotal === form.totalDiscountAmount ? "text-[#55d2c3]" : "text-[#fb2c36]"}`}>
-                    {participantDiscountTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]} / {form.totalDiscountAmount.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]}
+                    {participantDiscountTotal.toLocaleString()}원 / {form.totalDiscountAmount.toLocaleString()}원
                   </span>
                 </div>
 
@@ -1965,7 +1731,7 @@ export function ExpenseCreateView() {
                           <div className="min-w-0">
                             <p className="truncate text-sm font-bold text-[#364153]">{item.username}</p>
                             <p className="text-xs text-[#6a7282]">
-                              항목 {item.grossAmount.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]} · 최종 {item.finalAmount.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]}
+                              항목 {item.grossAmount.toLocaleString()}원 · 최종 {item.finalAmount.toLocaleString()}원
                             </p>
                           </div>
                           <div className="flex items-center gap-1">
@@ -2074,15 +1840,11 @@ export function ExpenseCreateView() {
         file={selectedReceiptFile}
         step={receiptAnalyzeStep}
         errorMessage={receiptUploadError}
-        maxFiles={MAX_RECEIPT_OCR_IMAGES}
-        confirmedFiles={receiptFiles}
         onClose={handleCloseReceiptPreview}
         onReselect={handleReselectReceipt}
         onConfirmAnalyze={() => {
           void handleAnalyzeReceipt();
         }}
-        onAddMore={handleUploadAndAddMore}
-        onRemovePiece={handleRemoveReceiptPiece}
       />
 
       <ReceiptOcrReviewDialog
@@ -2090,7 +1852,7 @@ export function ExpenseCreateView() {
         open={isOcrReviewOpen}
         draft={ocrDraft}
         receiptImageUrl={
-          receiptUploadResults[0]?.ocrImageUrl ??
+          receiptUploadResult?.ocrImageUrl ??
           ocrDraft?.receiptUrl ??
           form.ocrImageUrl ??
           form.receiptUrl

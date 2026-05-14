@@ -19,12 +19,6 @@ spring:
     redis:
       host: localhost
       port: 6379
-  rabbitmq:
-    listener:
-      simple:
-        auto-startup: false
-      direct:
-        auto-startup: false
   flyway:
     enabled: false
 
@@ -46,8 +40,6 @@ jwt:
 romo:
   cors:
     allowed-origins: https://zeromemo.site
-  exchange-rate:
-    api-key: test-exchange-rate-key
 
 MAIL_HOST: localhost
 MAIL_PORT: 587
@@ -60,7 +52,4 @@ KAKAO_CLIENT_SECRET: dummy-kakao-secret
 OAUTH2_REDIRECT_URI: http://localhost:8080/oauth/callback
 AWS_ACCESS_KEY_ID: test-access-key
 AWS_SECRET_ACCESS_KEY: test-secret-key
-
-sentry:
-  enabled: false
-
+OCR_WEBHOOK_SECRET: test-webhook-secret

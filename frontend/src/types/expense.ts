@@ -133,7 +133,6 @@ export interface ExpenseCreateRequest {
   expenseType: ExpenseType;
   expenseDate: string;
   receiptUrl?: string;
-  receiptKeys?: string[];
   locationName?: string;
   latitude?: number;
   longitude?: number;
@@ -163,7 +162,6 @@ export interface ExpenseUpdateRequest {
   expenseType: ExpenseType;
   expenseDate: string;
   receiptUrl?: string;
-  receiptKeys?: string[];
   items?: ExpenseItemDto[];
   payers: ExpensePayerDto[];
   participants?: ExpenseParticipantDto[];
@@ -186,7 +184,6 @@ export interface ExpenseResponse {
   discountDistributionType?: DiscountDistributionType;
   participantDiscounts?: ExpenseParticipantDiscountDto[];
   currency: ExpenseCurrency;
-  exchangeRate: number;
   currencySymbol?: string;
   convertedAmount?: number;
   sourceType?: ExpenseSourceType;
@@ -203,7 +200,6 @@ export interface ExpenseResponse {
   createdAt?: string;
   settled: boolean;
   memo?: string;
-  images?: ExpenseImageResponse[];
 }
 
 /**
@@ -373,7 +369,6 @@ export interface ExpenseFormState {
 
   receiptUrl?: string;
   receiptKey?: string;
-  receiptKeys?: string[];
   ocrJobId?: string;
   ocrImageUrl?: string;
 
@@ -386,12 +381,6 @@ export interface ExpenseFormState {
   items: ExpenseItemFormDto[];
   isSettled: boolean;
   memo?: string;
-  images?: ExpenseImageResponse[];
-}
-
-export interface ExpenseImageResponse {
-  imageUrl: string;
-  displayOrder: number;
 }
 
 export const SHARED_BUDGET_MEMBER_ID = -1;

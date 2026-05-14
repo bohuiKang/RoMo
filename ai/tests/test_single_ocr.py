@@ -10,10 +10,10 @@
     - analysis_start → analysis_done이 수초 이상 정상 진행되는지
     - WriteTimeout 없이 응답이 오는지
     - timeout=60_000ms(60s) 설정이 올바르게 적용되는지
-    - 신 SDK(google-genai) 전환 후 멀티 이미지 파싱 정상 여부
 """
 
 import asyncio
+import io
 import sys
 import time
 from pathlib import Path
@@ -34,7 +34,7 @@ async def main(image_path: str) -> None:
     print("[OCR-TIMELINE] analysis_start")
     t0 = time.perf_counter()
     try:
-        result = await adapter.process([image_bytes])  # process()는 list[bytes]
+        result = await adapter.process(image_bytes)
         elapsed = round(time.perf_counter() - t0, 2)
         print(f"[OCR-TIMELINE] analysis_done  elapsed={elapsed}s")
         print(f"\n결과:")

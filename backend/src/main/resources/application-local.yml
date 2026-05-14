@@ -7,7 +7,7 @@ spring:
 
   flyway:
     enabled: true
-    baseline-on-migrate: true
+    baseline-on-migrate: false
     locations: classpath:db/migration
 
   # Redis Configuration
@@ -31,6 +31,3 @@ spring:
 romo:
   # CORS는 application.yml의 CORS_ALLOWED_ORIGINS env 변수로 통합 관리
   # local 허용 origin은 .env.local의 CORS_ALLOWED_ORIGINS에서 주입
-
-sentry:
-  enabled: false

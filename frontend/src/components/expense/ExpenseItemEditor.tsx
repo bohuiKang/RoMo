@@ -16,7 +16,6 @@ type ExpenseItemEditorProps = {
   readOnly?: boolean;
   itemErrors?: ItemError[];
   onItemRef?: (index: number, el: HTMLDivElement | null) => void;
-  ownerId?: number;
   onAddItem: () => void;
   onRemoveItem: (index: number) => void;
   onChangeItem: (
@@ -34,7 +33,6 @@ type ExpenseItemEditorProps = {
     value: string | number | "" | number[] | Record<number, string> | boolean,
   ) => void;
   onPatchItem: (index: number, patch: Partial<ExpenseItemFormDto>) => void;
-  currencySymbol?: string;
 };
 
 export function ExpenseItemEditor({
@@ -44,12 +42,10 @@ export function ExpenseItemEditor({
   readOnly = false,
   itemErrors,
   onItemRef,
-  ownerId,
   onAddItem,
   onRemoveItem,
   onChangeItem,
   onPatchItem,
-  currencySymbol = "원",
 }: ExpenseItemEditorProps) {
   const [pinnedDiscountInfoIndex, setPinnedDiscountInfoIndex] = useState<number | null>(null);
 
@@ -83,7 +79,7 @@ export function ExpenseItemEditor({
       });
     } else {
       // 자동 분할 모드: 현재 참여자 기준 즉시 1/N 재계산
-      const split = splitAmount(parseAmountInput(item.totalPrice), nextIds, ownerId);
+      const split = splitAmount(parseAmountInput(item.totalPrice), nextIds);
       split.forEach(s => {
         nextAmounts[s.memberId] = String(s.amount);
       });
@@ -107,7 +103,7 @@ export function ExpenseItemEditor({
     if (!Number.isFinite(total) || total <= 0) {
       return;
     }
-    const split = splitAmount(total, memberIds, ownerId);
+    const split = splitAmount(total, memberIds);
     const nextAmounts: Record<number, string> = {};
     split.forEach((s) => {
       nextAmounts[s.memberId] = String(s.amount);
@@ -231,7 +227,7 @@ export function ExpenseItemEditor({
                   />
                   {originalItemAmount ? (
                     <span className="whitespace-nowrap text-xs text-[#364153]">
-                      (원래 가격: {originalItemAmount.toLocaleString()}{currencySymbol})
+                      (원래 가격: {originalItemAmount.toLocaleString()})
                     </span>
                   ) : null}
                 </div>
@@ -294,7 +290,6 @@ export function ExpenseItemEditor({
                       }}
                       onSplitEvenly={() => splitItemAmountEvenly(item, index)}
                       readOnly={readOnly}
-                      currencySymbol={currencySymbol}
                     />
                   </div>
                   {itemErrors?.[index]?.participantError ? (

@@ -118,7 +118,7 @@ export async function refreshSession({ notifyOnFailure = true }: { notifyOnFailu
 export async function ensureAuthenticated(): Promise<void> {
   try {
     // 파일 업로드 전에 세션 만료를 먼저 확인해 불필요한 multipart 전송을 줄입니다.
-    await apiRequest<unknown>("/api/users/me");
+await apiRequest<unknown>("/api/users/me");
   } catch {
     throw new ApiError("인증이 만료되었습니다. 다시 로그인해주세요.", 401);
   }

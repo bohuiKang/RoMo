@@ -1,10 +1,10 @@
 package com.romo.expense.service;
 
-import com.romo.expense.dto.OcrResultEvent;
-import com.romo.expense.dto.OcrResultMessage;
+import com.romo.expense.dto.OcrWebhookEvent;
+import com.romo.expense.dto.OcrWebhookRequest;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseOcr;
-import com.romo.expense.event.OcrResultSsePublishEvent;
+import com.romo.expense.event.OcrWebhookSsePublishEvent;
 import com.romo.expense.repository.ExpenseOcrRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,13 +18,13 @@ import java.util.Arrays;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class OcrResultHandlerService {
+public class OcrWebhookService {
 
     private final ExpenseOcrRepository expenseOcrRepository;
     private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
-    public OcrResultEvent handleResult(OcrResultMessage request) {
+    public OcrWebhookEvent handleWebhook(OcrWebhookRequest request) {
         if (!StringUtils.hasText(request.getJobId())) {
             throw new IllegalArgumentException("jobId is required.");
         }
@@ -44,11 +44,10 @@ public class OcrResultHandlerService {
                 request.getElapsedSec(),
                 request.getRawText(),
                 success,
-                category,
-                request.getTaskType()
+                category
         );
 
-        OcrResultEvent event = OcrResultEvent.builder()
+        OcrWebhookEvent event = OcrWebhookEvent.builder()
                 .jobId(request.getJobId())
                 .success(success)
                 .status(success ? "DONE" : "FAILED")
@@ -58,13 +57,20 @@ public class OcrResultHandlerService {
                 .ocrConfidence(request.getOcrConfidence())
                 .modelUsed(request.getModelUsed())
                 .elapsedSec(request.getElapsedSec())
-                .message(success ? "AI analysis completed." : "AI analysis failed.")
-                .taskType(request.getTaskType())
+                .message(success ? "OCR analysis completed." : "OCR analysis failed.")
                 .build();
 
-        eventPublisher.publishEvent(new OcrResultSsePublishEvent(ocr.getRequesterId(), event));
-        log.info("[OCR-RESULT] OCR result received and event published. jobId={}, userId={}, success={}",
-                request.getJobId(), ocr.getRequesterId(), success);
+        try {
+            eventPublisher.publishEvent(new OcrWebhookSsePublishEvent(ocr.getRequesterId(), event));
+            log.info("[OCR-TIMELINE] backend->frontend sse_publish_requested jobId={} userId={} status={} at={} epochMs={}",
+                    request.getJobId(), ocr.getRequesterId(), event.getStatus(), java.time.Instant.now(), System.currentTimeMillis());
+            log.info("[OCR-WEBHOOK] OCR result received and event published. jobId={}, userId={}, success={}",
+                    request.getJobId(), ocr.getRequesterId(), success);
+        } catch (Exception e) {
+            // Persisting OCR result is more critical than SSE fan-out. Keep webhook response path resilient.
+            log.error("[OCR-WEBHOOK] SSE publish enqueue failed. jobId={}, userId={}",
+                    request.getJobId(), ocr.getRequesterId(), e);
+        }
 
         return event;
     }
@@ -81,7 +87,7 @@ public class OcrResultHandlerService {
                 .findFirst()
                 .orElse(null);
         if (resolved == null) {
-            log.warn("[OCR-RESULT] Unknown OCR category received: {}", category);
+            log.warn("[OCR-WEBHOOK] Unknown OCR category received: {}", category);
         }
         return resolved;
     }

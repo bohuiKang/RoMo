@@ -36,7 +36,6 @@ export function NoticeDetailView() {
   };
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 상세 페이지 진입/공지 id 변경 시 서버 데이터를 즉시 조회한다.
     fetchNotice();
   }, [id]);
 

@@ -82,6 +82,7 @@ public class SecurityConfig {
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-resources/**", "/webjars/**").permitAll()
                 .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
                 .requestMatchers("/actuator/**").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/v1/ocr/webhook").permitAll()
 
                 // 2. 공개 도메인 API (공지사항, 약관, FAQ 등)
                 .requestMatchers(HttpMethod.GET, "/api/notices/**", "/api/terms", "/api/faq/**").permitAll()

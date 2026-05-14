@@ -4,7 +4,6 @@ import com.romo.budget.dto.BudgetCreateRequest;
 import com.romo.budget.dto.BudgetResponse;
 import com.romo.budget.dto.BudgetUpdateRequest;
 import com.romo.budget.service.BudgetService;
-import com.romo.budget.service.ExchangeRateService;
 import com.romo.common.dto.ApiResponse;
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
@@ -18,8 +17,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
-
 /**
  * 예산 관리 컨트롤러
  */
@@ -30,26 +27,7 @@ import java.math.BigDecimal;
 public class BudgetController {
 
     private final BudgetService budgetService;
-    private final ExchangeRateService exchangeRateService;
     private final SecurityUtil securityUtil;
-
-    @Operation(summary = "실시간 환율 조회", description = "한국수출입은행 API를 통해 특정 통화의 실시간 환율을 조회합니다. **[권한: Member]**")
-    @GetMapping("/exchange-rate")
-    public ResponseEntity<ApiResponse<BigDecimal>> getExchangeRate(
-            Authentication authentication,
-            @PathVariable Long planId,
-            @RequestParam String currencyCode,
-            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date) {
-
-        Long userId = getUserId(authentication);
-        // 플랜 멤버 여부 확인
-        budgetService.validateMembership(userId, planId);
-
-        BigDecimal rate = exchangeRateService.getExchangeRate(currencyCode, date)
-                .orElseThrow(() -> new CustomException(ErrorCode.EXCHANGE_RATE_NOT_FOUND));
-
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "환율 조회가 완료되었습니다.", rate));
-    }
 
     /**
      * SecurityUtil을 통해 인증된 사용자의 ID를 추출하는 헬퍼 메서드

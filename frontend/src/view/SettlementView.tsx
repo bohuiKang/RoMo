@@ -633,7 +633,7 @@ export function SettlementView() {
         </button>
       </div>
 
-      <main className="flex-1 overflow-y-auto pb-52">
+      <main className="flex-1 overflow-y-auto pb-32">
         {activeTab === "settle" ? (
           <>
             {/* 기존 정산하기 컨텐츠 */}

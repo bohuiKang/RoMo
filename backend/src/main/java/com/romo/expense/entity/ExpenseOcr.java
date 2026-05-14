@@ -45,9 +45,6 @@ public class ExpenseOcr extends BaseEntity {
     @Column(name = "category", length = 30)
     private Expense.ExpenseCategory category;
 
-    @Column(name = "task_type", length = 20)
-    private String taskType;
-
     /**
      * OCR에서 추출된 원본 JSON 데이터
      */
@@ -57,7 +54,7 @@ public class ExpenseOcr extends BaseEntity {
 
     @Builder
     public ExpenseOcr(String jobId, Long requesterId, String ocrEngine, Double ocrConfidence,
-                      String modelUsed, Double elapsedSec, String rawText, String taskType) {
+                      String modelUsed, Double elapsedSec, String rawText) {
         this.jobId = jobId;
         this.requesterId = requesterId;
         this.ocrEngine = ocrEngine;
@@ -65,10 +62,9 @@ public class ExpenseOcr extends BaseEntity {
         this.modelUsed = modelUsed;
         this.elapsedSec = elapsedSec;
         this.rawText = rawText;
-        this.taskType = taskType != null ? taskType : "OCR";
     }
 
-    public void updateResult(String ocrEngine, Double ocrConfidence, String modelUsed, Double elapsedSec, String rawText, Boolean success, Expense.ExpenseCategory category, String taskType) {
+    public void updateResult(String ocrEngine, Double ocrConfidence, String modelUsed, Double elapsedSec, String rawText, Boolean success, Expense.ExpenseCategory category) {
         this.ocrEngine = ocrEngine;
         this.ocrConfidence = ocrConfidence;
         this.modelUsed = modelUsed;
@@ -76,8 +72,5 @@ public class ExpenseOcr extends BaseEntity {
         this.rawText = rawText;
         this.success = success;
         this.category = category;
-        if (taskType != null) {
-            this.taskType = taskType;
-        }
     }
 }

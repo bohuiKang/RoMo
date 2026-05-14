@@ -18,15 +18,11 @@ public class AdminUserSummaryResponse {
     private LocalDateTime createdAt;
 
     public static AdminUserSummaryResponse from(User user) {
-        return from(user, user.getProfileImageUrl());
-    }
-
-    public static AdminUserSummaryResponse from(User user, String profileImageUrl) {
         return AdminUserSummaryResponse.builder()
                 .id(user.getId())
                 .email(user.getEmail())
                 .username(user.getUsername())
-                .profileImageUrl(profileImageUrl)
+                .profileImageUrl(user.getProfileImageUrl())
                 .role(user.getRole().name())
                 .provider(user.getProvider() != null ? user.getProvider().name() : null)
                 .createdAt(user.getCreatedAt())

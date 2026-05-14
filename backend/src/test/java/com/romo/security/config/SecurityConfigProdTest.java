@@ -39,16 +39,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "AWS_SECRET_ACCESS_KEY=a-w-s-secret-key",
     "AWS_S3_BUCKET=a-w-s-bucket",
     "AWS_REGION=ap-northeast-2",
+    "romo.ocr.webhook-secret=a-very-strong-and-secure-random-ocr-webhook-validation-secret-2024",
     "romo.data.initializer.admin.password=a-very-strong-and-unique-admin-p-a-s-s-w-o-r-d-2024!",
     "management.health.redis.enabled=false",
     "management.health.mail.enabled=false",
     "management.health.db.enabled=false",
-    "management.health.rabbit.enabled=false",
     "ADMIN_EMAIL=admin@romo.com",
     "ADMIN_PASSWORD=a-very-strong-and-unique-admin-p-a-s-s-w-o-r-d-2024!",
     "KAKAO_CLIENT_ID=dummy-kakao-id",
     "KAKAO_CLIENT_SECRET=dummy-kakao-secret",
-    "EXCHANGE_RATE_API_KEY=exchange-rate-test-key",
     "OAUTH2_REDIRECT_URI=https://zeromemo.site/oauth/callback"
 })
 class SecurityConfigProdTest {

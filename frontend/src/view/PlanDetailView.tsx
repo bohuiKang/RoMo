@@ -58,8 +58,6 @@ type ExpenseCardItem = {
   title: string;
   categoryLabel: string;
   amount: string;
-  krwAmount?: string;
-  currency: string;
   payer: Member;
   participants: Member[];
   settled?: boolean;
@@ -176,14 +174,11 @@ function toDateKey(isoDate: string): string {
 }
 
 function formatAmount(amount: number, currency: string): string {
-  if (currency === "KRW" || currency === "원" || currency === "₩") {
-    return `${Math.round(amount).toLocaleString()}원`;
+  if (currency === "KRW") {
+    return `${amount.toLocaleString()}원`;
   }
-  // 기호가 한 글자(¥, $, € 등)면 앞에 붙이고, 아니면 뒤에 붙임
-  if (currency.length === 1) {
-    return `${currency}${amount.toLocaleString()}`;
-  }
-  return `${amount.toLocaleString()}${currency}`;
+
+  return `${amount.toLocaleString()} ${currency}`;
 }
 
 function buildMemberMap(members: PlanMemberResponse[]): Map<number, Member> {
@@ -297,9 +292,7 @@ function groupExpensesByDate(
       id: String(expense.id),
       title: expense.title,
       categoryLabel: expense.categoryDisplayName || expense.category,
-      amount: formatAmount(expense.totalAmount, expense.currencySymbol || expense.currency),
-      krwAmount: expense.currency !== "KRW" ? `약 ${Math.round(expense.convertedAmount).toLocaleString()}원` : undefined,
-      currency: expense.currency,
+      amount: formatAmount(expense.convertedAmount, expense.currency),
       payer,
       participants,
       settled: expense.settled,
@@ -422,16 +415,9 @@ function ExpenseCard({
           </div>
         </div>
 
-        <div className="flex flex-col items-end gap-1">
-          <span className="shrink-0 text-[20px] font-bold leading-7 text-[#101828]">
-            {item.amount}
-          </span>
-          {item.krwAmount && (
-            <span className="text-[12px] font-medium text-[#9aa1ae]">
-              {item.krwAmount}
-            </span>
-          )}
-        </div>
+        <span className="shrink-0 text-[20px] font-bold leading-7 text-[#101828]">
+          {item.amount}
+        </span>
       </div>
 
       <div className="flex items-center justify-between border-t border-[#f3f4f6] pt-3">
@@ -742,7 +728,6 @@ export function PlanDetailView() {
     title: "저녁 식사",
     categoryLabel: "기타",
     amount: "40,000원",
-    currency: "KRW",
     payer: {
       id: "example-payer",
       name: "R",
@@ -785,7 +770,7 @@ export function PlanDetailView() {
                   onClick={handleOpenPlanShareSheet}
                   className="flex items-center"
                 >
-                  <Share2 className="size-[22px]" strokeWidth={1.5} />
+                  <Share2 className="size-[22px]" strokeWidth={2} />
                 </button>
               )}
               <button
@@ -794,7 +779,7 @@ export function PlanDetailView() {
                 onClick={() => setMenuSheetOpen(true)}
                 className="flex items-center"
               >
-                <Menu className="size-[25px]" strokeWidth={1.5} />
+                <Menu className="size-[25px]" strokeWidth={2} />
               </button>
             </div>
           }

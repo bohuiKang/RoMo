@@ -12,7 +12,6 @@ import com.romo.expense.dto.ExpenseSettlementPreviewResponse;
 import com.romo.expense.dto.ExpenseSettlementRequest;
 import com.romo.expense.dto.ExpenseSettlementType;
 import com.romo.expense.dto.ItemParticipantDto;
-import com.romo.expense.dto.ParticipantDiscountDto;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseItem;
 import com.romo.expense.entity.ExpenseOcr;
@@ -310,45 +309,6 @@ class ExpenseServiceTest {
                 List.of(payerDto(1L, 15000)),
                 List.of(participantDto(1L, 1)) // Should be ignored as items have participants
         )).doesNotThrowAnyException();
-    }
-
-    @Test
-    void validatePublicFundsNotUsedAsParticipantRejectsPublicFundsInParticipants() {
-        assertThatThrownBy(() -> validatePublicFundsNotUsedAsParticipant(
-                List.of(participantDto(-1L, 10000)),
-                List.of(),
-                List.of()
-        ))
-                .isInstanceOf(CustomException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
-    }
-
-    @Test
-    void validatePublicFundsNotUsedAsParticipantRejectsPublicFundsInItemParticipants() {
-        ExpenseItemDto item = ExpenseItemDto.builder()
-                .itemName("item1")
-                .totalPrice(BigDecimal.valueOf(10000))
-                .participants(List.of(itemParticipantDto(-1L, 10000)))
-                .build();
-
-        assertThatThrownBy(() -> validatePublicFundsNotUsedAsParticipant(
-                List.of(participantDto(1L, 10000)),
-                List.of(item),
-                List.of()
-        ))
-                .isInstanceOf(CustomException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
-    }
-
-    @Test
-    void validatePublicFundsNotUsedAsParticipantRejectsPublicFundsInParticipantDiscounts() {
-        assertThatThrownBy(() -> validatePublicFundsNotUsedAsParticipant(
-                List.of(participantDto(1L, 10000)),
-                List.of(),
-                List.of(participantDiscountDto(-1L, 1000))
-        ))
-                .isInstanceOf(CustomException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
     }
 
     @Test
@@ -1736,20 +1696,6 @@ class ExpenseServiceTest {
         );
     }
 
-    private void validatePublicFundsNotUsedAsParticipant(
-            List<ExpenseParticipantDto> participants,
-            List<ExpenseItemDto> items,
-            List<ParticipantDiscountDto> participantDiscounts
-    ) {
-        ReflectionTestUtils.invokeMethod(
-                expenseService,
-                "validatePublicFundsNotUsedAsParticipant",
-                participants,
-                items,
-                participantDiscounts
-        );
-    }
-
     private ExpenseItemDto itemDto(String itemName, int totalPrice) {
         return ExpenseItemDto.builder()
                 .itemName(itemName)
@@ -1775,13 +1721,6 @@ class ExpenseServiceTest {
         return ItemParticipantDto.builder()
                 .memberId(memberId)
                 .amount(BigDecimal.valueOf(amount))
-                .build();
-    }
-
-    private ParticipantDiscountDto participantDiscountDto(Long memberId, int amount) {
-        return ParticipantDiscountDto.builder()
-                .memberId(memberId)
-                .discountAmount(BigDecimal.valueOf(amount))
                 .build();
     }
 }

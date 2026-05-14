@@ -247,6 +247,8 @@ public class ExpenseService {
                 .orElseThrow(() -> new IllegalArgumentException("사용자 정보를 찾을 수 없습니다."));
 
         // 결제자/참여자에 플랜의 활성 멤버만 포함되어 있는지 검증
+        validatePublicFundsNotUsedAsParticipant(request.getParticipants(), request.getItems(), request.getParticipantDiscounts());
+
         validateActiveMemberIds(plan.getId(), request.getPayers().stream()
                 .map(ExpensePayerDto::getMemberId)
                 .collect(Collectors.toSet()));
@@ -390,6 +392,8 @@ public class ExpenseService {
         Long currentMemberId = getRequiredCurrentMemberId(expense.getPlan().getId(), userId);
         validatePlanNotClosed(expense.getPlan());
         validateExpenseNotSettled(expense);
+
+        validatePublicFundsNotUsedAsParticipant(request.getParticipants(), request.getItems(), request.getParticipantDiscounts());
 
         validateActiveMemberIds(expense.getPlan().getId(), request.getPayers().stream()
                 .map(ExpensePayerDto::getMemberId)
@@ -1329,6 +1333,31 @@ public class ExpenseService {
                 .anyMatch(member -> !member.getPlanId().equals(planId) || member.getStatus() != MemberStatus.ACTIVE);
         if (hasInvalidMember) {
             throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+        }
+    }
+
+    private void validatePublicFundsNotUsedAsParticipant(
+            List<ExpenseParticipantDto> participants,
+            List<ExpenseItemDto> items,
+            List<ParticipantDiscountDto> participantDiscounts
+    ) {
+        boolean hasPublicFundsParticipant = participants != null && participants.stream()
+                .map(ExpenseParticipantDto::getMemberId)
+                .anyMatch(PUBLIC_FUNDS_ID::equals);
+
+        boolean hasPublicFundsItemParticipant = items != null && items.stream()
+                .filter(Objects::nonNull)
+                .filter(item -> item.getParticipants() != null)
+                .flatMap(item -> item.getParticipants().stream())
+                .map(ItemParticipantDto::getMemberId)
+                .anyMatch(PUBLIC_FUNDS_ID::equals);
+
+        boolean hasPublicFundsDiscountParticipant = participantDiscounts != null && participantDiscounts.stream()
+                .map(ParticipantDiscountDto::getMemberId)
+                .anyMatch(PUBLIC_FUNDS_ID::equals);
+
+        if (hasPublicFundsParticipant || hasPublicFundsItemParticipant || hasPublicFundsDiscountParticipant) {
+            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
     }
 

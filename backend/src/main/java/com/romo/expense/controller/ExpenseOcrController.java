@@ -10,7 +10,6 @@ import com.romo.expense.entity.ExpenseOcr;
 import com.romo.expense.repository.ExpenseOcrRepository;
 import com.romo.expense.service.OcrMessageProducer;
 import com.romo.expense.service.OcrResultQueryService;
-import com.romo.expense.service.OcrWebhookService;
 import com.romo.expense.service.ReceiptStorageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

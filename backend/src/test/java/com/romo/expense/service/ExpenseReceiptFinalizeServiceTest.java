@@ -70,8 +70,6 @@ class ExpenseReceiptFinalizeServiceTest {
 
         when(expenseRepository.findById(10L)).thenReturn(Optional.of(expense));
         when(receiptStorageService.finalizeReceiptUrl(tempUrl1, 1L, 2L, 10L)).thenReturn(finalUrl1);
-        // Important: finalization of images uses s3Key as source
-        when(receiptStorageService.finalizeReceiptUrl(tempKey1, 1L, 2L, 10L)).thenReturn(finalUrl1);
         when(receiptStorageService.finalizeReceiptUrl(tempKey2, 1L, 2L, 10L)).thenReturn(finalUrl2);
 
         doAnswer(invocation -> {

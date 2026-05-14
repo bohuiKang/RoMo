@@ -100,18 +100,18 @@ function toNumberAmount(totalAmount: ExpenseFormState["totalAmount"]) {
 }
 
 // 세부 금액 설정을 열 때 보여줄 기본 1/N 금액을 만듭니다.
-function toEvenParticipantAmountMap(totalPrice: string, memberIds: number[]) {
+function toEvenParticipantAmountMap(totalPrice: string, memberIds: number[], ownerId?: number) {
   const nextAmounts: Record<number, string> = {};
-  splitAmount(parseAmountInput(totalPrice), memberIds).forEach((splitItem) => {
+  splitAmount(parseAmountInput(totalPrice), memberIds, ownerId).forEach((splitItem) => {
     nextAmounts[splitItem.memberId] = String(splitItem.amount);
   });
   return nextAmounts;
 }
 
 // 결제자 세부 금액 설정을 열 때 보여줄 기본 1/N 금액을 만듭니다.
-function toEvenPayerAmountMap(totalAmount: string, memberIds: number[]) {
+function toEvenPayerAmountMap(totalAmount: string, memberIds: number[], ownerId?: number) {
   const nextAmounts: Record<number, string> = {};
-  splitAmount(parseAmountInput(totalAmount), memberIds).forEach((splitItem) => {
+  splitAmount(parseAmountInput(totalAmount), memberIds, ownerId).forEach((splitItem) => {
     nextAmounts[splitItem.memberId] = String(splitItem.amount);
   });
   return nextAmounts;
@@ -202,6 +202,7 @@ export function ExpenseCreateView() {
   const ocrSubscriptionRef = useRef<{ close: () => void } | null>(null);
   const [currentOcrJobId, setCurrentOcrJobId] = useState<string | null>(null);
   const [ocrDraft, setOcrDraft] = useState<ReceiptOcrDraft | null>(null);
+  const ownerId = useMemo(() => members.find((m) => m.owner)?.memberId, [members]);
   const [isOcrReviewOpen, setIsOcrReviewOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -409,7 +410,7 @@ export function ExpenseCreateView() {
       const currentPayerSum = nextPayers.reduce((sum, payer) => sum + payer.amount, 0);
       const finalPayers =
         currentPayerSum !== totalAmount && !isPayerAmountOpen && !isManualPayerSplit
-          ? splitAmount(totalAmount, nextPayerIds)
+          ? splitAmount(totalAmount, nextPayerIds, ownerId)
           : nextPayers;
 
       // 세부 금액이 직접 입력됐거나, 품목별 참여자가 전체 참여자와 다르게 설정된 경우 항목 기반 계산
@@ -423,12 +424,12 @@ export function ExpenseCreateView() {
 
       const memberSums = new Map<number, number>();
       if (nextItems.length === 0) {
-        splitAmount(totalAmount + nextTotalDiscountAmount, nextParticipantIds).forEach((split) => {
+        splitAmount(totalAmount + nextTotalDiscountAmount, nextParticipantIds, ownerId).forEach((split) => {
           memberSums.set(split.memberId, split.amount);
         });
       } else if (!hasItemDetails) {
         nextItems.forEach((item) => {
-          splitAmount(parseAmountInput(item.totalPrice), nextParticipantIds).forEach((split) => {
+          splitAmount(parseAmountInput(item.totalPrice), nextParticipantIds, ownerId).forEach((split) => {
             memberSums.set(split.memberId, (memberSums.get(split.memberId) || 0) + split.amount);
           });
         });
@@ -445,7 +446,7 @@ export function ExpenseCreateView() {
             return;
           }
 
-          splitAmount(itemPrice, itemMemberIds).forEach((split) => {
+          splitAmount(itemPrice, itemMemberIds, ownerId).forEach((split) => {
             memberSums.set(split.memberId, (memberSums.get(split.memberId) || 0) + split.amount);
           });
         });
@@ -462,8 +463,8 @@ export function ExpenseCreateView() {
               amount: parseAmountInput(nextParticipantDiscountAmounts[memberId] ?? "0"),
             }))
           : nextDiscountDistributionType === "EQUAL"
-            ? distributeDiscountEqually(grossParticipants, nextTotalDiscountAmount)
-            : distributeDiscountProportionally(grossParticipants, nextTotalDiscountAmount);
+            ? distributeDiscountEqually(grossParticipants, nextTotalDiscountAmount, ownerId)
+            : distributeDiscountProportionally(grossParticipants, nextTotalDiscountAmount, ownerId);
       // 정산에서 사용하는 participants는 할인 적용 후 최종 부담액이어야 한다.
       const finalParticipants: ExpenseParticipantDto[] = calculateFinalAmounts(
         grossParticipants,
@@ -760,10 +761,10 @@ export function ExpenseCreateView() {
   const handleConfirmOcrDraft = (draft: ReceiptOcrDraft) => {
     // OCR 반영 시에도 기존 분담 구조를 유지하고, 선택된 멤버 기준으로만 금액을 재분배합니다.
     const nextPayers: ExpensePayerDto[] =
-      selectedPayerIds.length > 0 ? splitAmount(draft.totalAmount, selectedPayerIds) : form.payers;
+      selectedPayerIds.length > 0 ? splitAmount(draft.totalAmount, selectedPayerIds, ownerId) : form.payers;
     const nextParticipants: ExpenseParticipantDto[] =
       selectedParticipantIds.length > 0
-        ? splitAmount(draft.totalAmount, selectedParticipantIds)
+        ? splitAmount(draft.totalAmount, selectedParticipantIds, ownerId)
         : form.participants;
 
     setForm((prev) => ({
@@ -835,7 +836,7 @@ export function ExpenseCreateView() {
       setIsPayerAmountOpen(true);
       // 처음 열릴 때만 1/N로 초기화 (기존에 수동 수정 중이었다면 유지)
       if (!isManualPayerSplit) {
-        const split = splitAmount(parseAmountInput(form.totalAmount), nextSelectedIds);
+        const split = splitAmount(parseAmountInput(form.totalAmount), nextSelectedIds, ownerId);
         const nextAmounts: Record<number, string> = {};
         split.forEach((splitItem) => {
           nextAmounts[splitItem.memberId] = String(splitItem.amount);
@@ -896,7 +897,7 @@ export function ExpenseCreateView() {
             nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
           });
         } else {
-          const split = splitAmount(parseAmountInput(item.totalPrice), finalItemIds);
+          const split = splitAmount(parseAmountInput(item.totalPrice), finalItemIds, ownerId);
           split.forEach((splitItem) => {
             nextAmounts[splitItem.memberId] = String(splitItem.amount);
           });
@@ -915,7 +916,7 @@ export function ExpenseCreateView() {
           nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
         });
       } else {
-        const split = splitAmount(parseAmountInput(item.totalPrice), nextSelectedIds);
+        const split = splitAmount(parseAmountInput(item.totalPrice), nextSelectedIds, ownerId);
         split.forEach((splitItem) => {
           nextAmounts[splitItem.memberId] = String(splitItem.amount);
         });
@@ -1029,7 +1030,7 @@ export function ExpenseCreateView() {
         if (value === true) {
           // 설정을 누르면 현재 항목 참여자 기준 1/N 값을 입력칸의 기본값으로 보여줍니다.
           const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
-          const nextAmounts = toEvenParticipantAmountMap(item.totalPrice, itemMemberIds);
+          const nextAmounts = toEvenParticipantAmountMap(item.totalPrice, itemMemberIds, ownerId);
           return { ...item, isParticipantAmountOpen: true, participantAmounts: nextAmounts, isManualSplit: false };
         }
         // 취소를 누르면 직접 입력값을 비워 저장 mapper의 1/N fallback을 사용하게 합니다.
@@ -1059,7 +1060,7 @@ export function ExpenseCreateView() {
           participantMemberIds: newIds,
           // 직접 수정 전이면 열린 상태에서만 1/N을 다시 보여주고, 닫힌 상태는 빈 값으로 둡니다.
           participantAmounts: item.isParticipantAmountOpen
-            ? toEvenParticipantAmountMap(item.totalPrice, newIds)
+            ? toEvenParticipantAmountMap(item.totalPrice, newIds, ownerId)
             : {},
           isManualSplit: false,
         };
@@ -1076,7 +1077,7 @@ export function ExpenseCreateView() {
           totalPrice: value as string,
           // 직접 수정 전 금액 변경은 열린 입력칸에만 즉시 1/N 재계산을 반영합니다.
           participantAmounts: item.isParticipantAmountOpen
-            ? toEvenParticipantAmountMap(value as string, itemMemberIds)
+            ? toEvenParticipantAmountMap(value as string, itemMemberIds, ownerId)
             : {},
         };
       }
@@ -1397,7 +1398,7 @@ export function ExpenseCreateView() {
         memo: memo.trim() || undefined,
         receiptKeys: allKeys.length > 0 ? allKeys : form.receiptKeys
       };
-      const requestBody = toExpenseCreateRequest(finalForm);
+      const requestBody = toExpenseCreateRequest(finalForm, ownerId);
       await createExpense(requestBody);
       // 지출명, 금액, planId 없이 생성 결과의 구조적 속성만 전송합니다.
       trackEvent("complete_create_expense", {
@@ -1654,7 +1655,7 @@ export function ExpenseCreateView() {
                     if (nextState) {
                       setIsPayerAmountOpen(true);
                       // 설정을 누르면 현재 결제자 기준 1/N 값을 입력칸의 기본값으로 보여줍니다.
-                      const nextAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds);
+                      const nextAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds, ownerId);
                       setPayerAmounts(nextAmounts);
                       setIsManualPayerSplit(false);
                       updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
@@ -1662,7 +1663,7 @@ export function ExpenseCreateView() {
                       setIsPayerAmountOpen(false);
                       // 결제자 금액은 저장 전 검증에서 총액과 맞아야 하므로 form.payers는 1/N으로 복구합니다.
                       // 취소를 누르면 직접 입력값은 비우고, 저장 상태는 기본 1/N으로 되돌립니다.
-                      const fallbackAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds);
+                      const fallbackAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds, ownerId);
                       setPayerAmounts({});
                       setIsManualPayerSplit(false);
                       updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, fallbackAmounts);
@@ -1702,7 +1703,7 @@ export function ExpenseCreateView() {
                     updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
                   }}
                   onSplitEvenly={() => {
-                    const split = splitAmount(parseAmountInput(form.totalAmount), selectedPayerIds);
+                    const split = splitAmount(parseAmountInput(form.totalAmount), selectedPayerIds, ownerId);
                     const nextAmounts: Record<number, string> = {};
                     split.forEach((splitItem) => {
                       nextAmounts[splitItem.memberId] = String(splitItem.amount);
@@ -1766,6 +1767,7 @@ export function ExpenseCreateView() {
             <ExpenseItemEditor
               items={form.items}
               members={members}
+              ownerId={ownerId}
               defaultParticipantIds={selectedParticipantIds}
               itemErrors={itemErrors}
               onItemRef={(index, el) => { itemCardRefs.current[index] = el; }}

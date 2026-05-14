@@ -16,6 +16,7 @@ type ExpenseItemEditorProps = {
   readOnly?: boolean;
   itemErrors?: ItemError[];
   onItemRef?: (index: number, el: HTMLDivElement | null) => void;
+  ownerId?: number;
   onAddItem: () => void;
   onRemoveItem: (index: number) => void;
   onChangeItem: (
@@ -43,6 +44,7 @@ export function ExpenseItemEditor({
   readOnly = false,
   itemErrors,
   onItemRef,
+  ownerId,
   onAddItem,
   onRemoveItem,
   onChangeItem,
@@ -81,7 +83,7 @@ export function ExpenseItemEditor({
       });
     } else {
       // 자동 분할 모드: 현재 참여자 기준 즉시 1/N 재계산
-      const split = splitAmount(parseAmountInput(item.totalPrice), nextIds);
+      const split = splitAmount(parseAmountInput(item.totalPrice), nextIds, ownerId);
       split.forEach(s => {
         nextAmounts[s.memberId] = String(s.amount);
       });
@@ -105,7 +107,7 @@ export function ExpenseItemEditor({
     if (!Number.isFinite(total) || total <= 0) {
       return;
     }
-    const split = splitAmount(total, memberIds);
+    const split = splitAmount(total, memberIds, ownerId);
     const nextAmounts: Record<number, string> = {};
     split.forEach((s) => {
       nextAmounts[s.memberId] = String(s.amount);

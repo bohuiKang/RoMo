@@ -28,7 +28,7 @@ class OcrJsonMappingTest {
                 "}";
 
         // when
-        OcrWebhookRequest request = objectMapper.readValue(json, OcrWebhookRequest.class);
+        OcrResultMessage request = objectMapper.readValue(json, OcrResultMessage.class);
 
         // then
         assertEquals("ocr_1234", request.getJobId());
@@ -41,3 +41,4 @@ class OcrJsonMappingTest {
         assertEquals("OCR", request.getTaskType());
     }
 }
+

@@ -129,12 +129,13 @@ function validateExpenseForm(form: ExpenseFormState) {
  */
 export function toExpenseCreateRequest(
   form: ExpenseFormState,
+  ownerId?: number,
 ): ExpenseCreateRequest {
   if (!form.category) {
     throw new Error("카테고리를 선택해주세요.");
   }
   validateExpenseForm(form);
-  const requestForm = normalizeDiscountDistributionForSave(form);
+  const requestForm = normalizeDiscountDistributionForSave(form, ownerId);
 
   const safeCurrency = requestForm.currency ? requestForm.currency : "KRW";
   const safeExchangeRate = Number(requestForm.exchangeRate);
@@ -169,7 +170,7 @@ export function toExpenseCreateRequest(
       quantity: (item.quantity === undefined || item.quantity === "") ? 1 : Number(item.quantity),
       discountAmount: item.discountAmount,
       unitPrice: item.unitPrice,
-      participants: mapItemParticipants(item),
+      participants: mapItemParticipants(item, ownerId),
     })),
     ocrJobId: requestForm.ocrJobId,
     memo: requestForm.memo?.trim() || undefined,
@@ -179,9 +180,10 @@ export function toExpenseCreateRequest(
 export function toExpenseUpdateRequest(
   form: ExpenseFormState,
   version: number,
+  ownerId?: number,
 ): ExpenseUpdateRequest {
   validateExpenseForm(form);
-  const requestForm = normalizeDiscountDistributionForSave(form);
+  const requestForm = normalizeDiscountDistributionForSave(form, ownerId);
 
   const safeCurrency = requestForm.currency ? requestForm.currency : "KRW";
   const safeExchangeRate = Number(requestForm.exchangeRate);
@@ -213,14 +215,14 @@ export function toExpenseUpdateRequest(
       quantity: (item.quantity === undefined || item.quantity === "") ? 1 : Number(item.quantity),
       discountAmount: item.discountAmount,
       unitPrice: item.unitPrice,
-      participants: mapItemParticipants(item),
+      participants: mapItemParticipants(item, ownerId),
     })),
     ocrJobId: requestForm.ocrJobId,
     memo: requestForm.memo?.trim() || undefined,
   };
 }
 
-function normalizeDiscountDistributionForSave(form: ExpenseFormState): ExpenseFormState {
+function normalizeDiscountDistributionForSave(form: ExpenseFormState, ownerId?: number): ExpenseFormState {
   const totalDiscountAmount = Number(form.totalDiscountAmount ?? 0);
   if (totalDiscountAmount <= 0 || form.participants.length === 0) {
     return form;
@@ -234,7 +236,7 @@ function normalizeDiscountDistributionForSave(form: ExpenseFormState): ExpenseFo
   );
   const shouldUseDefaultRatio = form.discountDistributionType === "CUSTOM" && currentDiscountTotal === 0;
   const discountDistributionType = shouldUseDefaultRatio ? "RATIO" : form.discountDistributionType;
-  const grossParticipants = buildGrossParticipantsForDiscount(form);
+  const grossParticipants = buildGrossParticipantsForDiscount(form, ownerId);
 
   if (grossParticipants.length === 0) {
     return form;
@@ -248,8 +250,8 @@ function normalizeDiscountDistributionForSave(form: ExpenseFormState): ExpenseFo
         amount: parseAmountInput(form.participantDiscountAmounts[participant.memberId] ?? "0"),
       }))
     : discountDistributionType === "EQUAL"
-      ? distributeDiscountEqually(grossParticipants, totalDiscountAmount)
-      : distributeDiscountProportionally(grossParticipants, totalDiscountAmount);
+      ? distributeDiscountEqually(grossParticipants, totalDiscountAmount, ownerId)
+      : distributeDiscountProportionally(grossParticipants, totalDiscountAmount, ownerId);
   const finalParticipants = calculateFinalAmounts(grossParticipants, participantDiscounts);
   const participantDiscountAmounts = participantDiscounts.reduce<Record<number, string>>((acc, discount) => {
     acc[discount.memberId] = String(discount.amount);
@@ -264,22 +266,22 @@ function normalizeDiscountDistributionForSave(form: ExpenseFormState): ExpenseFo
   };
 }
 
-function buildGrossParticipantsForDiscount(form: ExpenseFormState) {
+function buildGrossParticipantsForDiscount(form: ExpenseFormState, ownerId?: number) {
   const participantIds = form.participants.map((participant) => participant.memberId);
   const memberSums = new Map<number, number>();
 
   // 할인 배분 기준은 할인 적용 전 부담금액이다.
   // 항목이 없으면 총 결제금액과 총 할인금액을 더한 원래 부담금액을 참여자에게 균등 분배해 기준값을 만든다.
   if (form.items.length === 0) {
-    splitAmount(parseAmountInput(form.totalAmount) + Number(form.totalDiscountAmount ?? 0), participantIds)
+    splitAmount(parseAmountInput(form.totalAmount) + Number(form.totalDiscountAmount ?? 0), participantIds, ownerId)
       .forEach((split) => memberSums.set(split.memberId, split.amount));
   } else {
     form.items.forEach((item) => {
       // 항목별 참여자 금액이 있으면 그 금액을 우선 사용하고, 없으면 항목 금액을 참여자에게 균등 분배한다.
-      const itemParticipants = mapItemParticipants(item);
+      const itemParticipants = mapItemParticipants(item, ownerId);
       const splits = itemParticipants && itemParticipants.length > 0
         ? itemParticipants
-        : splitAmount(parseAmountInput(item.totalPrice), participantIds);
+        : splitAmount(parseAmountInput(item.totalPrice), participantIds, ownerId);
 
       splits.forEach((split) => {
         memberSums.set(split.memberId, (memberSums.get(split.memberId) ?? 0) + split.amount);
@@ -305,7 +307,7 @@ function mapParticipantDiscounts(form: ExpenseFormState) {
   return discounts.length > 0 ? discounts : undefined;
 }
 
-function mapItemParticipants(item: ExpenseFormState["items"][number]) {
+function mapItemParticipants(item: ExpenseFormState["items"][number], ownerId?: number) {
   const participantMemberIds = item.participantMemberIds ?? [];
 
   if (participantMemberIds.length === 0) {
@@ -335,12 +337,8 @@ function mapItemParticipants(item: ExpenseFormState["items"][number]) {
   if (!Number.isFinite(totalPrice) || totalPrice <= 0) {
     return undefined;
   }
-  const base = Math.floor(totalPrice / participantMemberIds.length);
-  const remainder = totalPrice - base * participantMemberIds.length;
-  return participantMemberIds.map((memberId, index) => ({
-    memberId,
-    amount: base + (index === participantMemberIds.length - 1 ? remainder : 0),
-  }));
+
+  return splitAmount(totalPrice, participantMemberIds, ownerId);
 }
 
 function toNumber(value: unknown, fallback = 0): number {

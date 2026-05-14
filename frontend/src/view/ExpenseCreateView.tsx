@@ -2046,7 +2046,6 @@ export function ExpenseCreateView() {
         open={showOnboarding}
         onClose={closeOnboarding}
         steps={onboardingSteps}
-        lockScroll
       />
     </AppShell>
   );

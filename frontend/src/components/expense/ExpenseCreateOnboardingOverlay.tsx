@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, type RefObject, useEffect, useId, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 
 type CoachmarkPlacement = "top" | "bottom" | "left" | "right";
@@ -42,19 +42,21 @@ function getTooltipStyle(step: MeasuredStep): React.CSSProperties {
   const gap = 18;
   const tooltipHeight = 72;
   const bottomReserved = 120;
+  const padding = step.padding ?? 8;
   const centerX = step.rect.left + step.rect.width / 2;
   const centerY = step.rect.top + step.rect.height / 2;
   const offsetX = step.tooltipOffsetX ?? 0;
   const offsetY = step.tooltipOffsetY ?? 0;
 
   if (placement === "top") {
-    const top = step.rect.top - tooltipHeight - gap + offsetY;
+    const tooltipBottom = step.rect.top - padding - gap + offsetY;
 
     return {
       width,
       left: clamp(centerX - width / 2 + offsetX, 20, window.innerWidth - width - 20),
-      top: Math.max(20, top),
+      top: step.keepPlacement ? tooltipBottom : Math.max(20 + tooltipHeight, tooltipBottom),
       textAlign: "center",
+      transform: "translateY(-100%)",
     };
   }
 
@@ -98,7 +100,8 @@ export function ExpenseCreateOnboardingOverlay({
   lockScroll = false,
 }: ExpenseCreateOnboardingOverlayProps) {
   const [measuredSteps, setMeasuredSteps] = useState<MeasuredStep[]>([]);
-  const [touchY, setTouchY] = useState<number | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const touchYRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -128,39 +131,70 @@ export function ExpenseCreateOnboardingOverlay({
   const reactId = useId();
   const maskId = `coachmark-mask-${reactId.replace(/:/g, "")}`;
 
-  if (!open) return null;
-
   const scrollPage = (deltaY: number) => {
-    const scrollContainer =
-      document.querySelector<HTMLElement>("main.overflow-y-auto") ??
-      document.scrollingElement;
+    // 온보딩 오버레이가 터치를 가로채므로 실제 스크롤 가능한 main 영역을 찾아 직접 움직인다.
+    const scrollContainer = Array.from(
+      document.querySelectorAll<HTMLElement>("main.overflow-y-auto"),
+    ).find((element) => element.scrollHeight > element.clientHeight);
+    const scrollTarget = scrollContainer ?? document.scrollingElement;
 
-    if (scrollContainer instanceof HTMLElement) {
-      scrollContainer.scrollTop += deltaY;
+    if (scrollTarget instanceof HTMLElement) {
+      scrollTarget.scrollTop += deltaY;
       return;
     }
 
     window.scrollBy({ top: deltaY });
   };
 
+  useEffect(() => {
+    if (!open || lockScroll) return;
+
+    const overlay = overlayRef.current;
+    if (!overlay) return;
+
+    const handleTouchStart = (event: TouchEvent) => {
+      touchYRef.current = event.touches[0]?.clientY ?? null;
+    };
+
+    const handleTouchMove = (event: TouchEvent) => {
+      const touchY = touchYRef.current;
+      if (touchY == null) return;
+
+      // 모바일 브라우저에서 preventDefault가 적용되도록 non-passive 리스너로 등록한다.
+      event.preventDefault();
+      const nextY = event.touches[0]?.clientY ?? touchY;
+      scrollPage(touchY - nextY);
+      touchYRef.current = nextY;
+    };
+
+    const resetTouch = () => {
+      touchYRef.current = null;
+    };
+
+    overlay.addEventListener("touchstart", handleTouchStart, { passive: true });
+    overlay.addEventListener("touchmove", handleTouchMove, { passive: false });
+    overlay.addEventListener("touchend", resetTouch);
+    overlay.addEventListener("touchcancel", resetTouch);
+
+    return () => {
+      overlay.removeEventListener("touchstart", handleTouchStart);
+      overlay.removeEventListener("touchmove", handleTouchMove);
+      overlay.removeEventListener("touchend", resetTouch);
+      overlay.removeEventListener("touchcancel", resetTouch);
+    };
+  }, [lockScroll, open, scrollPage]);
+
+  if (!open) return null;
+
   return (
     <div
+      ref={overlayRef}
       className="fixed inset-0 z-[120]"
       onWheel={(event) => {
         event.preventDefault();
         if (lockScroll) return;
         scrollPage(event.deltaY);
       }}
-      onTouchStart={(event) => setTouchY(event.touches[0]?.clientY ?? null)}
-      onTouchMove={(event) => {
-        if (touchY == null) return;
-        event.preventDefault();
-        if (lockScroll) return;
-        const nextY = event.touches[0]?.clientY ?? touchY;
-        scrollPage(touchY - nextY);
-        setTouchY(nextY);
-      }}
-      onTouchEnd={() => setTouchY(null)}
     >
       <svg className="pointer-events-auto fixed inset-0 size-full touch-none" aria-hidden="true">
         <defs>

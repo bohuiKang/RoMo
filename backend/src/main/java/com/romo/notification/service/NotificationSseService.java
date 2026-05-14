@@ -75,4 +75,26 @@ public class NotificationSseService {
             }
         }
     }
+
+    /**
+     * STT 분석 결과 이벤트를 SSE로 전송
+     */
+    public void sendSttResultEvent(Long userId, com.romo.expense.dto.SttResultEvent payload) {
+        List<SseEmitter> emitters = emitterRepository.get(userId);
+        if (emitters.isEmpty()) {
+            return;
+        }
+
+        String eventName = payload.isSuccess() ? "stt_completed" : "stt_failed";
+        for (SseEmitter emitter : emitters) {
+            try {
+                emitter.send(SseEmitter.event()
+                        .name(eventName)
+                        .data(payload));
+            } catch (IOException e) {
+                emitterRepository.delete(userId, emitter);
+                log.warn("STT SSE send failed. userId={}, jobId={}", userId, payload.getJobId(), e);
+            }
+        }
+    }
 }

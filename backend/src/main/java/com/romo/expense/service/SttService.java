@@ -32,6 +32,7 @@ public class SttService {
     private final PlanRepository planRepository;
     private final MemberRepository memberRepository;
     private final SttMessageProducer sttMessageProducer;
+    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     private static final String TASK_TYPE_STT = "STT";
 
@@ -119,8 +120,14 @@ public class SttService {
         log.info("[STT-RESULT] STT result updated. jobId={}, success={}, category={}",
                 message.getJobId(), success, category);
 
-        // TODO(stt): Trigger SSE notification after SSE components are added in later
-        // commits.
+        // SSE 이벤트 발행 (비동기 리스너에서 처리)
+        com.romo.expense.dto.SttResultEvent ssePayload = com.romo.expense.dto.SttResultEvent.builder()
+                .jobId(stt.getJobId())
+                .success(success)
+                .status(success ? "DONE" : "FAILED")
+                .build();
+
+        eventPublisher.publishEvent(new com.romo.expense.event.SttResultSsePublishEvent(stt.getRequesterId(), ssePayload));
     }
 
     /**

@@ -1011,7 +1011,7 @@ export function ExpenseCreateView() {
         if (cancelled) return;
 
         if (result.success || result.status === "DONE") {
-          handleOcrCompleted(result, receiptUploadResult?.receiptUrl);
+          handleOcrCompleted(result, receiptUploadResults[0]?.receiptUrl);
           return;
         }
 
@@ -1041,7 +1041,7 @@ export function ExpenseCreateView() {
     handleOcrCompleted,
     handleOcrFailed,
     receiptAnalyzeStep,
-    receiptUploadResult?.receiptUrl,
+    receiptUploadResults,
     safePlanId,
     usePollingFallback,
   ]);

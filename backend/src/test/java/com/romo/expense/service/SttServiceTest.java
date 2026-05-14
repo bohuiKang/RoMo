@@ -1,0 +1,237 @@
+package com.romo.expense.service;
+
+import com.romo.common.exception.CustomException;
+import com.romo.common.exception.ErrorCode;
+import com.romo.expense.dto.SttAnalyzeRequest;
+import com.romo.expense.dto.SttAnalyzeResponse;
+import com.romo.expense.dto.SttResultMessage;
+import com.romo.expense.dto.SttResultResponse;
+import com.romo.expense.dto.SttResultEvent;
+import com.romo.expense.entity.Expense;
+import com.romo.expense.entity.ExpenseOcr;
+import com.romo.expense.event.SttResultSsePublishEvent;
+import com.romo.expense.repository.ExpenseOcrRepository;
+import com.romo.member.entity.MemberStatus;
+import com.romo.member.repository.MemberRepository;
+import com.romo.plan.entity.Plan;
+import com.romo.plan.repository.PlanRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
+
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class SttServiceTest {
+
+    @Mock
+    private ExpenseOcrRepository expenseOcrRepository;
+    @Mock
+    private PlanRepository planRepository;
+    @Mock
+    private MemberRepository memberRepository;
+    @Mock
+    private SttMessageProducer sttMessageProducer;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
+    @InjectMocks
+    private SttService sttService;
+
+    private final Long USER_ID = 1L;
+    private final Long PLAN_ID = 100L;
+
+    @Test
+    @DisplayName("STT 분석 요청 시 PENDING 데이터가 저장되고 메시지가 발행된다")
+    void analyze_Succeeds() {
+        // given
+        SttAnalyzeRequest request = SttAnalyzeRequest.builder()
+                .planId(PLAN_ID)
+                .audioS3Key("audio/test.mp3")
+                .build();
+        Plan plan = mock(Plan.class);
+        when(plan.getOwnerId()).thenReturn(USER_ID);
+        when(planRepository.findById(PLAN_ID)).thenReturn(Optional.of(plan));
+
+        // when
+        SttAnalyzeResponse response = sttService.analyze(request, USER_ID);
+
+        // then
+        assertThat(response.getJobId()).startsWith("stt_");
+        assertThat(response.getStatus()).isEqualTo("PENDING");
+
+        // 1. DB 저장 검증 (ArgumentCaptor 활용)
+        ArgumentCaptor<ExpenseOcr> sttCaptor = ArgumentCaptor.forClass(ExpenseOcr.class);
+        verify(expenseOcrRepository, times(1)).save(sttCaptor.capture());
+        ExpenseOcr savedStt = sttCaptor.getValue();
+        assertThat(savedStt.getJobId()).isEqualTo(response.getJobId());
+        assertThat(savedStt.getRequesterId()).isEqualTo(USER_ID);
+        assertThat(savedStt.getTaskType()).isEqualTo("STT");
+        assertThat(savedStt.getSuccess()).isNull();
+        assertThat(savedStt.getCategory()).isNull();
+        assertThat(savedStt.getRawText()).isNull();
+        assertThat(savedStt.getModelUsed()).isNull();
+        assertThat(savedStt.getElapsedSec()).isNull();
+        assertThat(savedStt.getOcrConfidence()).isNull();
+
+        // 2. RabbitMQ 발행 검증
+        verify(sttMessageProducer, times(1)).pushSttTask(
+                eq(response.getJobId()), eq(PLAN_ID), eq("audio/test.mp3"), eq(USER_ID));
+    }
+
+    @Test
+    @DisplayName("플랜 접근 권한이 없는 사용자는 STT 분석을 요청할 수 없다")
+    void analyze_Fails_WhenNoAccess() {
+        // given
+        SttAnalyzeRequest request = SttAnalyzeRequest.builder().planId(PLAN_ID).build();
+        Plan plan = mock(Plan.class);
+        when(plan.getOwnerId()).thenReturn(999L);
+        when(planRepository.findById(PLAN_ID)).thenReturn(Optional.of(plan));
+        when(memberRepository.existsByPlanIdAndUserIdAndStatus(PLAN_ID, USER_ID, MemberStatus.ACTIVE)).thenReturn(false);
+
+        // when & then
+        assertThatThrownBy(() -> sttService.analyze(request, USER_ID))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.MEMBER_ACCESS_DENIED);
+    }
+
+    @Test
+    @DisplayName("STT 결과 조회 시 JOB이 존재해야 하며 본인의 것만 조회 가능하다")
+    void getResult_SecurityAndExistence() {
+        // given
+        String jobId = "stt_123";
+        ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
+        
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.of(stt));
+
+        // when (Success)
+        SttResultResponse response = sttService.getResult(jobId, USER_ID);
+        assertThat(response.getJobId()).isEqualTo(jobId);
+        verify(expenseOcrRepository).findByJobIdAndTaskType(jobId, "STT");
+
+        // when (No Permission)
+        assertThatThrownBy(() -> sttService.getResult(jobId, 999L))
+                .isInstanceOf(AccessDeniedException.class);
+
+        // when (Not Found)
+        when(expenseOcrRepository.findByJobIdAndTaskType("invalid", "STT")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> sttService.getResult("invalid", USER_ID))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("STT 결과 조회 시 성공 여부에 따라 상태가 결정된다")
+    void getResult_StatusMapping() {
+        // given
+        String jobId = "stt_123";
+        ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.of(stt));
+
+        // when (Pending)
+        assertThat(sttService.getResult(jobId, USER_ID).getStatus()).isEqualTo("PENDING");
+
+        // when (Done)
+        stt.updateResult(null, 0.9, "whisper", 1.0, "{}", true, null, "STT");
+        assertThat(sttService.getResult(jobId, USER_ID).getStatus()).isEqualTo("DONE");
+
+        // when (Failed)
+        stt.updateResult(null, 0.0, "whisper", 1.0, "{}", false, null, "STT");
+        assertThat(sttService.getResult(jobId, USER_ID).getStatus()).isEqualTo("FAILED");
+    }
+
+    @Test
+    @DisplayName("성공 메시지 수신 시 데이터가 업데이트되고 SSE 이벤트가 발행된다")
+    void handleResult_Success() {
+        // given
+        String jobId = "stt_123";
+        ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.of(stt));
+
+        SttResultMessage message = new SttResultMessage();
+        message.setJobId(jobId);
+        message.setSuccess(true);
+        message.setCategory("FOOD");
+        message.setRawText("{\"text\":\"yummy\"}");
+        message.setSttConfidence(0.95);
+        message.setModelUsed("whisper-v3");
+        message.setElapsedSec(2.5);
+
+        // when
+        sttService.handleResult(message);
+
+        // then
+        assertThat(stt.getSuccess()).isTrue();
+        assertThat(stt.getCategory()).isEqualTo(Expense.ExpenseCategory.FOOD);
+        assertThat(stt.getOcrConfidence()).isEqualTo(0.95);
+        assertThat(stt.getRawText()).isEqualTo("{\"text\":\"yummy\"}");
+        assertThat(stt.getModelUsed()).isEqualTo("whisper-v3");
+        assertThat(stt.getElapsedSec()).isEqualTo(2.5);
+        assertThat(stt.getTaskType()).isEqualTo("STT");
+
+        ArgumentCaptor<SttResultSsePublishEvent> eventCaptor = ArgumentCaptor.forClass(SttResultSsePublishEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        
+        SttResultEvent payload = eventCaptor.getValue().payload();
+        assertThat(payload.getJobId()).isEqualTo(jobId);
+        assertThat(payload.getStatus()).isEqualTo("DONE");
+        assertThat(payload.isSuccess()).isTrue();
+    }
+
+    @Test
+    @DisplayName("실패 메시지 수신 시 실패 상태로 업데이트되고 SSE 이벤트가 발행된다")
+    void handleResult_Failure() {
+        // given
+        String jobId = "stt_123";
+        ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.of(stt));
+
+        SttResultMessage message = new SttResultMessage();
+        message.setJobId(jobId);
+        message.setSuccess(false);
+        message.setRawText("{\"error\":\"timeout\"}");
+        message.setModelUsed("whisper-v3");
+        message.setElapsedSec(3.0);
+
+        // when
+        sttService.handleResult(message);
+
+        // then
+        assertThat(stt.getSuccess()).isFalse();
+        assertThat(stt.getRawText()).isEqualTo("{\"error\":\"timeout\"}");
+        assertThat(stt.getTaskType()).isEqualTo("STT");
+
+        ArgumentCaptor<SttResultSsePublishEvent> eventCaptor = ArgumentCaptor.forClass(SttResultSsePublishEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+
+        SttResultEvent payload = eventCaptor.getValue().payload();
+        assertThat(payload.getStatus()).isEqualTo("FAILED");
+        assertThat(payload.isSuccess()).isFalse();
+    }
+
+    @Test
+    @DisplayName("STT 결과 처리 시 OCR 타입의 데이터는 건드리지 않는다")
+    void handleResult_DoesNotTouchOcr() {
+        // given
+        String jobId = "ocr_123";
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.empty());
+
+        SttResultMessage message = new SttResultMessage();
+        message.setJobId(jobId);
+
+        // when & then
+        assertThatThrownBy(() -> sttService.handleResult(message))
+                .isInstanceOf(CustomException.class);
+    }
+}

@@ -236,7 +236,26 @@ services:
     environment:
       AI_METRICS_PORT: 9102
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?RABBITMQ_USER is required}:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@rabbitmq:5672/
-      SPRING_OCR_WEBHOOK_URL: http://nginx/api/v1/ocr/webhook
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      ai:
+        condition: service_started
+    restart: unless-stopped
+
+  ocr-consumer-2:
+    image: romo-ai
+    container_name: ocr-consumer-2
+    command: python -m app.worker.ocr_consumer
+    expose:
+      - "9104"
+    env_file:
+      - ./ai/.env
+    environment:
+      AI_METRICS_PORT: 9104
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?RABBITMQ_USER is required}:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@rabbitmq:5672/
     depends_on:
       redis:
         condition: service_healthy

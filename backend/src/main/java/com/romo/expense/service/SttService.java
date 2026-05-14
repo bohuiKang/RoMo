@@ -1,0 +1,160 @@
+package com.romo.expense.service;
+
+import com.romo.common.exception.CustomException;
+import com.romo.common.exception.ErrorCode;
+import com.romo.expense.dto.SttAnalyzeRequest;
+import com.romo.expense.dto.SttAnalyzeResponse;
+import com.romo.expense.dto.SttResultMessage;
+import com.romo.expense.dto.SttResultResponse;
+import com.romo.expense.entity.Expense;
+import com.romo.expense.entity.ExpenseOcr;
+import com.romo.expense.repository.ExpenseOcrRepository;
+import com.romo.member.entity.MemberStatus;
+import com.romo.member.repository.MemberRepository;
+import com.romo.plan.entity.Plan;
+import com.romo.plan.repository.PlanRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.util.Arrays;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class SttService {
+
+    private final ExpenseOcrRepository expenseOcrRepository;
+    private final PlanRepository planRepository;
+    private final MemberRepository memberRepository;
+
+    private static final String TASK_TYPE_STT = "STT";
+
+    /**
+     * STT 분석 요청 처리 (DB PENDING row 생성)
+     */
+    @Transactional
+    public SttAnalyzeResponse analyze(SttAnalyzeRequest request, Long requesterId) {
+        // 1. 플랜 및 멤버 권한 검증
+        validatePlanAccess(request.getPlanId(), requesterId);
+
+        // 2. STT jobId 생성 (stt_ + UUID 8자리)
+        String jobId = "stt_" + UUID.randomUUID().toString().substring(0, 8);
+
+        // 3. ExpenseOcr 초기 PENDING row 저장
+        ExpenseOcr sttRow = ExpenseOcr.builder()
+                .jobId(jobId)
+                .requesterId(requesterId)
+                .taskType(TASK_TYPE_STT)
+                .build();
+        expenseOcrRepository.save(sttRow);
+
+        log.info("[STT-ANALYZE] STT job created. jobId={}, planId={}, userId={}", jobId, request.getPlanId(),
+                requesterId);
+
+        // TODO(stt): Publish STT request message after SttMessageProducer is added in
+        // the next commit.
+
+        return SttAnalyzeResponse.builder()
+                .jobId(jobId)
+                .status("PENDING")
+                .build();
+    }
+
+    /**
+     * STT 결과 조회 (본인 요청 건만 조회 가능)
+     */
+    @Transactional(readOnly = true)
+    public SttResultResponse getResult(String jobId, Long requesterId) {
+        // 1. STT job 존재 여부 확인
+        ExpenseOcr stt = expenseOcrRepository.findByJobIdAndTaskType(jobId, TASK_TYPE_STT)
+                .orElseThrow(() -> new IllegalArgumentException("STT job not found: " + jobId));
+
+        // 2. requesterId 권한 확인
+        if (requesterId == null || !java.util.Objects.equals(stt.getRequesterId(), requesterId)) {
+            throw new AccessDeniedException("No permission to read this STT result.");
+        }
+
+        return SttResultResponse.from(stt);
+    }
+
+    /**
+     * STT 비동기 결과 처리 (RabbitMQ Consumer에서 호출 예정)
+     */
+    @Transactional
+    public void handleResult(SttResultMessage message) {
+        if (!StringUtils.hasText(message.getJobId())) {
+            log.warn("[STT-RESULT] Received STT result without jobId");
+            return;
+        }
+
+        ExpenseOcr stt = expenseOcrRepository.findByJobIdAndTaskType(message.getJobId(), TASK_TYPE_STT)
+                .orElseThrow(() -> {
+                    log.error("[STT-RESULT] STT job not found: {}", message.getJobId());
+                    return new CustomException(ErrorCode.INTERNAL_SERVER_ERROR);
+                });
+
+        boolean success = Boolean.TRUE.equals(message.getSuccess());
+        Expense.ExpenseCategory category = resolveCategory(message.getCategory());
+
+        // TODO(ai): rawText is expected to contain serialized STTResult JSON from AI
+        // worker.
+        // TODO(refactor): expense_ocr_results.ocr_confidence is reused as STT
+        // confidence until AI result table is generalized.
+        stt.updateResult(
+                null, // STT는 ocrEngine 필드 미사용 (필요시 추가 확장 가능)
+                message.getSttConfidence(),
+                message.getModelUsed(),
+                message.getElapsedSec(),
+                message.getRawText(),
+                success,
+                category,
+                TASK_TYPE_STT);
+
+        log.info("[STT-RESULT] STT result updated. jobId={}, success={}, category={}",
+                message.getJobId(), success, category);
+
+        // TODO(stt): Trigger SSE notification after SSE components are added in later
+        // commits.
+    }
+
+    /**
+     * 플랜 접근 권한 검증 (기존 ExpenseService 패턴 재사용)
+     */
+    private void validatePlanAccess(Long planId, Long userId) {
+        Plan plan = planRepository.findById(planId)
+                .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+
+        boolean isOwner = plan.getOwnerId().equals(userId);
+        boolean isActiveMember = memberRepository.existsByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE);
+
+        if (!isOwner && !isActiveMember) {
+            throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
+        }
+    }
+
+    /**
+     * 카테고리 텍스트를 Enum으로 변환 (기존 OcrResultHandlerService 패턴 재사용)
+     */
+    private Expense.ExpenseCategory resolveCategory(String category) {
+        if (!StringUtils.hasText(category)) {
+            return null;
+        }
+
+        String normalized = category.trim();
+        Expense.ExpenseCategory resolved = Arrays.stream(Expense.ExpenseCategory.values())
+                .filter(value -> value.name().equalsIgnoreCase(normalized)
+                        || value.getDisplayName().equalsIgnoreCase(normalized))
+                .findFirst()
+                .orElse(null);
+
+        if (resolved == null) {
+            log.warn("[STT-RESULT] Unknown STT category received: {}", category);
+        }
+        return resolved;
+    }
+}

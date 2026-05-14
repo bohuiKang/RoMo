@@ -498,6 +498,16 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     return base;
   }, [members, selectedPayerIds, selectedParticipantIds]);
 
+  const participantMembers = useMemo(
+    () => resolvedMembers.filter((member) => member.memberId !== SHARED_BUDGET_MEMBER_ID),
+    [resolvedMembers],
+  );
+
+  const selectedParticipantMemberIds = useMemo(
+    () => selectedParticipantIds.filter((memberId) => memberId !== SHARED_BUDGET_MEMBER_ID),
+    [selectedParticipantIds],
+  );
+
   const totalAmountValue = form ? parseAmountInput(form.totalAmount) : 0;
   const payerTotal = form?.payers.reduce((sum, p) => sum + p.amount, 0) ?? 0;
   const participantTotal = form?.participants.reduce((sum, p) => sum + p.amount, 0) ?? 0;
@@ -1524,11 +1534,11 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
             </div>
             <div className={fieldErrors.participants ? "rounded-2xl outline outline-2 outline-[#fb2c36] p-2" : ""}>
             <ParticipantSelector
-              members={readOnly ? resolvedMembers.filter(m => selectedParticipantIds.includes(m.memberId)) : resolvedMembers}
-              selectedMemberIds={selectedParticipantIds}
+              members={readOnly ? participantMembers.filter(m => selectedParticipantMemberIds.includes(m.memberId)) : participantMembers}
+              selectedMemberIds={selectedParticipantMemberIds}
               disabled={readOnly}
               onToggle={(id) => {
-                const next = selectedParticipantIds.includes(id) ? selectedParticipantIds.filter(i => i !== id) : [...selectedParticipantIds, id];
+                const next = selectedParticipantMemberIds.includes(id) ? selectedParticipantMemberIds.filter(i => i !== id) : [...selectedParticipantMemberIds, id];
                 handleUpdateParticipants(next);
               }}
             />
@@ -1546,9 +1556,9 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
             {itemsErrorMessage ? <p className="text-xs text-[#fb2c36]">{itemsErrorMessage}</p> : null}
             <ExpenseItemEditor
               items={form.items}
-              members={resolvedMembers}
+              members={participantMembers}
               ownerId={ownerId}
-              defaultParticipantIds={selectedParticipantIds}
+              defaultParticipantIds={selectedParticipantMemberIds}
               readOnly={readOnly}
               itemErrors={itemErrors}
               onItemRef={(index, el) => {

@@ -1,47 +1,38 @@
 package com.romo.expense.service;
 
-import com.romo.common.config.RabbitMQConfig;
-import com.romo.common.exception.CustomException;
-import com.romo.common.exception.ErrorCode;
 import com.romo.expense.dto.OcrRequestMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.AmqpException;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
-import java.util.List;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class OcrMessageProducer {
 
-    private final RabbitTemplate rabbitTemplate;
+    private final RedisTemplate<String, Object> redisTemplate;
+    private static final String OCR_QUEUE_KEY = "ocr:request:queue";
 
-    /**
-     * OCR 분석 요청을 RabbitMQ 큐에 삽입 (비동기 처리 트리거)
-     *
-     * @param jobId 발급된 OCR 작업 ID
-     * @param s3Keys 분석 대상 영수증의 S3 객체 키 리스트
-     * @param userId 요청한 사용자 ID
-     */
-    public void pushOcrTask(String jobId, List<String> s3Keys, Long userId) {
+    public void pushOcrTask(String jobId, String s3Key, Long userId) {
         long enqueuedAt = System.currentTimeMillis();
-
         OcrRequestMessage message = OcrRequestMessage.builder()
                 .jobId(jobId)
-                .s3Keys(s3Keys)
+                .s3Key(s3Key)
                 .requesterId(userId)
                 .enqueuedAt(enqueuedAt)
                 .build();
 
         try {
-            // RabbitMQ Exchange로 메시지 전송
-            rabbitTemplate.convertAndSend(RabbitMQConfig.OCR_EXCHANGE, RabbitMQConfig.OCR_ROUTING_KEY, message);
-            log.info("[OCR-QUEUE] RabbitMQ 분석 작업 투입 성공: jobId={}, s3Keys={}", jobId, s3Keys);
-        } catch (AmqpException e) {
-            log.error("[OCR-QUEUE] RabbitMQ 분석 작업 투입 실패: jobId={}", jobId, e);
-            throw new CustomException(ErrorCode.QUEUE_UNAVAILABLE);
+            log.info("[OCR-TIMELINE] backend->ai.queue enqueue_start jobId={} userId={} at={} epochMs={}",
+                    jobId, userId, java.time.Instant.ofEpochMilli(enqueuedAt), enqueuedAt);
+            redisTemplate.opsForList().rightPush(OCR_QUEUE_KEY, message);
+            log.info("[OCR-TIMELINE] backend->ai.queue enqueue_done jobId={} userId={} at={} epochMs={}",
+                    jobId, userId, java.time.Instant.now(), System.currentTimeMillis());
+            log.info("[OCR-QUEUE] OCR job enqueued: jobId={}", jobId);
+        } catch (Exception e) {
+            log.error("[OCR-QUEUE] OCR job enqueue failed: jobId={}", jobId, e);
+            throw new RuntimeException("Failed to enqueue OCR job.", e);
         }
     }
 }

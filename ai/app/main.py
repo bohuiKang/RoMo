@@ -37,7 +37,7 @@ async def log_requests(request: Request, call_next):
     route = request.scope.get("route")
     path = getattr(route, "path", None) or normalize_path(request.url.path)
     observe_http_request(request.method, path, response.status_code, elapsed_seconds)
-    logger.info(f"{request.method} {request.url.path} -> {response.status_code} ({elapsed_seconds * 1000:.1f}ms)")
+    logger.info(f"{request.method} {request.url.path} → {response.status_code} ({elapsed_seconds * 1000:.1f}ms)")
     return response
 
 
@@ -47,4 +47,4 @@ async def metrics():
 
 
 app.include_router(ocr_router)
-app.include_router(stt_router)
+# app.include_router(stt_router)  # Phase 2에서 활성화

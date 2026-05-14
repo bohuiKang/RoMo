@@ -6,7 +6,7 @@ import lombok.Setter;
 
 @Getter
 @Setter
-public class OcrResultMessage {
+public class OcrWebhookRequest {
 
     @Schema(description = "OCR job id", example = "ocr_1234abcd")
     private String jobId;
@@ -31,7 +31,4 @@ public class OcrResultMessage {
 
     @Schema(description = "Elapsed seconds", example = "2.5")
     private Double elapsedSec;
-
-    @Schema(description = "Task type (OCR or STT)", example = "OCR")
-    private String taskType;
 }

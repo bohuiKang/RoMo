@@ -129,13 +129,12 @@ function validateExpenseForm(form: ExpenseFormState) {
  */
 export function toExpenseCreateRequest(
   form: ExpenseFormState,
-  ownerId?: number,
 ): ExpenseCreateRequest {
   if (!form.category) {
     throw new Error("카테고리를 선택해주세요.");
   }
   validateExpenseForm(form);
-  const requestForm = normalizeDiscountDistributionForSave(form, ownerId);
+  const requestForm = normalizeDiscountDistributionForSave(form);
 
   const safeCurrency = requestForm.currency ? requestForm.currency : "KRW";
   const safeExchangeRate = Number(requestForm.exchangeRate);
@@ -155,7 +154,6 @@ export function toExpenseCreateRequest(
     expenseDate: requestForm.expenseDate.length === 16 ? requestForm.expenseDate + ":00" : requestForm.expenseDate,
 
     receiptUrl: requestForm.receiptUrl,
-    receiptKeys: requestForm.receiptKeys,
     locationName: requestForm.locationName.trim() || undefined,
     latitude: requestForm.latitude,
     longitude: requestForm.longitude,
@@ -170,7 +168,7 @@ export function toExpenseCreateRequest(
       quantity: (item.quantity === undefined || item.quantity === "") ? 1 : Number(item.quantity),
       discountAmount: item.discountAmount,
       unitPrice: item.unitPrice,
-      participants: mapItemParticipants(item, ownerId),
+      participants: mapItemParticipants(item),
     })),
     ocrJobId: requestForm.ocrJobId,
     memo: requestForm.memo?.trim() || undefined,
@@ -180,10 +178,9 @@ export function toExpenseCreateRequest(
 export function toExpenseUpdateRequest(
   form: ExpenseFormState,
   version: number,
-  ownerId?: number,
 ): ExpenseUpdateRequest {
   validateExpenseForm(form);
-  const requestForm = normalizeDiscountDistributionForSave(form, ownerId);
+  const requestForm = normalizeDiscountDistributionForSave(form);
 
   const safeCurrency = requestForm.currency ? requestForm.currency : "KRW";
   const safeExchangeRate = Number(requestForm.exchangeRate);
@@ -206,7 +203,6 @@ export function toExpenseUpdateRequest(
     expenseType: safeExpenseType,
     expenseDate: requestForm.expenseDate.length === 16 ? requestForm.expenseDate + ":00" : requestForm.expenseDate,
     receiptUrl: requestForm.receiptUrl,
-    receiptKeys: requestForm.receiptKeys,
     payers: requestForm.payers,
     participants: requestForm.participants,
     items: requestForm.items.map((item) => ({
@@ -215,14 +211,14 @@ export function toExpenseUpdateRequest(
       quantity: (item.quantity === undefined || item.quantity === "") ? 1 : Number(item.quantity),
       discountAmount: item.discountAmount,
       unitPrice: item.unitPrice,
-      participants: mapItemParticipants(item, ownerId),
+      participants: mapItemParticipants(item),
     })),
     ocrJobId: requestForm.ocrJobId,
     memo: requestForm.memo?.trim() || undefined,
   };
 }
 
-function normalizeDiscountDistributionForSave(form: ExpenseFormState, ownerId?: number): ExpenseFormState {
+function normalizeDiscountDistributionForSave(form: ExpenseFormState): ExpenseFormState {
   const totalDiscountAmount = Number(form.totalDiscountAmount ?? 0);
   if (totalDiscountAmount <= 0 || form.participants.length === 0) {
     return form;
@@ -236,7 +232,7 @@ function normalizeDiscountDistributionForSave(form: ExpenseFormState, ownerId?: 
   );
   const shouldUseDefaultRatio = form.discountDistributionType === "CUSTOM" && currentDiscountTotal === 0;
   const discountDistributionType = shouldUseDefaultRatio ? "RATIO" : form.discountDistributionType;
-  const grossParticipants = buildGrossParticipantsForDiscount(form, ownerId);
+  const grossParticipants = buildGrossParticipantsForDiscount(form);
 
   if (grossParticipants.length === 0) {
     return form;
@@ -250,8 +246,8 @@ function normalizeDiscountDistributionForSave(form: ExpenseFormState, ownerId?: 
         amount: parseAmountInput(form.participantDiscountAmounts[participant.memberId] ?? "0"),
       }))
     : discountDistributionType === "EQUAL"
-      ? distributeDiscountEqually(grossParticipants, totalDiscountAmount, ownerId)
-      : distributeDiscountProportionally(grossParticipants, totalDiscountAmount, ownerId);
+      ? distributeDiscountEqually(grossParticipants, totalDiscountAmount)
+      : distributeDiscountProportionally(grossParticipants, totalDiscountAmount);
   const finalParticipants = calculateFinalAmounts(grossParticipants, participantDiscounts);
   const participantDiscountAmounts = participantDiscounts.reduce<Record<number, string>>((acc, discount) => {
     acc[discount.memberId] = String(discount.amount);
@@ -266,22 +262,22 @@ function normalizeDiscountDistributionForSave(form: ExpenseFormState, ownerId?: 
   };
 }
 
-function buildGrossParticipantsForDiscount(form: ExpenseFormState, ownerId?: number) {
+function buildGrossParticipantsForDiscount(form: ExpenseFormState) {
   const participantIds = form.participants.map((participant) => participant.memberId);
   const memberSums = new Map<number, number>();
 
   // 할인 배분 기준은 할인 적용 전 부담금액이다.
   // 항목이 없으면 총 결제금액과 총 할인금액을 더한 원래 부담금액을 참여자에게 균등 분배해 기준값을 만든다.
   if (form.items.length === 0) {
-    splitAmount(parseAmountInput(form.totalAmount) + Number(form.totalDiscountAmount ?? 0), participantIds, ownerId)
+    splitAmount(parseAmountInput(form.totalAmount) + Number(form.totalDiscountAmount ?? 0), participantIds)
       .forEach((split) => memberSums.set(split.memberId, split.amount));
   } else {
     form.items.forEach((item) => {
       // 항목별 참여자 금액이 있으면 그 금액을 우선 사용하고, 없으면 항목 금액을 참여자에게 균등 분배한다.
-      const itemParticipants = mapItemParticipants(item, ownerId);
+      const itemParticipants = mapItemParticipants(item);
       const splits = itemParticipants && itemParticipants.length > 0
         ? itemParticipants
-        : splitAmount(parseAmountInput(item.totalPrice), participantIds, ownerId);
+        : splitAmount(parseAmountInput(item.totalPrice), participantIds);
 
       splits.forEach((split) => {
         memberSums.set(split.memberId, (memberSums.get(split.memberId) ?? 0) + split.amount);
@@ -307,7 +303,7 @@ function mapParticipantDiscounts(form: ExpenseFormState) {
   return discounts.length > 0 ? discounts : undefined;
 }
 
-function mapItemParticipants(item: ExpenseFormState["items"][number], ownerId?: number) {
+function mapItemParticipants(item: ExpenseFormState["items"][number]) {
   const participantMemberIds = item.participantMemberIds ?? [];
 
   if (participantMemberIds.length === 0) {
@@ -337,8 +333,12 @@ function mapItemParticipants(item: ExpenseFormState["items"][number], ownerId?: 
   if (!Number.isFinite(totalPrice) || totalPrice <= 0) {
     return undefined;
   }
-
-  return splitAmount(totalPrice, participantMemberIds, ownerId);
+  const base = Math.floor(totalPrice / participantMemberIds.length);
+  const remainder = totalPrice - base * participantMemberIds.length;
+  return participantMemberIds.map((memberId, index) => ({
+    memberId,
+    amount: base + (index === participantMemberIds.length - 1 ? remainder : 0),
+  }));
 }
 
 function toNumber(value: unknown, fallback = 0): number {

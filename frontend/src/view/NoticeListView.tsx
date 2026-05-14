@@ -37,7 +37,6 @@ export function NoticeListView() {
   };
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 목록 페이지 진입/페이지 변경 시 서버 데이터를 즉시 조회한다.
     fetchNotices();
   }, [page]);
 

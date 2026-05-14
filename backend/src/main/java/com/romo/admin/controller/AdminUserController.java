@@ -3,7 +3,6 @@ package com.romo.admin.controller;
 import com.romo.admin.dto.AdminUserSummaryResponse;
 import com.romo.common.dto.ApiResponse;
 import com.romo.common.dto.PageResponse;
-import com.romo.user.service.ProfileImageService;
 import com.romo.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,7 +29,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminUserController {
 
     private final UserService userService;
-    private final ProfileImageService profileImageService;
 
     @Operation(summary = "유저 목록 조회", description = "관리자 화면에서 사용할 전체 유저 목록을 조회합니다.")
     @GetMapping
@@ -41,10 +39,7 @@ public class AdminUserController {
     ) {
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
         Page<AdminUserSummaryResponse> result = userService.getUserList(keyword, pageable)
-                .map(user -> AdminUserSummaryResponse.from(
-                        user,
-                        profileImageService.getPresignedUrl(user.getProfileImageUrl())
-                ));
+                .map(AdminUserSummaryResponse::from);
 
         return ResponseEntity.ok(ApiResponse.success(
                 HttpStatus.OK.value(),

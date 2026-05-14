@@ -122,7 +122,7 @@ export function subscribeOcrResult(
       if (response.status === 401 && !retriedAfterRefresh) {
         retriedAfterRefresh = true;
         // 백엔드 리프레시 API 호출 (쿠키 기반)
-        await refreshSession();
+         await refreshSession();
 
         if (!isClosed) {
           await connect();

@@ -1,9 +1,9 @@
 package com.romo.expense.service;
 
-import com.romo.expense.dto.OcrResultMessage;
+import com.romo.expense.dto.OcrWebhookRequest;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseOcr;
-import com.romo.expense.event.OcrResultSsePublishEvent;
+import com.romo.expense.event.OcrWebhookSsePublishEvent;
 import com.romo.expense.repository.ExpenseOcrRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,7 +19,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class OcrResultHandlerServiceTest {
+class OcrWebhookServiceTest {
 
     @Mock
     private ExpenseOcrRepository expenseOcrRepository;
@@ -28,8 +28,8 @@ class OcrResultHandlerServiceTest {
     private ApplicationEventPublisher eventPublisher;
 
     @Test
-    void handleResultResolvesCategoryByDisplayNameIgnoringCase() {
-        OcrResultHandlerService service = new OcrResultHandlerService(expenseOcrRepository, eventPublisher);
+    void handleWebhookResolvesCategoryByDisplayNameIgnoringCase() {
+        OcrWebhookService service = new OcrWebhookService(expenseOcrRepository, eventPublisher);
         ExpenseOcr ocr = ExpenseOcr.builder()
                 .jobId("ocr-1")
                 .requesterId(1L)
@@ -37,7 +37,7 @@ class OcrResultHandlerServiceTest {
 
         when(expenseOcrRepository.findByJobId("ocr-1")).thenReturn(Optional.of(ocr));
 
-        service.handleResult(request(
+        service.handleWebhook(request(
                 "ocr-1",
                 true,
                 Expense.ExpenseCategory.SHOPPING.getDisplayName().toLowerCase()
@@ -45,15 +45,15 @@ class OcrResultHandlerServiceTest {
 
         assertThat(ocr.getCategory()).isEqualTo(Expense.ExpenseCategory.SHOPPING);
 
-        ArgumentCaptor<OcrResultSsePublishEvent> eventCaptor =
-                ArgumentCaptor.forClass(OcrResultSsePublishEvent.class);
+        ArgumentCaptor<OcrWebhookSsePublishEvent> eventCaptor =
+                ArgumentCaptor.forClass(OcrWebhookSsePublishEvent.class);
         verify(eventPublisher).publishEvent(eventCaptor.capture());
         assertThat(eventCaptor.getValue().payload().getCategory()).isEqualTo(Expense.ExpenseCategory.SHOPPING);
     }
 
     @Test
-    void handleResultKeepsUnknownCategoryNull() {
-        OcrResultHandlerService service = new OcrResultHandlerService(expenseOcrRepository, eventPublisher);
+    void handleWebhookKeepsUnknownCategoryNull() {
+        OcrWebhookService service = new OcrWebhookService(expenseOcrRepository, eventPublisher);
         ExpenseOcr ocr = ExpenseOcr.builder()
                 .jobId("ocr-1")
                 .requesterId(1L)
@@ -61,13 +61,13 @@ class OcrResultHandlerServiceTest {
 
         when(expenseOcrRepository.findByJobId("ocr-1")).thenReturn(Optional.of(ocr));
 
-        service.handleResult(request("ocr-1", true, "not-a-category"));
+        service.handleWebhook(request("ocr-1", true, "not-a-category"));
 
         assertThat(ocr.getCategory()).isNull();
     }
 
-    private OcrResultMessage request(String jobId, boolean success, String category) {
-        OcrResultMessage request = new OcrResultMessage();
+    private OcrWebhookRequest request(String jobId, boolean success, String category) {
+        OcrWebhookRequest request = new OcrWebhookRequest();
         request.setJobId(jobId);
         request.setSuccess(success);
         request.setCategory(category);

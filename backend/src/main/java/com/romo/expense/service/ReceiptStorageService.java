@@ -241,10 +241,7 @@ public class ReceiptStorageService {
         return extension;
     }
 
-    public String extractKey(String receiptUrl) {
-        if (!StringUtils.hasText(receiptUrl)) {
-            return receiptUrl;
-        }
+    private String extractKey(String receiptUrl) {
         if (!receiptUrl.startsWith("http://") && !receiptUrl.startsWith("https://")) {
             return receiptUrl;
         }
@@ -260,7 +257,7 @@ public class ReceiptStorageService {
         return path;
     }
 
-    public String toObjectUrl(String key) {
+    private String toObjectUrl(String key) {
         return "https://" + bucket + ".s3." + region + ".amazonaws.com/" + encodeKey(key);
     }
 

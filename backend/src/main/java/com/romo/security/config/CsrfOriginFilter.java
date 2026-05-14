@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -12,6 +13,10 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * Cookie 기반 인증 전환에 따른 CSRF 방어를 위한 Origin/Referer 검증 필터입니다.
+ * POST, PUT, PATCH, DELETE 요청에 대해 허용된 Origin/Referer 인지 확인합니다.
+ */
 @Slf4j
 public class CsrfOriginFilter extends OncePerRequestFilter {
 
@@ -25,11 +30,14 @@ public class CsrfOriginFilter extends OncePerRequestFilter {
                 .toList();
     }
 
+    // 검증을 제외할 경로 (Swagger, Public Webhook 등)
+    // 외부 시스템에서 호출하며 별도 Secret 검증이 있는 경우만 예외로 둡니다.
     private static final Set<String> EXCLUDE_PATHS = Set.of(
             "/v3/api-docs/**",
             "/swagger-ui/**",
             "/swagger-resources/**",
-            "/actuator/health",
+            "/api/v1/ocr/webhook", // OCR Webhook은 별도 Secret으로 검증함
+            "/actuator/health",    // Health Check는 GET이므로 안전하지만 명시적 제외
             "/actuator/prometheus"
     );
 
@@ -39,17 +47,20 @@ public class CsrfOriginFilter extends OncePerRequestFilter {
 
         String method = request.getMethod();
 
+        // 1. Safe Method (GET, HEAD, OPTIONS, TRACE)는 검증 제외
         if (isSafeMethod(method)) {
             filterChain.doFilter(request, response);
             return;
         }
 
+        // 2. 예외 경로 확인
         String path = request.getRequestURI();
         if (isExcludedPath(path)) {
             filterChain.doFilter(request, response);
             return;
         }
 
+        // 3. Origin/Referer 추출 및 정규화
         String originHeader = request.getHeader("Origin");
         String refererHeader = request.getHeader("Referer");
 
@@ -65,6 +76,7 @@ public class CsrfOriginFilter extends OncePerRequestFilter {
             return;
         }
 
+        // Origin이 없으면 Referer 검증
         if (refererHeader != null) {
             String normalizedRefererOrigin = extractAndNormalizeOrigin(refererHeader);
             if (normalizedRefererOrigin != null && allowedOrigins.contains(normalizedRefererOrigin)) {
@@ -76,6 +88,7 @@ public class CsrfOriginFilter extends OncePerRequestFilter {
             return;
         }
 
+        // 둘 다 없는 경우 (상태 변경 요청이므로 차단)
         log.warn("CSRF blocked: Both Origin and Referer are missing. path={}", path);
         sendError(response, "Origin or Referer required");
     }
@@ -91,7 +104,9 @@ public class CsrfOriginFilter extends OncePerRequestFilter {
         return EXCLUDE_PATHS.stream().anyMatch(pattern -> pathMatcher.match(pattern, path));
     }
 
-    
+    /**
+     * URL에서 Origin(scheme://host[:port])을 추출하고 정규화합니다.
+     */
     private String extractAndNormalizeOrigin(String url) {
         try {
             java.net.URI uri = java.net.URI.create(url);

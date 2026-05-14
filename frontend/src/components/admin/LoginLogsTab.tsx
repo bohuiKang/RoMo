@@ -47,7 +47,6 @@ export function LoginLogsTab({ setError, setNotice }: LoginLogsTabProps) {
   };
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 관리자 탭 진입 시 서버 로그를 즉시 조회한다.
     void loadLogs();
   }, []);
 

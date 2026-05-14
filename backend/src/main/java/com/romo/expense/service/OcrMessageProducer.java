@@ -26,6 +26,8 @@ public class OcrMessageProducer {
      * @param userId 요청한 사용자 ID
      */
     public void pushOcrTask(String jobId, List<String> s3Keys, Long userId) {
+        long enqueuedAt = System.currentTimeMillis();
+
         OcrRequestMessage message = OcrRequestMessage.builder()
                 .jobId(jobId)
                 .s3Keys(s3Keys)

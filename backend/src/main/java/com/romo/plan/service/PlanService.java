@@ -19,6 +19,8 @@ import com.romo.plan.entity.PlanType;
 import com.romo.plan.repository.PlanRepository;
 import com.romo.budget.repository.PlanBudgetRepository;
 import com.romo.budget.entity.PlanBudget;
+import com.romo.expense.repository.ExpenseRepository;
+import com.romo.expense.repository.SettlementHistoryRepository;
 import com.romo.plan.util.PlanIdEncoder;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -51,6 +53,8 @@ public class PlanService {
     private final BudgetService budgetService;
     private final PlanThumbnailService planThumbnailService;
     private final PlanBudgetRepository planBudgetRepository;
+    private final ExpenseRepository expenseRepository;
+    private final SettlementHistoryRepository settlementHistoryRepository;
     private final PlanIdEncoder planIdEncoder;
 
     /**
@@ -219,6 +223,8 @@ public class PlanService {
     public void deletePlan(Long userId, Long planId) {
         Plan plan = planRepository.findByIdAndOwnerId(planId, userId)
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+        
+        cascadeDeletePlanDependencies(planId);
         memberRepository.deleteByPlanId(planId);
         planRepository.delete(plan);
     }
@@ -294,8 +300,21 @@ public class PlanService {
     public void deletePlanByMemberService(Long planId) {
         Plan plan = planRepository.findById(planId)
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
+        
+        cascadeDeletePlanDependencies(planId);
         memberRepository.deleteByPlanId(planId);
         planRepository.delete(plan);
+    }
+
+    private void cascadeDeletePlanDependencies(Long planId) {
+        // 정산 이력 삭제 (내부적으로 송금내역 등 연쇄 삭제)
+        settlementHistoryRepository.deleteAll(settlementHistoryRepository.findAllByPlanIdOrderByCreatedAtDesc(planId));
+        
+        // 지출 내역 삭제 (내부적으로 결제자/참여자/품목 연쇄 삭제)
+        expenseRepository.deleteAll(expenseRepository.findByPlanIdOrderByDisplayOrderAscExpenseDateDesc(planId));
+        
+        // 예산 정보 삭제
+        planBudgetRepository.findByPlanId(planId).ifPresent(planBudgetRepository::delete);
     }
 
     private void validatePlanDates(PlanType type, LocalDate start, LocalDate end) {

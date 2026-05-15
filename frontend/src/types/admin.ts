@@ -103,3 +103,19 @@ export type AdminLoginLog = {
   failReason: string | null;
   createdAt: string;
 };
+
+export type AdminOcrResult = {
+  id: number;
+  jobId: string;
+  requesterId: number | null;
+  requesterName: string;
+  ocrEngine: string | null;
+  ocrConfidence: number | null;
+  modelUsed: string | null;
+  elapsedSec: number | null;
+  success: boolean | null;
+  category: string | null;
+  taskType: string | null;
+  rawText: string | null;
+  createdAt: string;
+};

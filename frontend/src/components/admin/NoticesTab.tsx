@@ -89,7 +89,7 @@ export function NoticesTab({ setError, setNotice }: NoticesTabProps) {
           onClick={() => router.push("/notices/new")}
         >
           <Plus size={18} className="mr-1" />
-          공지 작성
+          공지
         </Button>
       </div>
 

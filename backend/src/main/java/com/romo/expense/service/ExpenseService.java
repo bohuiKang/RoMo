@@ -59,6 +59,7 @@ public class ExpenseService {
     private final SettlementHistoryRepository settlementHistoryRepository;
     private final ReceiptStorageService receiptStorageService;
     private final ObjectMapper objectMapper;
+    private final com.romo.common.util.AesEncryptor aesEncryptor;
 
     private static final Long PUBLIC_FUNDS_ID = -1L;
     private static final String PUBLIC_FUNDS_NAME = "공금";
@@ -77,7 +78,8 @@ public class ExpenseService {
                           PlanBudgetRepository planBudgetRepository,
                           SettlementHistoryRepository settlementHistoryRepository,
                           ReceiptStorageService receiptStorageService,
-                          ObjectMapper objectMapper) {
+                          ObjectMapper objectMapper,
+                          com.romo.common.util.AesEncryptor aesEncryptor) {
         this.expenseRepository = expenseRepository;
         this.planRepository = planRepository;
         this.memberRepository = memberRepository;
@@ -92,6 +94,7 @@ public class ExpenseService {
         this.settlementHistoryRepository = settlementHistoryRepository;
         this.receiptStorageService = receiptStorageService;
         this.objectMapper = objectMapper;
+        this.aesEncryptor = aesEncryptor;
     }
 
     /**
@@ -122,7 +125,8 @@ public class ExpenseService {
                 null,
                 null,
                 receiptStorageService,
-                new ObjectMapper());
+                new ObjectMapper(),
+                null);
     }
 
     /**
@@ -513,16 +517,18 @@ public class ExpenseService {
         List<Expense> expenses = expenseRepository.findByPlanIdOrderByDisplayOrderAscExpenseDateDesc(planId);
         if (expenses.isEmpty()) return List.of();
 
-        // 2. 전체 데이터에 필요한 User 정보를 한꺼번에 조회 (N+1 방어)
-        Map<Long, User> allUsersInPlan = getAllUsersInPlan(planId);
+        // 2. 전체 데이터에 필요한 Participant 정보를 한꺼번에 조회 (N+1 방어)
+        Map<Long, ParticipantInfo> allParticipantsInPlan = getAllParticipantInfoInPlan(planId);
 
         // 3. 미리 가져온 Map을 전달하여 변환 (추가 쿼리 0건)
         return expenses.stream()
-                .map(e -> convertToResponse(e, allUsersInPlan))
+                .map(e -> convertToResponse(e, allParticipantsInPlan))
                 .collect(Collectors.toList());
     }
 
-    private Map<Long, User> getAllUsersInPlan(Long planId) {
+    private record ParticipantInfo(String nickname, String profileImageUrl) {}
+
+    private Map<Long, ParticipantInfo> getAllParticipantInfoInPlan(Long planId) {
         List<Member> members = memberRepository.findAllByPlanId(planId);
         Set<Long> userIds = members.stream()
                 .map(Member::getUserId)
@@ -532,11 +538,16 @@ public class ExpenseService {
                 .collect(Collectors.toMap(User::getId, Function.identity()));
         
         return members.stream()
-                .filter(member -> member.getUserId() != null)
-                .filter(member -> users.containsKey(member.getUserId()))
                 .collect(Collectors.toMap(
                         Member::getId,
-                        m -> users.get(m.getUserId()),
+                        member -> {
+                            if (member.getUserId() != null && users.containsKey(member.getUserId())) {
+                                User user = users.get(member.getUserId());
+                                return new ParticipantInfo(user.getUsername(), user.getProfileImageUrl());
+                            } else {
+                                return new ParticipantInfo(member.getDisplayName(), null);
+                            }
+                        },
                         (existing, replacement) -> existing
                 ));
     }
@@ -872,9 +883,9 @@ public class ExpenseService {
         return convertToResponse(expense, null);
     }
 
-    private ExpenseResponse convertToResponse(Expense expense, Map<Long, User> preFetchedUsers) {
+    private ExpenseResponse convertToResponse(Expense expense, Map<Long, ParticipantInfo> preFetchedParticipants) {
         // 이미 조회된 Map이 있으면 사용, 없으면 개별 조회 (Fallback)
-        Map<Long, User> userMap = preFetchedUsers != null ? preFetchedUsers : getExpenseParticipantUserMap(expense);
+        Map<Long, ParticipantInfo> participantMap = preFetchedParticipants != null ? preFetchedParticipants : getExpenseParticipantInfoMap(expense);
 
         return ExpenseResponse.builder()
                 .id(expense.getId())
@@ -913,11 +924,11 @@ public class ExpenseService {
                                         .amount(payer.getAmount())
                                         .build();
                             }
-                            User user = userMap.get(payer.getMemberId());
+                            ParticipantInfo info = participantMap.get(payer.getMemberId());
                             return ExpensePayerDto.builder()
                                     .memberId(payer.getMemberId())
-                                    .nickname(user != null ? user.getUsername() : "Unknown user")
-                                    .profileImageUrl(user != null ? profileImageService.getPresignedUrl(user.getProfileImageUrl()) : null)
+                                    .nickname(info != null ? info.nickname() : "Unknown user")
+                                    .profileImageUrl(info != null && info.profileImageUrl() != null ? profileImageService.getPresignedUrl(info.profileImageUrl()) : null)
                                     .amount(payer.getAmount())
                                     .build();
                         })
@@ -932,11 +943,11 @@ public class ExpenseService {
                                         .discountAmount(resolveParticipantDiscountAmount(participant))
                                         .build();
                             }
-                            User user = userMap.get(participant.getMemberId());
+                            ParticipantInfo info = participantMap.get(participant.getMemberId());
                             return ExpenseParticipantDto.builder()
                                     .memberId(participant.getMemberId())
-                                    .nickname(user != null ? user.getUsername() : "Unknown user")
-                                    .profileImageUrl(user != null ? profileImageService.getPresignedUrl(user.getProfileImageUrl()) : null)
+                                    .nickname(info != null ? info.nickname() : "Unknown user")
+                                    .profileImageUrl(info != null && info.profileImageUrl() != null ? profileImageService.getPresignedUrl(info.profileImageUrl()) : null)
                                     .amount(participant.getAmount())
                                     .discountAmount(resolveParticipantDiscountAmount(participant))
                                     .build();
@@ -1685,7 +1696,7 @@ public class ExpenseService {
                             .memberType(member != null && member.getType() != null ? member.getType().name() : null)
                             .memberStatus(member != null && member.getStatus() != null ? member.getStatus().name() : null)
                             .bankName(includeAccountInfo && user != null ? user.getBankName() : null)
-                            .accountNumber(includeAccountInfo && user != null ? user.getAccountNumber() : null)
+                            .accountNumber(includeAccountInfo && user != null ? aesEncryptor.decrypt(user.getAccountNumber()) : null)
                             .build();
                 })
                 .sorted(Comparator.comparing(ExpenseSettlementMemberSummaryDto::getMemberId))
@@ -1765,20 +1776,9 @@ public class ExpenseService {
         return transfers;
     }
 
-    /**
-     * [멤버-유저 매핑 조회]
-     * 멤버 ID 기준으로 닉네임과 프로필 조회를 위해 User 정보를 매핑
-     */
-    private Map<Long, User> getMemberUserMap(Set<Long> memberIds) {
+    private Map<Long, ParticipantInfo> getParticipantInfoMap(Set<Long> memberIds) {
         List<Member> members = memberRepository.findAllById(memberIds);
-        Map<Long, Long> memberUserMap = members.stream()
-                .filter(member -> member.getUserId() != null)
-                .collect(Collectors.toMap(
-                        Member::getId,
-                        Member::getUserId,
-                        (existing, replacement) -> existing
-                ));
-
+        
         Set<Long> userIds = members.stream()
                 .map(Member::getUserId)
                 .filter(Objects::nonNull)
@@ -1787,21 +1787,27 @@ public class ExpenseService {
         Map<Long, User> usersById = userRepository.findAllById(userIds).stream()
                 .collect(Collectors.toMap(User::getId, Function.identity()));
 
-        return memberUserMap.entrySet().stream()
-                .filter(entry -> usersById.containsKey(entry.getValue()))
+        return members.stream()
                 .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        entry -> usersById.get(entry.getValue()),
+                        Member::getId,
+                        member -> {
+                            if (member.getUserId() != null && usersById.containsKey(member.getUserId())) {
+                                User user = usersById.get(member.getUserId());
+                                return new ParticipantInfo(user.getUsername(), user.getProfileImageUrl());
+                            } else {
+                                return new ParticipantInfo(member.getDisplayName(), null);
+                            }
+                        },
                         (existing, replacement) -> existing
                 ));
     }
 
-    private Map<Long, User> getExpenseParticipantUserMap(Expense expense) {
+    private Map<Long, ParticipantInfo> getExpenseParticipantInfoMap(Expense expense) {
         Set<Long> memberIds = Stream.concat(
                         expense.getPayers().stream().map(ExpensePayer::getMemberId),
                         expense.getParticipants().stream().map(ExpenseParticipant::getMemberId))
                 .collect(Collectors.toSet());
-        return getMemberUserMap(memberIds);
+        return getParticipantInfoMap(memberIds);
     }
 
     /**

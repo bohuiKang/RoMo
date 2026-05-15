@@ -11,8 +11,8 @@ import {
   uploadTempReceipt,
 } from "@/api/expenseapi";
 import { budgetApi } from "@/api/budgetapi";
-import { getPlanDetail, getPlanMembers } from "@/api/planapi";
-import type { PlanDetailResponse } from "@/types/plan";
+import { getPlanBudget, getPlanDetail, getPlanMembers } from "@/api/planapi";
+import type { PlanDetailResponse, PlanBudgetResponse } from "@/types/plan";
 import { mapOcrEventToReceiptDraft, toExpenseCreateRequest } from "@/api/expense.mapper";
 import {
   CategorySelector,
@@ -129,6 +129,7 @@ export function ExpenseCreateView() {
   const [membersLoading, setMembersLoading] = useState(false);
   const [membersError, setMembersError] = useState<string | null>(null);
   const [plan, setPlan] = useState<PlanDetailResponse | null>(null);
+  const [budgetInfo, setBudgetInfo] = useState<PlanBudgetResponse | null>(null);
   const [currentMemberId, setCurrentMemberId] = useState<number | null>(null);
   // 실제 플랜 멤버와 로그인 사용자를 매칭한 기본 선택은 최초 1회만 반영해 수동 선택을 보호합니다.
   const hasInitializedCurrentMemberRef = useRef(false);
@@ -136,6 +137,11 @@ export function ExpenseCreateView() {
   const [form, setForm] = useState<ExpenseFormState>(() => createInitialExpenseForm(safePlanId));
   const [selectedCategoryUi, setSelectedCategoryUi] = useState<ExpenseCategoryUiValue | "">("");
   const [selectedPayerIds, setSelectedPayerIds] = useState<number[]>([]);
+
+  const isPublicFundPayer = useMemo(
+    () => selectedPayerIds.includes(SHARED_BUDGET_MEMBER_ID),
+    [selectedPayerIds]
+  );
   const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>([]);
   const [payerAmounts, setPayerAmounts] = useState<Record<number, string>>({});
   const [isPayerAmountOpen, setIsPayerAmountOpen] = useState(false);
@@ -624,9 +630,10 @@ export function ExpenseCreateView() {
       setMembersLoading(true);
       setMembersError(null);
       try {
-        const [memberResponse, planResponse] = await Promise.all([
+        const [memberResponse, planResponse, budgetResponse] = await Promise.all([
           getPlanMembers(safePlanId),
           getPlanDetail(safePlanId),
+          getPlanBudget(safePlanId),
         ]);
         if (isCancelled) {
           return;
@@ -644,6 +651,7 @@ export function ExpenseCreateView() {
 
         setMembers(mappedMembers);
         setPlan(planResponse);
+        setBudgetInfo(budgetResponse);
         if (mappedMembers.length === 0) {
           setMembersError("플랜 멤버가 없어 지출을 저장할 수 없습니다.");
         }
@@ -654,6 +662,7 @@ export function ExpenseCreateView() {
         if (!isCancelled) {
           setMembers([]);
           setPlan(null);
+          setBudgetInfo(null);
           setMembersError("플랜 멤버 정보를 불러오지 못했습니다.");
         }
       } finally {
@@ -816,18 +825,36 @@ export function ExpenseCreateView() {
   };
 
   const handleTotalAmountChange = (value: string) => {
-    const nextAmount = stripLeadingZeros(onlyDigits(value));
+    let nextAmount = stripLeadingZeros(onlyDigits(value));
+    
+    // 공금 결제 시 잔액 제한 (강제 조절)
+    if (isPublicFundPayer && budgetInfo?.remainingBudget !== null && budgetInfo?.remainingBudget !== undefined) {
+      const num = parseAmountInput(nextAmount);
+      if (num > budgetInfo.remainingBudget) {
+        nextAmount = String(budgetInfo.remainingBudget);
+      }
+    }
+
     if (parseAmountInput(nextAmount) > 0) setFieldErrors((prev) => ({ ...prev, totalAmount: undefined }));
     updateDistribution(nextAmount, selectedPayerIds, selectedParticipantIds, payerAmounts);
   };
 
   const handlePayerToggle = (memberId: number) => {
+    const isEnablingPublicFund = memberId === SHARED_BUDGET_MEMBER_ID && !selectedPayerIds.includes(memberId);
     const nextSelectedIds = selectedPayerIds.includes(memberId)
       ? selectedPayerIds.filter((id) => id !== memberId)
       : [...selectedPayerIds, memberId];
 
     setSelectedPayerIds(nextSelectedIds);
     if (nextSelectedIds.length > 0) setFieldErrors((prev) => ({ ...prev, payers: undefined }));
+
+    let currentAmount = form.totalAmount;
+    // 공금을 새로 선택했는데 현재 금액이 잔액보다 크면 강제 조정
+    if (isEnablingPublicFund && budgetInfo?.remainingBudget !== null && budgetInfo?.remainingBudget !== undefined) {
+      if (parseAmountInput(currentAmount) > budgetInfo.remainingBudget) {
+        currentAmount = String(budgetInfo.remainingBudget);
+      }
+    }
 
     let nextIsPayerAmountOpen = isPayerAmountOpen;
     // 공금(-1)과 개인이 함께 선택되었을 때 세부금액 자동 노출
@@ -839,13 +866,13 @@ export function ExpenseCreateView() {
       setIsPayerAmountOpen(true);
       // 처음 열릴 때만 1/N로 초기화 (기존에 수동 수정 중이었다면 유지)
       if (!isManualPayerSplit) {
-        const split = splitAmount(parseAmountInput(form.totalAmount), nextSelectedIds, ownerId);
+        const split = splitAmount(parseAmountInput(currentAmount), nextSelectedIds, ownerId);
         const nextAmounts: Record<number, string> = {};
         split.forEach((splitItem) => {
           nextAmounts[splitItem.memberId] = String(splitItem.amount);
         });
         setPayerAmounts(nextAmounts);
-        updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, nextAmounts);
+        updateDistribution(currentAmount, nextSelectedIds, selectedParticipantIds, nextAmounts);
       } else {
         // 수동 모드면 기존 금액 중 빠진 멤버만 제거하고 유지
         const nextAmounts: Record<number, string> = {};
@@ -853,7 +880,7 @@ export function ExpenseCreateView() {
           nextAmounts[id] = payerAmounts[id] ?? "0";
         });
         setPayerAmounts(nextAmounts);
-        updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, nextAmounts);
+        updateDistribution(currentAmount, nextSelectedIds, selectedParticipantIds, nextAmounts);
       }
     } else {
       // 이미 열려있거나 닫힌 상태에서 멤버만 바뀐 경우
@@ -863,10 +890,10 @@ export function ExpenseCreateView() {
           nextAmounts[id] = payerAmounts[id] ?? "0";
         });
         setPayerAmounts(nextAmounts);
-        updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds, nextAmounts);
+        updateDistribution(currentAmount, nextSelectedIds, selectedParticipantIds, nextAmounts);
       } else {
         // 자동 분할 상태면 즉시 1/N 재계산
-        updateDistribution(form.totalAmount, nextSelectedIds, selectedParticipantIds);
+        updateDistribution(currentAmount, nextSelectedIds, selectedParticipantIds);
       }
     }
   };
@@ -1685,6 +1712,16 @@ export function ExpenseCreateView() {
                 </div>
               )}
 
+              {isPublicFundPayer && budgetInfo && (
+                <div className="mt-[-4px] flex items-center justify-between px-1">
+                  <p className="text-[11px] font-medium text-[#55d2c3]">
+                    공금 잔액: ₩{budgetInfo.remainingBudget?.toLocaleString()}
+                  </p>
+                  {parseAmountInput(form.totalAmount) >= (budgetInfo.remainingBudget ?? 0) && parseAmountInput(form.totalAmount) > 0 && (
+                    <p className="text-[11px] font-medium text-[#fb2c36]">예산 잔액을 초과할 수 없습니다.</p>
+                  )}
+                </div>
+              )}
 
               {originalTotalAmount ? (
                 <p className="shrink-0 text-xs text-[#364153]">(원래 가격: {originalTotalAmount.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]})</p>
@@ -1699,8 +1736,20 @@ export function ExpenseCreateView() {
               <input
                 type="datetime-local"
                 value={form.expenseDate}
+                min="2000-01-01T00:00"
+                max="9999-12-31T23:59"
                 onClick={(event) => event.currentTarget.showPicker?.()}
                 onChange={(event) => setForm((prev) => ({ ...prev, expenseDate: event.target.value }))}
+                onBlur={(event) => {
+                  const val = event.target.value;
+                  if (!val) return;
+                  const year = parseInt(val.split("-")[0], 10);
+                  if (year < 2000) {
+                    setForm((prev) => ({ ...prev, expenseDate: `2000-01-01${val.includes("T") ? "T" + val.split("T")[1] : ""}` }));
+                  } else if (year > 9999) {
+                    setForm((prev) => ({ ...prev, expenseDate: `9999-12-31${val.includes("T") ? "T" + val.split("T")[1] : ""}` }));
+                  }
+                }}
                 className="h-12 w-full min-w-0 rounded-2xl bg-[#f3f3f5] px-2 text-[12px] text-[#364153] outline-none [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none"
               />
             </div>

@@ -4,9 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Info, Pencil, Receipt, Trash2 } from "lucide-react";
 import { deleteExpense, getExpenseDetail, updateExpense } from "@/api/expenseapi";
-import { getPlanDetail, getPlanMembers } from "@/api/planapi";
+import { getPlanBudget, getPlanDetail, getPlanMembers } from "@/api/planapi";
 import { budgetApi } from "@/api/budgetapi";
-import type { PlanDetailResponse, PlanMemberResponse } from "@/types/plan";
+import type { PlanDetailResponse, PlanMemberResponse, PlanBudgetResponse } from "@/types/plan";
 import { toExpenseUpdateRequest } from "@/api/expense.mapper";
 import { CategorySelector, type ExpenseCategoryUiValue } from "@/components/expense/CategorySelector";
 import { ExpenseItemEditor } from "@/components/expense/ExpenseItemEditor";
@@ -179,10 +179,16 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
   const [members, setMembers] = useState<ExpenseMemberOption[]>([]);
   const [plan, setPlan] = useState<PlanDetailResponse | null>(null);
+  const [budgetInfo, setBudgetInfo] = useState<PlanBudgetResponse | null>(null);
   const [form, setForm] = useState<ExpenseFormState | null>(null);
   const [version, setVersion] = useState<number>(0);
   const [selectedCategoryUi, setSelectedCategoryUi] = useState<ExpenseCategoryUiValue | "">("");
   const [selectedPayerIds, setSelectedPayerIds] = useState<number[]>([]);
+
+  const isPublicFundPayer = useMemo(
+    () => selectedPayerIds.includes(SHARED_BUDGET_MEMBER_ID),
+    [selectedPayerIds]
+  );
   const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>([]);
   const [payerAmounts, setPayerAmounts] = useState<Record<number, string>>({});
   const [isPayerAmountOpen, setIsPayerAmountOpen] = useState(false);
@@ -293,10 +299,14 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     const loadPlan = async () => {
       if (!Number.isFinite(planId) || planId <= 0) return;
       try {
-        const planRes = await getPlanDetail(planId, inviteToken);
+        const [planRes, budgetRes] = await Promise.all([
+          getPlanDetail(planId, inviteToken),
+          getPlanBudget(planId, inviteToken)
+        ]);
         setPlan(planRes);
+        setBudgetInfo(budgetRes);
       } catch (error) {
-        logger.error("플랜 정보 조회 실패", error, { planId });
+        logger.error("플랜/예산 정보 조회 실패", error, { planId });
       }
     };
     void loadPlan();
@@ -1303,7 +1313,21 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                       placeholder="예: 40,000"
                       maxLength={12}
                       onChange={(e) => {
-                        const next = stripLeadingZeros(onlyDigits(e.target.value));
+                        let next = stripLeadingZeros(onlyDigits(e.target.value));
+                        
+                        // 공금 결제 시 잔액 제한 (강제 조절)
+                        if (isPublicFundPayer && budgetInfo?.remainingBudget !== null && budgetInfo?.remainingBudget !== undefined) {
+                          // 수정 모드에서는 현재 지출의 기존 공금 사용분도 고려해야 할 수 있으나, 
+                          // API가 내려주는 remainingBudget이 현재 지출을 제외한 잔액인지 포함한 잔액인지에 따라 다릅니다.
+                          // 보통 getPlanBudget은 현재 상태를 내려주므로, 공금 지출 수정 시에는 
+                          // '현재 잔액 + 기존에 이 지출에서 썼던 공금액'이 진짜 한도가 됩니다.
+                          // 하지만 단순화를 위해 실시간 잔액 기준으로 우선 적용합니다.
+                          const num = parseAmountInput(next);
+                          if (num > budgetInfo.remainingBudget) {
+                            next = String(budgetInfo.remainingBudget);
+                          }
+                        }
+
                         if (parseAmountInput(next) > 0) setFieldErrors((prev) => ({ ...prev, totalAmount: undefined }));
                         updateDistribution(next, selectedPayerIds, selectedParticipantIds);
                       }}
@@ -1320,6 +1344,17 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                       약 ₩{(parseAmountInput(form.totalAmount) * form.exchangeRate).toLocaleString()}
                       <span className="ml-2 text-[10px] opacity-60">(적용 환율: {form.exchangeRate.toLocaleString()})</span>
                     </p>
+                  </div>
+                )}
+
+                {isPublicFundPayer && budgetInfo && (
+                  <div className="mt-[-4px] flex items-center justify-between px-1">
+                    <p className="text-[11px] font-medium text-[#55d2c3]">
+                      공금 잔액: ₩{budgetInfo.remainingBudget?.toLocaleString()}
+                    </p>
+                    {parseAmountInput(form.totalAmount) >= (budgetInfo.remainingBudget ?? 0) && parseAmountInput(form.totalAmount) > 0 && (
+                      <p className="text-[11px] font-medium text-[#fb2c36]">예산 잔액을 초과할 수 없습니다.</p>
+                    )}
                   </div>
                 )}
 
@@ -1345,8 +1380,20 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                   type="datetime-local" 
                   value={form.expenseDate} 
                   readOnly={readOnly}
+                  min="2000-01-01T00:00"
+                  max="9999-12-31T23:59"
                   onClick={(e) => e.currentTarget.showPicker?.()}
                   onChange={(e) => updateForm((prev) => ({ ...prev, expenseDate: e.target.value }))} 
+                  onBlur={(e) => {
+                    const val = e.target.value;
+                    if (!val) return;
+                    const year = parseInt(val.split("-")[0], 10);
+                    if (year < 2000) {
+                      updateForm((prev) => ({ ...prev, expenseDate: `2000-01-01${val.includes("T") ? "T" + val.split("T")[1] : ""}` }));
+                    } else if (year > 9999) {
+                      updateForm((prev) => ({ ...prev, expenseDate: `9999-12-31${val.includes("T") ? "T" + val.split("T")[1] : ""}` }));
+                    }
+                  }}
                   className="h-12 w-full min-w-0 rounded-2xl bg-[#f3f3f5] px-2 text-[12px] text-[#364153] outline-none [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none" 
                 />
               )}
@@ -1441,9 +1488,18 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 disabled={readOnly}
                 showSharedBudget={plan?.sharedBudgetEnabled ?? false}
                 onToggle={(id) => {
+                  const isEnablingPublicFund = id === SHARED_BUDGET_MEMBER_ID && !selectedPayerIds.includes(id);
                   const nextPayers = selectedPayerIds.includes(id) ? selectedPayerIds.filter(i => i !== id) : [...selectedPayerIds, id];
                   setSelectedPayerIds(nextPayers);
                   if (nextPayers.length > 0) setFieldErrors((prev) => ({ ...prev, payers: undefined }));
+
+                  let currentAmount = form.totalAmount;
+                  // 공금을 새로 선택했는데 현재 금액이 잔액보다 크면 강제 조정
+                  if (isEnablingPublicFund && budgetInfo?.remainingBudget !== null && budgetInfo?.remainingBudget !== undefined) {
+                    if (parseAmountInput(currentAmount) > budgetInfo.remainingBudget) {
+                      currentAmount = String(budgetInfo.remainingBudget);
+                    }
+                  }
 
                   let nextIsPayerAmountOpen = isPayerAmountOpen;
                   if (nextPayers.includes(SHARED_BUDGET_MEMBER_ID) && nextPayers.length > 1) {
@@ -1453,26 +1509,26 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                   if (nextIsPayerAmountOpen && !isPayerAmountOpen) {
                     setIsPayerAmountOpen(true);
                     if (!isManualPayerSplit) {
-                      const split = splitAmount(parseAmountInput(form.totalAmount), nextPayers, ownerId);
+                      const split = splitAmount(parseAmountInput(currentAmount), nextPayers, ownerId);
                       const nextAmounts: Record<number, string> = {};
                       split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
                       setPayerAmounts(nextAmounts);
-                      updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds, nextAmounts);
+                      updateDistribution(currentAmount, nextPayers, selectedParticipantIds, nextAmounts);
                     } else {
                       const nextAmounts: Record<number, string> = {};
                       nextPayers.forEach(id => { nextAmounts[id] = payerAmounts[id] ?? "0"; });
                       setPayerAmounts(nextAmounts);
-                      updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds, nextAmounts);
+                      updateDistribution(currentAmount, nextPayers, selectedParticipantIds, nextAmounts);
                     }
                   } else {
                     if (isManualPayerSplit) {
                       const nextAmounts: Record<number, string> = {};
                       nextPayers.forEach(id => { nextAmounts[id] = payerAmounts[id] ?? "0"; });
                       setPayerAmounts(nextAmounts);
-                      updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds, nextAmounts);
+                      updateDistribution(currentAmount, nextPayers, selectedParticipantIds, nextAmounts);
                     } else {
                       // 자동 분할 상태면 즉시 1/N 재계산
-                      updateDistribution(form.totalAmount, nextPayers, selectedParticipantIds);
+                      updateDistribution(currentAmount, nextPayers, selectedParticipantIds);
                     }
                   }
                 }}

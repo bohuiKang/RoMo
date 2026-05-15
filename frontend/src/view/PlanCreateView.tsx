@@ -102,15 +102,22 @@ export function PlanCreateView() {
   }
 
   function handleMemberBudgetChange(memberId: string, amount: string) {
-    const nextMemberBudgets = { ...memberBudgets, [memberId]: amount };
+    const numAmount = parseInt(amount, 10) || 0;
+    // 개별 금액도 일단 최대치로 제한 (UX 차원)
+    const clampedAmount = numAmount > MAX_BUDGET_AMOUNT ? String(MAX_BUDGET_AMOUNT) : amount;
+    
+    const nextMemberBudgets = { ...memberBudgets, [memberId]: clampedAmount };
     setMemberBudgets(nextMemberBudgets);
 
     // 세부 금액 설정 중일 때는 개별 금액의 합계가 총 예산이 됨
     if (showDetailBudget) {
-      const total = Object.values(nextMemberBudgets).reduce(
+      let total = Object.values(nextMemberBudgets).reduce(
         (sum, val) => sum + (parseInt(val, 10) || 0),
         0,
       );
+      
+      // 합계가 최대치를 넘으면 최대치로 강제 조정
+      if (total > MAX_BUDGET_AMOUNT) total = MAX_BUDGET_AMOUNT;
       setBudget(total > 0 ? String(total) : "");
     }
   }
@@ -333,7 +340,14 @@ export function PlanCreateView() {
           useSharedFund={useSharedFund}
           onUseSharedFundChange={setUseSharedFund}
           budget={budget}
-          onBudgetChange={setBudget}
+          onBudgetChange={(val) => {
+            const num = parseInt(val, 10) || 0;
+            if (num > MAX_BUDGET_AMOUNT) {
+              setBudget(String(MAX_BUDGET_AMOUNT));
+            } else {
+              setBudget(val);
+            }
+          }}
           showDetailBudget={showDetailBudget}
           onShowDetailBudgetToggle={handleShowDetailBudgetToggle}
           members={normalizedMembers}

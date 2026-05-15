@@ -369,7 +369,21 @@ export function BudgetView() {
                     type="text"
                     inputMode="numeric"
                     value={formatAmountInput(totalBudget)}
-                    onChange={(e) => setTotalBudget(onlyDigits(e.target.value))}
+                    onChange={(e) => {
+                      const raw = onlyDigits(e.target.value);
+                      const num = parseAmountInput(raw);
+                      if (num > MAX_BUDGET_AMOUNT) {
+                        setTotalBudget(String(MAX_BUDGET_AMOUNT));
+                      } else {
+                        setTotalBudget(raw);
+                      }
+                    }}
+                    onBlur={(e) => {
+                      const num = parseAmountInput(e.target.value);
+                      if (num > MAX_BUDGET_AMOUNT) {
+                        setTotalBudget(String(MAX_BUDGET_AMOUNT));
+                      }
+                    }}
                     placeholder="예산을 입력해주세요"
                   >
                     <span className="ml-2 font-medium text-[#101828]">{currency}</span>
@@ -426,7 +440,18 @@ export function BudgetView() {
                           }
                           onChange={(e) => {
                             const raw = onlyDigits(e.target.value);
-                            setMemberBudgets((prev) => ({ ...prev, [member.id]: raw }));
+                            const num = parseAmountInput(raw);
+                            if (num > MAX_BUDGET_AMOUNT) {
+                              setMemberBudgets((prev) => ({ ...prev, [member.id]: String(MAX_BUDGET_AMOUNT) }));
+                            } else {
+                              setMemberBudgets((prev) => ({ ...prev, [member.id]: raw }));
+                            }
+                          }}
+                          onBlur={(e) => {
+                            const num = parseAmountInput(e.target.value);
+                            if (num > MAX_BUDGET_AMOUNT) {
+                              setMemberBudgets((prev) => ({ ...prev, [member.id]: String(MAX_BUDGET_AMOUNT) }));
+                            }
                           }}
                           invalid={
                             hasAnyContribution &&

@@ -100,41 +100,6 @@ export function SignupForm() {
   const [isTermsLoading, setIsTermsLoading] = useState(true);
   const [isTermsModalOpen, setIsTermsModalOpen] = useState(false);
 
-  // 입력 데이터 유지 로직
-  useEffect(() => {
-    const saved = sessionStorage.getItem("signup_form_state");
-    if (saved) {
-      try {
-        const {
-          values: savedValues,
-          agreedTermIds: savedTerms,
-          isEmailCodeSent: savedSent,
-          isEmailVerified: savedVerified,
-          verifiedEmail: savedVerifiedEmail,
-        } = JSON.parse(saved);
-
-        if (savedValues) setValues(savedValues);
-        if (savedTerms) setAgreedTermIds(savedTerms);
-        if (savedSent) setIsEmailCodeSent(savedSent);
-        if (savedVerified !== undefined) setIsEmailVerified(savedVerified);
-        if (savedVerifiedEmail) setVerifiedEmail(savedVerifiedEmail);
-      } catch (e) {
-        console.error("회원가입 상태 복구 실패", e);
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    const state = {
-      values,
-      agreedTermIds,
-      isEmailCodeSent,
-      isEmailVerified,
-      verifiedEmail,
-    };
-    sessionStorage.setItem("signup_form_state", JSON.stringify(state));
-  }, [values, agreedTermIds, isEmailCodeSent, isEmailVerified, verifiedEmail]);
-
   const email = values.email.trim();
   const verificationCode = values.verificationCode.trim();
   const isEmailReady = email.length <= EMAIL_MAX_LENGTH && emailPattern.test(email);
@@ -327,8 +292,6 @@ export function SignupForm() {
         password: values.password,
         termIds: agreedTermIds,
       });
-
-      sessionStorage.removeItem("signup_form_state");
 
       trackEvent("sign_up", {
         method: "email",

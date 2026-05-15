@@ -3,7 +3,7 @@ import json
 import logging
 import time
 import boto3
-from aio_pika import connect_robust, ExchangeType
+from aio_pika import DeliveryMode, ExchangeType, Message, connect_robust
 from aio_pika.abc import AbstractIncomingMessage
 from redis.asyncio import Redis
 from app.core.config import settings
@@ -14,7 +14,6 @@ from app.core.metrics import (
     observe_stt_queue_wait,
     start_metrics_server,
 )
-from app.core.webhook import notify_stt_webhook
 from app.engines.whisper import WhisperSTTAdapter
 
 logger = logging.getLogger(__name__)
@@ -22,8 +21,11 @@ logger = logging.getLogger(__name__)
 EXCHANGE_NAME = "ai.stt.exchange"
 QUEUE_NAME = "stt.request.queue"
 ROUTING_KEY = "stt.request"
+RESPONSE_QUEUE_NAME = "stt.response.queue"
+RESPONSE_ROUTING_KEY = "stt.response"
 DLX_NAME = "ai.stt.dlx"
 DLQ_NAME = "stt.dlq"
+DLQ_ROUTING_KEY = "stt.dead"
 
 _adapter = WhisperSTTAdapter()
 _s3 = boto3.client(
@@ -54,8 +56,20 @@ def _parse_enqueued_at(value: object) -> float | None:
     return timestamp
 
 
+async def _publish_stt_result(response_exchange, payload: dict) -> None:
+    await response_exchange.publish(
+        Message(
+            json.dumps(payload, ensure_ascii=False).encode(),
+            content_type="application/json",
+            delivery_mode=DeliveryMode.PERSISTENT,
+        ),
+        routing_key=RESPONSE_ROUTING_KEY,
+    )
+
+
 async def _process(
     r: Redis,
+    response_exchange,
     job_id: str,
     s3_key: str,
     requester_id: int | None,
@@ -72,32 +86,39 @@ async def _process(
         result_payload = result.model_dump(mode="json")
         elapsed_sec = round(time.perf_counter() - started_at, 3)
         await r.setex(key, STT_JOB_TTL, json.dumps({"status": JobStatus.DONE, "result": result_payload}))
-        await notify_stt_webhook(
-            job_id=job_id,
-            user_id=requester_id,
-            success=True,
-            raw_text=result.raw_text,
-            items=[item.model_dump() for item in result.items],
-            total_amount=result.total,
-            confidence=result.confidence,
-            elapsed_sec=elapsed_sec,
+        await _publish_stt_result(
+            response_exchange,
+            {
+                "jobId": job_id,
+                "success": True,
+                "rawText": json.dumps(result_payload, ensure_ascii=False),
+                "category": None,
+                "sttConfidence": result.confidence,
+                "modelUsed": settings.WHISPER_MODEL_NAME,
+                "elapsedSec": elapsed_sec,
+                "taskType": "STT",
+            },
         )
         observe_stt_job_success("stt_consumer", elapsed_sec)
     except Exception as e:
         elapsed_sec = round(time.perf_counter() - started_at, 3)
         await r.setex(key, STT_JOB_TTL, json.dumps({"status": JobStatus.FAILED, "error": str(e)}))
-        await notify_stt_webhook(
-            job_id=job_id,
-            user_id=requester_id,
-            success=False,
-            elapsed_sec=elapsed_sec,
+        await _publish_stt_result(
+            response_exchange,
+            {
+                "jobId": job_id,
+                "success": False,
+                "rawText": json.dumps({"error": str(e)}, ensure_ascii=False),
+                "elapsedSec": elapsed_sec,
+                "taskType": "STT",
+            },
         )
         observe_stt_job_failure("stt_consumer", elapsed_sec)
         logger.exception("STT failed for job_id=%s", job_id)
         raise  # nack -> DLQ
 
 
-async def _on_message(r: Redis, message: AbstractIncomingMessage) -> None:
+async def _on_message(r: Redis, response_exchange, message: AbstractIncomingMessage) -> None:
     async with message.process(requeue=False):
         raw = message.body.decode()
         try:
@@ -107,12 +128,16 @@ async def _on_message(r: Redis, message: AbstractIncomingMessage) -> None:
             return  # ack -- unprocessable message, discard
         msg.pop("@class", None)  # Spring GenericJackson2JsonRedisSerializer type field
         job_id = msg.get("jobId")
-        s3_key = msg.get("s3Key")
+        s3_key = msg.get("audioS3Key") or msg.get("s3Key")
         if job_id is None or not str(job_id).strip() or s3_key is None or not str(s3_key).strip():
-            logger.error("Missing required fields (jobId, s3Key), skipping: %.200s", raw)
+            logger.error(
+                "Missing required fields (jobId, audioS3Key/s3Key), skipping. "
+                "jobId=%s audioS3Key=%s s3Key=%s raw=%.200s",
+                msg.get("jobId"), msg.get("audioS3Key"), msg.get("s3Key"), raw,
+            )
             return  # ack -- invalid message, discard
         enqueued_at = _parse_enqueued_at(msg.get("enqueuedAt", msg.get("enqueued_at")))
-        await _process(r, job_id, s3_key, msg.get("requesterId"), enqueued_at)
+        await _process(r, response_exchange, job_id, s3_key, msg.get("requesterId"), enqueued_at)
 
 
 async def run() -> None:
@@ -132,22 +157,24 @@ async def run() -> None:
         # DLX/DLQ -- receives nack(requeue=False) messages
         dlx = await channel.declare_exchange(DLX_NAME, ExchangeType.DIRECT, durable=True)
         dlq = await channel.declare_queue(DLQ_NAME, durable=True)
-        await dlq.bind(dlx, routing_key=ROUTING_KEY)
+        await dlq.bind(dlx, routing_key=DLQ_ROUTING_KEY)
 
-        exchange = await channel.declare_exchange(EXCHANGE_NAME, ExchangeType.DIRECT, durable=True)
+        exchange = await channel.declare_exchange(EXCHANGE_NAME, ExchangeType.TOPIC, durable=True)
         queue = await channel.declare_queue(
             QUEUE_NAME,
             durable=True,
             arguments={
                 "x-dead-letter-exchange": DLX_NAME,
-                "x-dead-letter-routing-key": ROUTING_KEY,
+                "x-dead-letter-routing-key": DLQ_ROUTING_KEY,
             },
         )
         await queue.bind(exchange, routing_key=ROUTING_KEY)
+        response_queue = await channel.declare_queue(RESPONSE_QUEUE_NAME, durable=True)
+        await response_queue.bind(exchange, routing_key=RESPONSE_ROUTING_KEY)
         logger.info("STT consumer started -- exchange: %s queue: %s", EXCHANGE_NAME, QUEUE_NAME)
 
         async def on_message(msg: AbstractIncomingMessage) -> None:
-            await _on_message(r, msg)
+            await _on_message(r, exchange, msg)
 
         await queue.consume(on_message)
 

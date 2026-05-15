@@ -96,6 +96,9 @@ public class ExpenseCreateRequest {
     @Schema(description = "OCR 분석 작업 ID (선택)", example = "ocr_2cdbe03e")
     private String ocrJobId;
 
+    @Schema(description = "STT 분석 작업 ID. STT 분석 결과를 기반으로 지출을 생성할 때 사용합니다.", example = "stt_1234abcd")
+    private String sttJobId;
+
     @Size(max = 200, message = "메모는 200자 이내로 입력해주세요.")
     @Schema(description = "메모 (선택, 최대 200자)")
     private String memo;

@@ -12,11 +12,12 @@ import { FaqTab } from "@/components/admin/FaqTab";
 import { TermsTab } from "@/components/admin/TermsTab";
 import { NoticesTab } from "@/components/admin/NoticesTab";
 import { LoginLogsTab } from "@/components/admin/LoginLogsTab";
+import { OcrTab } from "@/components/admin/OcrTab";
 import { cn } from "@/lib/utils/cn";
 import { logout } from "@/api/authapi";
 import { useAuthStore } from "@/stores/auth.store";
 
-type AdminTab = "users" | "plans" | "inquiries" | "faq" | "notices" | "terms" | "logs";
+type AdminTab = "users" | "plans" | "inquiries" | "faq" | "notices" | "terms" | "logs" | "ocr";
 
 const tabs: { id: AdminTab; label: string }[] = [
   { id: "users", label: "유저" },
@@ -26,6 +27,7 @@ const tabs: { id: AdminTab; label: string }[] = [
   { id: "notices", label: "공지" },
   { id: "terms", label: "약관" },
   { id: "logs", label: "기록" },
+  { id: "ocr", label: "OCR" },
 ];
 
 export default function AdminPage() {
@@ -122,6 +124,7 @@ function AdminPageContent() {
               {activeTab === "notices" ? <NoticesTab setError={setError} setNotice={setNotice} /> : null}
               {activeTab === "terms" ? <TermsTab setError={setError} setNotice={setNotice} /> : null}
               {activeTab === "logs" ? <LoginLogsTab setError={setError} setNotice={setNotice} /> : null}
+              {activeTab === "ocr" ? <OcrTab setError={setError} setNotice={setNotice} /> : null}
             </div>
           </div>
         </main>

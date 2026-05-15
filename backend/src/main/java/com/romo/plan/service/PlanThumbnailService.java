@@ -12,7 +12,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
-import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
@@ -29,16 +29,24 @@ public class PlanThumbnailService {
     private static final String THUMBNAIL_PREFIX = "plans/thumbnails/";
     private static final String PUBLIC_IMAGE_PREFIX = "/images/";
     private static final long MAX_FILE_SIZE = 5L * 1024L * 1024L;
+    private static final int MAGIC_BYTES_LENGTH = 12;
+    private static final Set<String> HEIC_HEIF_BRANDS = Set.of(
+            "heic", "heix", "hevc", "hevx", "mif1", "msf1"
+    );
     private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
             "image/jpeg",
             "image/png",
-            "image/webp"
+            "image/webp",
+            "image/heic",
+            "image/heif"
     );
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
             ".jpg",
             ".jpeg",
             ".png",
-            ".webp"
+            ".webp",
+            ".heic",
+            ".heif"
     );
     private static final Logger log = LoggerFactory.getLogger(PlanThumbnailService.class);
 
@@ -194,13 +202,56 @@ public class PlanThumbnailService {
             throw new IllegalArgumentException("썸네일 이미지는 5MB 이하만 업로드할 수 있습니다.");
         }
 
-        if (!ALLOWED_CONTENT_TYPES.contains(file.getContentType())) {
-            throw new IllegalArgumentException("JPG, PNG, WEBP 형식의 이미지만 업로드할 수 있습니다.");
+        if (file.getContentType() == null || !ALLOWED_CONTENT_TYPES.contains(file.getContentType())) {
+            throw new IllegalArgumentException("JPG, PNG, WEBP, HEIC, HEIF 형식의 이미지만 업로드할 수 있습니다.");
         }
 
         if (!ALLOWED_EXTENSIONS.contains(extension)) {
             throw new IllegalArgumentException("지원하지 않는 썸네일 파일 확장자입니다.");
         }
+
+        try {
+            byte[] header = readFileHeader(file);
+            if (!isValidImageMagicBytes(header)) {
+                throw new IllegalArgumentException("파일 내용이 이미지 형식과 일치하지 않습니다.");
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("파일 검증 중 오류가 발생했습니다.", e);
+        }
+    }
+
+    private byte[] readFileHeader(MultipartFile file) throws IOException {
+        byte[] header = new byte[MAGIC_BYTES_LENGTH];
+        try (InputStream is = file.getInputStream()) {
+            int read = is.read(header, 0, MAGIC_BYTES_LENGTH);
+            return read > 0 ? Arrays.copyOf(header, read) : new byte[0];
+        }
+    }
+
+    private boolean isValidImageMagicBytes(byte[] h) {
+        if (h.length < 3) return false;
+
+        // JPEG: FF D8 FF
+        if (h[0] == (byte) 0xFF && h[1] == (byte) 0xD8 && h[2] == (byte) 0xFF) return true;
+
+        // PNG: 89 50 4E 47 0D 0A 1A 0A
+        if (h.length >= 8
+                && h[0] == (byte) 0x89 && h[1] == 0x50 && h[2] == 0x4E && h[3] == 0x47
+                && h[4] == 0x0D && h[5] == 0x0A && h[6] == 0x1A && h[7] == 0x0A) return true;
+
+        // WEBP: RIFF????WEBP
+        if (h.length >= 12
+                && h[0] == 0x52 && h[1] == 0x49 && h[2] == 0x46 && h[3] == 0x46
+                && h[8] == 0x57 && h[9] == 0x45 && h[10] == 0x42 && h[11] == 0x50) return true;
+
+        // HEIC/HEIF: ????ftyp{brand}
+        if (h.length >= 12
+                && h[4] == 0x66 && h[5] == 0x74 && h[6] == 0x79 && h[7] == 0x70) {
+            String brand = new String(h, 8, 4, StandardCharsets.US_ASCII);
+            return HEIC_HEIF_BRANDS.contains(brand);
+        }
+
+        return false;
     }
 
     private boolean isManagedThumbnailUrl(String imageUrl) {

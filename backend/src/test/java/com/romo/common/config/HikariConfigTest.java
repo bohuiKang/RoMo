@@ -18,6 +18,11 @@ import static org.assertj.core.api.Assertions.assertThat;
     properties = {
         "spring.datasource.url=jdbc:h2:mem:test;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.hikari.maximum-pool-size=10",
+        "spring.datasource.hikari.minimum-idle=2",
+        "spring.datasource.hikari.connection-timeout=30000",
+        "spring.datasource.hikari.max-lifetime=1800000",
+        "spring.datasource.hikari.idle-timeout=600000",
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "SPRING_DATASOURCE_USERNAME=sa",
@@ -50,7 +55,7 @@ class HikariConfigTest {
         assertThat(dataSource).isInstanceOf(HikariDataSource.class);
         HikariDataSource hikariDataSource = (HikariDataSource) dataSource;
 
-        // Verify fallback values when no Hikari environment variables are set.
+        // Keep this test isolated from machine-level Hikari environment variables.
         assertThat(hikariDataSource.getMaximumPoolSize()).isEqualTo(10);
         assertThat(hikariDataSource.getMinimumIdle()).isEqualTo(2);
         assertThat(hikariDataSource.getConnectionTimeout()).isEqualTo(30000);

@@ -33,6 +33,11 @@ public enum ErrorCode {
     OCR_S3_KEY_FORBIDDEN(403, "해당 S3 키에 대한 OCR 요청 권한이 없습니다."),
     QUEUE_UNAVAILABLE(503, "OCR 분석 서버가 현재 연결되지 않았습니다."),
 
+    // STT
+    STT_JOB_NOT_FOUND_OR_DENIED(403, "STT 결과가 존재하지 않거나 접근 권한이 없습니다."),
+    STT_JOB_NOT_COMPLETED(400, "분석이 완료되지 않은 STT 결과입니다."),
+    OCR_STT_JOB_CONFLICT(400, "OCR과 STT 작업 ID를 동시에 지정할 수 없습니다."),
+
     // Expense
     EXPENSE_VERSION_CONFLICT(409, "이미 다른 사용자가 수정한 지출입니다. 최신 데이터를 확인한 뒤 다시 시도해주세요."),
     EXPENSE_ALREADY_SETTLED(400, "이미 정산 완료된 지출은 수정하거나 삭제할 수 없습니다."),

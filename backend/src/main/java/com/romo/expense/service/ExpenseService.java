@@ -31,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -278,8 +279,10 @@ public class ExpenseService {
                 request.getParticipants()
         );
         validatePublicFundsPaymentWithinBudget(plan.getId(), request.getPayers(), null);
+        validateOcrAndSttJobConflict(request.getOcrJobId(), request.getSttJobId());
 
         ExpenseOcr ocr = resolveAndValidateOcrJob(request.getOcrJobId(), userId);
+        ExpenseOcr stt = resolveAndValidateSttJob(request.getSttJobId(), userId);
 
         // 환율 및 통화 결정 (PlanBudget 기본값 활용)
         Expense.Currency currency = request.getCurrency();
@@ -320,8 +323,9 @@ public class ExpenseService {
                 .longitude(request.getLongitude())
                 .memo(request.getMemo())
                 .locationSource(Expense.LocationSource.NONE)
-                .sourceType(ocr != null ? Expense.SourceType.OCR : Expense.SourceType.MANUAL)
+                .sourceType(ocr != null ? Expense.SourceType.OCR : (stt != null ? Expense.SourceType.STT : Expense.SourceType.MANUAL))
                 .ocr(ocr)
+                .stt(stt)
                 .isSettled(false)
                 .creatorId(userId)
                 .build();
@@ -1370,6 +1374,39 @@ public class ExpenseService {
             throw new CustomException(ErrorCode.OCR_ACCESS_DENIED);
         }
         return ocr;
+    }
+
+    private ExpenseOcr resolveAndValidateSttJob(String sttJobId, Long userId) {
+        if (sttJobId == null || sttJobId.isBlank()) {
+            return null;
+        }
+
+        // 1. STT job 조회 (taskType = STT)
+        ExpenseOcr stt = expenseOcrRepository.findByJobIdAndTaskType(sttJobId, "STT")
+                .orElseThrow(() -> new CustomException(ErrorCode.STT_JOB_NOT_FOUND_OR_DENIED));
+
+        // 2. 권한 검증
+        if (!Objects.equals(stt.getRequesterId(), userId)) {
+            throw new CustomException(ErrorCode.STT_JOB_NOT_FOUND_OR_DENIED);
+        }
+
+        // 3. 성공 여부 검증
+        if (!Boolean.TRUE.equals(stt.getSuccess())) {
+            throw new CustomException(ErrorCode.STT_JOB_NOT_COMPLETED);
+        }
+
+        // 4. 중복 연결 검증 (이미 지출에 연결되었는지)
+        if (expenseRepository.existsByStt_Id(stt.getId())) {
+            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE); // TODO: 에러 코드 세분화 필요시 추가
+        }
+
+        return stt;
+    }
+
+    private void validateOcrAndSttJobConflict(String ocrJobId, String sttJobId) {
+        if (StringUtils.hasText(ocrJobId) && StringUtils.hasText(sttJobId)) {
+            throw new CustomException(ErrorCode.OCR_STT_JOB_CONFLICT);
+        }
     }
 
     private void validateItemParticipantMemberIds(Long planId, List<ExpenseItemDto> items) {

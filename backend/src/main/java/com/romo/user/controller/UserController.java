@@ -42,7 +42,6 @@ public class UserController {
     private final AuthService authService;
     private final JwtProvider jwtProvider;
     private final AuthSessionValidator authSessionValidator;
-    private final com.romo.common.util.AesEncryptor aesEncryptor;
 
     /**
      * [내 정보 조회]
@@ -66,9 +65,7 @@ public class UserController {
         User user = userService.getUserInfo(userId);
 
         String profileImageUrl = profileImageService.getPresignedUrl(user.getProfileImageUrl());
-        // 계좌번호는 민감하니 응답 직전에만 복호화해서 내려줌!
-        String decryptedAccountNumber = aesEncryptor.decrypt(user.getAccountNumber());
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "조회 완료", UserResponse.from(user, profileImageUrl, decryptedAccountNumber)));
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "조회 완료", UserResponse.from(user, profileImageUrl)));
     }
 
     /**
@@ -94,8 +91,7 @@ public class UserController {
         User user = userService.updateUsername(userId, request.getUsername());
 
         String profileImageUrl = profileImageService.getPresignedUrl(user.getProfileImageUrl());
-        String decryptedAccountNumber = aesEncryptor.decrypt(user.getAccountNumber());
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user, profileImageUrl, decryptedAccountNumber)));
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user, profileImageUrl)));
     }
 
     /**
@@ -121,8 +117,7 @@ public class UserController {
         User user = userService.updateProfileImage(userId, request.getProfileImageUrl());
 
         String profileImageUrl = profileImageService.getPresignedUrl(user.getProfileImageUrl());
-        String decryptedAccountNumber = aesEncryptor.decrypt(user.getAccountNumber());
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user, profileImageUrl, decryptedAccountNumber)));
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user, profileImageUrl)));
     }
 
     /**
@@ -148,8 +143,7 @@ public class UserController {
         User user = userService.updateAccountInfo(userId, request.getBankName(), request.getAccountNumber());
 
         String profileImageUrl = profileImageService.getPresignedUrl(user.getProfileImageUrl());
-        String decryptedAccountNumber = aesEncryptor.decrypt(user.getAccountNumber());
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user, profileImageUrl, decryptedAccountNumber)));
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 완료", UserResponse.from(user, profileImageUrl)));
     }
 
     /**
@@ -233,8 +227,7 @@ public class UserController {
         User user = userService.onboardUser(userId, request);
 
         String profileImageUrl = profileImageService.getPresignedUrl(user.getProfileImageUrl());
-        String decryptedAccountNumber = aesEncryptor.decrypt(user.getAccountNumber());
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "온보딩이 완료되었습니다.", UserResponse.from(user, profileImageUrl, decryptedAccountNumber)));
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "온보딩이 완료되었습니다.", UserResponse.from(user, profileImageUrl)));
     }
 
     /**

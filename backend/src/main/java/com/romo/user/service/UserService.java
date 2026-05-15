@@ -23,7 +23,6 @@ public class UserService {
     private final UserRepository userRepository;
     private final ProfileImageService profileImageService;
     private final PasswordEncoder passwordEncoder;
-    private final com.romo.common.util.AesEncryptor aesEncryptor;
 
     /**
      * [이메일로 유저 조회]
@@ -83,12 +82,8 @@ public class UserService {
     public User updateAccountInfo(Long userId, String bankName, String accountNumber) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("사용자 정보를 찾을 수 없습니다."));
-        
-        // 계좌번호는 민감한 정보니 암호화해서 저장해야 함!
-        String encryptedAccountNumber = aesEncryptor.encrypt(accountNumber);
-        user.updateAccountInfo(bankName, encryptedAccountNumber);
-        
-        log.info("[유저 정보 수정] 계좌 정보 변경 완료: {} -> {}/(encrypted)", user.getId(), bankName);
+        user.updateAccountInfo(bankName, accountNumber);
+        log.info("[유저 정보 수정] 계좌 정보 변경 완료: {} -> {}/{}", user.getId(), bankName, accountNumber);
         return user;
     }
 
@@ -163,9 +158,7 @@ public class UserService {
             throw new IllegalArgumentException("은행명과 계좌번호는 둘 다 입력하거나 둘 다 비워두어야 합니다.");
         }
 
-        // 계좌번호 암호화 후 저장
-        String encryptedAccountNumber = aesEncryptor.encrypt(accountNumber);
-        user.updateAccountInfo(bankName, encryptedAccountNumber);
+        user.updateAccountInfo(bankName, accountNumber);
         user.completeOnboarding();
 
         log.info("[온보딩 완료] 유저 ID: {}", userId);

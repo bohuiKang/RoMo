@@ -47,10 +47,6 @@ public class UserResponse {
     }
 
     public static UserResponse from(User user, String profileImageUrl) {
-        return from(user, profileImageUrl, user.getAccountNumber());
-    }
-
-    public static UserResponse from(User user, String profileImageUrl, String decryptedAccountNumber) {
         return UserResponse.builder()
                 .userId(user.getId())
                 .email(user.getEmail())
@@ -59,7 +55,7 @@ public class UserResponse {
                 .role(user.getRole().name())
                 .provider(user.getProvider() != null ? user.getProvider().name() : null)
                 .bankName(user.getBankName())
-                .accountNumber(decryptedAccountNumber)
+                .accountNumber(user.getAccountNumber())
                 .createdAt(user.getCreatedAt())
                 .build();
     }

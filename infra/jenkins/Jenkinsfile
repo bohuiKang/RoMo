@@ -158,6 +158,29 @@ EOF
 
                         echo "[Deploy Dev] config validation"
                         docker compose --env-file .env.dev -f docker-compose.dev.yml config --quiet
+                        echo "[Deploy Dev] required AWS/webhook env presence check (.env.dev)"
+                        XTRACE_WAS_ON=0
+                        case "$-" in
+                          *x*) XTRACE_WAS_ON=1 ;;
+                        esac
+                        set +x
+                        for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_S3_BUCKET SPRING_OCR_WEBHOOK_URL OCR_WEBHOOK_SECRET; do
+                          value="$(grep -E "^[[:space:]]*${key}[[:space:]]*=" .env.dev \
+                            | head -n 1 \
+                            | cut -d= -f2- \
+                            | sed -E 's/[[:space:]]+#.*$//' \
+                            | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
+
+                          if [ -n "${value}" ]; then
+                            echo "[Deploy Dev] ${key} set"
+                          else
+                            echo "[Deploy Dev] ${key} missing"
+                            exit 1
+                          fi
+                        done
+                        if [ "${XTRACE_WAS_ON}" -eq 1 ]; then
+                          set -x
+                        fi
 
                         echo "[Deploy Dev] detect current active backend"
                         CURRENT_ACTIVE="$(grep -o 'backend-blue\\|backend-green' "${ACTIVE_BACKEND_FILE}" | head -n 1)"
@@ -287,6 +310,29 @@ EOF
 
                         echo "[Deploy Prod] config validation"
                         docker compose --env-file .env.prod -f docker-compose.prod.yml config --quiet
+                        echo "[Deploy Prod] required AWS/webhook env presence check (.env.prod)"
+                        XTRACE_WAS_ON=0
+                        case "$-" in
+                          *x*) XTRACE_WAS_ON=1 ;;
+                        esac
+                        set +x
+                        for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_S3_BUCKET SPRING_OCR_WEBHOOK_URL OCR_WEBHOOK_SECRET; do
+                          value="$(grep -E "^[[:space:]]*${key}[[:space:]]*=" .env.prod \
+                            | head -n 1 \
+                            | cut -d= -f2- \
+                            | sed -E 's/[[:space:]]+#.*$//' \
+                            | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
+
+                          if [ -n "${value}" ]; then
+                            echo "[Deploy Prod] ${key} set"
+                          else
+                            echo "[Deploy Prod] ${key} missing"
+                            exit 1
+                          fi
+                        done
+                        if [ "${XTRACE_WAS_ON}" -eq 1 ]; then
+                          set -x
+                        fi
                         echo "[Deploy Prod] rendered compose datasource check"
                         docker compose --env-file .env.prod -f docker-compose.prod.yml config | grep -E 'SPRING_PROFILES_ACTIVE|SPRING_DATASOURCE_URL|REDIS_HOST'
                         echo "[Deploy Prod] detect current active backend"

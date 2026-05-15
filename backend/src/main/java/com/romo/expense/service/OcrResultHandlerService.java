@@ -31,6 +31,9 @@ public class OcrResultHandlerService {
 
         ExpenseOcr ocr = expenseOcrRepository.findByJobId(request.getJobId())
                 .orElseThrow(() -> new IllegalArgumentException("OCR job not found: " + request.getJobId()));
+        log.info("[OCR-TIMELINE] ai->backend result_persist_start jobId={} userId={} success={} elapsedSec={} at={} epochMs={}",
+                request.getJobId(), ocr.getRequesterId(), request.getSuccess(), request.getElapsedSec(),
+                java.time.Instant.now(), System.currentTimeMillis());
 
         boolean success = Boolean.TRUE.equals(request.getSuccess());
         Expense.ExpenseCategory category = resolveCategory(request.getCategory());

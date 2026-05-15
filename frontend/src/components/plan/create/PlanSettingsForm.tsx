@@ -104,10 +104,11 @@ export function PlanSettingsForm({
               inputMode="numeric"
               placeholder="예산을 입력해주세요."
               value={formatAmountInput(budget)}
-              onChange={(e) => onBudgetChange(onlyDigits(e.target.value))}
+              onChange={(e) => !showDetailBudget && onBudgetChange(onlyDigits(e.target.value))}
+              readOnly={showDetailBudget}
               className={`h-14 w-full rounded-[var(--radius-md)] bg-[#f3f3f5] px-4 text-base text-[#364153] outline-none placeholder:text-[#9ca3af] ${
                 !Number(budget) ? "ring-1 ring-inset ring-[#ef4444]" : ""
-              }`}
+              } ${showDetailBudget ? "cursor-not-allowed opacity-70" : ""}`}
             />
             {!Number(budget) && (
               <p className="text-sm text-danger">공금 사용 시 예산 설정은 필수입니다.</p>

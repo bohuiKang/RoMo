@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import com.romo.notification.service.NotificationSseService;
 import org.springframework.http.MediaType;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -76,10 +78,17 @@ public class NotificationController {
 
 
     @GetMapping(value = "/me/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-public SseEmitter subscribe(Authentication authentication) {
-    Long userId = securityUtil.getCurrentUserId(authentication);
-    return notificationSseService.subscribe(userId);
-}
+    public ResponseEntity<SseEmitter> subscribe(Authentication authentication) {
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        if (userId == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication is required for SSE.");
+        }
+        SseEmitter emitter = notificationSseService.subscribe(userId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "no-cache")
+                .header("X-Accel-Buffering", "no")
+                .body(emitter);
+    }
     /**
      * [테스트용 알림 생성]
      * HTML 테스트 페이지에서 버튼으로 바로 생성해볼 수 있는 테스트 알림 API.

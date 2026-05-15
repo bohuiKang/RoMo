@@ -46,6 +46,9 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class BudgetService {
 
+    private static final Long PUBLIC_FUNDS_ID = -1L;
+    private static final BigDecimal MAX_BUDGET_AMOUNT = new BigDecimal("100000000");
+
     private final PlanBudgetRepository planBudgetRepository;
     private final BudgetContributionRepository budgetContributionRepository;
     private final PersonalBudgetService personalBudgetService;
@@ -59,6 +62,8 @@ public class BudgetService {
      */
     @Transactional
     public void createBudget(Long userId, Long planId, BudgetCreateRequest request) {
+        validateBudgetAmountLimit(request.budgetAmount());
+
         // 1. 플랜 조회 및 Owner 권한 검증
         Plan plan = findPlanAndValidateOwnership(userId, planId);
 
@@ -177,6 +182,8 @@ public class BudgetService {
      */
     @Transactional
     public void updateBudget(Long userId, Long planId, BudgetUpdateRequest request) {
+        validateBudgetAmountLimit(request.budgetAmount());
+
         // 1. 플랜 조회 및 Owner 권한 검증
         Plan plan = findPlanAndValidateOwnership(userId, planId);
 
@@ -238,6 +245,12 @@ public class BudgetService {
         }
     }
 
+    private void validateBudgetAmountLimit(BigDecimal budgetAmount) {
+        if (budgetAmount != null && budgetAmount.compareTo(MAX_BUDGET_AMOUNT) > 0) {
+            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+    }
+
     /**
      * [예산 조회]
      * - 권한: 플랜 Owner 또는 현재 참여 중인(ACTIVE) 멤버
@@ -267,8 +280,12 @@ public class BudgetService {
     }
 
     private BudgetResponse buildBudgetResponse(Long planId, Long userId) {
-        // 3. 유효한 공동 지출액 계산 (expenseType == SHARED, deletedAt IS NULL 기준)
-        BigDecimal totalSpent = expenseRepository.sumAmountInKrwByPlanIdAndType(planId, Expense.ExpenseType.SHARED);
+        // 3. 공동예산 지출액은 전체 공동 지출이 아니라 공금이 결제한 금액만 집계합니다.
+        BigDecimal totalSpent = expenseRepository.sumPayerAmountInKrwByPlanIdAndTypeAndMemberId(
+                planId,
+                Expense.ExpenseType.SHARED,
+                PUBLIC_FUNDS_ID
+        );
 
         // 4. 예산 정보 및 기여 내역 조회
         PlanBudget planBudget = planBudgetRepository.findByPlanId(planId).orElse(null);

@@ -24,4 +24,7 @@ public class OcrRequestMessage implements Serializable {
 
     @Schema(description = "요청 사용자 ID", example = "10")
     private Long requesterId;
+
+    @Schema(description = "OCR queue enqueue timestamp in epoch milliseconds", example = "1715515200000")
+    private Long enqueuedAt;
 }

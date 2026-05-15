@@ -37,6 +37,8 @@ export function PersonalBudgetView() {
   const [errorMessage, setErrorMessage] = useState("");
   const [personalBudget, setPersonalBudget] = useState<PersonalBudgetResponse | null>(null);
   const [savedToastOpen, setSavedToastOpen] = useState(false);
+  const MAX_BUDGET_AMOUNT = 100_000_000;
+
   const handleBackToPlanDetail = () => {
     // 플랜 메뉴 하위 화면은 플랜 상세로 고정 복귀합니다.
     router.push(`/plans/${planId}`);
@@ -144,7 +146,21 @@ export function PersonalBudgetView() {
                   type="text"
                   inputMode="numeric"
                   value={formatAmountInput(budgetInput)}
-                  onChange={(e) => setBudgetInput(onlyDigits(e.target.value))}
+                  onChange={(e) => {
+                    const raw = onlyDigits(e.target.value);
+                    const num = parseAmountInput(raw);
+                    if (num > MAX_BUDGET_AMOUNT) {
+                      setBudgetInput(String(MAX_BUDGET_AMOUNT));
+                    } else {
+                      setBudgetInput(raw);
+                    }
+                  }}
+                  onBlur={(e) => {
+                    const num = parseAmountInput(e.target.value);
+                    if (num > MAX_BUDGET_AMOUNT) {
+                      setBudgetInput(String(MAX_BUDGET_AMOUNT));
+                    }
+                  }}
                   placeholder="개인 예산 금액 입력"
                   disabled={!isEnabled}
                   className="text-right text-[20px] font-semibold"

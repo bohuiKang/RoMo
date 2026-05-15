@@ -161,10 +161,20 @@ export async function uploadTempReceipt(
   const formData = new FormData();
   formData.append("file", file);
 
-  return apiRequest<ReceiptUploadResponse>("/api/expense/receipt/temp", {
+  const startedAt = performance.now();
+  console.info("[OCR-TIMELINE] frontend->backend upload_temp_start", {
+    fileSize: file.size,
+    at: new Date().toISOString(),
+  });
+  const response = await apiRequest<ReceiptUploadResponse>("/api/expense/receipt/temp", {
     method: "POST",
     body: formData,
   });
+  console.info("[OCR-TIMELINE] backend->frontend upload_temp_done", {
+    durationMs: Math.round(performance.now() - startedAt),
+    at: new Date().toISOString(),
+  });
+  return response;
 }
 
 /**

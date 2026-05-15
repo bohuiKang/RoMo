@@ -66,7 +66,16 @@ async def _process(
 ) -> None:
     key = f"{OCR_JOB_KEY_PREFIX}{job_id}"
     started_at = time.perf_counter()
-    observe_ocr_queue_wait("ocr_consumer", time.time() - enqueued_at if enqueued_at else None)
+    queue_wait_sec = time.time() - enqueued_at if enqueued_at else None
+    observe_ocr_queue_wait("ocr_consumer", queue_wait_sec)
+    logger.info(
+        "[OCR-TIMELINE] ai queue_dequeued job_id=%s requester_id=%s at=%s epoch_ms=%d queue_wait_sec=%s",
+        job_id,
+        requester_id,
+        time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        int(time.time() * 1000),
+        round(queue_wait_sec, 3) if queue_wait_sec is not None else None,
+    )
 
     await r.setex(key, OCR_JOB_TTL, json.dumps({"status": JobStatus.PROCESSING}))
     try:

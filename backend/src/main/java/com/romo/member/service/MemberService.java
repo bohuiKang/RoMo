@@ -156,7 +156,7 @@ public class MemberService {
 
     @Transactional
     public MemberResponse joinPlan(Long currentUserId, String inviteToken, Long tempMemberId) {
-        Plan plan = planService.getPlanByInviteToken(inviteToken);
+        Plan plan = planService.getPlanByInviteTokenForUpdate(inviteToken);
  
         if (plan.getStatus() == PlanStatus.CLOSED) {
             throw new CustomException(ErrorCode.PLAN_CLOSED);
@@ -263,7 +263,7 @@ public class MemberService {
 
     @Transactional
     public MemberResponse createTempMember(Long currentUserId, Long planId, TempMemberCreateRequest request) {
-        Plan plan = planService.getPlan(planId);
+        Plan plan = planService.getPlanForUpdate(planId);
         validateOwner(plan, currentUserId);
         validatePlanNotClosed(plan);
         validateMemberCapacityForNewActiveMember(planId);

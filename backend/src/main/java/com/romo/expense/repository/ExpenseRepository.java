@@ -43,6 +43,20 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
             @Param("type") Expense.ExpenseType type,
             @Param("userId") Long userId);
 
+    @Query("""
+            SELECT COALESCE(SUM(p.amount * e.exchangeRate), 0)
+            FROM Expense e
+            JOIN e.payers p
+            WHERE e.plan.id = :planId
+              AND e.expenseType = :type
+              AND e.deletedAt IS NULL
+              AND p.memberId = :memberId
+            """)
+    BigDecimal sumPayerAmountInKrwByPlanIdAndTypeAndMemberId(
+            @Param("planId") Long planId,
+            @Param("type") Expense.ExpenseType type,
+            @Param("memberId") Long memberId);
+
     List<Expense> findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(Long planId, Expense.ExpenseType expenseType);
 
     long countByPlanId(Long planId);

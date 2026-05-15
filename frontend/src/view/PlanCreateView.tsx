@@ -35,6 +35,8 @@ const PLAN_TYPE_MAP: Record<PlanType, string> = {
 };
 
 const OWNER_ID = "owner";
+const MAX_BUDGET_AMOUNT = 100_000_000;
+const MAX_BUDGET_ERROR_MESSAGE = "예산은 최대 1억 원까지 설정할 수 있습니다.";
 
 export function PlanCreateView() {
   const router = useRouter();
@@ -100,7 +102,24 @@ export function PlanCreateView() {
   }
 
   function handleMemberBudgetChange(memberId: string, amount: string) {
-    setMemberBudgets((prev) => ({ ...prev, [memberId]: amount }));
+    const numAmount = parseInt(amount, 10) || 0;
+    // 개별 금액도 일단 최대치로 제한 (UX 차원)
+    const clampedAmount = numAmount > MAX_BUDGET_AMOUNT ? String(MAX_BUDGET_AMOUNT) : amount;
+    
+    const nextMemberBudgets = { ...memberBudgets, [memberId]: clampedAmount };
+    setMemberBudgets(nextMemberBudgets);
+
+    // 세부 금액 설정 중일 때는 개별 금액의 합계가 총 예산이 됨
+    if (showDetailBudget) {
+      let total = Object.values(nextMemberBudgets).reduce(
+        (sum, val) => sum + (parseInt(val, 10) || 0),
+        0,
+      );
+      
+      // 합계가 최대치를 넘으면 최대치로 강제 조정
+      if (total > MAX_BUDGET_AMOUNT) total = MAX_BUDGET_AMOUNT;
+      setBudget(total > 0 ? String(total) : "");
+    }
   }
 
   function equalSplit(total: number) {
@@ -190,6 +209,11 @@ export function PlanCreateView() {
       const ownerMember = normalizedMembers.find((m) => m.isOwner)!;
       const nonOwnerMembers = normalizedMembers.filter((m) => !m.isOwner);
       const totalBudgetNum = parseInt(budget, 10) || 0;
+      if (useSharedFund && totalBudgetNum > MAX_BUDGET_AMOUNT) {
+        setStep(4);
+        setSubmitError(MAX_BUDGET_ERROR_MESSAGE);
+        return;
+      }
 
       let resolvedBudgets = memberBudgets;
       if (useSharedFund && !showDetailBudget && totalBudgetNum > 0) {
@@ -316,7 +340,14 @@ export function PlanCreateView() {
           useSharedFund={useSharedFund}
           onUseSharedFundChange={setUseSharedFund}
           budget={budget}
-          onBudgetChange={setBudget}
+          onBudgetChange={(val) => {
+            const num = parseInt(val, 10) || 0;
+            if (num > MAX_BUDGET_AMOUNT) {
+              setBudget(String(MAX_BUDGET_AMOUNT));
+            } else {
+              setBudget(val);
+            }
+          }}
           showDetailBudget={showDetailBudget}
           onShowDetailBudgetToggle={handleShowDetailBudgetToggle}
           members={normalizedMembers}

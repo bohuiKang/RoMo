@@ -67,6 +67,15 @@ export function ProfileSetupForm() {
   const blobUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
+    const state = {
+      username,
+      bankName,
+      accountNumber,
+    };
+    sessionStorage.setItem("profile_setup_form_state", JSON.stringify(state));
+  }, [username, bankName, accountNumber]);
+
+  useEffect(() => {
     return () => {
       if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
     };
@@ -83,9 +92,21 @@ export function ProfileSetupForm() {
         }
 
         setProfile(nextProfile);
-        setUsername(resolveInitialUsername(nextProfile));
-        setBankName(nextProfile.bankName ?? "");
-        setAccountNumber(nextProfile.accountNumber ?? "");
+
+        // 아직 저장 안 한 내용이 있으면 브라우저 세션 스토리지에서 먼저 가져옴
+        const saved = sessionStorage.getItem("profile_setup_form_state");
+        let savedData: any = null;
+        if (saved) {
+          try {
+            savedData = JSON.parse(saved);
+          } catch (e) {
+            console.error("세션 데이터 파싱 실패", e);
+          }
+        }
+
+        setUsername(savedData?.username ?? resolveInitialUsername(nextProfile));
+        setBankName(savedData?.bankName ?? nextProfile.bankName ?? "");
+        setAccountNumber(savedData?.accountNumber ?? nextProfile.accountNumber ?? "");
         setCurrentImageKey(nextProfile.profileImageUrl ?? null);
         setPreviewUrl(nextProfile.profileImageUrl ?? null);
       } catch (error) {
@@ -141,6 +162,7 @@ export function ProfileSetupForm() {
         accountNumber: trimmedAccountNumber || undefined,
       });
       setUser(updatedUser);
+      sessionStorage.removeItem("profile_setup_form_state");
       router.replace("/plans");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "프로필 저장에 실패했습니다.");

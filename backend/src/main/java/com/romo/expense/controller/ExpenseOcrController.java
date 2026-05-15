@@ -14,6 +14,7 @@ import com.romo.expense.service.ReceiptStorageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -33,6 +34,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/ocr")
 @RequiredArgsConstructor
+@Slf4j
 public class ExpenseOcrController {
 
     private static final int MAX_RECEIPT_OCR_IMAGES = 5;
@@ -85,6 +87,8 @@ public class ExpenseOcrController {
         }
 
         String jobId = "ocr_" + UUID.randomUUID().toString().substring(0, 8);
+        log.info("[OCR-TIMELINE] frontend->backend scan_received jobId={} userId={} at={} epochMs={}",
+                jobId, userId, java.time.Instant.now(), System.currentTimeMillis());
 
         ExpenseOcr ocrResult = ExpenseOcr.builder()
                 .jobId(jobId)
@@ -117,6 +121,8 @@ public class ExpenseOcrController {
     ) {
         Long userId = getRequiredUserId(authentication);
         OcrResultResponse response = ocrResultQueryService.getResult(jobId, userId);
+        log.info("[OCR-TIMELINE] backend->frontend poll_response jobId={} userId={} status={} success={} at={} epochMs={}",
+                jobId, userId, response.getStatus(), response.getSuccess(), java.time.Instant.now(), System.currentTimeMillis());
 
         return ResponseEntity.ok(ApiResponse.success(
                 HttpStatus.OK.value(),

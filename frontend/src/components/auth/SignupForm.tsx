@@ -98,7 +98,7 @@ export function SignupForm() {
   const [terms, setTerms] = useState<TermResponse[]>([]);
   const [isTermsLoading, setIsTermsLoading] = useState(true);
 
-  // Persistence logic
+  // 입력 데이터 유지 로직
   useEffect(() => {
     const saved = sessionStorage.getItem("signup_form_state");
     if (saved) {
@@ -117,7 +117,7 @@ export function SignupForm() {
         if (savedVerified !== undefined) setIsEmailVerified(savedVerified);
         if (savedVerifiedEmail) setVerifiedEmail(savedVerifiedEmail);
       } catch (e) {
-        console.error("Failed to load signup state", e);
+        console.error("회원가입 상태 복구 실패", e);
       }
     }
   }, []);

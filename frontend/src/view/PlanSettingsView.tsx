@@ -11,6 +11,14 @@ import { PlanBasicInfoForm } from "@/components/plan/create/PlanBasicInfoForm";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { logger } from "@/lib/logger";
 import { compressImageWithFallback, validateImageFile } from "@/lib/utils/imageUtils";
+import { getPlanDateErrors, type PlanType } from "@/lib/validators/planCreate";
+
+const REVERSE_PLAN_TYPE_MAP: Record<string, PlanType> = {
+  TRAVEL: "travel",
+  DAY_PROMISE: "daily",
+  MEETING: "club",
+  OTHER: "other",
+};
 
 export function PlanSettingsView() {
   const router = useRouter();
@@ -38,6 +46,10 @@ export function PlanSettingsView() {
     personalBudgetEnabled: boolean;
     publicEditAllowed: boolean;
   } | null>(null);
+
+  const mappedPlanType = planType ? REVERSE_PLAN_TYPE_MAP[planType] || "other" : null;
+  const { startDateError, endDateError } = getPlanDateErrors(mappedPlanType, startDate, endDate);
+  const hasDateError = Boolean(startDateError || endDateError);
 
   const handleBackToPlanDetail = () => {
     router.push(`/plans/${planId}`);
@@ -97,7 +109,7 @@ export function PlanSettingsView() {
   }
 
   async function handleSave() {
-    if (!name.trim() || saving) return;
+    if (!name.trim() || saving || hasDateError) return;
 
     setSaving(true);
     const isMeetingPlan = planType === "MEETING";
@@ -195,7 +207,9 @@ export function PlanSettingsView() {
                 onStartDateChange={setStartDate}
                 endDate={endDate}
                 onEndDateChange={setEndDate}
-                planType={planType === "MEETING" ? "club" : undefined}
+                planType={mappedPlanType}
+                startDateError={startDateError}
+                endDateError={endDateError}
               />
 
               <div className="mt-auto flex gap-3 pt-4">
@@ -209,7 +223,7 @@ export function PlanSettingsView() {
                 <button
                   type="button"
                   onClick={handleSave}
-                  disabled={!name.trim() || saving}
+                  disabled={!name.trim() || saving || hasDateError}
                   className="flex h-[52px] flex-1 items-center justify-center rounded-[14px] bg-[#55d2c3] text-[16px] font-medium text-white transition hover:brightness-95 disabled:opacity-50"
                 >
                   {saving ? "저장 중..." : "저장"}

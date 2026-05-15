@@ -102,7 +102,17 @@ export function PlanCreateView() {
   }
 
   function handleMemberBudgetChange(memberId: string, amount: string) {
-    setMemberBudgets((prev) => ({ ...prev, [memberId]: amount }));
+    const nextMemberBudgets = { ...memberBudgets, [memberId]: amount };
+    setMemberBudgets(nextMemberBudgets);
+
+    // 세부 금액 설정 중일 때는 개별 금액의 합계가 총 예산이 됨
+    if (showDetailBudget) {
+      const total = Object.values(nextMemberBudgets).reduce(
+        (sum, val) => sum + (parseInt(val, 10) || 0),
+        0,
+      );
+      setBudget(total > 0 ? String(total) : "");
+    }
   }
 
   function equalSplit(total: number) {

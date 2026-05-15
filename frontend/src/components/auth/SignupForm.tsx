@@ -12,6 +12,7 @@ import { checkEmail, sendEmail, signup, verifyEmail } from "@/api/authapi";
 import { getTerms } from "@/api/termsapi";
 import { cn } from "@/lib/utils/cn";
 import { trackEvent } from "@/lib/analytics";
+import { TermAgreementView } from "@/view/TermAgreementView";
 import type { TermResponse } from "@/types/term";
 
 type SignupValues = {
@@ -97,6 +98,7 @@ export function SignupForm() {
   const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
   const [terms, setTerms] = useState<TermResponse[]>([]);
   const [isTermsLoading, setIsTermsLoading] = useState(true);
+  const [isTermsModalOpen, setIsTermsModalOpen] = useState(false);
 
   // 입력 데이터 유지 로직
   useEffect(() => {
@@ -508,17 +510,22 @@ export function SignupForm() {
                   </span>
                 </label>
               </div>
-              <Link
-                href={`/terms/${term.title.includes("개인정보") ? "privacy" : term.title.includes("서비스") ? "service" : "marketing"}`}
-                target="_blank"
+              <button
+                type="button"
+                onClick={() => setIsTermsModalOpen(true)}
                 className="text-xs text-[#98a2b3] underline"
               >
                 보기
-              </Link>
+              </button>
             </div>
           ))}
         </div>
       </div>
+
+      <TermAgreementView
+        open={isTermsModalOpen}
+        onClose={() => setIsTermsModalOpen(false)}
+      />
 
       {formMessage ? (
         <p className="text-center text-sm leading-5 text-primary">{formMessage}</p>

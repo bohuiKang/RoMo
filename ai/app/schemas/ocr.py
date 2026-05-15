@@ -8,15 +8,19 @@ logger = logging.getLogger(__name__)
 
 class OCRItem(BaseModel):
     name: str
-    price: int
+    price: float          # 소수점 통화(USD 등) 지원을 위해 float
     quantity: int
-    discount: Optional[int] = None
+    discount: Optional[float] = None  # 소수점 할인 금액 지원
+    # 번역된 품목명
+    name_translated: Optional[str] = None
 
 
 class OCRResult(BaseModel):
     merchant_name: str
-    total_amount: int
-    total_discount: Optional[int] = None
+    # 번역된 상점명
+    merchant_name_translated: Optional[str] = None
+    total_amount: float        # 소수점 통화 합산 대비 float
+    total_discount: Optional[float] = None  # 소수점 할인 금액 지원
     currency: Optional[str] = None
     date: Optional[Date] = None
 
@@ -36,6 +40,7 @@ class OCRResult(BaseModel):
             return None
     time: Optional[str] = None
     category: Optional[str] = None
+    country: Optional[str] = None
     business_number: Optional[str] = None
     items: list[OCRItem] = Field(default_factory=list)
     ocr_engine: Literal["GEMINI_VISION", "CUSTOM_VLM"]

@@ -1,6 +1,6 @@
 package com.romo.notification.service;
 
-import com.romo.expense.dto.OcrWebhookEvent;
+import com.romo.expense.dto.OcrResultEvent;
 import com.romo.notification.dto.NotificationResponse;
 import com.romo.notification.sse.NotificationEmitterRepository;
 import jakarta.annotation.PreDestroy;
@@ -100,7 +100,7 @@ public class NotificationSseService {
         }
     }
 
-    public void sendOcrWebhookEvent(Long userId, OcrWebhookEvent event) {
+    public void sendOcrResultEvent(Long userId, OcrResultEvent event) {
         List<SseEmitter> emitters = emitterRepository.get(userId);
         if (emitters.isEmpty()) {
             return;

@@ -9,6 +9,7 @@ spring:
       connection-timeout: ${SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT:30000}
       idle-timeout: ${SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT:600000}
       max-lifetime: ${SPRING_DATASOURCE_HIKARI_MAX_LIFETIME:1800000}
+      leak-detection-threshold: ${SPRING_DATASOURCE_HIKARI_LEAK_DETECTION_THRESHOLD:20000}
 
   flyway:
     enabled: true
@@ -62,3 +63,10 @@ jwt:
   cookie:
     secure: true
     same-site: Lax
+
+sentry:
+  enabled: true
+  dsn: ${SENTRY_DSN:}
+  environment: prod
+  release: ${SENTRY_RELEASE:backend@unknown}
+  send-default-pii: false

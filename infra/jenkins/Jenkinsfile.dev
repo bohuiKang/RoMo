@@ -1,0 +1,186 @@
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        MM_WEBHOOK = credentials('mattermost-webhook-url')
+        DEV_DEPLOY_HOST = '3.107.17.72'
+        DEV_DEPLOY_PATH = '/home/ubuntu/S14P31F204'
+        DEV_COMPOSE_FILE = 'docker-compose.dev.yml'
+        DOCKER_BUILDKIT = '1'
+        COMPOSE_DOCKER_CLI_BUILD = '1'
+        BUILT_BRANCH = 'dev'
+        DEPLOY_STATUS = 'Deploy: pending'
+    }
+
+    stages {
+        stage('Prepare Metadata') {
+            steps {
+                script {
+                    def checkedOutBranch = sh(
+                        script: '''
+                            git branch -r --contains HEAD \
+                              | grep -v 'origin/HEAD' \
+                              | head -n 1 \
+                              | sed 's#^[ *]*origin/##'
+                        ''',
+                        returnStdout: true
+                    ).trim()
+
+                    def rawBranch = checkedOutBranch ?: env.gitlabBranch ?: env.BRANCH_NAME ?: 'dev'
+                    env.BUILT_BRANCH = rawBranch.replaceFirst('^origin/', '').replaceFirst('^refs/heads/', '')
+                    env.DEPLOY_STATUS = 'Deploy: pending dev'
+
+                    echo "JOB_NAME=${env.JOB_NAME}"
+                    echo "CHECKED_OUT_BRANCH=${checkedOutBranch ?: 'unknown'}"
+                    echo "BUILT_BRANCH=${env.BUILT_BRANCH}"
+                    echo "DEV_DEPLOY_HOST=${env.DEV_DEPLOY_HOST}"
+                    echo "DEV_DEPLOY_PATH=${env.DEV_DEPLOY_PATH}"
+                }
+            }
+        }
+
+        stage('Guard Dev Branch') {
+            steps {
+                script {
+                    if (env.BUILT_BRANCH != 'dev') {
+                        currentBuild.result = 'NOT_BUILT'
+                        error("This development deploy job only accepts dev branch, but got ${env.BUILT_BRANCH}")
+                    }
+                }
+            }
+        }
+
+        stage('Infrastructure Check') {
+            steps {
+                sh '''
+                    set -e
+                    [ -f "${DEV_COMPOSE_FILE}" ]
+                    [ -f infra/jenkins/alarm.py ]
+                    echo "${DEV_COMPOSE_FILE} exists"
+                    echo "infra/jenkins/alarm.py exists"
+                '''
+            }
+        }
+
+        stage('Deploy Dev') {
+            steps {
+                withCredentials([sshUserPrivateKey(
+                    credentialsId: 'dev-ssh-key',
+                    keyFileVariable: 'DEV_SSH_KEY',
+                    usernameVariable: 'DEV_SSH_USER'
+                )]) {
+                    sh '''
+set -e
+
+ssh -i "${DEV_SSH_KEY}" -o StrictHostKeyChecking=accept-new "${DEV_SSH_USER}@${DEV_DEPLOY_HOST}" \\
+  "DEV_DEPLOY_PATH='${DEV_DEPLOY_PATH}' DEV_COMPOSE_FILE='${DEV_COMPOSE_FILE}' DOCKER_BUILDKIT=1 COMPOSE_DOCKER_CLI_BUILD=1 bash -se" <<'REMOTE'
+set -euo pipefail
+
+echo "[Deploy Dev] move to ${DEV_DEPLOY_PATH}"
+cd "${DEV_DEPLOY_PATH}"
+
+echo "[Deploy Dev] register git safe.directory"
+git config --global --add safe.directory "${DEV_DEPLOY_PATH}" || true
+
+echo "[Deploy Dev] fetch latest dev"
+git fetch origin dev
+
+echo "[Deploy Dev] reset to fetched dev"
+git checkout dev
+git reset --hard FETCH_HEAD
+
+echo "[Deploy Dev] config validation"
+docker compose --env-file .env.dev -f "${DEV_COMPOSE_FILE}" config --quiet
+
+echo "[Deploy Dev] required env presence check (.env.dev)"
+for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_S3_BUCKET SPRING_OCR_WEBHOOK_URL OCR_WEBHOOK_SECRET; do
+  value="$(grep -E "^[[:space:]]*${key}[[:space:]]*=" .env.dev \\
+    | head -n 1 \\
+    | cut -d= -f2- \\
+    | sed -E 's/[[:space:]]+#.*$//' \\
+    | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
+
+  if [ -n "${value}" ]; then
+    echo "[Deploy Dev] ${key} set"
+  else
+    echo "[Deploy Dev] ${key} missing"
+    exit 1
+  fi
+done
+
+echo "[Deploy Dev] recreate dev services"
+docker compose --env-file .env.dev -f "${DEV_COMPOSE_FILE}" up -d --build
+
+echo "[Deploy Dev] wait for backend health through nginx"
+for attempt in $(seq 1 24); do
+  if curl -fsS http://localhost/actuator/health >/dev/null; then
+    echo "[Deploy Dev] health check passed on attempt ${attempt}"
+    break
+  fi
+
+  if [ "${attempt}" -eq 24 ]; then
+    echo "[Deploy Dev] health check failed: http://localhost/actuator/health"
+    docker compose --env-file .env.dev -f "${DEV_COMPOSE_FILE}" ps
+    docker compose --env-file .env.dev -f "${DEV_COMPOSE_FILE}" logs --tail=120 backend nginx
+    exit 1
+  fi
+
+  echo "[Deploy Dev] health check retry ${attempt}/24 failed"
+  sleep 5
+done
+
+echo "[Deploy Dev] service status"
+docker compose --env-file .env.dev -f "${DEV_COMPOSE_FILE}" ps
+REMOTE
+                    '''
+                }
+
+                script {
+                    env.DEPLOY_STATUS = 'Deploy: applied dev'
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'Success notification is disabled for dev CD pipeline.'
+        }
+
+        failure {
+            script {
+                def logFile = "${env.WORKSPACE}/extracted_log.txt"
+                def payloadFile = "${env.WORKSPACE}/mattermost_payload.json"
+                def recentLog = currentBuild.rawBuild.getLog(300).join('\n') + '\n'
+
+                writeFile file: logFile, text: recentLog
+
+                def analyzeStatus = sh(
+                    script: "python3 infra/jenkins/alarm.py '${logFile}' '${env.JOB_NAME}' '${env.BUILD_NUMBER}' '${env.BUILT_BRANCH}' '${env.BUILD_URL}'",
+                    returnStatus: true
+                )
+
+                if (analyzeStatus == 0 && fileExists(payloadFile)) {
+                    sh """
+                    curl -X POST -H 'Content-Type: application/json' \\
+                    -d @${payloadFile} \\
+                    ${MM_WEBHOOK}
+                    """
+                } else {
+                    sh """
+                    curl -X POST -H 'Content-Type: application/json' \\
+                    -d '{
+                      "text":"Jenkins dev deploy failure\\n- Job: ${env.JOB_NAME}\\n- Build: #${env.BUILD_NUMBER}\\n- Branch: ${env.BUILT_BRANCH}\\n- URL: ${env.BUILD_URL}console\\n- Note: alarm.py failed"
+                    }' \\
+                    ${MM_WEBHOOK}
+                    """
+                }
+            }
+        }
+    }
+}

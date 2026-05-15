@@ -160,7 +160,7 @@ export function PlansTab({ setError, setNotice }: PlansTabProps) {
               disabled={page === 0 || isBusy}
               className="h-8 px-3 text-xs"
             >
-              <ChevronLeft size={14} className="mr-1" /> 이전
+              <ChevronLeft size={14} className="mr-1" />
             </Button>
             <div className="flex items-center px-2 text-xs font-medium text-[#344054]">
               {page + 1} / {plansPage.totalPages}
@@ -172,7 +172,7 @@ export function PlansTab({ setError, setNotice }: PlansTabProps) {
               disabled={!plansPage.hasNext || isBusy}
               className="h-8 px-3 text-xs"
             >
-              다음 <ChevronRight size={14} className="ml-1" />
+              <ChevronRight size={14} className="ml-1" />
             </Button>
           </div>
         </div>

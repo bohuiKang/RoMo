@@ -18,7 +18,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -75,7 +75,7 @@ class ExpenseSttControllerTest {
 
     @Test
     @WithMockUser
-    @DisplayName("GET /api/v1/stt/{jobId} 요청 시 200과 결과를 반환한다")
+    @DisplayName("GET /api/v1/stt/{jobId} 요청 시 200과 결과를 반환하며 세션을 검증한다")
     void getResult_Succeeds() throws Exception {
         // given
         String jobId = "stt_abc";
@@ -94,5 +94,8 @@ class ExpenseSttControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.jobId").value(jobId))
                 .andExpect(jsonPath("$.data.status").value("DONE"));
+
+        verify(authSessionValidator, times(1)).requireActiveRefreshSession(any(), any());
+        verify(sttService, times(1)).getResult(eq(jobId), eq(USER_ID));
     }
 }

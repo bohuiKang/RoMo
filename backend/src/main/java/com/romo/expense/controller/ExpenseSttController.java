@@ -58,9 +58,14 @@ public class ExpenseSttController {
     @GetMapping("/{jobId}")
     public ResponseEntity<ApiResponse<SttResultResponse>> getResult(
             @PathVariable String jobId,
-            Authentication authentication
+            Authentication authentication,
+            jakarta.servlet.http.HttpServletRequest httpRequest,
+            jakarta.servlet.http.HttpServletResponse httpResponse
     ) {
         Long userId = getRequiredUserId(authentication);
+        // 결과 조회 시에도 세션 검증 적용
+        authSessionValidator.requireActiveRefreshSession(httpRequest, httpResponse);
+
         SttResultResponse response = sttService.getResult(jobId, userId);
 
         return ResponseEntity.ok(ApiResponse.success(

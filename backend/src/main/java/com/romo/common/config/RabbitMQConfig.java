@@ -29,7 +29,8 @@ public class RabbitMQConfig {
     public static final String STT_ROUTING_KEY = "stt.request";
     public static final String STT_RESPONSE_ROUTING_KEY = "stt.response";
     public static final String STT_DEAD_LETTER_EXCHANGE = "ai.stt.dlx";
-    public static final String STT_DEAD_LETTER_ROUTING_KEY = STT_ROUTING_KEY;
+    public static final String STT_DEAD_LETTER_QUEUE = "stt.dlq";
+    public static final String STT_DEAD_LETTER_ROUTING_KEY = "stt.dead";
 
     @Bean
     public Queue ocrQueue() {
@@ -86,8 +87,20 @@ public class RabbitMQConfig {
 
     @Bean
     public DirectExchange sttDeadLetterExchange() {
-        // TODO(infra): Finalize STT DLQ queue/binding, retry count, TTL, and monitoring policy before production deploy.
         return new DirectExchange(STT_DEAD_LETTER_EXCHANGE);
+    }
+
+    @Bean
+    public Queue sttDeadLetterQueue() {
+        return new Queue(STT_DEAD_LETTER_QUEUE, true);
+    }
+
+    @Bean
+    public Binding sttDeadLetterBinding(
+            @Qualifier("sttDeadLetterQueue") Queue sttDeadLetterQueue,
+            @Qualifier("sttDeadLetterExchange") DirectExchange sttDeadLetterExchange
+    ) {
+        return BindingBuilder.bind(sttDeadLetterQueue).to(sttDeadLetterExchange).with(STT_DEAD_LETTER_ROUTING_KEY);
     }
 
     @Bean

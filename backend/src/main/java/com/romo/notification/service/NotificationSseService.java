@@ -81,7 +81,7 @@ public class NotificationSseService {
      */
     public void sendSttResultEvent(Long userId, com.romo.expense.dto.SttResultEvent payload) {
         List<SseEmitter> emitters = emitterRepository.get(userId);
-        if (emitters.isEmpty()) {
+        if (emitters == null || emitters.isEmpty()) {
             return;
         }
 

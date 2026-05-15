@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { getTerms } from "@/api/termsapi";
+import { cn } from "@/lib/utils/cn";
 import { findTermDocument, termDocumentConfig, termDocumentKinds } from "@/lib/term";
 import type { TermResponse } from "@/types/term";
 

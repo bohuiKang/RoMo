@@ -118,8 +118,34 @@ export function TermDocumentView({ kind: initialKind }: TermDocumentViewProps) {
               <div className="py-10 text-center text-red-500 text-[14px]">{errorMessage}</div>
             ) : null}
             {!isLoading && !errorMessage && term ? (
-              <div className="prose prose-slate max-w-none prose-sm">
-                {term.content}
+              <div className="prose prose-slate max-w-none prose-sm leading-relaxed">
+                {term.content.split('\n').map((line, i) => {
+                  if (line.startsWith('제') && line.includes('조')) {
+                    return (
+                      <p key={i} className="mt-6 mb-2 text-[15px] font-bold text-[#101828]">
+                        {line}
+                      </p>
+                    );
+                  }
+                  if (line.startsWith('[') && line.endsWith(']')) {
+                    return (
+                      <p key={i} className="mb-3 text-[14px] font-extrabold text-[#3b82f6]">
+                        {line}
+                      </p>
+                    );
+                  }
+                  if (line.includes('---')) {
+                    return <hr key={i} className="my-6 border-[#f3f4f6]" />;
+                  }
+                  return (
+                    <p key={i} className={cn(
+                      "mb-1",
+                      line.trim().startsWith('•') ? "pl-2 text-[#4a5565]" : "text-[#64748b]"
+                    )}>
+                      {line}
+                    </p>
+                  );
+                })}
               </div>
             ) : null}
             {!isLoading && !errorMessage && !term ? (

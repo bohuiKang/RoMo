@@ -1,9 +1,11 @@
 package com.romo.plan.repository;
 
 import com.romo.plan.entity.Plan;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -39,6 +41,14 @@ public interface PlanRepository extends JpaRepository<Plan, Long> {
 
     // 초대 링크를 통한 플랜 상세 조회 (보안 강화)
     Optional<Plan> findByInviteToken(String inviteToken);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Plan p where p.inviteToken = :inviteToken")
+    Optional<Plan> findByInviteTokenForUpdate(@Param("inviteToken") String inviteToken);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Plan p where p.id = :planId")
+    Optional<Plan> findByIdForUpdate(@Param("planId") Long planId);
 
     // 초대 링크 존재 여부 확인
     boolean existsByInviteToken(String inviteToken);

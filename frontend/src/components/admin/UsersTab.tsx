@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import type { AdminUser, PageResponse } from "@/types/admin";
 import { formatDate } from "./utils";
-import { Search, Trash2 } from "lucide-react";
+import { Search, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 
 interface UsersTabProps {
   setError: (msg: string | null) => void;
@@ -58,6 +58,11 @@ export function UsersTab({ setError, setNotice }: UsersTabProps) {
       cancelled = true;
     };
   }, [userKeyword, setError, page]);
+
+  // 검색어가 바뀌면 페이지를 0으로 초기화
+  useEffect(() => {
+    setPage(0);
+  }, [userKeyword]);
 
   const handleDeleteUser = async (user: AdminUser) => {
     if (window.confirm(`정말로 ${user.username || user.email} 유저를 삭제하시겠습니까?`)) {
@@ -123,6 +128,38 @@ export function UsersTab({ setError, setNotice }: UsersTabProps) {
           </div>
         )}
       </div>
+
+      {/* 페이지네이션 컨트롤 */}
+      {usersPage && usersPage.totalPages > 0 && (
+        <div className="flex items-center justify-between border-t border-[#f2f4f7] pt-4 mt-2">
+          <div className="text-xs text-[#667085]">
+            전체 <span className="font-bold text-[#101828]">{usersPage.totalElements}</span>명 중 {page * 10 + 1}-{Math.min((page + 1) * 10, usersPage.totalElements)} 표시
+          </div>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage(p => Math.max(0, p - 1))}
+              disabled={page === 0 || isBusy}
+              className="h-8 px-3 text-xs"
+            >
+              <ChevronLeft size={14} className="mr-1" /> 이전
+            </Button>
+            <div className="flex items-center px-2 text-xs font-medium text-[#344054]">
+              {page + 1} / {usersPage.totalPages}
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage(p => p + 1)}
+              disabled={!usersPage.hasNext || isBusy}
+              className="h-8 px-3 text-xs"
+            >
+              다음 <ChevronRight size={14} className="ml-1" />
+            </Button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

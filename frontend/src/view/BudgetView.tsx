@@ -22,6 +22,9 @@ import type { PlanMemberResponse } from "@/types/plan";
 
 type ViewStatus = "loading" | "error" | "ready";
 
+const MAX_BUDGET_AMOUNT = 100_000_000;
+const MAX_BUDGET_ERROR_MESSAGE = "예산은 최대 1억 원까지 설정할 수 있습니다.";
+
 const PASTEL_COLORS = [
   "#FFD1DC",
   "#89CFF0",
@@ -228,6 +231,10 @@ export function BudgetView() {
       setSaveError("예산 금액을 입력해주세요.");
       return;
     }
+    if (totalNum > MAX_BUDGET_AMOUNT) {
+      setSaveError(MAX_BUDGET_ERROR_MESSAGE);
+      return;
+    }
     if (hasAnyContribution && !isAllocationValid) {
       return;
     }
@@ -362,7 +369,21 @@ export function BudgetView() {
                     type="text"
                     inputMode="numeric"
                     value={formatAmountInput(totalBudget)}
-                    onChange={(e) => setTotalBudget(onlyDigits(e.target.value))}
+                    onChange={(e) => {
+                      const raw = onlyDigits(e.target.value);
+                      const num = parseAmountInput(raw);
+                      if (num > MAX_BUDGET_AMOUNT) {
+                        setTotalBudget(String(MAX_BUDGET_AMOUNT));
+                      } else {
+                        setTotalBudget(raw);
+                      }
+                    }}
+                    onBlur={(e) => {
+                      const num = parseAmountInput(e.target.value);
+                      if (num > MAX_BUDGET_AMOUNT) {
+                        setTotalBudget(String(MAX_BUDGET_AMOUNT));
+                      }
+                    }}
                     placeholder="예산을 입력해주세요"
                   >
                     <span className="ml-2 font-medium text-[#101828]">{currency}</span>
@@ -419,7 +440,18 @@ export function BudgetView() {
                           }
                           onChange={(e) => {
                             const raw = onlyDigits(e.target.value);
-                            setMemberBudgets((prev) => ({ ...prev, [member.id]: raw }));
+                            const num = parseAmountInput(raw);
+                            if (num > MAX_BUDGET_AMOUNT) {
+                              setMemberBudgets((prev) => ({ ...prev, [member.id]: String(MAX_BUDGET_AMOUNT) }));
+                            } else {
+                              setMemberBudgets((prev) => ({ ...prev, [member.id]: raw }));
+                            }
+                          }}
+                          onBlur={(e) => {
+                            const num = parseAmountInput(e.target.value);
+                            if (num > MAX_BUDGET_AMOUNT) {
+                              setMemberBudgets((prev) => ({ ...prev, [member.id]: String(MAX_BUDGET_AMOUNT) }));
+                            }
                           }}
                           invalid={
                             hasAnyContribution &&

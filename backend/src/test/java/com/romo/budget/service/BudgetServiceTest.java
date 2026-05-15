@@ -115,6 +115,18 @@ class BudgetServiceTest {
                     .isInstanceOf(CustomException.class)
                     .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PLAN_CLOSED_FOR_BUDGET);
         }
+
+        @Test
+        @DisplayName("실패: 공동예산은 1억 원을 초과해 등록할 수 없다.")
+        void createBudget_Fail_OverMaxBudgetAmount() {
+            BudgetCreateRequest request = new BudgetCreateRequest(new BigDecimal("100000001"), null);
+
+            assertThatThrownBy(() -> budgetService.createBudget(ownerId, planId, request))
+                    .isInstanceOf(CustomException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+
+            verify(planRepository, never()).findById(any());
+        }
     }
 
     @Nested
@@ -195,6 +207,18 @@ class BudgetServiceTest {
 
             verify(planBudgetRepository, never()).findByPlanId(any());
         }
+
+        @Test
+        @DisplayName("실패: 공동예산은 1억 원을 초과해 수정할 수 없다.")
+        void updateBudget_Fail_OverMaxBudgetAmount() {
+            BudgetUpdateRequest request = new BudgetUpdateRequest(new BigDecimal("100000001"), null);
+
+            assertThatThrownBy(() -> budgetService.updateBudget(ownerId, planId, request))
+                    .isInstanceOf(CustomException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+
+            verify(planRepository, never()).findById(any());
+        }
     }
 
     @Nested
@@ -207,7 +231,7 @@ class BudgetServiceTest {
             PlanBudget planBudget = PlanBudget.create(plan, new BigDecimal("100000"));
 
             given(planRepository.findById(planId)).willReturn(Optional.of(plan));
-            given(expenseRepository.sumAmountInKrwByPlanIdAndType(planId, Expense.ExpenseType.SHARED))
+            given(expenseRepository.sumPayerAmountInKrwByPlanIdAndTypeAndMemberId(planId, Expense.ExpenseType.SHARED, -1L))
                     .willReturn(new BigDecimal("30000"));
             given(planBudgetRepository.findByPlanId(planId)).willReturn(Optional.of(planBudget));
 
@@ -215,6 +239,22 @@ class BudgetServiceTest {
 
             assertThat(response.getTotalBudget()).isEqualByComparingTo("100000");
             assertThat(response.getTotalSpent()).isEqualByComparingTo("30000");
+        }
+
+        @Test
+        @DisplayName("공동예산 지출액은 공금이 결제한 금액만 집계한다.")
+        void getBudget_UsesOnlyPublicFundsPayerAmountForTotalSpent() {
+            Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
+            PlanBudget planBudget = PlanBudget.create(plan, new BigDecimal("100000"));
+
+            given(planRepository.findById(planId)).willReturn(Optional.of(plan));
+            given(expenseRepository.sumPayerAmountInKrwByPlanIdAndTypeAndMemberId(planId, Expense.ExpenseType.SHARED, -1L))
+                    .willReturn(new BigDecimal("20000"));
+            given(planBudgetRepository.findByPlanId(planId)).willReturn(Optional.of(planBudget));
+
+            BudgetResponse response = budgetService.getBudget(ownerId, planId);
+
+            assertThat(response.getTotalSpent()).isEqualByComparingTo("20000");
         }
     }
 

@@ -20,8 +20,10 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class PlanDetailResponse {
 
-    @Schema(description = "플랜 식별자", example = "1")
+    @Schema(description = "플랜 내부 식별자", example = "1")
     private Long planId;
+    @Schema(description = "플랜 공개 식별자", example = "ABC123XYZ789")
+    private String publicId;
     @Schema(description = "플랜 제목", example = "제주도 3박 4일 여행")
     private String title;
     @Schema(description = "썸네일 URL", example = "https://example.com/image.jpg")
@@ -42,7 +44,7 @@ public class PlanDetailResponse {
     private boolean isSharedBudgetEnabled;
     @Schema(description = "개인 예산 사용 여부", example = "false")
     private boolean isPersonalBudgetEnabled;
-    @Schema(description = "플랜 접근 및 편집 권한 허용 여부 (true: 링크 가진 사용자 허용, false: 멤버만)", example = "true")
+    @Schema(description = "플랜 접근 및 편집 권한 허용 여부", example = "true")
     private boolean isPublicEditAllowed;
     @Schema(description = "초대 링크 토큰")
     private String inviteToken;
@@ -50,22 +52,23 @@ public class PlanDetailResponse {
     private String currency;
     @Schema(description = "환율", example = "1.0")
     private BigDecimal exchangeRate;
-    @Schema(description = "생성 일시", type = "string", example = "2024-04-22T12:00:00")
+    @Schema(description = "생성 일시", example = "2024-04-22T12:00:00")
     private LocalDateTime createdAt;
-    @Schema(description = "수정 일시", type = "string", example = "2024-04-22T15:30:00")
+    @Schema(description = "수정 일시", example = "2024-04-22T15:30:00")
     private LocalDateTime updatedAt;
 
-    public static PlanDetailResponse from(Plan plan) {
-        return from(plan, plan.getThumbnail(), "KRW", BigDecimal.ONE);
+    public static PlanDetailResponse from(Plan plan, String publicId) {
+        return from(plan, plan.getThumbnail(), publicId, "KRW", BigDecimal.ONE);
     }
 
-    public static PlanDetailResponse from(Plan plan, String thumbnailUrl) {
-        return from(plan, thumbnailUrl, "KRW", BigDecimal.ONE);
+    public static PlanDetailResponse from(Plan plan, String thumbnailUrl, String publicId) {
+        return from(plan, thumbnailUrl, publicId, "KRW", BigDecimal.ONE);
     }
 
-    public static PlanDetailResponse from(Plan plan, String thumbnailUrl, String currency, BigDecimal exchangeRate) {
+    public static PlanDetailResponse from(Plan plan, String thumbnailUrl, String publicId, String currency, BigDecimal exchangeRate) {
         return PlanDetailResponse.builder()
                 .planId(plan.getId())
+                .publicId(publicId)
                 .title(plan.getTitle())
                 .thumbnail(thumbnailUrl)
                 .type(plan.getType().name())

@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 import lombok.Builder;
 import lombok.Getter;
+import lombok.ToString;
 
 /**
  * 사용자 정보 응답 DTO
@@ -12,6 +13,7 @@ import lombok.Getter;
  */
 @Getter
 @Builder
+@ToString
 @Schema(description = "유저 정보 응답 DTO")
 public class UserResponse {
     
@@ -36,17 +38,18 @@ public class UserResponse {
     @Schema(description = "은행명", example = "우리은행")
     private String bankName;
 
-    @Schema(description = "계좌번호", example = "1002-123-456789")
+    @ToString.Exclude
+    @Schema(description = "마스킹된 계좌번호", example = "1002*******89")
     private String accountNumber;
 
     @Schema(description = "가입 시각", example = "2026-04-21T10:00:00")
     private LocalDateTime createdAt;
 
-    public static UserResponse from(User user) {
-        return from(user, user.getProfileImageUrl());
+    public static UserResponse from(User user, String decryptedAccountNumber) {
+        return from(user, decryptedAccountNumber, user.getProfileImageUrl());
     }
 
-    public static UserResponse from(User user, String profileImageUrl) {
+    public static UserResponse from(User user, String decryptedAccountNumber, String profileImageUrl) {
         return UserResponse.builder()
                 .userId(user.getId())
                 .email(user.getEmail())
@@ -55,8 +58,18 @@ public class UserResponse {
                 .role(user.getRole().name())
                 .provider(user.getProvider() != null ? user.getProvider().name() : null)
                 .bankName(user.getBankName())
-                .accountNumber(user.getAccountNumber())
+                .accountNumber(maskAccountNumber(decryptedAccountNumber))
                 .createdAt(user.getCreatedAt())
                 .build();
+    }
+
+    private static String maskAccountNumber(String accountNumber) {
+        if (accountNumber == null || accountNumber.length() < 6) {
+            return accountNumber;
+        }
+        int len = accountNumber.length();
+        return accountNumber.substring(0, 3) 
+                + "*".repeat(len - 5) 
+                + accountNumber.substring(len - 2);
     }
 }

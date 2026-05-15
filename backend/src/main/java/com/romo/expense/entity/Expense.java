@@ -70,6 +70,10 @@ public class Expense {
     @JoinColumn(name = "ocr_id")
     private ExpenseOcr ocr;
 
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "stt_id")
+    private ExpenseOcr stt;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "source_type", nullable = false, length = 30)
     private SourceType sourceType;
@@ -190,7 +194,7 @@ public class Expense {
     @Getter @RequiredArgsConstructor
     public enum ExpenseType { PERSONAL("개인 지출"), SHARED("공유 지출"); private final String displayName; }
     @Getter @RequiredArgsConstructor
-    public enum SourceType { MANUAL("직접 입력"), OCR("영수증 스캔"); private final String displayName; }
+    public enum SourceType { MANUAL("직접 입력"), OCR("영수증 스캔"), STT("음성 입력"); private final String displayName; }
     @Getter @RequiredArgsConstructor
     public enum LocationSource { NONE("없음"), GPS("GPS 수신"); private final String displayName; }
     @Getter @RequiredArgsConstructor

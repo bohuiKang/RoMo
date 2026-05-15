@@ -39,6 +39,7 @@ const PASSWORD_MAX_LENGTH = 255;
 const VERIFICATION_CODE_LENGTH = 6;
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const passwordPattern = /^(?=.*[a-zA-Z])(?=.*\d)(?=.*[@#$%^&+=!*?]).+$/;
 
 function validateSignup(values: SignupValues, isEmailVerified: boolean): SignupErrors {
   const errors: SignupErrors = {};
@@ -67,6 +68,8 @@ function validateSignup(values: SignupValues, isEmailVerified: boolean): SignupE
     errors.password = `비밀번호는 ${PASSWORD_MIN_LENGTH}자 이상이어야 합니다.`;
   } else if (values.password.length > PASSWORD_MAX_LENGTH) {
     errors.password = `비밀번호는 ${PASSWORD_MAX_LENGTH}자 이내여야 합니다.`;
+  } else if (!passwordPattern.test(values.password)) {
+    errors.password = "비밀번호는 영문, 숫자, 특수문자를 포함해야 합니다.";
   }
 
   if (!values.passwordConfirm) {
@@ -94,6 +97,41 @@ export function SignupForm() {
   const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
   const [terms, setTerms] = useState<TermResponse[]>([]);
   const [isTermsLoading, setIsTermsLoading] = useState(true);
+
+  // Persistence logic
+  useEffect(() => {
+    const saved = sessionStorage.getItem("signup_form_state");
+    if (saved) {
+      try {
+        const {
+          values: savedValues,
+          agreedTermIds: savedTerms,
+          isEmailCodeSent: savedSent,
+          isEmailVerified: savedVerified,
+          verifiedEmail: savedVerifiedEmail,
+        } = JSON.parse(saved);
+
+        if (savedValues) setValues(savedValues);
+        if (savedTerms) setAgreedTermIds(savedTerms);
+        if (savedSent) setIsEmailCodeSent(savedSent);
+        if (savedVerified !== undefined) setIsEmailVerified(savedVerified);
+        if (savedVerifiedEmail) setVerifiedEmail(savedVerifiedEmail);
+      } catch (e) {
+        console.error("Failed to load signup state", e);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const state = {
+      values,
+      agreedTermIds,
+      isEmailCodeSent,
+      isEmailVerified,
+      verifiedEmail,
+    };
+    sessionStorage.setItem("signup_form_state", JSON.stringify(state));
+  }, [values, agreedTermIds, isEmailCodeSent, isEmailVerified, verifiedEmail]);
 
   const email = values.email.trim();
   const verificationCode = values.verificationCode.trim();
@@ -287,6 +325,8 @@ export function SignupForm() {
         password: values.password,
         termIds: agreedTermIds,
       });
+
+      sessionStorage.removeItem("signup_form_state");
 
       trackEvent("sign_up", {
         method: "email",

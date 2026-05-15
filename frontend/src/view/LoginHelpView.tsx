@@ -24,6 +24,7 @@ const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_LENGTH = 255;
 const VERIFICATION_CODE_LENGTH = 6;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const passwordPattern = /^(?=.*[a-zA-Z])(?=.*\d)(?=.*[@#$%^&+=!*?]).+$/;
 
 export function LoginHelpView() {
   const router = useRouter();
@@ -153,6 +154,11 @@ export function LoginHelpView() {
 
     if (newPassword.length > PASSWORD_MAX_LENGTH) {
       setErrorMessage(`비밀번호는 ${PASSWORD_MAX_LENGTH}자 이내여야 합니다.`);
+      return;
+    }
+
+    if (!passwordPattern.test(newPassword)) {
+      setErrorMessage("비밀번호는 영문, 숫자, 특수문자를 포함해야 합니다.");
       return;
     }
 

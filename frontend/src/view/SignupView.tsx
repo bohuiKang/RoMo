@@ -47,6 +47,7 @@ export function SignupView() {
             <Link
               href="/terms/service"
               className="text-primary"
+              target="_blank"
             >
               서비스 약관
             </Link>
@@ -54,6 +55,7 @@ export function SignupView() {
             <Link
               href="/terms/privacy"
               className="text-primary"
+              target="_blank"
             >
               개인정보 처리방침
             </Link>

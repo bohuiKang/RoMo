@@ -11,6 +11,8 @@ pipeline {
         DEV_DEPLOY_HOST = '3.107.17.72'
         DEV_DEPLOY_PATH = '/home/ubuntu/S14P31F204'
         DEV_COMPOSE_FILE = 'docker-compose.dev.yml'
+        GIT_CREDENTIALS_ID = 'gitlab-http-creds'
+        GIT_REPO_URL = 'https://lab.ssafy.com/s14-final/S14P31F204.git'
         DOCKER_BUILDKIT = '1'
         COMPOSE_DOCKER_CLI_BUILD = '1'
         BUILT_BRANCH = 'dev'
@@ -69,16 +71,23 @@ pipeline {
 
         stage('Deploy Dev') {
             steps {
-                withCredentials([sshUserPrivateKey(
-                    credentialsId: 'dev-ssh-key',
-                    keyFileVariable: 'DEV_SSH_KEY',
-                    usernameVariable: 'DEV_SSH_USER'
-                )]) {
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'dev-ssh-key',
+                        keyFileVariable: 'DEV_SSH_KEY',
+                        usernameVariable: 'DEV_SSH_USER'
+                    ),
+                    usernamePassword(
+                        credentialsId: env.GIT_CREDENTIALS_ID,
+                        usernameVariable: 'GIT_USERNAME',
+                        passwordVariable: 'GIT_PASSWORD'
+                    )
+                ]) {
                     sh '''
 set -e
 
 ssh -i "${DEV_SSH_KEY}" -o StrictHostKeyChecking=accept-new "${DEV_SSH_USER}@${DEV_DEPLOY_HOST}" \\
-  "DEV_DEPLOY_PATH='${DEV_DEPLOY_PATH}' DEV_COMPOSE_FILE='${DEV_COMPOSE_FILE}' DOCKER_BUILDKIT=1 COMPOSE_DOCKER_CLI_BUILD=1 bash -se" <<'REMOTE'
+  "DEV_DEPLOY_PATH='${DEV_DEPLOY_PATH}' DEV_COMPOSE_FILE='${DEV_COMPOSE_FILE}' GIT_REPO_URL='${GIT_REPO_URL}' GIT_USERNAME='${GIT_USERNAME}' GIT_PASSWORD='${GIT_PASSWORD}' DOCKER_BUILDKIT=1 COMPOSE_DOCKER_CLI_BUILD=1 bash -se" <<'REMOTE'
 set -euo pipefail
 
 echo "[Deploy Dev] move to ${DEV_DEPLOY_PATH}"
@@ -88,7 +97,17 @@ echo "[Deploy Dev] register git safe.directory"
 git config --global --add safe.directory "${DEV_DEPLOY_PATH}" || true
 
 echo "[Deploy Dev] fetch latest dev"
-git fetch origin dev
+ASKPASS_SCRIPT="$(mktemp)"
+trap 'rm -f "${ASKPASS_SCRIPT}"' EXIT
+cat > "${ASKPASS_SCRIPT}" <<'EOF'
+#!/bin/sh
+case "$1" in
+  *Username*) printf '%s\n' "${GIT_USERNAME}" ;;
+  *Password*) printf '%s\n' "${GIT_PASSWORD}" ;;
+esac
+EOF
+chmod 700 "${ASKPASS_SCRIPT}"
+GIT_ASKPASS="${ASKPASS_SCRIPT}" GIT_TERMINAL_PROMPT=0 git fetch "${GIT_REPO_URL}" dev
 
 echo "[Deploy Dev] reset to fetched dev"
 git checkout dev

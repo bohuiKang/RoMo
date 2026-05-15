@@ -18,17 +18,19 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://nginx}
         NEXT_PUBLIC_GA_ID: ${NEXT_PUBLIC_GA_ID:-}
         NEXT_PUBLIC_CLIENT_LOG_TRANSPORT: ${NEXT_PUBLIC_CLIENT_LOG_TRANSPORT:-false}
     container_name: frontend
     expose:
       - "3000"
+    env_file:
+      - .env.dev
     environment:
       NODE_ENV: production
       PORT: 3000
       HOSTNAME: 0.0.0.0
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://nginx}
       NEXT_PUBLIC_GA_ID: ${NEXT_PUBLIC_GA_ID:-}
       NEXT_PUBLIC_CLIENT_LOG_TRANSPORT: ${NEXT_PUBLIC_CLIENT_LOG_TRANSPORT:-false}
     healthcheck:
@@ -49,41 +51,8 @@ services:
     expose:
       - "8080"
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
-      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL}
-      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME}
-      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
       SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: ${REDIS_PORT}
-      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:-10}
-      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: ${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-2}
-      SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT: ${SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT:-30000}
-      SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: ${SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT:-600000}
-      SPRING_DATASOURCE_HIKARI_MAX_LIFETIME: ${SPRING_DATASOURCE_HIKARI_MAX_LIFETIME:-1800000}
-      MAIL_HOST: ${MAIL_HOST}
-      MAIL_PORT: ${MAIL_PORT}
-      MAIL_USERNAME: ${MAIL_USERNAME}
-      MAIL_PASSWORD: ${MAIL_PASSWORD}
-      ROMO_AUTH_EMAIL_VERIFICATION_ENABLED: ${ROMO_AUTH_EMAIL_VERIFICATION_ENABLED}
-      FRONTEND_URL: ${FRONTEND_URL}
-      OAUTH2_REDIRECT_URI: ${OAUTH2_REDIRECT_URI}
-      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID}
-      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
-      AWS_REGION: ${AWS_REGION}
-      JWT_SECRET: ${JWT_SECRET}
-      JWT_ACCESS_EXPIRATION: ${JWT_ACCESS_EXPIRATION}
-      JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION}
-      JWT_COOKIE_SECURE: ${JWT_COOKIE_SECURE}
-      OCR_WEBHOOK_SECRET: ${OCR_WEBHOOK_SECRET}
-      ADMIN_EMAIL: ${ADMIN_EMAIL}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
-      ADMIN_USERNAME: ${ADMIN_USERNAME}
-      TEST_USER_EMAIL: ${TEST_USER_EMAIL}
-      TEST_USER_PASSWORD: ${TEST_USER_PASSWORD}
-      TEST_USER_USERNAME: ${TEST_USER_USERNAME}
+      SPRING_DATA_REDIS_PORT: 6379
     depends_on:
       redis:
         condition: service_healthy
@@ -96,13 +65,14 @@ services:
     expose:
       - "8000"
     env_file:
+      - .env.dev
       - ./ai/.env
     environment:
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
-      AWS_REGION: ${AWS_REGION}
-      SPRING_OCR_WEBHOOK_URL: ${SPRING_OCR_WEBHOOK_URL}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET:-}
+      AWS_REGION: ${AWS_REGION:-}
+      SPRING_OCR_WEBHOOK_URL: ${SPRING_OCR_WEBHOOK_URL:-http://nginx/api/v1/ocr/webhook}
     depends_on:
       redis:
         condition: service_healthy
@@ -120,14 +90,15 @@ services:
     expose:
       - "9101"
     env_file:
+      - .env.dev
       - ./ai/.env
     environment:
       AI_METRICS_PORT: 9101
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
-      AWS_REGION: ${AWS_REGION}
-      SPRING_OCR_WEBHOOK_URL: ${SPRING_OCR_WEBHOOK_URL}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET:-}
+      AWS_REGION: ${AWS_REGION:-}
+      SPRING_OCR_WEBHOOK_URL: ${SPRING_OCR_WEBHOOK_URL:-http://nginx/api/v1/ocr/webhook}
     depends_on:
       redis:
         condition: service_healthy
@@ -144,10 +115,11 @@ services:
     expose:
       - "9102"
     env_file:
+      - .env.dev
       - ./ai/.env
     environment:
       AI_METRICS_PORT: 9102
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:?RABBITMQ_USER is required}:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@rabbitmq:5672/
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-admin}:${RABBITMQ_PASSWORD:-admin}@rabbitmq:5672/
       SPRING_OCR_WEBHOOK_URL: http://nginx/api/v1/ocr/webhook
     depends_on:
       redis:
@@ -165,9 +137,10 @@ services:
     expose:
       - "9103"
     env_file:
+      - .env.dev
       - ./ai/.env
     environment:
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:?RABBITMQ_USER is required}:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@rabbitmq:5672/
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-admin}:${RABBITMQ_PASSWORD:-admin}@rabbitmq:5672/
       AI_METRICS_PORT: 9103
       SPRING_STT_WEBHOOK_URL: http://nginx/api/v1/stt/expense/webhook
     depends_on:
@@ -198,9 +171,11 @@ services:
     expose:
       - "5672"
       - "15672"
+    env_file:
+      - .env.dev
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?RABBITMQ_USER is required}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-admin}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-admin}
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:

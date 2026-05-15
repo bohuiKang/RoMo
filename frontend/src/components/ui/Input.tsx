@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils/cn";
 type InputProps = InputHTMLAttributes<HTMLInputElement> & {
   invalid?: boolean;
   wrapperClassName?: string;
+  children?: React.ReactNode;
 };
 
 // label이 입력 박스의 외형을 담당해서, 박스 어느 곳을 클릭해도 input에 포커스가 간다.
@@ -12,6 +13,7 @@ export function Input({
   invalid = false,
   wrapperClassName,
   disabled,
+  children,
   ...props
 }: InputProps) {
   return (
@@ -37,6 +39,7 @@ export function Input({
         aria-invalid={invalid || undefined}
         {...props}
       />
+      {children}
     </label>
   );
 }

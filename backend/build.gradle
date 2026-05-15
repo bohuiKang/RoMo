@@ -26,11 +26,14 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-web'
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	implementation 'org.springframework.boot:spring-boot-starter-cache'
 	implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
 	implementation 'io.micrometer:micrometer-registry-prometheus'
+	implementation 'io.sentry:sentry-spring-boot-starter-jakarta:8.8.0'
 	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.16'
 	implementation 'me.paulschwarz:spring-dotenv:4.0.0'
 	implementation 'software.amazon.awssdk:s3:2.31.78'
+	implementation 'org.springframework.boot:spring-boot-starter-amqp'
 
 	// Database
 	runtimeOnly 'org.postgresql:postgresql'
@@ -55,10 +58,11 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
-	// Force isolated test config to avoid CI env var/profile leakage into integration tests.
 	systemProperty 'spring.profiles.active', 'test'
 	systemProperty 'spring.datasource.url', 'jdbc:h2:mem:testdb;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE'
 	systemProperty 'spring.datasource.driver-class-name', 'org.h2.Driver'
 	systemProperty 'spring.datasource.username', 'sa'
 	systemProperty 'spring.datasource.password', ''
+	systemProperty 'spring.rabbitmq.listener.simple.auto-startup', 'false'
+	systemProperty 'spring.rabbitmq.listener.direct.auto-startup', 'false'
 }

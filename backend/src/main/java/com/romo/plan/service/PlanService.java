@@ -17,6 +17,8 @@ import com.romo.plan.entity.Plan;
 import com.romo.plan.entity.PlanStatus;
 import com.romo.plan.entity.PlanType;
 import com.romo.plan.repository.PlanRepository;
+import com.romo.budget.repository.PlanBudgetRepository;
+import com.romo.budget.entity.PlanBudget;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,6 +55,7 @@ public class PlanService {
     private final MemberRepository memberRepository;
     private final BudgetService budgetService;
     private final PlanThumbnailService planThumbnailService;
+    private final PlanBudgetRepository planBudgetRepository;
 
     /**
      * [플랜 생성]
@@ -160,7 +163,11 @@ public class PlanService {
         Plan plan = planRepository.findAccessibleByIdAndUserId(planId, userId)
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
 
-        return PlanDetailResponse.from(plan, planThumbnailService.getPresignedUrl(plan.getThumbnail()));
+        PlanBudget budget = planBudgetRepository.findByPlanId(planId).orElse(null);
+        String currency = (budget != null && budget.getCurrency() != null) ? budget.getCurrency() : "KRW";
+        BigDecimal exchangeRate = (budget != null && budget.getExchangeRate() != null) ? budget.getExchangeRate() : BigDecimal.ONE;
+
+        return PlanDetailResponse.from(plan, planThumbnailService.getPresignedUrl(plan.getThumbnail()), currency, exchangeRate);
     }
 
     /**
@@ -177,7 +184,11 @@ public class PlanService {
             throw new CustomException(ErrorCode.MEMBER_ACCESS_DENIED);
         }
 
-        return PlanDetailResponse.from(plan, planThumbnailService.getPresignedUrl(plan.getThumbnail()));
+        PlanBudget budget = planBudgetRepository.findByPlanId(plan.getId()).orElse(null);
+        String currency = (budget != null && budget.getCurrency() != null) ? budget.getCurrency() : "KRW";
+        BigDecimal exchangeRate = (budget != null && budget.getExchangeRate() != null) ? budget.getExchangeRate() : BigDecimal.ONE;
+
+        return PlanDetailResponse.from(plan, planThumbnailService.getPresignedUrl(plan.getThumbnail()), currency, exchangeRate);
     }
 
     /**
@@ -188,7 +199,12 @@ public class PlanService {
      */
     public PlanDetailResponse getPlanDetailByInviteToken(Long planId, String inviteToken) {
         Plan plan = validateInviteTokenAccess(planId, inviteToken);
-        return PlanDetailResponse.from(plan, planThumbnailService.getPresignedUrl(plan.getThumbnail()));
+        
+        PlanBudget budget = planBudgetRepository.findByPlanId(planId).orElse(null);
+        String currency = (budget != null && budget.getCurrency() != null) ? budget.getCurrency() : "KRW";
+        BigDecimal exchangeRate = (budget != null && budget.getExchangeRate() != null) ? budget.getExchangeRate() : BigDecimal.ONE;
+        
+        return PlanDetailResponse.from(plan, planThumbnailService.getPresignedUrl(plan.getThumbnail()), currency, exchangeRate);
     }
 
     public Plan validateInviteTokenAccess(Long planId, String inviteToken) {

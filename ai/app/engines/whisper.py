@@ -1,95 +1,18 @@
-import re
 import io
 import asyncio
 import av
 import numpy as np
+import logging
 from faster_whisper import WhisperModel
-from app.schemas.stt import STTItem, STTResult
+from app.schemas.stt import STTResult
 from app.core.config import settings
+from app.engines.parser import parse_stt_text  # 파싱은 parser.py에 위임
 
-_AMOUNT_PATTERNS = [
-    (r"(\d+)만\s*(\d+)천\s*원?", lambda m: int(m.group(1)) * 10000 + int(m.group(2)) * 1000),
-    (r"(\d+)만\s*원?",           lambda m: int(m.group(1)) * 10000),
-    (r"(\d+)천\s*원?",           lambda m: int(m.group(1)) * 1000),
-    (r"(\d[\d,]+)\s*원",         lambda m: int(m.group(1).replace(",", ""))),
-]
-
-_QUANTITY_PATTERN = re.compile(r"(\d+)\s*(?:개|인분|잔|병|캔|봉|그릇)")
-
-
-def _extract_amount(text: str) -> int | None:
-    for pattern, converter in _AMOUNT_PATTERNS:
-        m = re.search(pattern, text)
-        if m:
-            return converter(m)
-    return None
-
-
-def _extract_quantity(text: str) -> int:
-    m = _QUANTITY_PATTERN.search(text)
-    return int(m.group(1)) if m else 1
-
-
-def _extract_name(text: str, amount_match_start: int) -> str:
-    candidate = text[:amount_match_start].strip()
-    tokens = candidate.split()
-    name_tokens = []
-    for t in tokens:
-        if re.search(r"\d", t):
-            continue
-        name_tokens.append(t)
-    return " ".join(name_tokens).strip()
-
-
-_NOISE_PATTERN = re.compile(r"[^\w\s가-힣]")
-_SILENCE_THRESHOLD = 3  # 의미 있는 텍스트 최소 글자 수
-
-
-def _classify_failure(raw: str) -> str:
-    stripped = raw.strip()
-    if not stripped or len(stripped) < _SILENCE_THRESHOLD:
-        return "silence"
-    korean_chars = re.findall(r"[가-힣]", stripped)
-    if len(korean_chars) < 2:
-        return "noise"
-    return "no_amount"
-
-
-def parse_stt_text(raw: str) -> STTResult:
-    sentences = re.split(r"[,.。]", raw)
-    items: list[STTItem] = []
-
-    for sentence in sentences:
-        sentence = sentence.strip()
-        if not sentence:
-            continue
-
-        for pattern, converter in _AMOUNT_PATTERNS:
-            m = re.search(pattern, sentence)
-            if m:
-                line_total = converter(m)
-                quantity = _extract_quantity(sentence)
-                unit_price = line_total // quantity if quantity > 1 else line_total
-                name = _extract_name(sentence, m.start())
-                if not name:
-                    name = sentence
-                items.append(STTItem(name=name, price=unit_price, quantity=quantity))
-                break
-
-    total = sum(item.price * item.quantity for item in items)
-    confidence = min(1.0, len(items) / max(len(sentences), 1))
-    error = None if items else _classify_failure(raw)
-
-    return STTResult(
-        items=items,
-        total=total,
-        confidence=confidence,
-        raw_text=raw,
-        error=error,
-    )
+logger = logging.getLogger(__name__)
 
 
 def _decode_audio(audio_bytes: bytes) -> np.ndarray:
+    """오디오 바이트를 16kHz mono float32 numpy array로 디코딩."""
     container = av.open(io.BytesIO(audio_bytes))
     stream = container.streams.audio[0]
     resampler = av.AudioResampler(format="fltp", layout="mono", rate=16000)
@@ -112,10 +35,30 @@ class WhisperSTTAdapter:
         )
 
     def _transcribe_sync(self, audio: np.ndarray) -> str:
-        segments, _ = self._model.transcribe(audio, language="ko")
-        return "".join(s.text for s in segments).strip()
+        """faster-whisper 모델로 동기 추론. 한국어 고정."""
+        # 데이터셋 샘플 형태의 프롬프트로 숫자 및 쉼표 패턴 유도
+        prompt = "아메리카노 2잔 4500원, 카페라떼 1잔 5000원, 삼겹살 3인분 45000원, 콜라 2개 3000원"
+        segments, _ = self._model.transcribe(
+            audio, 
+            language="ko",
+            initial_prompt=prompt,
+            beam_size=5,
+            temperature=0,
+            condition_on_previous_text=False,
+            vad_filter=True
+        )
+        # segment 병합 시 띄어쓰기 유실 방지
+        text = " ".join(s.text.strip() for s in segments).strip()
+        logger.info(f"raw whisper: {text}")
+        return text
 
     async def transcribe(self, audio_bytes: bytes) -> STTResult:
+        """
+        오디오 바이트를 받아 STTResult를 반환하는 비동기 메서드.
+
+        파이프라인:
+            bytes → _decode_audio → _transcribe_sync → parse_stt_text → STTResult
+        """
         audio = await asyncio.to_thread(_decode_audio, audio_bytes)
         if audio.size == 0:
             return STTResult(items=[], total=0, confidence=0.0, raw_text="", error="silence")

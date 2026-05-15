@@ -52,6 +52,9 @@ public class ExpenseResponse {
     @Schema(description = "통화 기호 (프론트 표시용)", example = "₩")
     private String currencySymbol;
 
+    @Schema(description = "적용 환율", example = "9.12")
+    private BigDecimal exchangeRate;
+
     @Schema(description = "거주국 통화(KRW) 환산 금액", example = "49500")
     private BigDecimal convertedAmount;
 
@@ -96,4 +99,7 @@ public class ExpenseResponse {
 
     @Schema(description = "메모")
     private String memo;
+
+    @Schema(description = "영수증 이미지 리스트 (모든 조각)")
+    private List<ExpenseImageResponse> images;
 }

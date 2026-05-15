@@ -149,9 +149,32 @@ function LegalDocumentContent({ kind }: LegalDocumentPageProps) {
           </nav>
         </header>
 
-        <section className={`whitespace-pre-wrap rounded-lg border border-[#e5e7eb] bg-white p-6 text-[15px] leading-7 shadow-sm ${!term ? "text-center py-20 text-[#98a2b3]" : "text-[#364153]"
+        <section className={`rounded-lg border border-[#e5e7eb] bg-white p-6 text-[15px] leading-7 shadow-sm ${!term ? "text-center py-20 text-[#98a2b3]" : "text-[#364153]"
           }`}>
-          {displayData.content}
+          {displayData.content.split('\n').map((line, i) => {
+            if (line.startsWith('제') && line.includes('조')) {
+              return (
+                <p key={i} className="mt-8 mb-3 text-[17px] font-bold text-[#101828]">
+                  {line}
+                </p>
+              );
+            }
+            if (line.startsWith('[') && line.endsWith(']')) {
+              return (
+                <p key={i} className="mb-4 text-[16px] font-extrabold text-[#3b82f6]">
+                  {line}
+                </p>
+              );
+            }
+            if (line.includes('---')) {
+              return <hr key={i} className="my-8 border-[#f3f4f6]" />;
+            }
+            return (
+              <p key={i} className={line.trim().startsWith('•') ? "mb-2 pl-2 text-[#101828] font-medium" : "mb-2 text-[#475467]"}>
+                {line}
+              </p>
+            );
+          })}
         </section>
       </article>
     </main>

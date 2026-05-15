@@ -22,6 +22,9 @@ import type { PlanMemberResponse } from "@/types/plan";
 
 type ViewStatus = "loading" | "error" | "ready";
 
+const MAX_BUDGET_AMOUNT = 100_000_000;
+const MAX_BUDGET_ERROR_MESSAGE = "예산은 최대 1억 원까지 설정할 수 있습니다.";
+
 const PASTEL_COLORS = [
   "#FFD1DC",
   "#89CFF0",
@@ -226,6 +229,10 @@ export function BudgetView() {
   async function handleSave() {
     if (totalNum <= 0) {
       setSaveError("예산 금액을 입력해주세요.");
+      return;
+    }
+    if (totalNum > MAX_BUDGET_AMOUNT) {
+      setSaveError(MAX_BUDGET_ERROR_MESSAGE);
       return;
     }
     if (hasAnyContribution && !isAllocationValid) {

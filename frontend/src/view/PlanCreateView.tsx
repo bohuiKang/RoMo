@@ -35,6 +35,8 @@ const PLAN_TYPE_MAP: Record<PlanType, string> = {
 };
 
 const OWNER_ID = "owner";
+const MAX_BUDGET_AMOUNT = 100_000_000;
+const MAX_BUDGET_ERROR_MESSAGE = "예산은 최대 1억 원까지 설정할 수 있습니다.";
 
 export function PlanCreateView() {
   const router = useRouter();
@@ -190,6 +192,11 @@ export function PlanCreateView() {
       const ownerMember = normalizedMembers.find((m) => m.isOwner)!;
       const nonOwnerMembers = normalizedMembers.filter((m) => !m.isOwner);
       const totalBudgetNum = parseInt(budget, 10) || 0;
+      if (useSharedFund && totalBudgetNum > MAX_BUDGET_AMOUNT) {
+        setStep(4);
+        setSubmitError(MAX_BUDGET_ERROR_MESSAGE);
+        return;
+      }
 
       let resolvedBudgets = memberBudgets;
       if (useSharedFund && !showDetailBudget && totalBudgetNum > 0) {

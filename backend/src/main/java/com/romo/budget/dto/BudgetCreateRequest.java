@@ -2,6 +2,7 @@ package com.romo.budget.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -13,6 +14,7 @@ public record BudgetCreateRequest(
     @Schema(description = "예산 총액 (외화 기준)", example = "1000000")
     @NotNull(message = "예산 금액은 필수입니다.")
     @Positive(message = "예산 금액은 0원 이하일 수 없습니다.")
+    @DecimalMax(value = "100000000", message = "예산 금액은 최대 1억 원까지 설정할 수 있습니다.")
     BigDecimal budgetAmount,
 
     @Schema(description = "통화 (기본값: KRW)", example = "JPY")

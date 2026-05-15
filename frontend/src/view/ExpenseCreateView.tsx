@@ -200,6 +200,7 @@ export function ExpenseCreateView() {
   const [receiptUploadResults, setReceiptUploadResults] = useState<ReceiptUploadResponse[]>([]);
   const [receiptUploadError, setReceiptUploadError] = useState<string | null>(null);
   const ocrSubscriptionRef = useRef<{ close: () => void } | null>(null);
+  const receiptAnalyzeInFlightRef = useRef(false);
   const [currentOcrJobId, setCurrentOcrJobId] = useState<string | null>(null);
   const [usePollingFallback, setUsePollingFallback] = useState(false);
   const [ocrDraft, setOcrDraft] = useState<ReceiptOcrDraft | null>(null);
@@ -1298,9 +1299,15 @@ export function ExpenseCreateView() {
   };
 
   const handleAnalyzeReceipt = async () => {
+    if (receiptAnalyzeInFlightRef.current || (receiptAnalyzeStep !== "preview" && receiptAnalyzeStep !== "error")) {
+      return;
+    }
+
     if (!selectedReceiptFile && receiptUploadResults.length === 0) {
       return;
     }
+
+    receiptAnalyzeInFlightRef.current = true;
 
     const requestedPieceCount = receiptUploadResults.length + (selectedReceiptFile ? 1 : 0);
     if (requestedPieceCount > MAX_RECEIPT_OCR_IMAGES) {
@@ -1325,6 +1332,9 @@ export function ExpenseCreateView() {
         if (!uploadResult || !uploadResult.receiptKey) throw new Error("업로드 실패");
         currentResults.push(uploadResult);
         setReceiptUploadResults(currentResults);
+        setReceiptFiles((prev) => [...prev, selectedReceiptFile]);
+        setSelectedReceiptFile(null);
+        setReceiptFileName(null);
       }
 
       setReceiptAnalyzeStep("requesting-ocr");
@@ -1348,6 +1358,8 @@ export function ExpenseCreateView() {
       setReceiptAnalyzeStep("error");
       setCurrentOcrJobId(null);
       setReceiptUploadError("죄송합니다. 분석 요청 중 오류가 발생했습니다.");
+    } finally {
+      receiptAnalyzeInFlightRef.current = false;
     }
   };
 

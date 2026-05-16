@@ -38,7 +38,8 @@ public class ExpenseSttController {
                     "2. PUT 요청 시 `Content-Type`은 요청한 `contentType`과 동일해야 합니다.<br>" +
                     "3. 업로드 완료 후 `audioS3Key`를 `POST /api/v1/stt/analyze`에 전달합니다.<br>" +
                     "4. `uploadUrl`은 만료 시간이 있으며, 로그에 남지 않도록 주의해야 합니다.<br>" +
-                    "5. 최대 녹음 시간은 60초이며, FE에서 자동 중지를 수행합니다. 서버는 `fileSize`로 1차 검증합니다."
+                    "5. **정책**: 최대 60초 녹음 파일(약 20MB 이하)만 허용됩니다. 허용 확장자(.webm, .m4a, .mp4, .mp3, .wav) 및 MIME 타입을 확인하세요.<br>" +
+                    "6. STT 분석은 비동기로 진행되며 별도의 webhook을 사용하지 않습니다."
     )
     @PostMapping("/upload-url")
     public ResponseEntity<ApiResponse<SttUploadUrlResponse>> createUploadUrl(

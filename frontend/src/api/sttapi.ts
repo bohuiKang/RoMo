@@ -61,8 +61,22 @@ function parseSseMessage(message: string): ParsedSseMessage | null {
   };
 }
 
+const MAX_RECONNECT_ATTEMPTS = 3;
+const RECONNECT_BASE_DELAY_MS = 1000;
+const RECONNECT_STABLE_CONNECTION_MS = 10000;
+
 function isAbortError(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "AbortError";
+  if (error instanceof DOMException && error.name === "AbortError") return true;
+  if (error instanceof Error && error.name === "AbortError") return true;
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    (error as { name?: unknown }).name === "AbortError"
+  ) {
+    return true;
+  }
+  return false;
 }
 
 function isTargetEventName(eventName: string): eventName is SttEventName {
@@ -78,10 +92,16 @@ export function subscribeSttResultEvents(
   const abortController = new AbortController();
   let isClosed = false;
   let retriedAfterRefresh = false;
+  let reconnectAttempts = 0;
+  let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
 
   const close = () => {
     isClosed = true;
     abortController.abort();
+    if (reconnectTimeout) {
+      clearTimeout(reconnectTimeout);
+      reconnectTimeout = null;
+    }
   };
 
   const handleMessage = (eventName: SttEventName, data: SttSseEvent) => {
@@ -114,6 +134,8 @@ export function subscribeSttResultEvents(
       return;
     }
 
+    const connectedAt = Date.now();
+
     try {
       console.info("[STT-TIMELINE] frontend->backend sse_connect_start", {
         jobId: params.jobId,
@@ -132,8 +154,8 @@ export function subscribeSttResultEvents(
 
       // 401 Unauthorized 시 세션 리프레시 후 1회 재시도
       if (response.status === 401 && !retriedAfterRefresh) {
-        retriedAfterRefresh = true;
         await refreshSession();
+        retriedAfterRefresh = true; // refresh 성공 후에만 플래그 설정
 
         if (!isClosed) {
           await connect();
@@ -162,6 +184,23 @@ export function subscribeSttResultEvents(
       while (!isClosed) {
         const { value, done } = await reader.read();
         if (done) {
+          // 비정상 종료 시 재접속 시도 (사용자가 명시적으로 닫지 않은 경우)
+          if (!isClosed && reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
+            // 충분히 오래 유지된 연결이라면 재접속 카운트 초기화
+            if (Date.now() - connectedAt >= RECONNECT_STABLE_CONNECTION_MS) {
+              reconnectAttempts = 0;
+            }
+
+            reconnectAttempts++;
+            const delay = RECONNECT_BASE_DELAY_MS * Math.pow(2, reconnectAttempts - 1);
+            
+            console.warn(`[STT-SSE] Stream ended unexpectedly. Reconnecting in ${delay}ms... (Attempt ${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS})`);
+            
+            reconnectTimeout = setTimeout(() => {
+              reconnectTimeout = null;
+              if (!isClosed) void connect();
+            }, delay);
+          }
           break;
         }
 
@@ -198,6 +237,24 @@ export function subscribeSttResultEvents(
         ...params.logContext,
       });
       params.onError?.(error);
+
+      // 네트워크 오류 등으로 인한 실패 시 재접속 시도
+      if (reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
+        // 충분히 오래 유지된 연결이라면 재접속 카운트 초기화
+        if (Date.now() - connectedAt >= RECONNECT_STABLE_CONNECTION_MS) {
+          reconnectAttempts = 0;
+        }
+
+        reconnectAttempts++;
+        const delay = RECONNECT_BASE_DELAY_MS * Math.pow(2, reconnectAttempts - 1);
+        
+        console.warn(`[STT-SSE] Connection failed. Reconnecting in ${delay}ms... (Attempt ${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS})`);
+        
+        reconnectTimeout = setTimeout(() => {
+          reconnectTimeout = null;
+          if (!isClosed) void connect();
+        }, delay);
+      }
     }
   };
 

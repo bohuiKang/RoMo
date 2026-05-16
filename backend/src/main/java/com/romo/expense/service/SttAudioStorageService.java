@@ -114,7 +114,10 @@ public class SttAudioStorageService {
         }
 
         // 3. 파일 크기 검증
-        if (fileSize == null || fileSize <= 0 || fileSize > SttAudioUploadPolicy.MAX_FILE_SIZE) {
+        if (fileSize == null || fileSize <= 0) {
+            throw new CustomException(ErrorCode.INVALID_STT_AUDIO_FILE_SIZE);
+        }
+        if (fileSize > SttAudioUploadPolicy.MAX_FILE_SIZE) {
             throw new CustomException(ErrorCode.STT_AUDIO_FILE_TOO_LARGE);
         }
 
@@ -152,7 +155,7 @@ public class SttAudioStorageService {
      */
     private void validateS3Ready() {
         if (!StringUtils.hasText(bucket)) {
-            throw new IllegalStateException("S3 버킷 설정이 없습니다. AWS_S3_BUCKET 값을 확인해주세요.");
+            throw new CustomException(ErrorCode.S3_CONFIG_MISSING);
         }
     }
 

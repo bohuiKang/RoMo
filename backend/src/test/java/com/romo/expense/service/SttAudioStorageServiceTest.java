@@ -15,6 +15,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
@@ -22,13 +23,14 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
 
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.time.Duration;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class SttAudioStorageServiceTest {
@@ -76,10 +78,19 @@ class SttAudioStorageServiceTest {
 
         // then
         assertThat(response.getUploadUrl()).isEqualTo("https://example.com/upload");
-        assertThat(response.getAudioS3Key()).startsWith("stt/audio/" + PLAN_ID + "/" + USER_ID + "/");
         assertThat(response.getAudioS3Key()).endsWith(".webm");
         assertThat(response.getExpiresInSeconds()).isEqualTo(300L);
         assertThat(response.getContentType()).isEqualTo("audio/webm");
+
+        // Presigner 호출 인자 검증
+        ArgumentCaptor<PutObjectPresignRequest> captor = ArgumentCaptor.forClass(PutObjectPresignRequest.class);
+        verify(s3Presigner).presignPutObject(captor.capture());
+        PutObjectPresignRequest captured = captor.getValue();
+
+        assertThat(captured.putObjectRequest().bucket()).isEqualTo(BUCKET_NAME);
+        assertThat(captured.putObjectRequest().key()).isEqualTo(response.getAudioS3Key());
+        assertThat(captured.putObjectRequest().contentType()).isEqualTo("audio/webm");
+        assertThat(captured.signatureDuration()).isEqualTo(Duration.ofSeconds(300));
     }
 
     @Test
@@ -109,6 +120,15 @@ class SttAudioStorageServiceTest {
         assertThat(response.getUploadUrl()).isEqualTo("https://example.com/upload");
         assertThat(response.getAudioS3Key()).startsWith("stt/audio/" + PLAN_ID + "/" + USER_ID + "/");
         assertThat(response.getExpiresInSeconds()).isEqualTo(300L);
+
+        // Presigner 호출 인자 검증
+        ArgumentCaptor<PutObjectPresignRequest> captor = ArgumentCaptor.forClass(PutObjectPresignRequest.class);
+        verify(s3Presigner).presignPutObject(captor.capture());
+        PutObjectPresignRequest captured = captor.getValue();
+
+        assertThat(captured.putObjectRequest().bucket()).isEqualTo(BUCKET_NAME);
+        assertThat(captured.putObjectRequest().contentType()).isEqualTo("audio/webm");
+        assertThat(captured.signatureDuration()).isEqualTo(Duration.ofSeconds(300));
     }
 
     @Test
@@ -168,6 +188,32 @@ class SttAudioStorageServiceTest {
     }
 
     @Test
+    @DisplayName("파일 크기가 null이거나 0 이하인 경우 거부한다")
+    void createUploadUrl_Fails_InvalidFileSize() {
+        Plan plan = mock(Plan.class);
+        when(plan.getOwnerId()).thenReturn(USER_ID);
+        when(planRepository.findById(PLAN_ID)).thenReturn(Optional.of(plan));
+
+        // 1. null
+        SttUploadUrlRequest req1 = SttUploadUrlRequest.builder().planId(PLAN_ID).fileName("t.webm").contentType("audio/webm").fileSize(null).build();
+        assertThatThrownBy(() -> sttAudioStorageService.createUploadUrl(req1, USER_ID))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_STT_AUDIO_FILE_SIZE);
+
+        // 2. 0
+        SttUploadUrlRequest req2 = SttUploadUrlRequest.builder().planId(PLAN_ID).fileName("t.webm").contentType("audio/webm").fileSize(0L).build();
+        assertThatThrownBy(() -> sttAudioStorageService.createUploadUrl(req2, USER_ID))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_STT_AUDIO_FILE_SIZE);
+
+        // 3. Negative
+        SttUploadUrlRequest req3 = SttUploadUrlRequest.builder().planId(PLAN_ID).fileName("t.webm").contentType("audio/webm").fileSize(-1L).build();
+        assertThatThrownBy(() -> sttAudioStorageService.createUploadUrl(req3, USER_ID))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_STT_AUDIO_FILE_SIZE);
+    }
+
+    @Test
     @DisplayName("파일 크기가 20MB를 초과하면 거부한다")
     void createUploadUrl_Fails_TooLarge() {
         // given
@@ -216,8 +262,8 @@ class SttAudioStorageServiceTest {
 
         // when & then
         assertThatThrownBy(() -> sttAudioStorageService.createUploadUrl(request, USER_ID))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("S3 버킷 설정이 없습니다");
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.S3_CONFIG_MISSING);
     }
 
     @Test

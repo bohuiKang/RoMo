@@ -205,6 +205,15 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
+    volumes:
+      - huggingface-cache:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
     restart: unless-stopped
 
   ai-worker:
@@ -229,6 +238,15 @@ services:
         condition: service_started
       rabbitmq:
         condition: service_healthy
+    volumes:
+      - huggingface-cache:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
     restart: unless-stopped
 
   ocr-consumer:
@@ -304,6 +322,15 @@ services:
         condition: service_healthy
       ai:
         condition: service_started
+    volumes:
+      - huggingface-cache:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
     restart: unless-stopped
 
   n8n:
@@ -469,3 +496,4 @@ volumes:
   prometheus-data:
   alertmanager-data:
   grafana-data:
+  huggingface-cache:

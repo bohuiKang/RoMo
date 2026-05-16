@@ -83,6 +83,35 @@ class SttAudioStorageServiceTest {
     }
 
     @Test
+    @DisplayName("ACTIVE Member인 경우에도 Presigned PUT URL을 발급한다")
+    void createUploadUrlWithActiveMemberSucceeds() throws MalformedURLException {
+        // given
+        SttUploadUrlRequest request = SttUploadUrlRequest.builder()
+                .planId(PLAN_ID)
+                .fileName("recording.webm")
+                .contentType("audio/webm")
+                .fileSize(1024L)
+                .build();
+
+        Plan plan = mock(Plan.class);
+        when(plan.getOwnerId()).thenReturn(999L); // Owner가 아님
+        when(planRepository.findById(PLAN_ID)).thenReturn(Optional.of(plan));
+        when(memberRepository.existsByPlanIdAndUserIdAndStatus(PLAN_ID, USER_ID, MemberStatus.ACTIVE)).thenReturn(true);
+
+        PresignedPutObjectRequest mockPresignedRequest = mock(PresignedPutObjectRequest.class);
+        when(mockPresignedRequest.url()).thenReturn(new URL("https://example.com/upload"));
+        when(s3Presigner.presignPutObject(any(PutObjectPresignRequest.class))).thenReturn(mockPresignedRequest);
+
+        // when
+        SttUploadUrlResponse response = sttAudioStorageService.createUploadUrl(request, USER_ID);
+
+        // then
+        assertThat(response.getUploadUrl()).isEqualTo("https://example.com/upload");
+        assertThat(response.getAudioS3Key()).startsWith("stt/audio/" + PLAN_ID + "/" + USER_ID + "/");
+        assertThat(response.getExpiresInSeconds()).isEqualTo(300L);
+    }
+
+    @Test
     @DisplayName("플랜 멤버가 아닌 경우 접근을 차단한다")
     void createUploadUrl_Fails_WhenNoPermission() {
         // given

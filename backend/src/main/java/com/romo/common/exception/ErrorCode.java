@@ -36,6 +36,7 @@ public enum ErrorCode {
     // STT
     STT_JOB_NOT_FOUND_OR_DENIED(403, "STT 결과가 존재하지 않거나 접근 권한이 없습니다."),
     STT_JOB_NOT_COMPLETED(400, "분석이 완료되지 않은 STT 결과입니다."),
+    STT_JOB_ALREADY_LINKED(409, "이미 다른 지출에 연결된 STT 분석 결과입니다."),
     OCR_STT_JOB_CONFLICT(400, "OCR과 STT 작업 ID를 동시에 지정할 수 없습니다."),
 
     // Expense

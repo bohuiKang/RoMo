@@ -41,6 +41,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -1943,9 +1944,86 @@ class ExpenseServiceTest {
         // When & Then
         assertThatThrownBy(() -> service.createExpense(request, userId))
                 .isInstanceOf(CustomException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.STT_JOB_ALREADY_LINKED);
 
         verify(expenseRepository, never()).save(any(Expense.class));
+    }
+
+    @Test
+    void createExpenseWithSttJobWhenUniqueConstraintViolatedThrowsAlreadyLinked() {
+        // Given
+        Long userId = 10L;
+        Long planId = 1L;
+        String sttJobId = "stt_race";
+
+        ExpenseService service = createServiceWithAllMocks();
+
+        Plan plan = plan();
+        ReflectionTestUtils.setField(plan, "id", planId);
+        ExpenseCreateRequest request = createSttRequest(planId, sttJobId);
+
+        ExpenseOcr sttJob = ExpenseOcr.builder()
+                .jobId(sttJobId)
+                .taskType("STT")
+                .requesterId(userId)
+                .build();
+        ReflectionTestUtils.setField(sttJob, "success", true);
+        ReflectionTestUtils.setField(sttJob, "id", 100L);
+
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)).thenReturn(Optional.of(member(1L, userId)));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "user")));
+        when(memberRepository.findAllById(any())).thenReturn(List.of(member(1L, userId)));
+        when(expenseOcrRepository.findByJobIdAndTaskType(sttJobId, "STT")).thenReturn(Optional.of(sttJob));
+        
+        // 사전 검증(exists)은 통과하지만 save 시점에 예외 발생 (Race condition 재현)
+        when(expenseRepository.existsByStt_Id(100L)).thenReturn(false);
+        when(expenseRepository.save(any(Expense.class))).thenThrow(new DataIntegrityViolationException("Unique constraint violation: expenses_stt_id_key"));
+
+        // When & Then
+        assertThatThrownBy(() -> service.createExpense(request, userId))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.STT_JOB_ALREADY_LINKED);
+
+        verify(expenseRepository).existsByStt_Id(100L);
+        verify(expenseRepository).save(any(Expense.class));
+    }
+
+    @Test
+    void createExpenseWithSttJobWhenOtherConstraintViolatedRethrowsOriginalException() {
+        // Given
+        Long userId = 10L;
+        Long planId = 1L;
+        String sttJobId = "stt_other_error";
+
+        ExpenseService service = createServiceWithAllMocks();
+
+        Plan plan = plan();
+        ReflectionTestUtils.setField(plan, "id", planId);
+        ExpenseCreateRequest request = createSttRequest(planId, sttJobId);
+
+        ExpenseOcr sttJob = ExpenseOcr.builder()
+                .jobId(sttJobId)
+                .taskType("STT")
+                .requesterId(userId)
+                .build();
+        ReflectionTestUtils.setField(sttJob, "success", true);
+        ReflectionTestUtils.setField(sttJob, "id", 100L);
+
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)).thenReturn(Optional.of(member(1L, userId)));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "user")));
+        when(memberRepository.findAllById(any())).thenReturn(List.of(member(1L, userId)));
+        when(expenseOcrRepository.findByJobIdAndTaskType(sttJobId, "STT")).thenReturn(Optional.of(sttJob));
+        
+        when(expenseRepository.existsByStt_Id(100L)).thenReturn(false);
+        // 다른 제약 조건 위반 (stt_id와 무관)
+        when(expenseRepository.save(any(Expense.class))).thenThrow(new DataIntegrityViolationException("Other constraint violation: some_other_key"));
+
+        // When & Then
+        assertThatThrownBy(() -> service.createExpense(request, userId))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("some_other_key");
     }
 
     @Test

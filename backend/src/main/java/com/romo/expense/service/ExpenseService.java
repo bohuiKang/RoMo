@@ -31,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
@@ -371,7 +372,16 @@ public class ExpenseService {
                 request.getParticipantDiscounts()
         );
 
-        Expense savedExpense = expenseRepository.save(expense);
+        Expense savedExpense;
+        try {
+            savedExpense = expenseRepository.save(expense);
+        } catch (DataIntegrityViolationException e) {
+            if (StringUtils.hasText(request.getSttJobId()) && isSttUniqueConstraintViolation(e)) {
+                log.warn("[지출 생성 실패] STT 중복 연결 발생 (Race condition): sttJobId={}", request.getSttJobId());
+                throw new CustomException(ErrorCode.STT_JOB_ALREADY_LINKED);
+            }
+            throw e;
+        }
         
         // 모든 영수증 조각에 대해 최종 경로 이동 및 URL 확정 처리 (비동기)
         if (!allTempUrls.isEmpty()) {
@@ -1408,7 +1418,7 @@ public class ExpenseService {
 
         // 4. 중복 연결 검증 (이미 지출에 연결되었는지)
         if (expenseRepository.existsByStt_Id(stt.getId())) {
-            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE); // TODO: 에러 코드 세분화 필요시 추가
+            throw new CustomException(ErrorCode.STT_JOB_ALREADY_LINKED);
         }
 
         return stt;
@@ -1866,6 +1876,17 @@ public class ExpenseService {
                         .createdAt(history.getCreatedAt())
                         .build())
                 .collect(Collectors.toList());
+    }
+    private boolean isSttUniqueConstraintViolation(DataIntegrityViolationException e) {
+        Throwable current = e;
+        while (current != null) {
+            String message = current.getMessage();
+            if (message != null && message.contains("expenses_stt_id_key")) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
 }

@@ -38,6 +38,12 @@ public enum ErrorCode {
     STT_JOB_NOT_COMPLETED(400, "분석이 완료되지 않은 STT 결과입니다."),
     STT_JOB_ALREADY_LINKED(409, "이미 다른 지출에 연결된 STT 분석 결과입니다."),
     OCR_STT_JOB_CONFLICT(400, "OCR과 STT 작업 ID를 동시에 지정할 수 없습니다."),
+    INVALID_STT_AUDIO_TYPE(400, "허용되지 않은 오디오 형식입니다."),
+    STT_AUDIO_FILE_TOO_LARGE(413, "오디오 파일 용량이 초과되었습니다. (최대 20MB)"),
+    INVALID_STT_AUDIO_FILENAME(400, "유효하지 않은 파일명입니다."),
+    INVALID_STT_AUDIO_KEY(400, "유효하지 않은 오디오 S3 키 형식입니다."),
+    INVALID_STT_AUDIO_FILE_SIZE(400, "STT 오디오 파일 크기가 올바르지 않습니다."),
+    S3_CONFIG_MISSING(500, "S3 설정이 누락되었습니다."),
 
     // Expense
     EXPENSE_VERSION_CONFLICT(409, "이미 다른 사용자가 수정한 지출입니다. 최신 데이터를 확인한 뒤 다시 시도해주세요."),

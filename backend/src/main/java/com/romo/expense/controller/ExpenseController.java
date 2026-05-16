@@ -48,7 +48,15 @@ public class ExpenseController {
     @org.springframework.beans.factory.annotation.Value("${romo.rate-limit.receipt-upload.window-seconds:600}")
     private int receiptUploadWindow;
 
-    @Operation(summary = "지출 정보 생성", description = "플랜 내 새로운 지출 정보를 생성합니다.")
+    @Operation(summary = "지출 정보 생성", description = "플랜 내 새로운 지출 정보를 생성합니다.<br><br>" +
+            "**STT 연결 흐름**<br>" +
+            "1. FE가 음성 파일을 Presigned URL로 업로드<br>" +
+            "2. FE가 `POST /api/v1/stt/analyze` 호출<br>" +
+            "3. BE가 `stt.request.queue`로 요청 publish<br>" +
+            "4. AI가 `stt.response.queue`로 결과 publish<br>" +
+            "5. BE가 결과 저장 후 `stt_completed`/`stt_failed` SSE 발행<br>" +
+            "6. FE가 `GET /api/v1/stt/{jobId}`로 결과 조회<br>" +
+            "7. FE가 Expense 생성 요청에 `sttJobId`를 포함")
     @PostMapping
     public ResponseEntity<ApiResponse<ExpenseResponse>> createExpense(
             Authentication authentication,

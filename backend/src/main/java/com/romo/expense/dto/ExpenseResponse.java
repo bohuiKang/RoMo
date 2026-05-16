@@ -58,7 +58,7 @@ public class ExpenseResponse {
     @Schema(description = "거주국 통화(KRW) 환산 금액", example = "49500")
     private BigDecimal convertedAmount;
 
-    @Schema(description = "등록 형태 (OCR/MANUAL)")
+    @Schema(description = "등록 형태 (MANUAL/OCR/STT)")
     private Expense.SourceType sourceType;
 
     @Schema(description = "지출 유형 (SHARED/PERSONAL)")

@@ -76,4 +76,6 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
             @Param("planId") Long planId,
             @Param("memberId") Long memberId,
             @Param("excludedExpenseId") Long excludedExpenseId);
+
+    boolean existsByStt_Id(Long sttId);
 }

@@ -93,10 +93,16 @@ public class ExpenseCreateRequest {
     @Valid
     private List<ExpenseItemDto> items;
 
-    @Schema(description = "OCR 분석 작업 ID (선택)", example = "ocr_2cdbe03e")
+    @Schema(description = "OCR 분석 작업 ID (선택)<br>" +
+            "- OCR 분석 결과를 기반으로 지출을 생성할 때 사용하는 jobId<br>" +
+            "- `sttJobId`와 동시에 보낼 수 없음", example = "ocr_2cdbe03e")
     private String ocrJobId;
 
-    @Schema(description = "STT 분석 작업 ID. STT 분석 결과를 기반으로 지출을 생성할 때 사용합니다.", example = "stt_1234abcd")
+    @Schema(description = "STT 분석 작업 ID (선택)<br>" +
+            "- STT 분석 결과를 기반으로 지출을 생성할 때 사용하는 jobId<br>" +
+            "- `POST /api/v1/stt/analyze` 응답의 `jobId`를 사용<br>" +
+            "- `ocrJobId`와 동시에 보낼 수 없음<br>" +
+            "- 성공한 STT job만 연결 가능", example = "stt_1234abcd")
     private String sttJobId;
 
     @Size(max = 200, message = "메모는 200자 이내로 입력해주세요.")

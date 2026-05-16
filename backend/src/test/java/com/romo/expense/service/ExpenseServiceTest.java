@@ -161,7 +161,7 @@ class ExpenseServiceTest {
     }
 
     @Test
-    void getMemberUserMapIgnoresTempMembersWithoutUserId() {
+    void getParticipantInfoMapHandlesTempMembersWithoutUserId() {
         ExpenseService service = new ExpenseService(
                 null,
                 null,
@@ -193,14 +193,19 @@ class ExpenseServiceTest {
         when(memberRepository.findAllById(Set.of(100L, 200L))).thenReturn(List.of(realMember, tempMember));
         when(userRepository.findAllById(Set.of(10L))).thenReturn(List.of(user));
 
-        Map<Long, User> userMap = ReflectionTestUtils.invokeMethod(service, "getMemberUserMap", Set.of(100L, 200L));
+        Map<Long, Object> infoMap = ReflectionTestUtils.invokeMethod(service, "getParticipantInfoMap", Set.of(100L, 200L));
 
-        assertThat(userMap).containsEntry(100L, user);
-        assertThat(userMap).doesNotContainKey(200L);
+        assertThat(infoMap).containsKey(100L);
+        assertThat(ReflectionTestUtils.getField(infoMap.get(100L), "nickname")).isEqualTo("real");
+        
+        assertThat(infoMap).containsKey(200L);
+        assertThat(ReflectionTestUtils.getField(infoMap.get(200L), "nickname")).isEqualTo("temp");
+        
+        verify(userRepository).findAllById(Set.of(10L));
     }
 
     @Test
-    void getAllUsersInPlanIgnoresTempMembersWithoutUserId() {
+    void getAllParticipantInfoInPlanHandlesTempMembersWithoutUserId() {
         ExpenseService service = new ExpenseService(
                 null,
                 null,
@@ -232,10 +237,15 @@ class ExpenseServiceTest {
         when(memberRepository.findAllByPlanId(1L)).thenReturn(List.of(realMember, tempMember));
         when(userRepository.findAllById(Set.of(10L))).thenReturn(List.of(user));
 
-        Map<Long, User> userMap = ReflectionTestUtils.invokeMethod(service, "getAllUsersInPlan", 1L);
+        Map<Long, Object> infoMap = ReflectionTestUtils.invokeMethod(service, "getAllParticipantInfoInPlan", 1L);
 
-        assertThat(userMap).containsEntry(100L, user);
-        assertThat(userMap).doesNotContainKey(200L);
+        assertThat(infoMap).containsKey(100L);
+        assertThat(ReflectionTestUtils.getField(infoMap.get(100L), "nickname")).isEqualTo("real");
+        
+        assertThat(infoMap).containsKey(200L);
+        assertThat(ReflectionTestUtils.getField(infoMap.get(200L), "nickname")).isEqualTo("temp");
+        
+        verify(userRepository).findAllById(Set.of(10L));
     }
 
     @Test
@@ -474,6 +484,9 @@ class ExpenseServiceTest {
                 budgetContributionRepository,
                 null
         );
+        com.romo.common.util.AesEncryptor aesEncryptor = org.mockito.Mockito.mock(com.romo.common.util.AesEncryptor.class);
+        org.mockito.Mockito.lenient().when(aesEncryptor.encrypt(any(String.class))).thenReturn("encrypted");
+        ReflectionTestUtils.setField(service, "aesEncryptor", aesEncryptor);
 
         Expense targetExpense = expense(LocalDate.of(2026, 4, 1), 40000);
         targetExpense.getPayers().add(payer(targetExpense, -1L, 40000));

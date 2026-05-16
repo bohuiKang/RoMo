@@ -155,4 +155,73 @@ public class SttAudioStorageService {
             throw new IllegalStateException("S3 버킷 설정이 없습니다. AWS_S3_BUCKET 값을 확인해주세요.");
         }
     }
+
+    /**
+     * analyze 요청 시 전달된 audioS3Key의 유효성 및 소유권 검증
+     */
+    public void validateAudioS3Key(String audioS3Key, Long planId, Long userId) {
+        if (!StringUtils.hasText(audioS3Key)) {
+            throw new CustomException(ErrorCode.INVALID_STT_AUDIO_KEY);
+        }
+
+        // Path traversal 및 위험 문자열 방어
+        if (audioS3Key.contains("..") || audioS3Key.contains("\\")) {
+            throw new CustomException(ErrorCode.INVALID_STT_AUDIO_KEY);
+        }
+
+        // Prefix 검증 (stt/audio/)
+        if (!audioS3Key.startsWith(SttAudioUploadPolicy.S3_KEY_PREFIX + "/")) {
+            throw new CustomException(ErrorCode.INVALID_STT_AUDIO_KEY);
+        }
+
+        String[] parts = audioS3Key.split("/");
+        // 형식: stt/audio/{planId}/{userId}/{uuid}.{ext} -> 5 parts
+        if (parts.length != 5) {
+            throw new CustomException(ErrorCode.INVALID_STT_AUDIO_KEY);
+        }
+
+        // Prefix 세그먼트 명시적 검증
+        if (!"stt".equals(parts[0]) || !"audio".equals(parts[1])) {
+            throw new CustomException(ErrorCode.INVALID_STT_AUDIO_KEY);
+        }
+
+        // planId 일치 여부 확인
+        try {
+            if (!Long.valueOf(parts[2]).equals(planId)) {
+                throw new CustomException(ErrorCode.INVALID_STT_AUDIO_KEY);
+            }
+        } catch (NumberFormatException e) {
+            throw new CustomException(ErrorCode.INVALID_STT_AUDIO_KEY);
+        }
+
+        // userId 일치 여부 확인
+        try {
+            if (!Long.valueOf(parts[3]).equals(userId)) {
+                throw new CustomException(ErrorCode.INVALID_STT_AUDIO_KEY);
+            }
+        } catch (NumberFormatException e) {
+            throw new CustomException(ErrorCode.INVALID_STT_AUDIO_KEY);
+        }
+
+        // 파일명 검증: {uuid}.{ext}
+        String fileName = parts[4];
+        if (!fileName.contains(".")) {
+            throw new CustomException(ErrorCode.INVALID_STT_AUDIO_KEY);
+        }
+
+        String uuidPart = fileName.substring(0, fileName.lastIndexOf("."));
+        String extension = fileName.substring(fileName.lastIndexOf(".")).toLowerCase();
+
+        // UUID 형식 검증
+        try {
+            UUID.fromString(uuidPart);
+        } catch (IllegalArgumentException e) {
+            throw new CustomException(ErrorCode.INVALID_STT_AUDIO_KEY);
+        }
+
+        // 확장자 검증
+        if (!SttAudioUploadPolicy.ALLOWED_EXTENSIONS.contains(extension)) {
+            throw new CustomException(ErrorCode.INVALID_STT_AUDIO_KEY);
+        }
+    }
 }

@@ -61,6 +61,20 @@ import {
 } from "@/lib/expenseUtils";
 
 
+const EXPENSE_CATEGORY_VALUES: ExpenseCategory[] = [
+  "FOOD",
+  "AVIATION",
+  "TRANSPORT",
+  "LODGING",
+  "SHOPPING",
+  "ATTRACTION",
+  "OTHER",
+];
+
+const isExpenseCategory = (value: unknown): value is ExpenseCategory => {
+  return typeof value === "string" && EXPENSE_CATEGORY_VALUES.includes(value as ExpenseCategory);
+};
+
 const CATEGORY_LABEL_BY_VALUE: Record<ExpenseCategoryUiValue, string> = {
   LODGING: "숙박",
   AVIATION: "항공",
@@ -450,6 +464,29 @@ export function ExpenseCreateView() {
       sttRecoverInFlightRef.current = false;
     }
   }, []);
+
+  const handleConfirmSttResult = useCallback(() => {
+    if (sttResult) {
+      // 1. 카테고리 반영 (비어 있거나 OTHER인 경우에만, 그리고 유효한 ExpenseCategory인 경우에만)
+      if ((selectedCategoryUi === "" || selectedCategoryUi === "OTHER") && sttResult.category) {
+        if (isExpenseCategory(sttResult.category)) {
+          setSelectedCategoryUi(sttResult.category);
+          setForm((prev) => ({ ...prev, category: sttResult.category as ExpenseCategory }));
+        }
+      }
+      
+      // 2. 메모 반영 (비어 있는 경우에만)
+      if (!memo.trim() && sttResult.rawText) {
+        setMemo(sttResult.rawText);
+      }
+
+      // 3. 상태 표시
+      setIsSttResultApplied(true);
+    }
+    
+    // 4. 모달 닫기
+    setIsSttDialogOpen(false);
+  }, [sttResult, selectedCategoryUi, memo]);
 
   // 1. SSE 구독 연결 및 Timer 제어 이펙트
   useEffect(() => {
@@ -2535,6 +2572,8 @@ export function ExpenseCreateView() {
         sttAnalyzeStep={sttAnalyzeStep}
         sttErrorMessage={sttErrorMessage}
         resetSttState={resetSttState}
+        sttResult={sttResult}
+        onConfirmSttResult={handleConfirmSttResult}
       />
 
       <ReceiptOcrReviewDialog

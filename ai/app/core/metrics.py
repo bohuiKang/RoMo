@@ -6,8 +6,6 @@ from app.core.redis import get_redis, ping_redis
 
 logger = logging.getLogger(__name__)
 
-ARQ_QUEUE_KEY = "arq:queue"
-OCR_REQUEST_QUEUE_KEY = "ocr:request:queue"
 
 HTTP_REQUESTS_TOTAL = Counter(
     "ai_http_requests_total",
@@ -29,16 +27,6 @@ OCR_REQUESTS_TOTAL = Counter(
 REDIS_UP = Gauge(
     "ai_redis_up",
     "Redis connectivity from AI API. 1 means reachable, 0 means unreachable.",
-)
-
-ARQ_QUEUE_LENGTH = Gauge(
-    "ai_arq_queue_length",
-    "Number of pending jobs in the ARQ queue used by ai-worker.",
-)
-
-OCR_REQUEST_QUEUE_LENGTH = Gauge(
-    "ai_ocr_request_queue_length",
-    "Number of pending jobs in the OCR request queue used by ocr-consumer.",
 )
 
 OCR_JOBS_PROCESSED_TOTAL = Counter(
@@ -77,17 +65,11 @@ STT_QUEUE_WAIT_SECONDS = Histogram(
     ["source"],
 )
 
-WEBHOOK_REQUESTS_TOTAL = Counter(
-    "ai_webhook_requests_total",
-    "Total webhook requests from AI services to the backend.",
-    ["status"],
+MESSAGE_DISCARDED_TOTAL = Counter(
+    "ai_message_discarded_total",
+    "Total RabbitMQ messages discarded due to parse or validation errors.",
+    ["consumer", "reason"],  # reason: malformed_json | missing_job_id
 )
-
-WEBHOOK_DURATION_SECONDS = Histogram(
-    "ai_webhook_duration_seconds",
-    "Webhook request duration in seconds.",
-)
-
 
 def init_worker_metric_series(source: str) -> None:
     for status in ("success", "failure"):
@@ -95,18 +77,12 @@ def init_worker_metric_series(source: str) -> None:
     OCR_JOB_DURATION_SECONDS.labels(source=source)
     OCR_QUEUE_WAIT_SECONDS.labels(source=source)
 
-    for status in ("success", "failure", "skipped"):
-        WEBHOOK_REQUESTS_TOTAL.labels(status=status)
-
 
 def init_stt_metric_series(source: str) -> None:
     for status in ("success", "failure"):
         STT_JOBS_PROCESSED_TOTAL.labels(source=source, status=status)
     STT_JOB_DURATION_SECONDS.labels(source=source)
     STT_QUEUE_WAIT_SECONDS.labels(source=source)
-
-    for status in ("success", "failure", "skipped"):
-        WEBHOOK_REQUESTS_TOTAL.labels(status=status)
 
 
 def start_metrics_server(port: int, source: str, consumer_type: str = "ocr") -> bool:
@@ -174,18 +150,8 @@ def observe_stt_queue_wait(source: str, elapsed_seconds: float | None) -> None:
         STT_QUEUE_WAIT_SECONDS.labels(source=source).observe(elapsed_seconds)
 
 
-def observe_webhook_success(elapsed_seconds: float) -> None:
-    WEBHOOK_REQUESTS_TOTAL.labels(status="success").inc()
-    WEBHOOK_DURATION_SECONDS.observe(elapsed_seconds)
-
-
-def observe_webhook_failure(elapsed_seconds: float) -> None:
-    WEBHOOK_REQUESTS_TOTAL.labels(status="failure").inc()
-    WEBHOOK_DURATION_SECONDS.observe(elapsed_seconds)
-
-
-def observe_webhook_skipped() -> None:
-    WEBHOOK_REQUESTS_TOTAL.labels(status="skipped").inc()
+def observe_message_discarded(consumer: str, reason: str) -> None:
+    MESSAGE_DISCARDED_TOTAL.labels(consumer=consumer, reason=reason).inc()
 
 
 async def refresh_runtime_metrics() -> None:
@@ -193,20 +159,7 @@ async def refresh_runtime_metrics() -> None:
     REDIS_UP.set(1 if redis_ok else 0)
 
     if not redis_ok:
-        ARQ_QUEUE_LENGTH.set(0)
-        OCR_REQUEST_QUEUE_LENGTH.set(0)
         return
-
-    try:
-        r = await get_redis()
-        arq_queue_length = await r.zcard(ARQ_QUEUE_KEY)
-        ocr_request_queue_length = await r.llen(OCR_REQUEST_QUEUE_KEY)
-        ARQ_QUEUE_LENGTH.set(arq_queue_length)
-        OCR_REQUEST_QUEUE_LENGTH.set(ocr_request_queue_length)
-    except Exception:
-        REDIS_UP.set(0)
-        ARQ_QUEUE_LENGTH.set(0)
-        OCR_REQUEST_QUEUE_LENGTH.set(0)
 
 
 async def metrics_response() -> Response:

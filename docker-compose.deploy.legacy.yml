@@ -199,6 +199,22 @@ services:
       retries: 5
     restart: unless-stopped
 
+  ai-worker:
+    image: romo-ai
+    container_name: ai-worker
+    command: arq app.worker.settings.WorkerSettings
+    expose:
+      - "9101"
+    env_file:
+      - ./ai/.env
+    environment:
+      AI_METRICS_PORT: 9101
+    depends_on:
+      redis:
+        condition: service_healthy
+      ai:
+        condition: service_started
+    restart: unless-stopped
 
   ocr-consumer:
     image: romo-ai

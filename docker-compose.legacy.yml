@@ -131,6 +131,16 @@ services:
       timeout: 5s
       retries: 5
 
+  ai-worker:
+    image: romo-ai
+    container_name: ai-worker
+    command: arq app.worker.settings.WorkerSettings
+    env_file:
+      - ./ai/.env
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
 
   ocr-consumer:
     image: romo-ai

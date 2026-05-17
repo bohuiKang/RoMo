@@ -31,7 +31,7 @@ export type ExpenseCurrency =
  * 지출 등록 방식입니다.
  * 응답에서 sourceType으로 내려옵니다.
  */
-export type ExpenseSourceType = "MANUAL" | "OCR";
+export type ExpenseSourceType = "MANUAL" | "OCR" | "STT";
 
 /**
  * 지출 유형입니다.
@@ -141,6 +141,7 @@ export interface ExpenseCreateRequest {
   participants?: ExpenseParticipantDto[];
   items?: ExpenseItemDto[];
   ocrJobId?: string;
+  sttJobId?: string;
   memo?: string;
 }
 
@@ -336,6 +337,45 @@ export type PendingOcrJob = {
 };
 
 /**
+ * STT 분석 요청 타입입니다.
+ */
+export interface SttAnalyzeRequest {
+  planId: number;
+  audioS3Key: string;
+}
+
+/**
+ * STT 분석 요청 응답 타입입니다.
+ */
+export interface SttAnalyzeResponse {
+  jobId: string;
+  status: string;
+}
+
+/**
+ * STT 처리 결과 응답 타입입니다.
+ */
+export interface SttResultResponse {
+  jobId: string;
+  status: "PENDING" | "DONE" | "FAILED" | string;
+  success: boolean | null;
+  rawText: string | null;
+  category: ExpenseCategory | null;
+  sttConfidence: number | null;
+  modelUsed: string | null;
+  elapsedSec: number | null;
+}
+
+/**
+ * STT SSE 이벤트 타입입니다.
+ */
+export interface SttSseEvent {
+  jobId: string;
+  status: string;
+  success: boolean;
+}
+
+/**
  * OCR 응답에서 실제 작업 ID를 꺼내는 헬퍼입니다.
  * 백엔드 키 이름이 확정되지 않아 복수 키를 순서대로 확인합니다.
  */
@@ -375,6 +415,7 @@ export interface ExpenseFormState {
   receiptKey?: string;
   receiptKeys?: string[];
   ocrJobId?: string;
+  sttJobId?: string;
   ocrImageUrl?: string;
 
   locationName: string;

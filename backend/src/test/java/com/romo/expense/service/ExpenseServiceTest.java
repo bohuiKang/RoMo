@@ -13,6 +13,8 @@ import com.romo.expense.dto.ExpenseSettlementRequest;
 import com.romo.expense.dto.ExpenseSettlementType;
 import com.romo.expense.dto.ItemParticipantDto;
 import com.romo.expense.dto.ParticipantDiscountDto;
+import com.romo.expense.dto.ExpenseCreateRequest;
+import com.romo.expense.dto.ExpenseResponse;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseItem;
 import com.romo.expense.entity.ExpenseOcr;
@@ -36,8 +38,10 @@ import com.romo.user.repository.UserRepository;
 import com.romo.user.service.ProfileImageService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -97,6 +101,9 @@ class ExpenseServiceTest {
     @Mock
     private ExpenseOcrRepository expenseOcrRepository;
 
+    @Mock
+    private ReceiptStorageService receiptStorageService;
+
     private final ExpenseService expenseService = new ExpenseService(
             null,
             null,
@@ -155,7 +162,7 @@ class ExpenseServiceTest {
     }
 
     @Test
-    void getMemberUserMapIgnoresTempMembersWithoutUserId() {
+    void getParticipantInfoMapHandlesTempMembersWithoutUserId() {
         ExpenseService service = new ExpenseService(
                 null,
                 null,
@@ -187,14 +194,19 @@ class ExpenseServiceTest {
         when(memberRepository.findAllById(Set.of(100L, 200L))).thenReturn(List.of(realMember, tempMember));
         when(userRepository.findAllById(Set.of(10L))).thenReturn(List.of(user));
 
-        Map<Long, User> userMap = ReflectionTestUtils.invokeMethod(service, "getMemberUserMap", Set.of(100L, 200L));
+        Map<Long, Object> infoMap = ReflectionTestUtils.invokeMethod(service, "getParticipantInfoMap", Set.of(100L, 200L));
 
-        assertThat(userMap).containsEntry(100L, user);
-        assertThat(userMap).doesNotContainKey(200L);
+        assertThat(infoMap).containsKey(100L);
+        assertThat(ReflectionTestUtils.getField(infoMap.get(100L), "nickname")).isEqualTo("real");
+        
+        assertThat(infoMap).containsKey(200L);
+        assertThat(ReflectionTestUtils.getField(infoMap.get(200L), "nickname")).isEqualTo("temp");
+        
+        verify(userRepository).findAllById(Set.of(10L));
     }
 
     @Test
-    void getAllUsersInPlanIgnoresTempMembersWithoutUserId() {
+    void getAllParticipantInfoInPlanHandlesTempMembersWithoutUserId() {
         ExpenseService service = new ExpenseService(
                 null,
                 null,
@@ -226,10 +238,15 @@ class ExpenseServiceTest {
         when(memberRepository.findAllByPlanId(1L)).thenReturn(List.of(realMember, tempMember));
         when(userRepository.findAllById(Set.of(10L))).thenReturn(List.of(user));
 
-        Map<Long, User> userMap = ReflectionTestUtils.invokeMethod(service, "getAllUsersInPlan", 1L);
+        Map<Long, Object> infoMap = ReflectionTestUtils.invokeMethod(service, "getAllParticipantInfoInPlan", 1L);
 
-        assertThat(userMap).containsEntry(100L, user);
-        assertThat(userMap).doesNotContainKey(200L);
+        assertThat(infoMap).containsKey(100L);
+        assertThat(ReflectionTestUtils.getField(infoMap.get(100L), "nickname")).isEqualTo("real");
+        
+        assertThat(infoMap).containsKey(200L);
+        assertThat(ReflectionTestUtils.getField(infoMap.get(200L), "nickname")).isEqualTo("temp");
+        
+        verify(userRepository).findAllById(Set.of(10L));
     }
 
     @Test
@@ -468,6 +485,9 @@ class ExpenseServiceTest {
                 budgetContributionRepository,
                 null
         );
+        com.romo.common.util.AesEncryptor aesEncryptor = org.mockito.Mockito.mock(com.romo.common.util.AesEncryptor.class);
+        org.mockito.Mockito.lenient().when(aesEncryptor.encrypt(any(String.class))).thenReturn("encrypted");
+        ReflectionTestUtils.setField(service, "aesEncryptor", aesEncryptor);
 
         Expense targetExpense = expense(LocalDate.of(2026, 4, 1), 40000);
         targetExpense.getPayers().add(payer(targetExpense, -1L, 40000));
@@ -1599,6 +1619,541 @@ class ExpenseServiceTest {
         );
 
         assertThat(result).isNull();
+    }
+
+    @Test
+    void createExpenseWithSttJobSucceeds() {
+        // Given
+        Long userId = 10L;
+        Long planId = 1L;
+        String sttJobId = "stt_123";
+
+        ExpenseService service = createServiceWithAllMocks();
+
+        Plan plan = plan();
+        ReflectionTestUtils.setField(plan, "id", planId);
+
+        ExpenseCreateRequest request = createSttRequest(planId, sttJobId);
+
+        ExpenseOcr sttJob = ExpenseOcr.builder()
+                .jobId(sttJobId)
+                .taskType("STT")
+                .requesterId(userId)
+                .build();
+        ReflectionTestUtils.setField(sttJob, "success", true);
+        ReflectionTestUtils.setField(sttJob, "id", 100L);
+
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)).thenReturn(Optional.of(member(1L, userId)));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "user")));
+        when(expenseOcrRepository.findByJobIdAndTaskType(sttJobId, "STT")).thenReturn(Optional.of(sttJob));
+        when(expenseRepository.existsByStt_Id(100L)).thenReturn(false);
+
+        // Validation mocks
+        when(memberRepository.findAllById(any())).thenReturn(List.of(member(1L, userId)));
+        when(expenseRepository.save(any(Expense.class))).thenAnswer(i -> {
+            Expense e = i.getArgument(0);
+            ReflectionTestUtils.setField(e, "id", 100L);
+            return e;
+        });
+
+        // When
+        ExpenseResponse response = service.createExpense(request, userId);
+
+        // Then
+        assertThat(response).isNotNull();
+        ArgumentCaptor<Expense> captor = ArgumentCaptor.forClass(Expense.class);
+        verify(expenseRepository).save(captor.capture());
+
+        Expense saved = captor.getValue();
+        assertThat(saved.getSourceType()).isEqualTo(Expense.SourceType.STT);
+        assertThat(saved.getStt()).isNotNull();
+        assertThat(saved.getStt()).isEqualTo(sttJob);
+        assertThat(saved.getOcr()).isNull();
+    }
+
+    @Test
+    void createExpenseWithFailedSttJobThrowsException() {
+        // Given
+        Long userId = 10L;
+        Long planId = 1L;
+        String sttJobId = "stt_failed";
+
+        ExpenseService service = createServiceWithAllMocks();
+
+        Plan plan = plan();
+        ReflectionTestUtils.setField(plan, "id", planId);
+        ExpenseCreateRequest request = createSttRequest(planId, sttJobId);
+
+        ExpenseOcr sttJob = ExpenseOcr.builder()
+                .jobId(sttJobId)
+                .taskType("STT")
+                .requesterId(userId)
+                .build();
+        ReflectionTestUtils.setField(sttJob, "success", false);
+
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)).thenReturn(Optional.of(member(1L, userId)));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "user")));
+        when(memberRepository.findAllById(any())).thenReturn(List.of(member(1L, userId)));
+        when(expenseOcrRepository.findByJobIdAndTaskType(sttJobId, "STT")).thenReturn(Optional.of(sttJob));
+
+        // When & Then
+        assertThatThrownBy(() -> service.createExpense(request, userId))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.STT_JOB_NOT_COMPLETED);
+
+        verify(expenseRepository, never()).save(any(Expense.class));
+    }
+
+    @Test
+    void createExpenseWithPendingSttJobThrowsException() {
+        // Given
+        Long userId = 10L;
+        Long planId = 1L;
+        String sttJobId = "stt_pending";
+
+        ExpenseService service = createServiceWithAllMocks();
+
+        Plan plan = plan();
+        ReflectionTestUtils.setField(plan, "id", planId);
+        ExpenseCreateRequest request = createSttRequest(planId, sttJobId);
+
+        ExpenseOcr sttJob = ExpenseOcr.builder()
+                .jobId(sttJobId)
+                .taskType("STT")
+                .requesterId(userId)
+                .build();
+        ReflectionTestUtils.setField(sttJob, "success", null); // PENDING
+
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)).thenReturn(Optional.of(member(1L, userId)));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "user")));
+        when(memberRepository.findAllById(any())).thenReturn(List.of(member(1L, userId)));
+        when(expenseOcrRepository.findByJobIdAndTaskType(sttJobId, "STT")).thenReturn(Optional.of(sttJob));
+
+        // When & Then
+        assertThatThrownBy(() -> service.createExpense(request, userId))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.STT_JOB_NOT_COMPLETED);
+
+        verify(expenseRepository, never()).save(any(Expense.class));
+    }
+
+    @Test
+    void createExpenseWithOtherUsersSttJobThrowsException() {
+        // Given
+        Long userId = 10L;
+        Long otherUserId = 20L;
+        Long planId = 1L;
+        String sttJobId = "stt_other";
+
+        ExpenseService service = createServiceWithAllMocks();
+
+        Plan plan = plan();
+        ReflectionTestUtils.setField(plan, "id", planId);
+        ExpenseCreateRequest request = createSttRequest(planId, sttJobId);
+
+        ExpenseOcr sttJob = ExpenseOcr.builder()
+                .jobId(sttJobId)
+                .taskType("STT")
+                .requesterId(otherUserId)
+                .build();
+        ReflectionTestUtils.setField(sttJob, "success", true);
+
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)).thenReturn(Optional.of(member(1L, userId)));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "user")));
+        when(memberRepository.findAllById(any())).thenReturn(List.of(member(1L, userId)));
+        when(expenseOcrRepository.findByJobIdAndTaskType(sttJobId, "STT")).thenReturn(Optional.of(sttJob));
+
+        // When & Then
+        assertThatThrownBy(() -> service.createExpense(request, userId))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.STT_JOB_NOT_FOUND_OR_DENIED);
+
+        verify(expenseRepository, never()).save(any(Expense.class));
+    }
+
+    @Test
+    void createExpenseWithNonExistentSttJobThrowsException() {
+        // Given
+        Long userId = 10L;
+        Long planId = 1L;
+        String sttJobId = "stt_none";
+
+        ExpenseService service = createServiceWithAllMocks();
+
+        Plan plan = plan();
+        ReflectionTestUtils.setField(plan, "id", planId);
+        ExpenseCreateRequest request = createSttRequest(planId, sttJobId);
+
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)).thenReturn(Optional.of(member(1L, userId)));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "user")));
+        when(memberRepository.findAllById(any())).thenReturn(List.of(member(1L, userId)));
+        when(expenseOcrRepository.findByJobIdAndTaskType(sttJobId, "STT")).thenReturn(Optional.empty());
+
+        // When & Then
+        assertThatThrownBy(() -> service.createExpense(request, userId))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.STT_JOB_NOT_FOUND_OR_DENIED);
+
+        verify(expenseRepository, never()).save(any(Expense.class));
+    }
+
+    @Test
+    void createExpenseWithOcrAndSttConflictThrowsException() {
+        // Given
+        Long userId = 10L;
+        Long planId = 1L;
+
+        ExpenseService service = createServiceWithAllMocks();
+
+        Plan plan = plan();
+        ReflectionTestUtils.setField(plan, "id", planId);
+        ExpenseCreateRequest request = ExpenseCreateRequest.builder()
+                .planId(planId)
+                .title("Conflict")
+                .totalAmount(BigDecimal.valueOf(10000))
+                .currency(Expense.Currency.KRW)
+                .exchangeRate(BigDecimal.ONE)
+                .expenseType(Expense.ExpenseType.SHARED)
+                .expenseDate(LocalDateTime.now())
+                .payers(List.of(payerDto(1L, 10000)))
+                .participants(List.of(participantDto(1L, 10000)))
+                .ocrJobId("ocr_123")
+                .sttJobId("stt_123")
+                .build();
+
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)).thenReturn(Optional.of(member(1L, userId)));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "user")));
+        when(memberRepository.findAllById(any())).thenReturn(List.of(member(1L, userId)));
+
+        // When & Then
+        assertThatThrownBy(() -> service.createExpense(request, userId))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.OCR_STT_JOB_CONFLICT);
+
+        verify(expenseRepository, never()).save(any(Expense.class));
+    }
+
+    @Test
+    void createExpenseWithBlankOcrIdAndValidSttIdSucceeds() {
+        // Given
+        Long userId = 10L;
+        Long planId = 1L;
+        String sttJobId = "stt_valid";
+
+        ExpenseService service = createServiceWithAllMocks();
+
+        Plan plan = plan();
+        ReflectionTestUtils.setField(plan, "id", planId);
+        ExpenseCreateRequest request = ExpenseCreateRequest.builder()
+                .planId(planId)
+                .title("Blank OCR")
+                .totalAmount(BigDecimal.valueOf(10000))
+                .currency(Expense.Currency.KRW)
+                .exchangeRate(BigDecimal.ONE)
+                .expenseType(Expense.ExpenseType.SHARED)
+                .expenseDate(LocalDateTime.now())
+                .payers(List.of(payerDto(1L, 10000)))
+                .participants(List.of(participantDto(1L, 10000)))
+                .ocrJobId("   ")
+                .sttJobId(sttJobId)
+                .build();
+
+        ExpenseOcr sttJob = ExpenseOcr.builder()
+                .jobId(sttJobId)
+                .taskType("STT")
+                .requesterId(userId)
+                .build();
+        ReflectionTestUtils.setField(sttJob, "success", true);
+
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)).thenReturn(Optional.of(member(1L, userId)));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "user")));
+        when(expenseOcrRepository.findByJobIdAndTaskType(sttJobId, "STT")).thenReturn(Optional.of(sttJob));
+        when(memberRepository.findAllById(any())).thenReturn(List.of(member(1L, userId)));
+        when(expenseRepository.save(any(Expense.class))).thenAnswer(i -> {
+            Expense e = i.getArgument(0);
+            ReflectionTestUtils.setField(e, "id", 100L);
+            return e;
+        });
+
+        // When & Then
+        assertThatCode(() -> service.createExpense(request, userId)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void createExpenseWithOcrTaskTypeAsSttJobIdThrowsException() {
+        // Given
+        Long userId = 10L;
+        Long planId = 1L;
+        String jobId = "ocr_but_passed_to_stt";
+
+        ExpenseService service = createServiceWithAllMocks();
+
+        Plan plan = plan();
+        ReflectionTestUtils.setField(plan, "id", planId);
+        ExpenseCreateRequest request = createSttRequest(planId, jobId);
+
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)).thenReturn(Optional.of(member(1L, userId)));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "user")));
+        when(memberRepository.findAllById(any())).thenReturn(List.of(member(1L, userId)));
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.empty());
+
+        // When & Then
+        assertThatThrownBy(() -> service.createExpense(request, userId))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.STT_JOB_NOT_FOUND_OR_DENIED);
+
+        verify(expenseRepository, never()).save(any(Expense.class));
+    }
+
+    @Test
+    void createExpenseWithAlreadyLinkedSttJobThrowsException() {
+        // Given
+        Long userId = 10L;
+        Long planId = 1L;
+        String sttJobId = "stt_linked";
+
+        ExpenseService service = createServiceWithAllMocks();
+
+        Plan plan = plan();
+        ReflectionTestUtils.setField(plan, "id", planId);
+        ExpenseCreateRequest request = createSttRequest(planId, sttJobId);
+
+        ExpenseOcr sttJob = ExpenseOcr.builder()
+                .jobId(sttJobId)
+                .taskType("STT")
+                .requesterId(userId)
+                .build();
+        ReflectionTestUtils.setField(sttJob, "success", true);
+        ReflectionTestUtils.setField(sttJob, "id", 100L);
+
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)).thenReturn(Optional.of(member(1L, userId)));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "user")));
+        when(memberRepository.findAllById(any())).thenReturn(List.of(member(1L, userId)));
+        when(expenseOcrRepository.findByJobIdAndTaskType(sttJobId, "STT")).thenReturn(Optional.of(sttJob));
+        when(expenseRepository.existsByStt_Id(100L)).thenReturn(true);
+
+        // When & Then
+        assertThatThrownBy(() -> service.createExpense(request, userId))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.STT_JOB_ALREADY_LINKED);
+
+        verify(expenseRepository, never()).save(any(Expense.class));
+    }
+
+    @Test
+    void createExpenseWithSttJobWhenUniqueConstraintViolatedThrowsAlreadyLinked() {
+        // Given
+        Long userId = 10L;
+        Long planId = 1L;
+        String sttJobId = "stt_race";
+
+        ExpenseService service = createServiceWithAllMocks();
+
+        Plan plan = plan();
+        ReflectionTestUtils.setField(plan, "id", planId);
+        ExpenseCreateRequest request = createSttRequest(planId, sttJobId);
+
+        ExpenseOcr sttJob = ExpenseOcr.builder()
+                .jobId(sttJobId)
+                .taskType("STT")
+                .requesterId(userId)
+                .build();
+        ReflectionTestUtils.setField(sttJob, "success", true);
+        ReflectionTestUtils.setField(sttJob, "id", 100L);
+
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)).thenReturn(Optional.of(member(1L, userId)));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "user")));
+        when(memberRepository.findAllById(any())).thenReturn(List.of(member(1L, userId)));
+        when(expenseOcrRepository.findByJobIdAndTaskType(sttJobId, "STT")).thenReturn(Optional.of(sttJob));
+        
+        // 사전 검증(exists)은 통과하지만 save 시점에 예외 발생 (Race condition 재현)
+        when(expenseRepository.existsByStt_Id(100L)).thenReturn(false);
+        when(expenseRepository.save(any(Expense.class))).thenThrow(new DataIntegrityViolationException("Unique constraint violation: expenses_stt_id_key"));
+
+        // When & Then
+        assertThatThrownBy(() -> service.createExpense(request, userId))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.STT_JOB_ALREADY_LINKED);
+
+        verify(expenseRepository).existsByStt_Id(100L);
+        verify(expenseRepository).save(any(Expense.class));
+    }
+
+    @Test
+    void createExpenseWithSttJobWhenOtherConstraintViolatedRethrowsOriginalException() {
+        // Given
+        Long userId = 10L;
+        Long planId = 1L;
+        String sttJobId = "stt_other_error";
+
+        ExpenseService service = createServiceWithAllMocks();
+
+        Plan plan = plan();
+        ReflectionTestUtils.setField(plan, "id", planId);
+        ExpenseCreateRequest request = createSttRequest(planId, sttJobId);
+
+        ExpenseOcr sttJob = ExpenseOcr.builder()
+                .jobId(sttJobId)
+                .taskType("STT")
+                .requesterId(userId)
+                .build();
+        ReflectionTestUtils.setField(sttJob, "success", true);
+        ReflectionTestUtils.setField(sttJob, "id", 100L);
+
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)).thenReturn(Optional.of(member(1L, userId)));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "user")));
+        when(memberRepository.findAllById(any())).thenReturn(List.of(member(1L, userId)));
+        when(expenseOcrRepository.findByJobIdAndTaskType(sttJobId, "STT")).thenReturn(Optional.of(sttJob));
+        
+        when(expenseRepository.existsByStt_Id(100L)).thenReturn(false);
+        // 다른 제약 조건 위반 (stt_id와 무관)
+        when(expenseRepository.save(any(Expense.class))).thenThrow(new DataIntegrityViolationException("Other constraint violation: some_other_key"));
+
+        // When & Then
+        assertThatThrownBy(() -> service.createExpense(request, userId))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("some_other_key");
+    }
+
+    @Test
+    void createExpenseWithOcrJobIdMaintainsExistingFlow() {
+        // Given
+        Long userId = 10L;
+        Long planId = 1L;
+        String ocrJobId = "ocr_123";
+
+        ExpenseService service = createServiceWithAllMocks();
+
+        Plan plan = plan();
+        ReflectionTestUtils.setField(plan, "id", planId);
+        ExpenseCreateRequest request = ExpenseCreateRequest.builder()
+                .planId(planId)
+                .title("OCR Flow")
+                .totalAmount(BigDecimal.valueOf(10000))
+                .currency(Expense.Currency.KRW)
+                .exchangeRate(BigDecimal.ONE)
+                .expenseType(Expense.ExpenseType.SHARED)
+                .expenseDate(LocalDateTime.now())
+                .payers(List.of(payerDto(1L, 10000)))
+                .participants(List.of(participantDto(1L, 10000)))
+                .ocrJobId(ocrJobId)
+                .build();
+
+        ExpenseOcr ocrJob = ExpenseOcr.builder()
+                .jobId(ocrJobId)
+                .requesterId(userId)
+                .build();
+
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)).thenReturn(Optional.of(member(1L, userId)));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "user")));
+        when(expenseOcrRepository.findByJobId(ocrJobId)).thenReturn(Optional.of(ocrJob));
+        when(memberRepository.findAllById(any())).thenReturn(List.of(member(1L, userId)));
+        when(expenseRepository.save(any(Expense.class))).thenAnswer(i -> {
+            Expense e = i.getArgument(0);
+            ReflectionTestUtils.setField(e, "id", 100L);
+            return e;
+        });
+
+        // When
+        service.createExpense(request, userId);
+
+        // Then
+        ArgumentCaptor<Expense> captor = ArgumentCaptor.forClass(Expense.class);
+        verify(expenseRepository).save(captor.capture());
+
+        Expense saved = captor.getValue();
+        assertThat(saved.getSourceType()).isEqualTo(Expense.SourceType.OCR);
+        assertThat(saved.getOcr()).isNotNull();
+        assertThat(saved.getOcr()).isEqualTo(ocrJob);
+        assertThat(saved.getStt()).isNull();
+    }
+
+    @Test
+    void createExpenseManualMaintainsExistingFlow() {
+        // Given
+        Long userId = 10L;
+        Long planId = 1L;
+
+        ExpenseService service = createServiceWithAllMocks();
+
+        Plan plan = plan();
+        ReflectionTestUtils.setField(plan, "id", planId);
+        ExpenseCreateRequest request = ExpenseCreateRequest.builder()
+                .planId(planId)
+                .title("Manual")
+                .totalAmount(BigDecimal.valueOf(10000))
+                .currency(Expense.Currency.KRW)
+                .exchangeRate(BigDecimal.ONE)
+                .expenseType(Expense.ExpenseType.SHARED)
+                .expenseDate(LocalDateTime.now())
+                .payers(List.of(payerDto(1L, 10000)))
+                .participants(List.of(participantDto(1L, 10000)))
+                .build();
+
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE)).thenReturn(Optional.of(member(1L, userId)));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "user")));
+        when(memberRepository.findAllById(any())).thenReturn(List.of(member(1L, userId)));
+        when(expenseRepository.save(any(Expense.class))).thenAnswer(i -> {
+            Expense e = i.getArgument(0);
+            ReflectionTestUtils.setField(e, "id", 100L);
+            return e;
+        });
+
+        // When
+        service.createExpense(request, userId);
+
+        // Then
+        ArgumentCaptor<Expense> captor = ArgumentCaptor.forClass(Expense.class);
+        verify(expenseRepository).save(captor.capture());
+
+        Expense saved = captor.getValue();
+        assertThat(saved.getSourceType()).isEqualTo(Expense.SourceType.MANUAL);
+        assertThat(saved.getOcr()).isNull();
+        assertThat(saved.getStt()).isNull();
+    }
+
+    private ExpenseService createServiceWithAllMocks() {
+        return new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                notificationService,
+                expenseReceiptFinalizeService,
+                postCommitTaskExecutor,
+                expenseOcrRepository,
+                profileImageService,
+                budgetContributionRepository,
+                receiptStorageService
+        );
+    }
+
+    private ExpenseCreateRequest createSttRequest(Long planId, String sttJobId) {
+        return ExpenseCreateRequest.builder()
+                .planId(planId)
+                .title("STT Expense")
+                .totalAmount(BigDecimal.valueOf(10000))
+                .currency(Expense.Currency.KRW)
+                .exchangeRate(BigDecimal.ONE)
+                .expenseType(Expense.ExpenseType.SHARED)
+                .expenseDate(LocalDateTime.now())
+                .payers(List.of(payerDto(1L, 10000)))
+                .participants(List.of(participantDto(1L, 10000)))
+                .sttJobId(sttJobId)
+                .build();
     }
 
     private Expense expense() {

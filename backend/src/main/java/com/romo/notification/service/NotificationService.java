@@ -213,6 +213,8 @@ return NotificationCreateResponse.builder()
             Long targetId,
             String targetType
     ) {
+        // 알림 기능 임시 비활성화 (모두 주석 처리 / 무시)
+        if (true) return;
         Notification notification = Notification.builder()
                 .userId(userId)
                 .type(type)

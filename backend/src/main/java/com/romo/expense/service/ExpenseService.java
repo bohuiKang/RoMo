@@ -31,6 +31,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -59,6 +61,7 @@ public class ExpenseService {
     private final SettlementHistoryRepository settlementHistoryRepository;
     private final ReceiptStorageService receiptStorageService;
     private final ObjectMapper objectMapper;
+    private final com.romo.common.util.AesEncryptor aesEncryptor;
 
     private static final Long PUBLIC_FUNDS_ID = -1L;
     private static final String PUBLIC_FUNDS_NAME = "공금";
@@ -77,7 +80,8 @@ public class ExpenseService {
                           PlanBudgetRepository planBudgetRepository,
                           SettlementHistoryRepository settlementHistoryRepository,
                           ReceiptStorageService receiptStorageService,
-                          ObjectMapper objectMapper) {
+                          ObjectMapper objectMapper,
+                          com.romo.common.util.AesEncryptor aesEncryptor) {
         this.expenseRepository = expenseRepository;
         this.planRepository = planRepository;
         this.memberRepository = memberRepository;
@@ -92,6 +96,7 @@ public class ExpenseService {
         this.settlementHistoryRepository = settlementHistoryRepository;
         this.receiptStorageService = receiptStorageService;
         this.objectMapper = objectMapper;
+        this.aesEncryptor = aesEncryptor;
     }
 
     /**
@@ -122,7 +127,8 @@ public class ExpenseService {
                 null,
                 null,
                 receiptStorageService,
-                new ObjectMapper());
+                new ObjectMapper(),
+                null);
     }
 
     /**
@@ -278,8 +284,10 @@ public class ExpenseService {
                 request.getParticipants()
         );
         validatePublicFundsPaymentWithinBudget(plan.getId(), request.getPayers(), null);
+        validateOcrAndSttJobConflict(request.getOcrJobId(), request.getSttJobId());
 
         ExpenseOcr ocr = resolveAndValidateOcrJob(request.getOcrJobId(), userId);
+        ExpenseOcr stt = resolveAndValidateSttJob(request.getSttJobId(), userId);
 
         // 환율 및 통화 결정 (PlanBudget 기본값 활용)
         Expense.Currency currency = request.getCurrency();
@@ -320,8 +328,9 @@ public class ExpenseService {
                 .longitude(request.getLongitude())
                 .memo(request.getMemo())
                 .locationSource(Expense.LocationSource.NONE)
-                .sourceType(ocr != null ? Expense.SourceType.OCR : Expense.SourceType.MANUAL)
+                .sourceType(ocr != null ? Expense.SourceType.OCR : (stt != null ? Expense.SourceType.STT : Expense.SourceType.MANUAL))
                 .ocr(ocr)
+                .stt(stt)
                 .isSettled(false)
                 .creatorId(userId)
                 .build();
@@ -363,7 +372,16 @@ public class ExpenseService {
                 request.getParticipantDiscounts()
         );
 
-        Expense savedExpense = expenseRepository.save(expense);
+        Expense savedExpense;
+        try {
+            savedExpense = expenseRepository.save(expense);
+        } catch (DataIntegrityViolationException e) {
+            if (StringUtils.hasText(request.getSttJobId()) && isSttUniqueConstraintViolation(e)) {
+                log.warn("[지출 생성 실패] STT 중복 연결 발생 (Race condition): sttJobId={}", request.getSttJobId());
+                throw new CustomException(ErrorCode.STT_JOB_ALREADY_LINKED);
+            }
+            throw e;
+        }
         
         // 모든 영수증 조각에 대해 최종 경로 이동 및 URL 확정 처리 (비동기)
         if (!allTempUrls.isEmpty()) {
@@ -513,16 +531,18 @@ public class ExpenseService {
         List<Expense> expenses = expenseRepository.findByPlanIdOrderByDisplayOrderAscExpenseDateDesc(planId);
         if (expenses.isEmpty()) return List.of();
 
-        // 2. 전체 데이터에 필요한 User 정보를 한꺼번에 조회 (N+1 방어)
-        Map<Long, User> allUsersInPlan = getAllUsersInPlan(planId);
+        // 2. 전체 데이터에 필요한 Participant 정보를 한꺼번에 조회 (N+1 방어)
+        Map<Long, ParticipantInfo> allParticipantsInPlan = getAllParticipantInfoInPlan(planId);
 
         // 3. 미리 가져온 Map을 전달하여 변환 (추가 쿼리 0건)
         return expenses.stream()
-                .map(e -> convertToResponse(e, allUsersInPlan))
+                .map(e -> convertToResponse(e, allParticipantsInPlan))
                 .collect(Collectors.toList());
     }
 
-    private Map<Long, User> getAllUsersInPlan(Long planId) {
+    private record ParticipantInfo(String nickname, String profileImageUrl) {}
+
+    private Map<Long, ParticipantInfo> getAllParticipantInfoInPlan(Long planId) {
         List<Member> members = memberRepository.findAllByPlanId(planId);
         Set<Long> userIds = members.stream()
                 .map(Member::getUserId)
@@ -532,11 +552,16 @@ public class ExpenseService {
                 .collect(Collectors.toMap(User::getId, Function.identity()));
         
         return members.stream()
-                .filter(member -> member.getUserId() != null)
-                .filter(member -> users.containsKey(member.getUserId()))
                 .collect(Collectors.toMap(
                         Member::getId,
-                        m -> users.get(m.getUserId()),
+                        member -> {
+                            if (member.getUserId() != null && users.containsKey(member.getUserId())) {
+                                User user = users.get(member.getUserId());
+                                return new ParticipantInfo(user.getUsername(), user.getProfileImageUrl());
+                            } else {
+                                return new ParticipantInfo(member.getDisplayName(), null);
+                            }
+                        },
                         (existing, replacement) -> existing
                 ));
     }
@@ -872,9 +897,9 @@ public class ExpenseService {
         return convertToResponse(expense, null);
     }
 
-    private ExpenseResponse convertToResponse(Expense expense, Map<Long, User> preFetchedUsers) {
+    private ExpenseResponse convertToResponse(Expense expense, Map<Long, ParticipantInfo> preFetchedParticipants) {
         // 이미 조회된 Map이 있으면 사용, 없으면 개별 조회 (Fallback)
-        Map<Long, User> userMap = preFetchedUsers != null ? preFetchedUsers : getExpenseParticipantUserMap(expense);
+        Map<Long, ParticipantInfo> participantMap = preFetchedParticipants != null ? preFetchedParticipants : getExpenseParticipantInfoMap(expense);
 
         return ExpenseResponse.builder()
                 .id(expense.getId())
@@ -913,11 +938,11 @@ public class ExpenseService {
                                         .amount(payer.getAmount())
                                         .build();
                             }
-                            User user = userMap.get(payer.getMemberId());
+                            ParticipantInfo info = participantMap.get(payer.getMemberId());
                             return ExpensePayerDto.builder()
                                     .memberId(payer.getMemberId())
-                                    .nickname(user != null ? user.getUsername() : "Unknown user")
-                                    .profileImageUrl(user != null ? profileImageService.getPresignedUrl(user.getProfileImageUrl()) : null)
+                                    .nickname(info != null ? info.nickname() : "Unknown user")
+                                    .profileImageUrl(info != null && info.profileImageUrl() != null ? profileImageService.getPresignedUrl(info.profileImageUrl()) : null)
                                     .amount(payer.getAmount())
                                     .build();
                         })
@@ -932,11 +957,11 @@ public class ExpenseService {
                                         .discountAmount(resolveParticipantDiscountAmount(participant))
                                         .build();
                             }
-                            User user = userMap.get(participant.getMemberId());
+                            ParticipantInfo info = participantMap.get(participant.getMemberId());
                             return ExpenseParticipantDto.builder()
                                     .memberId(participant.getMemberId())
-                                    .nickname(user != null ? user.getUsername() : "Unknown user")
-                                    .profileImageUrl(user != null ? profileImageService.getPresignedUrl(user.getProfileImageUrl()) : null)
+                                    .nickname(info != null ? info.nickname() : "Unknown user")
+                                    .profileImageUrl(info != null && info.profileImageUrl() != null ? profileImageService.getPresignedUrl(info.profileImageUrl()) : null)
                                     .amount(participant.getAmount())
                                     .discountAmount(resolveParticipantDiscountAmount(participant))
                                     .build();
@@ -1372,6 +1397,39 @@ public class ExpenseService {
         return ocr;
     }
 
+    private ExpenseOcr resolveAndValidateSttJob(String sttJobId, Long userId) {
+        if (sttJobId == null || sttJobId.isBlank()) {
+            return null;
+        }
+
+        // 1. STT job 조회 (taskType = STT)
+        ExpenseOcr stt = expenseOcrRepository.findByJobIdAndTaskType(sttJobId, "STT")
+                .orElseThrow(() -> new CustomException(ErrorCode.STT_JOB_NOT_FOUND_OR_DENIED));
+
+        // 2. 권한 검증
+        if (!Objects.equals(stt.getRequesterId(), userId)) {
+            throw new CustomException(ErrorCode.STT_JOB_NOT_FOUND_OR_DENIED);
+        }
+
+        // 3. 성공 여부 검증
+        if (!Boolean.TRUE.equals(stt.getSuccess())) {
+            throw new CustomException(ErrorCode.STT_JOB_NOT_COMPLETED);
+        }
+
+        // 4. 중복 연결 검증 (이미 지출에 연결되었는지)
+        if (expenseRepository.existsByStt_Id(stt.getId())) {
+            throw new CustomException(ErrorCode.STT_JOB_ALREADY_LINKED);
+        }
+
+        return stt;
+    }
+
+    private void validateOcrAndSttJobConflict(String ocrJobId, String sttJobId) {
+        if (StringUtils.hasText(ocrJobId) && StringUtils.hasText(sttJobId)) {
+            throw new CustomException(ErrorCode.OCR_STT_JOB_CONFLICT);
+        }
+    }
+
     private void validateItemParticipantMemberIds(Long planId, List<ExpenseItemDto> items) {
         if (items == null || items.isEmpty()) {
             return;
@@ -1685,7 +1743,7 @@ public class ExpenseService {
                             .memberType(member != null && member.getType() != null ? member.getType().name() : null)
                             .memberStatus(member != null && member.getStatus() != null ? member.getStatus().name() : null)
                             .bankName(includeAccountInfo && user != null ? user.getBankName() : null)
-                            .accountNumber(includeAccountInfo && user != null ? user.getAccountNumber() : null)
+                            .accountNumber(includeAccountInfo && user != null ? aesEncryptor.decrypt(user.getAccountNumber()) : null)
                             .build();
                 })
                 .sorted(Comparator.comparing(ExpenseSettlementMemberSummaryDto::getMemberId))
@@ -1765,20 +1823,9 @@ public class ExpenseService {
         return transfers;
     }
 
-    /**
-     * [멤버-유저 매핑 조회]
-     * 멤버 ID 기준으로 닉네임과 프로필 조회를 위해 User 정보를 매핑
-     */
-    private Map<Long, User> getMemberUserMap(Set<Long> memberIds) {
+    private Map<Long, ParticipantInfo> getParticipantInfoMap(Set<Long> memberIds) {
         List<Member> members = memberRepository.findAllById(memberIds);
-        Map<Long, Long> memberUserMap = members.stream()
-                .filter(member -> member.getUserId() != null)
-                .collect(Collectors.toMap(
-                        Member::getId,
-                        Member::getUserId,
-                        (existing, replacement) -> existing
-                ));
-
+        
         Set<Long> userIds = members.stream()
                 .map(Member::getUserId)
                 .filter(Objects::nonNull)
@@ -1787,21 +1834,27 @@ public class ExpenseService {
         Map<Long, User> usersById = userRepository.findAllById(userIds).stream()
                 .collect(Collectors.toMap(User::getId, Function.identity()));
 
-        return memberUserMap.entrySet().stream()
-                .filter(entry -> usersById.containsKey(entry.getValue()))
+        return members.stream()
                 .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        entry -> usersById.get(entry.getValue()),
+                        Member::getId,
+                        member -> {
+                            if (member.getUserId() != null && usersById.containsKey(member.getUserId())) {
+                                User user = usersById.get(member.getUserId());
+                                return new ParticipantInfo(user.getUsername(), user.getProfileImageUrl());
+                            } else {
+                                return new ParticipantInfo(member.getDisplayName(), null);
+                            }
+                        },
                         (existing, replacement) -> existing
                 ));
     }
 
-    private Map<Long, User> getExpenseParticipantUserMap(Expense expense) {
+    private Map<Long, ParticipantInfo> getExpenseParticipantInfoMap(Expense expense) {
         Set<Long> memberIds = Stream.concat(
                         expense.getPayers().stream().map(ExpensePayer::getMemberId),
                         expense.getParticipants().stream().map(ExpenseParticipant::getMemberId))
                 .collect(Collectors.toSet());
-        return getMemberUserMap(memberIds);
+        return getParticipantInfoMap(memberIds);
     }
 
     /**
@@ -1823,6 +1876,17 @@ public class ExpenseService {
                         .createdAt(history.getCreatedAt())
                         .build())
                 .collect(Collectors.toList());
+    }
+    private boolean isSttUniqueConstraintViolation(DataIntegrityViolationException e) {
+        Throwable current = e;
+        while (current != null) {
+            String message = current.getMessage();
+            if (message != null && message.contains("expenses_stt_id_key")) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
 }

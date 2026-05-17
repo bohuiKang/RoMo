@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.romo.plan.service.PlanThumbnailService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -37,6 +38,7 @@ public class AdminPlanController {
 
     private final PlanRepository planRepository;
     private final UserRepository userRepository;
+    private final PlanThumbnailService planThumbnailService;
 
     @Operation(summary = "플랜 목록 조회", description = "관리자 화면에서 사용할 전체 플랜 목록을 조회합니다.")
     @GetMapping
@@ -58,7 +60,11 @@ public class AdminPlanController {
                 .collect(Collectors.toMap(User::getId, User::getUsername));
 
         Page<AdminPlanSummaryResponse> result = plans.map(plan ->
-                AdminPlanSummaryResponse.of(plan, ownerNames.get(plan.getOwnerId()))
+                AdminPlanSummaryResponse.of(
+                    plan, 
+                    ownerNames.get(plan.getOwnerId()), 
+                    planThumbnailService.getPresignedUrl(plan.getThumbnail())
+                )
         );
 
         return ResponseEntity.ok(ApiResponse.success(

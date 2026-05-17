@@ -43,6 +43,8 @@ class SttServiceTest {
     @Mock
     private MemberRepository memberRepository;
     @Mock
+    private SttAudioStorageService sttAudioStorageService;
+    @Mock
     private SttMessageProducer sttMessageProducer;
     @Mock
     private ApplicationEventPublisher eventPublisher;
@@ -72,6 +74,9 @@ class SttServiceTest {
         assertThat(response.getJobId()).startsWith("stt_");
         assertThat(response.getStatus()).isEqualTo("PENDING");
 
+        // 0. audioS3Key 검증 호출 확인
+        verify(sttAudioStorageService, times(1)).validateAudioS3Key(eq("audio/test.mp3"), eq(PLAN_ID), eq(USER_ID));
+
         // 1. DB 저장 검증 (ArgumentCaptor 활용)
         ArgumentCaptor<ExpenseOcr> sttCaptor = ArgumentCaptor.forClass(ExpenseOcr.class);
         verify(expenseOcrRepository, times(1)).save(sttCaptor.capture());
@@ -89,6 +94,33 @@ class SttServiceTest {
         // 2. RabbitMQ 발행 검증
         verify(sttMessageProducer, times(1)).pushSttTask(
                 eq(response.getJobId()), eq(PLAN_ID), eq("audio/test.mp3"), eq(USER_ID));
+    }
+
+    @Test
+    @DisplayName("잘못된 형식의 audioS3Key로 요청 시 분석이 시작되지 않는다")
+    void analyze_Fails_WhenInvalidAudioS3Key() {
+        // given
+        String invalidKey = "invalid/path.webm";
+        SttAnalyzeRequest request = SttAnalyzeRequest.builder()
+                .planId(PLAN_ID)
+                .audioS3Key(invalidKey)
+                .build();
+        Plan plan = mock(Plan.class);
+        when(plan.getOwnerId()).thenReturn(USER_ID);
+        when(planRepository.findById(PLAN_ID)).thenReturn(Optional.of(plan));
+
+        // validateAudioS3Key에서 예외 발생 모킹
+        doThrow(new CustomException(ErrorCode.INVALID_STT_AUDIO_KEY))
+                .when(sttAudioStorageService).validateAudioS3Key(eq(invalidKey), eq(PLAN_ID), eq(USER_ID));
+
+        // when & then
+        assertThatThrownBy(() -> sttService.analyze(request, USER_ID))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_STT_AUDIO_KEY);
+
+        // DB 저장 및 메시지 발행이 발생하지 않아야 함
+        verify(expenseOcrRepository, never()).save(any());
+        verify(sttMessageProducer, never()).pushSttTask(any(), any(), any(), any());
     }
 
     @Test

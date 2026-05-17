@@ -4,9 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.romo.auth.service.AuthSessionValidator;
 import com.romo.common.util.SecurityUtil;
 import com.romo.expense.controller.ExpenseSttController;
-import com.romo.expense.dto.SttAnalyzeRequest;
-import com.romo.expense.dto.SttAnalyzeResponse;
-import com.romo.expense.dto.SttResultResponse;
+import com.romo.expense.dto.*;
+import com.romo.expense.service.SttAudioStorageService;
 import com.romo.expense.service.SttService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,6 +35,9 @@ class ExpenseSttControllerTest {
 
     @MockBean
     private SttService sttService;
+    
+    @MockBean
+    private SttAudioStorageService sttAudioStorageService;
 
     @MockBean
     private SecurityUtil securityUtil;
@@ -97,5 +99,64 @@ class ExpenseSttControllerTest {
 
         verify(authSessionValidator, times(1)).requireActiveRefreshSession(any(), any());
         verify(sttService, times(1)).getResult(eq(jobId), eq(USER_ID));
+    }
+
+    @Test
+    @WithMockUser
+    @DisplayName("POST /api/v1/stt/upload-url 요청 시 200과 발급된 정보를 반환한다")
+    void createUploadUrl_Succeeds() throws Exception {
+        // given
+        SttUploadUrlRequest request = SttUploadUrlRequest.builder()
+                .planId(100L)
+                .fileName("recording.webm")
+                .contentType("audio/webm")
+                .fileSize(1024L)
+                .build();
+
+        SttUploadUrlResponse response = SttUploadUrlResponse.builder()
+                .audioS3Key("stt/audio/100/42/uuid.webm")
+                .uploadUrl("https://example.com/upload")
+                .expiresInSeconds(300L)
+                .contentType("audio/webm")
+                .build();
+
+        when(securityUtil.getCurrentUserId(any())).thenReturn(USER_ID);
+        when(sttAudioStorageService.createUploadUrl(any(SttUploadUrlRequest.class), eq(USER_ID))).thenReturn(response);
+
+        // when & then
+        mockMvc.perform(post("/api/v1/stt/upload-url")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request))
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.uploadUrl").value("https://example.com/upload"))
+                .andExpect(jsonPath("$.data.audioS3Key").value("stt/audio/100/42/uuid.webm"));
+
+        verify(sttAudioStorageService).createUploadUrl(
+                argThat(req -> req.getPlanId().equals(100L)
+                        && req.getFileName().equals("recording.webm")
+                        && req.getContentType().equals("audio/webm")
+                        && req.getFileSize().equals(1024L)),
+                eq(USER_ID)
+        );
+        verify(authSessionValidator, times(1)).requireActiveRefreshSession(any(), any());
+    }
+
+    @Test
+    @WithMockUser
+    @DisplayName("필수값이 누락된 upload-url 요청은 400을 반환한다")
+    void createUploadUrl_ValidationFails() throws Exception {
+        // given
+        SttUploadUrlRequest request = SttUploadUrlRequest.builder()
+                .planId(null) // Invalid
+                .fileName("")   // Invalid
+                .build();
+
+        // when & then
+        mockMvc.perform(post("/api/v1/stt/upload-url")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request))
+                        .with(csrf()))
+                .andExpect(status().isBadRequest());
     }
 }

@@ -137,7 +137,7 @@ public class AuthService {
 
         emailVerificationService.deleteVerifiedStatus(request.getEmail());
         log.info("[회원가입] 성공: {}", request.getEmail());
-        return UserResponse.from(savedUser);
+        return UserResponse.from(savedUser, null, null);
     }
 
     /**

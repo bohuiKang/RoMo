@@ -31,6 +31,7 @@ public class SttService {
     private final ExpenseOcrRepository expenseOcrRepository;
     private final PlanRepository planRepository;
     private final MemberRepository memberRepository;
+    private final SttAudioStorageService sttAudioStorageService;
     private final SttMessageProducer sttMessageProducer;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
@@ -44,10 +45,13 @@ public class SttService {
         // 1. 플랜 및 멤버 권한 검증
         validatePlanAccess(request.getPlanId(), requesterId);
 
-        // 2. STT jobId 생성 (stt_ + UUID 8자리)
+        // 2. audioS3Key 유효성 및 소유권 검증
+        sttAudioStorageService.validateAudioS3Key(request.getAudioS3Key(), request.getPlanId(), requesterId);
+
+        // 3. STT jobId 생성 (stt_ + UUID 8자리)
         String jobId = "stt_" + UUID.randomUUID().toString().substring(0, 8);
 
-        // 3. ExpenseOcr 초기 PENDING row 저장
+        // 4. ExpenseOcr 초기 PENDING row 저장
         ExpenseOcr sttRow = ExpenseOcr.builder()
                 .jobId(jobId)
                 .requesterId(requesterId)
@@ -55,7 +59,7 @@ public class SttService {
                 .build();
         expenseOcrRepository.save(sttRow);
 
-        // 4. RabbitMQ 메시지 발행 (비동기 분석 트리거)
+        // 5. RabbitMQ 메시지 발행 (비동기 분석 트리거)
         sttMessageProducer.pushSttTask(jobId, request.getPlanId(), request.getAudioS3Key(), requesterId);
 
         log.info("[STT-ANALYZE] STT job created and queued. jobId={}, planId={}, userId={}", jobId, request.getPlanId(),
@@ -127,7 +131,8 @@ public class SttService {
                 .status(success ? "DONE" : "FAILED")
                 .build();
 
-        eventPublisher.publishEvent(new com.romo.expense.event.SttResultSsePublishEvent(stt.getRequesterId(), ssePayload));
+        eventPublisher
+                .publishEvent(new com.romo.expense.event.SttResultSsePublishEvent(stt.getRequesterId(), ssePayload));
     }
 
     /**

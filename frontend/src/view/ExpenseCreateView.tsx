@@ -39,7 +39,7 @@ import { createInitialExpenseForm } from "@/mocks/expense.mock";
 import { useAuthStore } from "@/stores/auth.store";
 import { validateImageFile } from "@/lib/utils/imageUtils";
 import { SttRecorderDialog } from "@/components/expense/SttRecorderDialog";
-import { uploadSttAudio, requestSttAnalyze } from "@/api/sttapi";
+import { uploadSttAudio, requestSttAnalyze, subscribeSttResultEvents, getSttResult } from "@/api/sttapi";
 
 import type {
   ExpenseCategory,
@@ -238,6 +238,7 @@ export function ExpenseCreateView() {
   const sttAnalyzeInFlightRef = useRef(false);
   const sttEventSubscriptionRef = useRef<{ close: () => void } | null>(null);
   const sttPollingTimerRef = useRef<number | null>(null);
+  const sttRecoverInFlightRef = useRef(false);
   const [recordedAudioBlob, setRecordedAudioBlob] = useState<Blob | null>(null);
   const [recordedAudioContentType, setRecordedAudioContentType] = useState<string | null>(null);
   const [recordedAudioDurationSec, setRecordedAudioDurationSec] = useState<number>(0);
@@ -275,6 +276,15 @@ export function ExpenseCreateView() {
     setRecordedAudioDurationSec(0);
     setIsSttResultApplied(false);
     sttAnalyzeInFlightRef.current = false;
+
+    // 명시적 cleanup
+    sttEventSubscriptionRef.current?.close();
+    sttEventSubscriptionRef.current = null;
+    if (sttPollingTimerRef.current) {
+      window.clearTimeout(sttPollingTimerRef.current);
+      sttPollingTimerRef.current = null;
+    }
+    sttRecoverInFlightRef.current = false;
   }, []);
 
   const [isSttDialogOpen, setIsSttDialogOpen] = useState(false);
@@ -382,6 +392,168 @@ export function ExpenseCreateView() {
       sttAnalyzeInFlightRef.current = false;
     }
   }, [canStartStt, planId]);
+
+  // STT 결과 회수 및 조회 Helper
+  const recoverSttResult = useCallback(async (jobId: string) => {
+    if (sttRecoverInFlightRef.current) {
+      return;
+    }
+
+    sttRecoverInFlightRef.current = true;
+
+    try {
+      const result = await getSttResult(jobId);
+      
+      if (!result.success || result.status === "FAILED") {
+        setSttAnalyzeStep("error");
+        setSttErrorMessage("음성 분석에 실패했습니다. 다시 시도해 주세요.");
+        setUseSttPollingFallback(false);
+
+        // 명시적 polling/SSE cleanup
+        sttEventSubscriptionRef.current?.close();
+        sttEventSubscriptionRef.current = null;
+        if (sttPollingTimerRef.current) {
+          window.clearTimeout(sttPollingTimerRef.current);
+          sttPollingTimerRef.current = null;
+        }
+        return;
+      }
+
+      if (result.status === "DONE") {
+        setSttResult(result);
+        setSttAnalyzeStep("completed");
+        setSttErrorMessage(null);
+        setUseSttPollingFallback(false);
+
+        // 명시적 polling/SSE cleanup
+        sttEventSubscriptionRef.current?.close();
+        sttEventSubscriptionRef.current = null;
+        if (sttPollingTimerRef.current) {
+          window.clearTimeout(sttPollingTimerRef.current);
+          sttPollingTimerRef.current = null;
+        }
+      }
+    } catch (error) {
+      logger.error("STT 결과 조회 실패", error);
+      setSttAnalyzeStep("error");
+      setSttErrorMessage("분석 결과를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      setUseSttPollingFallback(false);
+
+      // 명시적 polling/SSE cleanup
+      sttEventSubscriptionRef.current?.close();
+      sttEventSubscriptionRef.current = null;
+      if (sttPollingTimerRef.current) {
+        window.clearTimeout(sttPollingTimerRef.current);
+        sttPollingTimerRef.current = null;
+      }
+    } finally {
+      sttRecoverInFlightRef.current = false;
+    }
+  }, []);
+
+  // 1. SSE 구독 연결 및 Timer 제어 이펙트
+  useEffect(() => {
+    if (!currentSttJobId || sttAnalyzeStep !== "waiting-result") {
+      return;
+    }
+
+    if (sttEventSubscriptionRef.current) {
+      return;
+    }
+
+    // SSE 구독 시작
+    sttEventSubscriptionRef.current = subscribeSttResultEvents({
+      jobId: currentSttJobId,
+      logContext: { planId },
+      onCompleted: (event) => {
+        if (event.jobId === currentSttJobId) {
+          void recoverSttResult(event.jobId);
+        }
+      },
+      onFailed: (event) => {
+        if (event.jobId === currentSttJobId) {
+          void recoverSttResult(event.jobId);
+        }
+      },
+      onError: (error) => {
+        logger.error("STT SSE 오류 발생, polling fallback 전환 대기", error);
+      },
+    });
+
+    // SSE 연결 후 10초 동안 결과 이벤트가 없으면 polling 시작 타이머 설정
+    sttPollingTimerRef.current = window.setTimeout(() => {
+      setUseSttPollingFallback(true);
+    }, 10000);
+
+    return () => {
+      sttEventSubscriptionRef.current?.close();
+      sttEventSubscriptionRef.current = null;
+      if (sttPollingTimerRef.current) {
+        window.clearTimeout(sttPollingTimerRef.current);
+        sttPollingTimerRef.current = null;
+      }
+      setUseSttPollingFallback(false);
+    };
+  }, [currentSttJobId, sttAnalyzeStep, planId, recoverSttResult]);
+
+  // 2. Polling Fallback 이펙트
+  useEffect(() => {
+    if (!useSttPollingFallback || sttAnalyzeStep !== "waiting-result" || !currentSttJobId) {
+      return;
+    }
+
+    let attemptCount = 0;
+    const maxAttempts = 15; // 2~3초 주기로 최대 약 30~45초 동안 시도
+    let intervalId: number | null = null;
+
+    const poll = async () => {
+      if (attemptCount >= maxAttempts) {
+        setSttAnalyzeStep("error");
+        setSttErrorMessage("분석 시간 초과: 결과를 가져올 수 없습니다.");
+        setUseSttPollingFallback(false);
+        if (intervalId) {
+          window.clearInterval(intervalId);
+        }
+        return;
+      }
+
+      attemptCount += 1;
+
+      try {
+        const result = await getSttResult(currentSttJobId);
+        if (result.status === "DONE") {
+          setSttResult(result);
+          setSttAnalyzeStep("completed");
+          setSttErrorMessage(null);
+          setUseSttPollingFallback(false);
+          if (intervalId) {
+            window.clearInterval(intervalId);
+          }
+        } else if (result.status === "FAILED" || !result.success) {
+          setSttAnalyzeStep("error");
+          setSttErrorMessage("음성 분석에 실패했습니다.");
+          setUseSttPollingFallback(false);
+          if (intervalId) {
+            window.clearInterval(intervalId);
+          }
+        }
+      } catch (error) {
+        logger.error("STT Polling 에러", error);
+      }
+    };
+
+    // 즉시 1회 실행 후 2.5초 주기로 반복
+    void poll();
+    intervalId = window.setInterval(() => {
+      void poll();
+    }, 2500);
+
+    return () => {
+      if (intervalId) {
+        window.clearInterval(intervalId);
+      }
+    };
+  }, [useSttPollingFallback, sttAnalyzeStep, currentSttJobId]);
   const [fieldErrors, setFieldErrors] = useState<{ title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean; items?: boolean }>({});
 
   useEffect(() => {

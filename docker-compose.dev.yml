@@ -81,6 +81,8 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
+    volumes:
+      - huggingface-cache:/root/.cache/huggingface
     restart: unless-stopped
 
 
@@ -130,6 +132,8 @@ services:
         condition: service_healthy
       ai:
         condition: service_started
+    volumes:
+      - huggingface-cache:/root/.cache/huggingface
     restart: unless-stopped
 
   redis:
@@ -167,3 +171,4 @@ services:
 volumes:
   deploy-redis-data:
   rabbitmq-data:
+  huggingface-cache:

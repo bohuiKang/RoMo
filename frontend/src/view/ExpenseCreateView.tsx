@@ -39,6 +39,7 @@ import { createInitialExpenseForm } from "@/mocks/expense.mock";
 import { useAuthStore } from "@/stores/auth.store";
 import { validateImageFile } from "@/lib/utils/imageUtils";
 import { SttRecorderDialog } from "@/components/expense/SttRecorderDialog";
+import { uploadSttAudio, requestSttAnalyze } from "@/api/sttapi";
 
 import type {
   ExpenseCategory,
@@ -288,10 +289,99 @@ export function ExpenseCreateView() {
     setRecordedAudioDurationSec(payload.durationSec);
   }, []);
 
-  const handleStartSttAnalyze = useCallback(() => {
-    setSttAnalyzeStep("recorded");
-    setIsSttDialogOpen(false);
-  }, []);
+  const handleStartSttAnalyze = useCallback(async (payload: {
+    audioBlob: Blob;
+    contentType: string;
+    durationSec: number;
+  }) => {
+    // 1. 상태 동기화 및 시작 전 검증
+    setRecordedAudioBlob(payload.audioBlob);
+    setRecordedAudioContentType(payload.contentType);
+    setRecordedAudioDurationSec(payload.durationSec);
+
+    const audioBlob = payload.audioBlob;
+    const contentType = payload.contentType;
+
+    if (!audioBlob || audioBlob.size <= 0 || !contentType) {
+      setSttAnalyzeStep("error");
+      setSttErrorMessage("녹음된 오디오 데이터가 존재하지 않거나 크기가 0입니다.");
+      return;
+    }
+
+    if (!canStartStt) {
+      setSttAnalyzeStep("error");
+      setSttErrorMessage("다른 작업이 진행 중이어서 음성 분석을 시작할 수 없습니다.");
+      return;
+    }
+
+    if (sttAnalyzeInFlightRef.current) {
+      return;
+    }
+
+    // 중복 방지 진입
+    sttAnalyzeInFlightRef.current = true;
+    setSttErrorMessage(null);
+
+    // 확장자 검출
+    let ext = "";
+    if (contentType.includes("audio/webm")) {
+      ext = "webm";
+    } else if (contentType.includes("audio/mp4")) {
+      ext = "mp4";
+    } else if (contentType.includes("audio/mpeg")) {
+      ext = "mp3";
+    } else if (contentType.includes("audio/wav") || contentType.includes("audio/x-wav")) {
+      ext = "wav";
+    } else {
+      setSttAnalyzeStep("error");
+      setSttErrorMessage("지원하지 않는 오디오 형식이거나 확장자를 결정할 수 없습니다.");
+      sttAnalyzeInFlightRef.current = false;
+      return;
+    }
+
+    const fileName = `stt-recording-${Date.now()}.${ext}`;
+
+    try {
+      // 2. S3 PUT 업로드 개시
+      setSttAnalyzeStep("uploading");
+      
+      // 보안 지침: S3 URL/Key 로그 제외
+      const { audioS3Key } = await uploadSttAudio({
+        planId,
+        audioBlob,
+        fileName,
+        contentType,
+      });
+
+      // 3. STT Analyze 요청
+      setSttAnalyzeStep("requesting-stt");
+      
+      const analyzeResponse = await requestSttAnalyze({
+        planId,
+        audioS3Key,
+      });
+
+      // 4. 완료 상태 갱신
+      setCurrentAudioS3Key(audioS3Key);
+      setCurrentSttJobId(analyzeResponse.jobId);
+      setSttAnalyzeStep("waiting-result");
+
+      // 성공 시 다이얼로그 닫기
+      setIsSttDialogOpen(false);
+    } catch (err) {
+      logger.error("STT 음성 분석 초기 요청 실패", err);
+      setSttAnalyzeStep("error");
+      if (err instanceof ApiError) {
+        setSttErrorMessage(err.message || "음성 처리 도중 서버 에러가 발생했습니다.");
+      } else if (err instanceof Error) {
+        setSttErrorMessage(err.message || "음성 업로드 또는 분석 요청 도중 오류가 발생했습니다.");
+      } else {
+        setSttErrorMessage("음성 처리 도중 알 수 없는 에러가 발생했습니다.");
+      }
+    } finally {
+      sttAnalyzeInFlightRef.current = false;
+    }
+  }, [canStartStt, planId]);
   const [fieldErrors, setFieldErrors] = useState<{ title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean; items?: boolean }>({});
 
   useEffect(() => {
@@ -2270,6 +2360,9 @@ export function ExpenseCreateView() {
         onRecordingReady={handleRecordingReady}
         onStartAnalyze={handleStartSttAnalyze}
         disabled={!canStartStt}
+        sttAnalyzeStep={sttAnalyzeStep}
+        sttErrorMessage={sttErrorMessage}
+        resetSttState={resetSttState}
       />
 
       <ReceiptOcrReviewDialog

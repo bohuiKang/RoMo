@@ -5,6 +5,16 @@ import { Mic, X, AlertTriangle, RotateCcw, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { useSttRecorder } from "@/hooks/useSttRecorder";
 
+export type SttAnalyzeStep =
+  | "idle"
+  | "recording"
+  | "recorded"
+  | "uploading"
+  | "requesting-stt"
+  | "waiting-result"
+  | "completed"
+  | "error";
+
 export interface SttRecorderDialogProps {
   open: boolean;
   disabled?: boolean;
@@ -14,7 +24,14 @@ export interface SttRecorderDialogProps {
     contentType: string;
     durationSec: number;
   }) => void;
-  onStartAnalyze?: () => void;
+  onStartAnalyze?: (payload: {
+    audioBlob: Blob;
+    contentType: string;
+    durationSec: number;
+  }) => void;
+  sttAnalyzeStep: SttAnalyzeStep;
+  sttErrorMessage: string | null;
+  resetSttState: () => void;
 }
 
 // 초 단위를 MM:SS 형식으로 변환
@@ -30,6 +47,9 @@ export function SttRecorderDialog({
   onClose,
   onRecordingReady,
   onStartAnalyze,
+  sttAnalyzeStep,
+  sttErrorMessage,
+  resetSttState,
 }: SttRecorderDialogProps) {
   const {
     status,
@@ -42,6 +62,13 @@ export function SttRecorderDialog({
     stopRecording,
     resetRecording,
   } = useSttRecorder();
+
+  const isProcessing =
+    sttAnalyzeStep === "uploading" ||
+    sttAnalyzeStep === "requesting-stt" ||
+    sttAnalyzeStep === "waiting-result";
+
+  const isSttError = sttAnalyzeStep === "error";
 
   // 모달이 닫히면 안전하게 녹음 리소스 리셋
   useEffect(() => {
@@ -62,7 +89,32 @@ export function SttRecorderDialog({
 
     // 지출 분석 개시
     if (onStartAnalyze) {
-      onStartAnalyze();
+      onStartAnalyze({
+        audioBlob,
+        contentType: audioBlob.type,
+        durationSec,
+      });
+    }
+  };
+
+  const handleClose = () => {
+    onClose();
+    resetSttState();
+  };
+
+  const handleRetry = () => {
+    resetRecording();
+    resetSttState();
+  };
+
+  const handleStartAnalyzeRetry = () => {
+    if (!audioBlob) return;
+    if (onStartAnalyze) {
+      onStartAnalyze({
+        audioBlob,
+        contentType: audioBlob.type,
+        durationSec,
+      });
     }
   };
 
@@ -75,8 +127,8 @@ export function SttRecorderDialog({
           open ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none",
         )}
         onClick={() => {
-          if (!isRecording && status !== "stopping") {
-            onClose();
+          if (!isRecording && status !== "stopping" && !isProcessing) {
+            handleClose();
           }
         }}
         aria-hidden="true"
@@ -108,8 +160,8 @@ export function SttRecorderDialog({
           </h3>
           <button
             type="button"
-            disabled={isRecording || status === "stopping"}
-            onClick={onClose}
+            disabled={isRecording || status === "stopping" || isProcessing}
+            onClick={handleClose}
             aria-label="닫기"
             className="flex size-7 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282] transition hover:bg-[#e5e7eb] disabled:opacity-50"
           >
@@ -121,13 +173,13 @@ export function SttRecorderDialog({
         <div className="my-6 flex flex-col items-center justify-center">
           {/* 아이콘 프레임 */}
           <div className="relative mb-5 flex size-20 items-center justify-center rounded-full bg-[#f3f4f6]">
-            {isRecording && (
+            {(isRecording || isProcessing) && (
               <span className="absolute inset-0 animate-ping rounded-full bg-[#fb2c36]/20 duration-1000" />
             )}
             
-            {status === "error" ? (
+            {status === "error" || isSttError ? (
               <AlertTriangle className="size-10 text-[#da4346]" />
-            ) : isRecording ? (
+            ) : isRecording || isProcessing ? (
               <Mic className="size-10 text-[#fb2c36]" />
             ) : isReady ? (
               <Sparkles className="size-10 text-[#55d2c3]" />
@@ -143,7 +195,17 @@ export function SttRecorderDialog({
 
           {/* 상태 설명 / 가이드라인 */}
           <div className="w-full text-center">
-            {status === "idle" && (
+            {isProcessing ? (
+              <p className="text-[13px] leading-5 text-[#364153] font-medium animate-pulse">
+                {sttAnalyzeStep === "uploading" && "음성 파일을 업로드 중입니다..."}
+                {sttAnalyzeStep === "requesting-stt" && "음성 분석을 요청 중입니다..."}
+                {sttAnalyzeStep === "waiting-result" && "음성을 분석 중입니다..."}
+              </p>
+            ) : isSttError ? (
+              <p className="px-2 text-[12px] leading-5 text-[#da4346] font-medium break-keep">
+                {sttErrorMessage || "분석 요청에 실패했습니다."}
+              </p>
+            ) : status === "idle" && (
               <div className="rounded-2xl bg-[#f9fafb] p-3 text-xs leading-5 text-[#6a7282]">
                 <p className="font-semibold text-[#364153] mb-1">💡 이렇게 말씀해보세요</p>
                 <p>날짜와 시간은..</p>
@@ -153,25 +215,25 @@ export function SttRecorderDialog({
               </div>
             )}
 
-            {(status === "requesting-permission" || status === "recording") && (
+            {!isProcessing && !isSttError && (status === "requesting-permission" || status === "recording") && (
               <p className="text-[13px] leading-5 text-[#364153] font-medium animate-pulse">
                 음성을 듣고 있어요.<br />자유롭게 말씀해 주세요.
               </p>
             )}
 
-            {status === "stopping" && (
+            {!isProcessing && !isSttError && status === "stopping" && (
               <p className="text-[13px] leading-5 text-[#364153] font-medium">
                 녹음을 저장하고 있습니다...
               </p>
             )}
 
-            {status === "ready" && (
+            {!isProcessing && !isSttError && status === "ready" && (
               <p className="text-[13px] leading-5 text-[#55d2c3] font-semibold">
                 녹음이 완료되었습니다.<br />자동 입력을 시작해 보세요!
               </p>
             )}
 
-            {status === "error" && (
+            {!isProcessing && !isSttError && status === "error" && (
               <p className="px-2 text-[12px] leading-5 text-[#da4346] font-medium break-keep">
                 {errorMessage || "녹음 중 문제가 발생했습니다."}
               </p>
@@ -184,11 +246,43 @@ export function SttRecorderDialog({
 
         {/* 버튼 영역 제어 */}
         <div className="flex gap-2">
-          {status === "idle" && (
+          {isProcessing ? (
+            <button
+              type="button"
+              disabled
+              className="flex h-11 w-full items-center justify-center rounded-[12px] bg-[#f3f4f6] text-[14px] font-medium text-[#b8bec8]"
+            >
+              처리 중...
+            </button>
+          ) : isSttError ? (
             <>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleClose}
+                className="flex h-11 px-3 items-center justify-center rounded-[12px] bg-[#f3f4f6] text-[13px] font-medium text-[#364153] transition hover:bg-[#e5e7eb]"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={handleRetry}
+                className="flex h-11 flex-1 items-center justify-center rounded-[12px] border border-[#d0d5dd] bg-white text-[13px] font-medium text-[#364153] transition hover:bg-[#f9fafb]"
+              >
+                다시 녹음
+              </button>
+              <button
+                type="button"
+                onClick={handleStartAnalyzeRetry}
+                className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[13px] font-semibold text-white transition hover:brightness-95"
+              >
+                다시 시도
+              </button>
+            </>
+          ) : status === "idle" && (
+            <>
+              <button
+                type="button"
+                onClick={handleClose}
                 className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#f3f4f6] text-[14px] font-medium text-[#364153] transition hover:bg-[#e5e7eb]"
               >
                 취소
@@ -204,7 +298,7 @@ export function SttRecorderDialog({
             </>
           )}
 
-          {isRecording && (
+          {!isProcessing && !isSttError && isRecording && (
             <button
               type="button"
               onClick={stopRecording}
@@ -215,7 +309,7 @@ export function SttRecorderDialog({
             </button>
           )}
 
-          {status === "stopping" && (
+          {!isProcessing && !isSttError && status === "stopping" && (
             <button
               type="button"
               disabled
@@ -225,7 +319,7 @@ export function SttRecorderDialog({
             </button>
           )}
 
-          {status === "ready" && (
+          {!isProcessing && !isSttError && status === "ready" && (
             <>
               <button
                 type="button"
@@ -245,11 +339,11 @@ export function SttRecorderDialog({
             </>
           )}
 
-          {status === "error" && (
+          {!isProcessing && !isSttError && status === "error" && (
             <>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleClose}
                 className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#f3f4f6] text-[14px] font-medium text-[#364153] transition hover:bg-[#e5e7eb]"
               >
                 취소

@@ -10,6 +10,7 @@ from redis.asyncio import Redis
 from app.core.config import settings
 from app.core.constants import STT_JOB_KEY_PREFIX, STT_JOB_TTL, JobStatus
 from app.core.metrics import (
+    observe_message_discarded,
     observe_stt_job_failure,
     observe_stt_job_success,
     observe_stt_queue_wait,
@@ -104,16 +105,19 @@ async def _process(
     except Exception as e:
         elapsed_sec = round(time.perf_counter() - started_at, 3)
         await r.setex(key, STT_JOB_TTL, json.dumps({"status": JobStatus.FAILED, "error": str(e)}))
-        await _publish_stt_result(
-            response_exchange,
-            {
-                "jobId": job_id,
-                "success": False,
-                "rawText": json.dumps({"error": str(e)}, ensure_ascii=False),
-                "elapsedSec": elapsed_sec,
-                "taskType": "STT",
-            },
-        )
+        try:
+            await _publish_stt_result(
+                response_exchange,
+                {
+                    "jobId": job_id,
+                    "success": False,
+                    "rawText": json.dumps({"error": str(e)}, ensure_ascii=False),
+                    "elapsedSec": elapsed_sec,
+                    "taskType": "STT",
+                },
+            )
+        except Exception:
+            logger.exception("Failed to publish STT failure result. job_id=%s", job_id)
         observe_stt_job_failure("stt_consumer", elapsed_sec)
         logger.exception("STT failed for job_id=%s", job_id)
         raise  # nack -> DLQ
@@ -126,17 +130,35 @@ async def _on_message(r: Redis, response_exchange, message: AbstractIncomingMess
             msg = json.loads(raw)
         except json.JSONDecodeError:
             logger.error("Malformed JSON, skipping: %.200s", raw)
+            observe_message_discarded("stt_consumer", "malformed_json")
             return  # ack -- unprocessable message, discard
         msg.pop("@class", None)  # Spring GenericJackson2JsonRedisSerializer type field
         job_id = msg.get("jobId")
         s3_key = msg.get("audioS3Key") or msg.get("s3Key")
-        if job_id is None or not str(job_id).strip() or s3_key is None or not str(s3_key).strip():
+        if job_id is None or not str(job_id).strip():
+            logger.error("Missing jobId, skipping: %.200s", raw)
+            observe_message_discarded("stt_consumer", "missing_job_id")
+            return  # ack -- jobId 없으면 백엔드에 실패 통지 불가
+        if s3_key is None or not str(s3_key).strip():
             logger.error(
-                "Missing required fields (jobId, audioS3Key/s3Key), skipping. "
-                "jobId=%s audioS3Key=%s s3Key=%s raw=%.200s",
-                msg.get("jobId"), msg.get("audioS3Key"), msg.get("s3Key"), raw,
+                "Missing audioS3Key/s3Key, publishing failure. jobId=%s audioS3Key=%s s3Key=%s",
+                job_id, msg.get("audioS3Key"), msg.get("s3Key"),
             )
-            return  # ack -- invalid message, discard
+            try:
+                await _publish_stt_result(
+                    response_exchange,
+                    {
+                        "jobId": job_id,
+                        "success": False,
+                        "rawText": json.dumps({"error": "missing audioS3Key"}, ensure_ascii=False),
+                        "elapsedSec": 0.0,
+                        "taskType": "STT",
+                    },
+                )
+                return
+            except Exception:
+                logger.exception("Failed to publish missing-s3key failure result. job_id=%s", job_id)
+                raise  # nack -> DLQ
         enqueued_at = _parse_enqueued_at(msg.get("enqueuedAt", msg.get("enqueued_at")))
         await _process(r, response_exchange, job_id, s3_key, msg.get("requesterId"), enqueued_at)
 

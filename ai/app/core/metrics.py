@@ -6,8 +6,6 @@ from app.core.redis import get_redis, ping_redis
 
 logger = logging.getLogger(__name__)
 
-ARQ_QUEUE_KEY = "arq:queue"
-OCR_REQUEST_QUEUE_KEY = "ocr:request:queue"
 
 HTTP_REQUESTS_TOTAL = Counter(
     "ai_http_requests_total",
@@ -29,16 +27,6 @@ OCR_REQUESTS_TOTAL = Counter(
 REDIS_UP = Gauge(
     "ai_redis_up",
     "Redis connectivity from AI API. 1 means reachable, 0 means unreachable.",
-)
-
-ARQ_QUEUE_LENGTH = Gauge(
-    "ai_arq_queue_length",
-    "Number of pending jobs in the ARQ queue used by ai-worker.",
-)
-
-OCR_REQUEST_QUEUE_LENGTH = Gauge(
-    "ai_ocr_request_queue_length",
-    "Number of pending jobs in the OCR request queue used by ocr-consumer.",
 )
 
 OCR_JOBS_PROCESSED_TOTAL = Counter(
@@ -75,6 +63,12 @@ STT_QUEUE_WAIT_SECONDS = Histogram(
     "ai_stt_queue_wait_seconds",
     "STT job queue wait duration in seconds.",
     ["source"],
+)
+
+MESSAGE_DISCARDED_TOTAL = Counter(
+    "ai_message_discarded_total",
+    "Total RabbitMQ messages discarded due to parse or validation errors.",
+    ["consumer", "reason"],  # reason: malformed_json | missing_job_id
 )
 
 WEBHOOK_REQUESTS_TOTAL = Counter(
@@ -188,25 +182,16 @@ def observe_webhook_skipped() -> None:
     WEBHOOK_REQUESTS_TOTAL.labels(status="skipped").inc()
 
 
+def observe_message_discarded(consumer: str, reason: str) -> None:
+    MESSAGE_DISCARDED_TOTAL.labels(consumer=consumer, reason=reason).inc()
+
+
 async def refresh_runtime_metrics() -> None:
     redis_ok = await ping_redis()
     REDIS_UP.set(1 if redis_ok else 0)
 
     if not redis_ok:
-        ARQ_QUEUE_LENGTH.set(0)
-        OCR_REQUEST_QUEUE_LENGTH.set(0)
         return
-
-    try:
-        r = await get_redis()
-        arq_queue_length = await r.zcard(ARQ_QUEUE_KEY)
-        ocr_request_queue_length = await r.llen(OCR_REQUEST_QUEUE_KEY)
-        ARQ_QUEUE_LENGTH.set(arq_queue_length)
-        OCR_REQUEST_QUEUE_LENGTH.set(ocr_request_queue_length)
-    except Exception:
-        REDIS_UP.set(0)
-        ARQ_QUEUE_LENGTH.set(0)
-        OCR_REQUEST_QUEUE_LENGTH.set(0)
 
 
 async def metrics_response() -> Response:

@@ -25,8 +25,8 @@ RABBITMQ_URL = os.environ["RABBITMQ_URL"]
 REDIS_HOST = os.environ.get("REDIS_HOST", "localhost")
 REDIS_PORT = int(os.environ.get("REDIS_PORT", "6379"))
 
-OCR_EXCHANGE = "ai.ocr.exchange"
-OCR_ROUTING_KEY = "ocr.request"
+OCR_EXCHANGE = "ocr.exchange"
+OCR_ROUTING_KEY = "ocr.request.key"
 OCR_JOB_KEY_PREFIX = "ocr:job:"
 
 STT_EXCHANGE = "ai.stt.exchange"
@@ -51,7 +51,7 @@ async def _wait_for_job(r: aioredis.Redis, key: str) -> tuple[str, dict]:
 
 
 async def _publish(channel: aio_pika.Channel, exchange_name: str, routing_key: str, body: dict) -> None:
-    exchange = await channel.declare_exchange(exchange_name, aio_pika.ExchangeType.DIRECT, durable=True)
+    exchange = await channel.declare_exchange(exchange_name, aio_pika.ExchangeType.TOPIC, durable=True)
     await exchange.publish(
         aio_pika.Message(
             body=json.dumps(body).encode(),
@@ -83,9 +83,14 @@ async def measure_consumer(
     for i in range(count):
         job_id = f"bench_{consumer}_{uuid.uuid4().hex[:8]}"
         key = f"{key_prefix}{job_id}"
+        if consumer == "stt":
+            s3_field = "audioS3Key"
+        else:
+            s3_field = "s3Keys"
+            dummy_s3_key = [dummy_s3_key] if isinstance(dummy_s3_key, str) else dummy_s3_key
         body = {
             "jobId": job_id,
-            "s3Key": dummy_s3_key,
+            s3_field: dummy_s3_key,
             "requesterId": None,
             "enqueuedAt": int(time.time() * 1000),
         }

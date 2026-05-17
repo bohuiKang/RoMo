@@ -84,13 +84,14 @@ async def measure_consumer(
         job_id = f"bench_{consumer}_{uuid.uuid4().hex[:8]}"
         key = f"{key_prefix}{job_id}"
         if consumer == "stt":
+            s3_value = dummy_s3_key
             s3_field = "audioS3Key"
         else:
+            s3_value = [dummy_s3_key]
             s3_field = "s3Keys"
-            dummy_s3_key = [dummy_s3_key] if isinstance(dummy_s3_key, str) else dummy_s3_key
         body = {
             "jobId": job_id,
-            s3_field: dummy_s3_key,
+            s3_field: s3_value,
             "requesterId": None,
             "enqueuedAt": int(time.time() * 1000),
         }

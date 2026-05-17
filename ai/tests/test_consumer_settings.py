@@ -1,8 +1,8 @@
 """
-Tests for STT_CONCURRENT and OCR_CONCURRENT environment variable parsing.
+Tests for OCR_CONCURRENT environment variable parsing and STT fixed concurrency.
 
-Verifies that channel.set_qos(prefetch_count=N) is called with the value
-derived from the env var, including default, clamping, and invalid-value cases.
+STT prefetch_count is hardcoded to 1 (Whisper CUDA 단일 처리).
+OCR_CONCURRENT env var controls prefetch_count (default 15).
 """
 import asyncio
 import os
@@ -35,9 +35,10 @@ def _make_connection(channel):
     return conn
 
 
-class TestSttConcurrentEnvVar(unittest.IsolatedAsyncioTestCase):
+class TestSttPrefetchCount(unittest.IsolatedAsyncioTestCase):
+    """STT prefetch_count는 Whisper CUDA 단일 처리로 항상 1로 고정."""
 
-    async def _run(self, concurrent_value: str | None) -> AsyncMock:
+    async def _run(self) -> AsyncMock:
         channel = _make_channel()
         conn = _make_connection(channel)
         redis_inst = AsyncMock()
@@ -45,13 +46,7 @@ class TestSttConcurrentEnvVar(unittest.IsolatedAsyncioTestCase):
         done = asyncio.get_running_loop().create_future()
         done.set_result(None)
 
-        env = {k: v for k, v in os.environ.items()}
-        env.pop("STT_CONCURRENT", None)
-        if concurrent_value is not None:
-            env["STT_CONCURRENT"] = concurrent_value
-
-        with patch.dict(os.environ, env, clear=True), \
-             patch("app.worker.stt_consumer.connect_robust", return_value=conn), \
+        with patch("app.worker.stt_consumer.connect_robust", return_value=conn), \
              patch("app.worker.stt_consumer.Redis", return_value=redis_inst), \
              patch("app.worker.stt_consumer.start_metrics_server"), \
              patch("app.worker.stt_consumer.settings") as ms, \
@@ -63,24 +58,8 @@ class TestSttConcurrentEnvVar(unittest.IsolatedAsyncioTestCase):
 
         return channel
 
-    async def test_default_is_1(self):
-        channel = await self._run(None)
-        channel.set_qos.assert_called_once_with(prefetch_count=1)
-
-    async def test_explicit_value(self):
-        channel = await self._run("4")
-        channel.set_qos.assert_called_once_with(prefetch_count=4)
-
-    async def test_zero_clamps_to_1(self):
-        channel = await self._run("0")
-        channel.set_qos.assert_called_once_with(prefetch_count=1)
-
-    async def test_negative_clamps_to_1(self):
-        channel = await self._run("-5")
-        channel.set_qos.assert_called_once_with(prefetch_count=1)
-
-    async def test_invalid_value_defaults_to_1(self):
-        channel = await self._run("not_a_number")
+    async def test_prefetch_is_always_1(self):
+        channel = await self._run()
         channel.set_qos.assert_called_once_with(prefetch_count=1)
 
 

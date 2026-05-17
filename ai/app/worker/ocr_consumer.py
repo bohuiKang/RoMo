@@ -27,6 +27,7 @@ RESPONSE_QUEUE_NAME = "ocr.response.queue"
 RESPONSE_ROUTING_KEY = "ocr.response.key"
 DLX_NAME = "ai.ocr.dlx"
 DLQ_NAME = "ocr.dlq"
+DLQ_ROUTING_KEY = "ocr.dead"
 
 _adapter = GeminiVisionOCRAdapter()
 _s3 = boto3.client(
@@ -196,7 +197,7 @@ async def run() -> None:
 
         dlx = await channel.declare_exchange(DLX_NAME, ExchangeType.DIRECT, durable=True)
         dlq = await channel.declare_queue(DLQ_NAME, durable=True)
-        await dlq.bind(dlx, routing_key=ROUTING_KEY)
+        await dlq.bind(dlx, routing_key=DLQ_ROUTING_KEY)
 
         exchange = await channel.declare_exchange(EXCHANGE_NAME, ExchangeType.TOPIC, durable=True)
         queue = await channel.declare_queue(
@@ -204,14 +205,14 @@ async def run() -> None:
             durable=True,
             arguments={
                 "x-dead-letter-exchange": DLX_NAME,
-                "x-dead-letter-routing-key": ROUTING_KEY,
+                "x-dead-letter-routing-key": DLQ_ROUTING_KEY,
             },
         )
         await queue.bind(exchange, routing_key=ROUTING_KEY)
         response_queue = await channel.declare_queue(RESPONSE_QUEUE_NAME, durable=True)
         await response_queue.bind(exchange, routing_key=RESPONSE_ROUTING_KEY)
         logger.info(
-            "OCR consumer started — exchange: %s queue: %s max_concurrent: %d",
+            "OCR consumer started -- exchange: %s queue: %s max_concurrent: %d",
             EXCHANGE_NAME, QUEUE_NAME, max_concurrent,
         )
 

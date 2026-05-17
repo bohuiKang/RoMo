@@ -71,26 +71,11 @@ MESSAGE_DISCARDED_TOTAL = Counter(
     ["consumer", "reason"],  # reason: malformed_json | missing_job_id
 )
 
-WEBHOOK_REQUESTS_TOTAL = Counter(
-    "ai_webhook_requests_total",
-    "Total webhook requests from AI services to the backend.",
-    ["status"],
-)
-
-WEBHOOK_DURATION_SECONDS = Histogram(
-    "ai_webhook_duration_seconds",
-    "Webhook request duration in seconds.",
-)
-
-
 def init_worker_metric_series(source: str) -> None:
     for status in ("success", "failure"):
         OCR_JOBS_PROCESSED_TOTAL.labels(source=source, status=status)
     OCR_JOB_DURATION_SECONDS.labels(source=source)
     OCR_QUEUE_WAIT_SECONDS.labels(source=source)
-
-    for status in ("success", "failure", "skipped"):
-        WEBHOOK_REQUESTS_TOTAL.labels(status=status)
 
 
 def init_stt_metric_series(source: str) -> None:
@@ -98,9 +83,6 @@ def init_stt_metric_series(source: str) -> None:
         STT_JOBS_PROCESSED_TOTAL.labels(source=source, status=status)
     STT_JOB_DURATION_SECONDS.labels(source=source)
     STT_QUEUE_WAIT_SECONDS.labels(source=source)
-
-    for status in ("success", "failure", "skipped"):
-        WEBHOOK_REQUESTS_TOTAL.labels(status=status)
 
 
 def start_metrics_server(port: int, source: str, consumer_type: str = "ocr") -> bool:
@@ -166,20 +148,6 @@ def observe_stt_job_failure(source: str, elapsed_seconds: float) -> None:
 def observe_stt_queue_wait(source: str, elapsed_seconds: float | None) -> None:
     if elapsed_seconds is not None and elapsed_seconds >= 0:
         STT_QUEUE_WAIT_SECONDS.labels(source=source).observe(elapsed_seconds)
-
-
-def observe_webhook_success(elapsed_seconds: float) -> None:
-    WEBHOOK_REQUESTS_TOTAL.labels(status="success").inc()
-    WEBHOOK_DURATION_SECONDS.observe(elapsed_seconds)
-
-
-def observe_webhook_failure(elapsed_seconds: float) -> None:
-    WEBHOOK_REQUESTS_TOTAL.labels(status="failure").inc()
-    WEBHOOK_DURATION_SECONDS.observe(elapsed_seconds)
-
-
-def observe_webhook_skipped() -> None:
-    WEBHOOK_REQUESTS_TOTAL.labels(status="skipped").inc()
 
 
 def observe_message_discarded(consumer: str, reason: str) -> None:

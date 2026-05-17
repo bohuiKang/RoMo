@@ -196,7 +196,6 @@ services:
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       AWS_S3_BUCKET: ${AWS_S3_BUCKET}
       AWS_REGION: ${AWS_REGION}
-      SPRING_OCR_WEBHOOK_URL: ${SPRING_OCR_WEBHOOK_URL}
     depends_on:
       redis:
         condition: service_healthy
@@ -216,41 +215,6 @@ services:
               capabilities: [gpu]
     restart: unless-stopped
 
-<<<<<<< HEAD
-=======
-  ai-worker:
-    image: romo-ai
-    container_name: ai-worker
-    command: arq app.worker.settings.WorkerSettings
-    expose:
-      - "9101"
-    env_file:
-      - ./ai/.env
-    environment:
-      AI_METRICS_PORT: 9101
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
-      AWS_REGION: ${AWS_REGION}
-      SPRING_OCR_WEBHOOK_URL: ${SPRING_OCR_WEBHOOK_URL}
-    depends_on:
-      redis:
-        condition: service_healthy
-      ai:
-        condition: service_started
-      rabbitmq:
-        condition: service_healthy
-    volumes:
-      - huggingface-cache:/root/.cache/huggingface
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
-    restart: unless-stopped
->>>>>>> 5e4d6b739083622a4c4534fcb3bdb69e3ea9766c
 
   ocr-consumer:
     image: romo-ai
@@ -317,7 +281,6 @@ services:
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       AWS_S3_BUCKET: ${AWS_S3_BUCKET}
       AWS_REGION: ${AWS_REGION}
-      SPRING_STT_WEBHOOK_URL: http://nginx/api/v1/stt/expense/webhook
     depends_on:
       redis:
         condition: service_healthy

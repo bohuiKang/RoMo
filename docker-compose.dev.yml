@@ -83,31 +83,6 @@ services:
       retries: 5
     restart: unless-stopped
 
-  ai-worker:
-    image: romo-ai
-    pull_policy: never
-    container_name: ai-worker
-    command: arq app.worker.settings.WorkerSettings
-    expose:
-      - "9101"
-    env_file:
-      - .env.dev
-      - ./ai/.env
-    environment:
-      AI_METRICS_PORT: 9101
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET:-}
-      AWS_REGION: ${AWS_REGION:-}
-      SPRING_OCR_WEBHOOK_URL: ${SPRING_OCR_WEBHOOK_URL:-http://nginx/api/v1/ocr/webhook}
-    depends_on:
-      redis:
-        condition: service_healthy
-      ai:
-        condition: service_started
-      rabbitmq:
-        condition: service_healthy
-    restart: unless-stopped
 
   ocr-consumer:
     image: romo-ai
@@ -146,6 +121,8 @@ services:
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-admin}:${RABBITMQ_PASSWORD:-admin}@rabbitmq:5672/
       AI_METRICS_PORT: 9103
       SPRING_STT_WEBHOOK_URL: http://nginx/api/v1/stt/expense/webhook
+      WHISPER_DEVICE: cuda
+      WHISPER_COMPUTE_TYPE: float16
     depends_on:
       redis:
         condition: service_healthy

@@ -170,11 +170,7 @@ async def run() -> None:
     if not settings.AWS_S3_BUCKET:
         logger.warning("AWS_S3_BUCKET is not set -- S3 downloads will fail")
 
-    try:
-        max_concurrent = max(1, int(os.environ.get("STT_CONCURRENT", "1")))
-    except ValueError:
-        logger.warning("STT_CONCURRENT is not a valid integer, defaulting to 1")
-        max_concurrent = 1
+    max_concurrent = 1  # Whisper는 CUDA 집중 작업으로 단일 처리
 
     r = Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, decode_responses=True)
     connection = await connect_robust(settings.RABBITMQ_URL)

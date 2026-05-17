@@ -163,19 +163,6 @@ services:
       timeout: 5s
       retries: 5
 
-  ai-worker:
-    image: romo-ai
-    container_name: ai-worker
-    command: arq app.worker.settings.WorkerSettings
-    env_file:
-      - ./ai/.env
-    environment:
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:-admin}:${RABBITMQ_PASSWORD:-romo_rabbitmq_local}@rabbitmq:5672/
-      SPRING_OCR_WEBHOOK_URL: http://backend:8080/api/v1/ocr/webhook
-    depends_on:
-      redis:
-        condition: service_healthy
-    restart: unless-stopped
 
   ocr-consumer:
     image: romo-ai
@@ -202,6 +189,8 @@ services:
     environment:
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-admin}:${RABBITMQ_PASSWORD:-romo_rabbitmq_local}@rabbitmq:5672/
       SPRING_STT_WEBHOOK_URL: http://backend:8080/api/v1/stt/expense/webhook
+      WHISPER_DEVICE: cuda
+      WHISPER_COMPUTE_TYPE: float16
     depends_on:
       redis:
         condition: service_healthy

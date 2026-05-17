@@ -93,7 +93,7 @@ groups:
       # 주요 컨테이너가 최근 10분 안에 재시작되면 발생합니다.
       # 배포 중에도 발생할 수 있으므로 warning으로 둡니다.
       - alert: ContainerRestarting
-        expr: changes(container_start_time_seconds{job="cadvisor",image!="",name=~"nginx|frontend|backend-blue|backend-green|ai|ai-worker|ocr-consumer|deploy-redis|n8n|jenkins|prometheus|grafana|alertmanager|redis-exporter|node-exporter|cadvisor"}[10m]) > 0
+        expr: changes(container_start_time_seconds{job="cadvisor",image!="",name=~"nginx|frontend|backend-blue|backend-green|ai|ocr-consumer|deploy-redis|n8n|jenkins|prometheus|grafana|alertmanager|redis-exporter|node-exporter|cadvisor"}[10m]) > 0
         for: 0m
         labels:
           severity: warning
@@ -106,7 +106,7 @@ groups:
       - alert: ContainerHighMemoryUsage
         expr: |
           (
-            container_memory_working_set_bytes{job="cadvisor",image!="",name=~"nginx|frontend|backend-blue|backend-green|ai|ai-worker|ocr-consumer|deploy-redis|n8n|jenkins|prometheus|grafana|alertmanager|redis-exporter|node-exporter|cadvisor"}
+            container_memory_working_set_bytes{job="cadvisor",image!="",name=~"nginx|frontend|backend-blue|backend-green|ai|ocr-consumer|deploy-redis|n8n|jenkins|prometheus|grafana|alertmanager|redis-exporter|node-exporter|cadvisor"}
             / ignoring (container, image, id, name) group_left
             machine_memory_bytes{job="cadvisor"}
           ) * 100 > 80

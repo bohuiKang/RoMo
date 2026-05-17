@@ -290,8 +290,13 @@ export function SttRecorderDialog({
               </div>
 
               {/* 타이머 */}
-              <div className="mb-4 text-center text-sm font-semibold tracking-wider text-[#364153]">
-                {formatTime(durationSec)} <span className="text-[#b8bec8]">/ 01:00</span>
+              <div className={cn(
+                "mb-4 text-center text-sm font-bold tracking-wider font-mono px-3 py-1 rounded-full border shadow-sm transition-all",
+                isRecording
+                  ? "text-[#fb2c36] bg-[#fb2c36]/5 border-[#fb2c36]/10 animate-pulse text-base"
+                  : "text-[#364153] bg-gray-50 border-gray-100"
+              )}>
+                {formatTime(durationSec)} <span className={cn("font-normal text-xs", isRecording ? "text-[#fb2c36]/70" : "text-[#9aa1ae]")}>/ 01:00</span>
               </div>
 
               {/* 상태 설명 / 가이드라인 */}
@@ -329,15 +334,29 @@ export function SttRecorderDialog({
                 )}
 
                 {!isProcessing && !isSttError && status === "ready" && (
-                  <p className="text-[13px] leading-5 text-[#55d2c3] font-semibold">
-                    녹음이 완료되었습니다.<br />자동 입력을 시작해 보세요!
-                  </p>
+                  <div className="text-center">
+                    <p className="text-[13px] leading-5 text-[#55d2c3] font-semibold">
+                      녹음이 완료되었습니다.<br />자동 입력을 시작해 보세요!
+                    </p>
+                    {durationSec >= 60 && (
+                      <p className="mt-1.5 text-[10px] text-[#fb2c36] font-medium animate-pulse">
+                        ⚠️ 최대 녹음 시간(60초)에 도달하여 녹음이 자동 종료되었습니다.
+                      </p>
+                    )}
+                  </div>
                 )}
 
                 {!isProcessing && !isSttError && status === "error" && (
-                  <p className="px-2 text-[12px] leading-5 text-[#da4346] font-medium break-keep">
-                    {errorMessage || "녹음 중 문제가 발생했습니다."}
-                  </p>
+                  <div className="px-2 text-center">
+                    <p className="text-[12px] leading-5 text-[#da4346] font-semibold break-keep">
+                      {errorMessage || "녹음 중 문제가 발생했습니다."}
+                    </p>
+                    {errorMessage?.includes("권한") && (
+                      <p className="mt-2 rounded-xl bg-gray-50 p-2.5 text-[10px] leading-4 text-[#6a7282] border border-gray-100 break-keep">
+                        주소창 옆 마이크/자물쇠 아이콘을 누르고 마이크 권한을 활성화해 주시면 음성 인식을 사용할 수 있습니다.
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
@@ -346,8 +365,8 @@ export function SttRecorderDialog({
             <div className="border-t border-[#f3f4f6] pt-4" />
 
             {/* 버튼 영역 제어 */}
-            <div className="flex gap-2">
-              {isProcessing ? (
+            <div className="flex w-full gap-2">
+              {isProcessing && (
                 <button
                   type="button"
                   disabled
@@ -355,31 +374,37 @@ export function SttRecorderDialog({
                 >
                   처리 중...
                 </button>
-              ) : isSttError ? (
-                <>
+              )}
+
+              {isSttError && (
+                <div className="flex flex-col gap-2 w-full">
+                  <div className="flex gap-2 w-full">
+                    <button
+                      type="button"
+                      onClick={handleRetry}
+                      className="flex h-11 flex-1 items-center justify-center rounded-[12px] border border-[#d0d5dd] bg-white text-[13px] font-medium text-[#364153] transition hover:bg-[#f9fafb]"
+                    >
+                      다시 녹음
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleStartAnalyzeRetry}
+                      className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[13px] font-semibold text-white transition hover:brightness-95"
+                    >
+                      다시 시도
+                    </button>
+                  </div>
                   <button
                     type="button"
                     onClick={handleClose}
-                    className="flex h-11 px-3 items-center justify-center rounded-[12px] bg-[#f3f4f6] text-[13px] font-medium text-[#364153] transition hover:bg-[#e5e7eb]"
+                    className="flex h-9 w-full items-center justify-center rounded-[10px] text-[13px] font-medium text-[#6a7282] transition hover:bg-[#f3f4f6]"
                   >
                     취소
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleRetry}
-                    className="flex h-11 flex-1 items-center justify-center rounded-[12px] border border-[#d0d5dd] bg-white text-[13px] font-medium text-[#364153] transition hover:bg-[#f9fafb]"
-                  >
-                    다시 녹음
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleStartAnalyzeRetry}
-                    className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[13px] font-semibold text-white transition hover:brightness-95"
-                  >
-                    다시 시도
-                  </button>
-                </>
-              ) : status === "idle" && (
+                </div>
+              )}
+
+              {!isProcessing && !isSttError && status === "idle" && (
                 <>
                   <button
                     type="button"
@@ -451,8 +476,13 @@ export function SttRecorderDialog({
                   </button>
                   <button
                     type="button"
-                    onClick={resetRecording}
-                    className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#da4346] text-[14px] font-semibold text-white transition hover:brightness-95"
+                    onClick={() => {
+                      resetRecording();
+                      setTimeout(() => {
+                        void startRecording();
+                      }, 50);
+                    }}
+                    className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95"
                   >
                     다시 시도
                   </button>

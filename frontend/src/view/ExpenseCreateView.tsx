@@ -327,6 +327,15 @@ export function ExpenseCreateView() {
     const audioBlob = payload.audioBlob;
     const contentType = payload.contentType;
 
+    // 만약 이미 jobId가 발급되었고 waiting-result 도중/이후 결과 fetch 에러 상태였다면,
+    // 처음부터 업로드하지 않고 결과 조회만 다시 시도합니다! (초고속 폴링/SSE 재동작 유도)
+    if (currentSttJobId && sttAnalyzeStep === "error") {
+      setSttAnalyzeStep("waiting-result");
+      setSttErrorMessage(null);
+      setIsSttDialogOpen(false);
+      return;
+    }
+
     if (!audioBlob || audioBlob.size <= 0 || !contentType) {
       setSttAnalyzeStep("error");
       setSttErrorMessage("녹음된 오디오 데이터가 존재하지 않거나 크기가 0입니다.");
@@ -365,10 +374,12 @@ export function ExpenseCreateView() {
     }
 
     const fileName = `stt-recording-${Date.now()}.${ext}`;
+    let failedStep: "upload" | "analyze" | "none" = "none";
 
     try {
       // 2. S3 PUT 업로드 개시
       setSttAnalyzeStep("uploading");
+      failedStep = "upload";
       
       // 보안 지침: S3 URL/Key 로그 제외
       const { audioS3Key } = await uploadSttAudio({
@@ -380,11 +391,14 @@ export function ExpenseCreateView() {
 
       // 3. STT Analyze 요청
       setSttAnalyzeStep("requesting-stt");
+      failedStep = "analyze";
       
       const analyzeResponse = await requestSttAnalyze({
         planId,
         audioS3Key,
       });
+
+      failedStep = "none";
 
       // 4. 완료 상태 갱신
       setCurrentAudioS3Key(audioS3Key);
@@ -396,17 +410,27 @@ export function ExpenseCreateView() {
     } catch (err) {
       logger.error("STT 음성 분석 초기 요청 실패", err);
       setSttAnalyzeStep("error");
-      if (err instanceof ApiError) {
-        setSttErrorMessage(err.message || "음성 처리 도중 서버 에러가 발생했습니다.");
-      } else if (err instanceof Error) {
-        setSttErrorMessage(err.message || "음성 업로드 또는 분석 요청 도중 오류가 발생했습니다.");
+      
+      let contextualMsg = "";
+      if (failedStep === "upload") {
+        contextualMsg = "오디오 파일 업로드에 실패했습니다. 네트워크 상태를 확인하시고 다시 시도해 주세요.";
+      } else if (failedStep === "analyze") {
+        contextualMsg = "음성 분석 요청을 시작하지 못했습니다. 서버 에러가 발생했습니다.";
       } else {
-        setSttErrorMessage("음성 처리 도중 알 수 없는 에러가 발생했습니다.");
+        contextualMsg = "음성 업로드 또는 분석 요청 도중 오류가 발생했습니다.";
+      }
+
+      if (err instanceof ApiError) {
+        setSttErrorMessage(`${contextualMsg} (${err.message || "서버 응답 오류"})`);
+      } else if (err instanceof Error) {
+        setSttErrorMessage(`${contextualMsg} (${err.message})`);
+      } else {
+        setSttErrorMessage(`${contextualMsg} (알 수 없는 에러)`);
       }
     } finally {
       sttAnalyzeInFlightRef.current = false;
     }
-  }, [canStartStt, planId]);
+  }, [canStartStt, planId, currentSttJobId, sttAnalyzeStep]);
 
   // STT 결과 회수 및 조회 Helper
   const recoverSttResult = useCallback(async (jobId: string) => {
@@ -421,7 +445,7 @@ export function ExpenseCreateView() {
       
       if (!result.success || result.status === "FAILED") {
         setSttAnalyzeStep("error");
-        setSttErrorMessage("음성 분석에 실패했습니다. 다시 시도해 주세요.");
+        setSttErrorMessage("음성 인식 분석에 실패했습니다. 다른 음성으로 다시 시도하거나 직접 입력해 주세요.");
         setUseSttPollingFallback(false);
 
         // 명시적 polling/SSE cleanup
@@ -451,7 +475,7 @@ export function ExpenseCreateView() {
     } catch (error) {
       logger.error("STT 결과 조회 실패", error);
       setSttAnalyzeStep("error");
-      setSttErrorMessage("분석 결과를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      setSttErrorMessage("서버로부터 분석 결과를 불러오지 못했습니다. 네트워크 연결 상태를 확인하고 '다시 시도' 버튼을 눌러주세요.");
       setUseSttPollingFallback(false);
 
       // 명시적 polling/SSE cleanup
@@ -1608,7 +1632,7 @@ export function ExpenseCreateView() {
     }
 
     if (!canStartOcr) {
-      setReceiptUploadError("음성 입력 처리 중에는 영수증 스캔을 시작할 수 없습니다.");
+      setFormError("음성 입력 처리 중에는 영수증 스캔을 시작할 수 없습니다.");
       return;
     }
 
@@ -2055,7 +2079,13 @@ export function ExpenseCreateView() {
               <button
                 type="button"
                 disabled={isOcrBusy}
-                onClick={() => setIsSttDialogOpen(true)}
+                onClick={() => {
+                  if (isOcrBusy) {
+                    setFormError("영수증 분석 중에는 음성 기록을 시작할 수 없습니다.");
+                    return;
+                  }
+                  setIsSttDialogOpen(true);
+                }}
                 className="flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface text-muted-foreground disabled:opacity-50 disabled:cursor-not-allowed transition hover:bg-surface-subtle"
               >
                 <Mic className="size-8" />

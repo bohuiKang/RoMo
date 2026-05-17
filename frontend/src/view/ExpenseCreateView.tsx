@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Info } from "lucide-react";
+import { Info, Mic } from "lucide-react";
 import { getOcrResult, subscribeOcrResult } from "@/api/ocrapi";
 import { ApiError, ensureAuthenticated } from "@/api/client";
 import {
@@ -38,6 +38,8 @@ import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } fr
 import { createInitialExpenseForm } from "@/mocks/expense.mock";
 import { useAuthStore } from "@/stores/auth.store";
 import { validateImageFile } from "@/lib/utils/imageUtils";
+import { SttRecorderDialog } from "@/components/expense/SttRecorderDialog";
+import { uploadSttAudio, requestSttAnalyze, subscribeSttResultEvents, getSttResult } from "@/api/sttapi";
 
 import type {
   ExpenseCategory,
@@ -48,6 +50,7 @@ import type {
   OcrSseEvent,
   ReceiptOcrDraft,
   ReceiptUploadResponse,
+  SttResultResponse,
 } from "@/types/expense";
 import { resolveOcrJobId, SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
 import {
@@ -57,6 +60,20 @@ import {
   splitAmount,
 } from "@/lib/expenseUtils";
 
+
+const EXPENSE_CATEGORY_VALUES: ExpenseCategory[] = [
+  "FOOD",
+  "AVIATION",
+  "TRANSPORT",
+  "LODGING",
+  "SHOPPING",
+  "ATTRACTION",
+  "OTHER",
+];
+
+const isExpenseCategory = (value: unknown): value is ExpenseCategory => {
+  return typeof value === "string" && EXPENSE_CATEGORY_VALUES.includes(value as ExpenseCategory);
+};
 
 const CATEGORY_LABEL_BY_VALUE: Record<ExpenseCategoryUiValue, string> = {
   LODGING: "숙박",
@@ -93,6 +110,16 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
 };
 
 const MAX_RECEIPT_OCR_IMAGES = 5;
+
+type SttAnalyzeStep =
+  | "idle"
+  | "recording"
+  | "recorded"
+  | "uploading"
+  | "requesting-stt"
+  | "waiting-result"
+  | "completed"
+  | "error";
 
 
 function toNumberAmount(totalAmount: ExpenseFormState["totalAmount"]) {
@@ -214,6 +241,392 @@ export function ExpenseCreateView() {
   const [isOcrReviewOpen, setIsOcrReviewOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // STT 상태 및 Ref
+  const [isSttRecording, setIsSttRecording] = useState(false);
+  const [sttAnalyzeStep, setSttAnalyzeStep] = useState<SttAnalyzeStep>("idle");
+  const [sttErrorMessage, setSttErrorMessage] = useState<string | null>(null);
+  const [currentSttJobId, setCurrentSttJobId] = useState<string | null>(null);
+  const [currentAudioS3Key, setCurrentAudioS3Key] = useState<string | null>(null);
+  const [sttResult, setSttResult] = useState<SttResultResponse | null>(null);
+  const [useSttPollingFallback, setUseSttPollingFallback] = useState(false);
+  const sttAnalyzeInFlightRef = useRef(false);
+  const sttEventSubscriptionRef = useRef<{ close: () => void } | null>(null);
+  const sttPollingTimerRef = useRef<number | null>(null);
+  const sttRecoverInFlightRef = useRef(false);
+  const [recordedAudioBlob, setRecordedAudioBlob] = useState<Blob | null>(null);
+  const [recordedAudioContentType, setRecordedAudioContentType] = useState<string | null>(null);
+  const [recordedAudioDurationSec, setRecordedAudioDurationSec] = useState<number>(0);
+  const [isSttResultApplied, setIsSttResultApplied] = useState(false);
+
+  // OCR/STT 상호배타 및 시작 가능 여부 Guard Helpers
+  const isOcrBusy = useMemo(() => 
+    receiptAnalyzeStep === "uploading" ||
+    receiptAnalyzeStep === "requesting-ocr" ||
+    receiptAnalyzeStep === "waiting-result",
+    [receiptAnalyzeStep]
+  );
+
+  const isSttBusy = useMemo(() => 
+    isSttRecording ||
+    sttAnalyzeStep === "recording" ||
+    sttAnalyzeStep === "uploading" ||
+    sttAnalyzeStep === "requesting-stt" ||
+    sttAnalyzeStep === "waiting-result",
+    [isSttRecording, sttAnalyzeStep]
+  );
+
+  const canStartOcr = useMemo(() => !isSttBusy && !isSubmitting, [isSttBusy, isSubmitting]);
+  const canStartStt = useMemo(() => !isOcrBusy && !isSubmitting, [isOcrBusy, isSubmitting]);
+
+  // STT 상태 초기화 Helper
+  const resetSttState = useCallback(() => {
+    setIsSttRecording(false);
+    setSttAnalyzeStep("idle");
+    setSttErrorMessage(null);
+    setCurrentSttJobId(null);
+    setCurrentAudioS3Key(null);
+    setSttResult(null);
+    setUseSttPollingFallback(false);
+    setRecordedAudioBlob(null);
+    setRecordedAudioContentType(null);
+    setRecordedAudioDurationSec(0);
+    setIsSttResultApplied(false);
+    sttAnalyzeInFlightRef.current = false;
+    setForm((prev) => ({ ...prev, sttJobId: undefined }));
+
+    // 명시적 cleanup
+    sttEventSubscriptionRef.current?.close();
+    sttEventSubscriptionRef.current = null;
+    if (sttPollingTimerRef.current) {
+      window.clearTimeout(sttPollingTimerRef.current);
+      sttPollingTimerRef.current = null;
+    }
+    sttRecoverInFlightRef.current = false;
+  }, []);
+
+  const [isSttDialogOpen, setIsSttDialogOpen] = useState(false);
+
+  const handleRecordingReady = useCallback((payload: {
+    audioBlob: Blob;
+    contentType: string;
+    durationSec: number;
+  }) => {
+    setRecordedAudioBlob(payload.audioBlob);
+    setRecordedAudioContentType(payload.contentType);
+    setRecordedAudioDurationSec(payload.durationSec);
+  }, []);
+
+  const handleStartSttAnalyze = useCallback(async (payload: {
+    audioBlob: Blob;
+    contentType: string;
+    durationSec: number;
+  }) => {
+    // 1. 상태 동기화 및 시작 전 검증
+    setRecordedAudioBlob(payload.audioBlob);
+    setRecordedAudioContentType(payload.contentType);
+    setRecordedAudioDurationSec(payload.durationSec);
+
+    const audioBlob = payload.audioBlob;
+    const contentType = payload.contentType;
+
+    // 만약 이미 jobId가 발급되었고 waiting-result 도중/이후 결과 fetch 에러 상태였다면,
+    // 처음부터 업로드하지 않고 결과 조회만 다시 시도합니다! (초고속 폴링/SSE 재동작 유도)
+    if (currentSttJobId && sttAnalyzeStep === "error") {
+      setSttAnalyzeStep("waiting-result");
+      setSttErrorMessage(null);
+      setIsSttDialogOpen(false);
+      return;
+    }
+
+    if (!audioBlob || audioBlob.size <= 0 || !contentType) {
+      setSttAnalyzeStep("error");
+      setSttErrorMessage("녹음된 오디오 데이터가 존재하지 않거나 크기가 0입니다.");
+      return;
+    }
+
+    if (!canStartStt) {
+      setSttAnalyzeStep("error");
+      setSttErrorMessage("다른 작업이 진행 중이어서 음성 분석을 시작할 수 없습니다.");
+      return;
+    }
+
+    if (sttAnalyzeInFlightRef.current) {
+      return;
+    }
+
+    // 중복 방지 진입
+    sttAnalyzeInFlightRef.current = true;
+    setSttErrorMessage(null);
+
+    // 확장자 검출
+    let ext = "";
+    if (contentType.includes("audio/webm")) {
+      ext = "webm";
+    } else if (contentType.includes("audio/mp4")) {
+      ext = "mp4";
+    } else if (contentType.includes("audio/mpeg")) {
+      ext = "mp3";
+    } else if (contentType.includes("audio/wav") || contentType.includes("audio/x-wav")) {
+      ext = "wav";
+    } else {
+      setSttAnalyzeStep("error");
+      setSttErrorMessage("지원하지 않는 오디오 형식이거나 확장자를 결정할 수 없습니다.");
+      sttAnalyzeInFlightRef.current = false;
+      return;
+    }
+
+    const fileName = `stt-recording-${Date.now()}.${ext}`;
+    let failedStep: "upload" | "analyze" | "none" = "none";
+
+    try {
+      // 2. S3 PUT 업로드 개시
+      setSttAnalyzeStep("uploading");
+      failedStep = "upload";
+      
+      // 보안 지침: S3 URL/Key 로그 제외
+      const { audioS3Key } = await uploadSttAudio({
+        planId,
+        audioBlob,
+        fileName,
+        contentType,
+      });
+
+      // 3. STT Analyze 요청
+      setSttAnalyzeStep("requesting-stt");
+      failedStep = "analyze";
+      
+      const analyzeResponse = await requestSttAnalyze({
+        planId,
+        audioS3Key,
+      });
+
+      failedStep = "none";
+
+      // 4. 완료 상태 갱신
+      setCurrentAudioS3Key(audioS3Key);
+      setCurrentSttJobId(analyzeResponse.jobId);
+      setSttAnalyzeStep("waiting-result");
+
+      // 성공 시 다이얼로그 닫기
+      setIsSttDialogOpen(false);
+    } catch (err) {
+      logger.error("STT 음성 분석 초기 요청 실패", err);
+      setSttAnalyzeStep("error");
+      
+      let contextualMsg = "";
+      if (failedStep === "upload") {
+        contextualMsg = "오디오 파일 업로드에 실패했습니다. 네트워크 상태를 확인하시고 다시 시도해 주세요.";
+      } else if (failedStep === "analyze") {
+        contextualMsg = "음성 분석 요청을 시작하지 못했습니다. 서버 에러가 발생했습니다.";
+      } else {
+        contextualMsg = "음성 업로드 또는 분석 요청 도중 오류가 발생했습니다.";
+      }
+
+      if (err instanceof ApiError) {
+        setSttErrorMessage(`${contextualMsg} (${err.message || "서버 응답 오류"})`);
+      } else if (err instanceof Error) {
+        setSttErrorMessage(`${contextualMsg} (${err.message})`);
+      } else {
+        setSttErrorMessage(`${contextualMsg} (알 수 없는 에러)`);
+      }
+    } finally {
+      sttAnalyzeInFlightRef.current = false;
+    }
+  }, [canStartStt, planId, currentSttJobId, sttAnalyzeStep]);
+
+  // STT 결과 회수 및 조회 Helper
+  const recoverSttResult = useCallback(async (jobId: string) => {
+    if (sttRecoverInFlightRef.current) {
+      return;
+    }
+
+    sttRecoverInFlightRef.current = true;
+
+    try {
+      const result = await getSttResult(jobId);
+      
+      if (!result.success || result.status === "FAILED") {
+        setSttAnalyzeStep("error");
+        setSttErrorMessage("음성 인식 분석에 실패했습니다. 다른 음성으로 다시 시도하거나 직접 입력해 주세요.");
+        setUseSttPollingFallback(false);
+
+        // 명시적 polling/SSE cleanup
+        sttEventSubscriptionRef.current?.close();
+        sttEventSubscriptionRef.current = null;
+        if (sttPollingTimerRef.current) {
+          window.clearTimeout(sttPollingTimerRef.current);
+          sttPollingTimerRef.current = null;
+        }
+        return;
+      }
+
+      if (result.status === "DONE") {
+        setSttResult(result);
+        setSttAnalyzeStep("completed");
+        setSttErrorMessage(null);
+        setUseSttPollingFallback(false);
+
+        // 명시적 polling/SSE cleanup
+        sttEventSubscriptionRef.current?.close();
+        sttEventSubscriptionRef.current = null;
+        if (sttPollingTimerRef.current) {
+          window.clearTimeout(sttPollingTimerRef.current);
+          sttPollingTimerRef.current = null;
+        }
+      }
+    } catch (error) {
+      logger.error("STT 결과 조회 실패", error);
+      setSttAnalyzeStep("error");
+      setSttErrorMessage("서버로부터 분석 결과를 불러오지 못했습니다. 네트워크 연결 상태를 확인하고 '다시 시도' 버튼을 눌러주세요.");
+      setUseSttPollingFallback(false);
+
+      // 명시적 polling/SSE cleanup
+      sttEventSubscriptionRef.current?.close();
+      sttEventSubscriptionRef.current = null;
+      if (sttPollingTimerRef.current) {
+        window.clearTimeout(sttPollingTimerRef.current);
+        sttPollingTimerRef.current = null;
+      }
+    } finally {
+      sttRecoverInFlightRef.current = false;
+    }
+  }, []);
+
+  const handleConfirmSttResult = useCallback(() => {
+    if (sttResult) {
+      // 1. 카테고리 반영 및 sttJobId/ocrJobId 갱신
+      setForm((prev) => {
+        const nextForm = {
+          ...prev,
+          sttJobId: currentSttJobId || undefined,
+          ocrJobId: undefined,
+        };
+        if ((selectedCategoryUi === "" || selectedCategoryUi === "OTHER") && sttResult.category) {
+          if (isExpenseCategory(sttResult.category)) {
+            setSelectedCategoryUi(sttResult.category);
+            nextForm.category = sttResult.category;
+          }
+        }
+        return nextForm;
+      });
+      
+      // 2. 메모 반영 (비어 있는 경우에만)
+      if (!memo.trim() && sttResult.rawText) {
+        setMemo(sttResult.rawText);
+      }
+
+      // 3. 상태 표시
+      setIsSttResultApplied(true);
+    }
+    
+    // 4. 모달 닫기
+    setIsSttDialogOpen(false);
+  }, [sttResult, selectedCategoryUi, memo, currentSttJobId]);
+
+  // 1. SSE 구독 연결 및 Timer 제어 이펙트
+  useEffect(() => {
+    if (!currentSttJobId || sttAnalyzeStep !== "waiting-result") {
+      return;
+    }
+
+    if (sttEventSubscriptionRef.current) {
+      return;
+    }
+
+    // SSE 구독 시작
+    sttEventSubscriptionRef.current = subscribeSttResultEvents({
+      jobId: currentSttJobId,
+      logContext: { planId },
+      onCompleted: (event) => {
+        if (event.jobId === currentSttJobId) {
+          void recoverSttResult(event.jobId);
+        }
+      },
+      onFailed: (event) => {
+        if (event.jobId === currentSttJobId) {
+          void recoverSttResult(event.jobId);
+        }
+      },
+      onError: (error) => {
+        logger.error("STT SSE 오류 발생, polling fallback 전환 대기", error);
+      },
+    });
+
+    // SSE 연결 후 10초 동안 결과 이벤트가 없으면 polling 시작 타이머 설정
+    sttPollingTimerRef.current = window.setTimeout(() => {
+      setUseSttPollingFallback(true);
+    }, 10000);
+
+    return () => {
+      sttEventSubscriptionRef.current?.close();
+      sttEventSubscriptionRef.current = null;
+      if (sttPollingTimerRef.current) {
+        window.clearTimeout(sttPollingTimerRef.current);
+        sttPollingTimerRef.current = null;
+      }
+      setUseSttPollingFallback(false);
+    };
+  }, [currentSttJobId, sttAnalyzeStep, planId, recoverSttResult]);
+
+  // 2. Polling Fallback 이펙트
+  useEffect(() => {
+    if (!useSttPollingFallback || sttAnalyzeStep !== "waiting-result" || !currentSttJobId) {
+      return;
+    }
+
+    let attemptCount = 0;
+    const maxAttempts = 15; // 2~3초 주기로 최대 약 30~45초 동안 시도
+    let intervalId: number | null = null;
+
+    const poll = async () => {
+      if (attemptCount >= maxAttempts) {
+        setSttAnalyzeStep("error");
+        setSttErrorMessage("분석 시간 초과: 결과를 가져올 수 없습니다.");
+        setUseSttPollingFallback(false);
+        if (intervalId) {
+          window.clearInterval(intervalId);
+        }
+        return;
+      }
+
+      attemptCount += 1;
+
+      try {
+        const result = await getSttResult(currentSttJobId);
+        if (result.status === "DONE") {
+          setSttResult(result);
+          setSttAnalyzeStep("completed");
+          setSttErrorMessage(null);
+          setUseSttPollingFallback(false);
+          if (intervalId) {
+            window.clearInterval(intervalId);
+          }
+        } else if (result.status === "FAILED" || !result.success) {
+          setSttAnalyzeStep("error");
+          setSttErrorMessage("음성 분석에 실패했습니다.");
+          setUseSttPollingFallback(false);
+          if (intervalId) {
+            window.clearInterval(intervalId);
+          }
+        }
+      } catch (error) {
+        logger.error("STT Polling 에러", error);
+      }
+    };
+
+    // 즉시 1회 실행 후 2.5초 주기로 반복
+    void poll();
+    intervalId = window.setInterval(() => {
+      void poll();
+    }, 2500);
+
+    return () => {
+      if (intervalId) {
+        window.clearInterval(intervalId);
+      }
+    };
+  }, [useSttPollingFallback, sttAnalyzeStep, currentSttJobId]);
   const [fieldErrors, setFieldErrors] = useState<{ title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean; items?: boolean }>({});
 
   useEffect(() => {
@@ -790,6 +1203,7 @@ export function ExpenseCreateView() {
       totalDiscountAmount: draft.totalDiscountAmount,
       receiptUrl: draft.receiptUrl ?? prev.receiptUrl,
       ocrJobId: draft.ocrJobId,
+      sttJobId: undefined, // 3-1: OCR 적용 시 sttJobId 제거
       items: draft.items.map((item) => ({
         itemName: item.itemName,
         totalPrice: String(item.totalPrice),
@@ -813,6 +1227,7 @@ export function ExpenseCreateView() {
       has_category: Boolean(draft.category),
     });
 
+    setIsSttResultApplied(false); // 3-1: OCR 적용 시 STT 적용 플래그 초기화
     setOcrDraft(null);
     setIsOcrReviewOpen(false);
     setCurrentOcrJobId(null);
@@ -1219,6 +1634,11 @@ export function ExpenseCreateView() {
       return;
     }
 
+    if (!canStartOcr) {
+      setFormError("음성 입력 처리 중에는 영수증 스캔을 시작할 수 없습니다.");
+      return;
+    }
+
     if (receiptFiles.length >= MAX_RECEIPT_OCR_IMAGES) {
       setReceiptFileName(null);
       setSelectedReceiptFile(null);
@@ -1326,6 +1746,11 @@ export function ExpenseCreateView() {
   };
 
   const handleAnalyzeReceipt = async () => {
+    if (!canStartOcr) {
+      setReceiptUploadError("음성 입력 처리 중에는 영수증 스캔을 시작할 수 없습니다.");
+      return;
+    }
+
     if (receiptAnalyzeInFlightRef.current || (receiptAnalyzeStep !== "preview" && receiptAnalyzeStep !== "error")) {
       return;
     }
@@ -1425,6 +1850,36 @@ export function ExpenseCreateView() {
   const handleSubmit = async () => {
     if (isSubmitting) return;
 
+    if (isSttRecording) {
+      setFormError("음성 기록 중에는 지출을 저장할 수 없습니다. 녹음을 먼저 완료해 주세요.");
+      return;
+    }
+
+    if (isOcrBusy) {
+      setFormError("영수증 분석이 진행 중입니다. 분석이 완료된 후 다시 시도해 주세요.");
+      return;
+    }
+
+    if (isSttBusy) {
+      setFormError("음성 분석이 진행 중입니다. 분석이 완료된 후 다시 시도해 주세요.");
+      return;
+    }
+
+    if (form.ocrJobId && form.sttJobId) {
+      setFormError("영수증 인식 결과와 음성 인식 결과를 동시에 연결할 수 없습니다. 하나만 선택해주세요.");
+      return;
+    }
+
+    if (sttAnalyzeStep === "error" && form.sttJobId) {
+      setFormError("음성 인식 오류 상태입니다. 음성 입력을 초기화하거나 다시 시도해주세요.");
+      return;
+    }
+
+    if (!isSttResultApplied && form.sttJobId) {
+      setFormError("음성 인식 결과가 적용되지 않았습니다. 분석 창에서 확인을 누르거나 음성 입력을 취소해주세요.");
+      return;
+    }
+
     if (membersLoading) {
       setFormError("플랜 멤버 정보를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.");
       return;
@@ -1509,9 +1964,16 @@ export function ExpenseCreateView() {
       };
       const requestBody = toExpenseCreateRequest(finalForm, ownerId);
       await createExpense(requestBody);
+
+      const sourceType = finalForm.sttJobId
+        ? "STT"
+        : finalForm.ocrJobId
+          ? "OCR"
+          : "MANUAL";
+
       // 지출명, 금액, planId 없이 생성 결과의 구조적 속성만 전송합니다.
       trackEvent("complete_create_expense", {
-        source_type: form.ocrJobId ? "OCR" : "MANUAL",
+        source_type: sourceType,
         expense_type: form.expenseType,
         category: finalForm.category,
         payer_count: selectedPayerIds.length,
@@ -1612,16 +2074,52 @@ export function ExpenseCreateView() {
 
       <main className="flex-1 overflow-y-auto px-5 py-8">
         <div className="mx-auto flex w-full max-w-[var(--app-max-width)] flex-col gap-8 pb-28">
-          <div ref={receiptScanSectionRef}>
-            <ReceiptScanButton
-              fileName={receiptFileName}
-              onFileSelected={handleReceiptFileSelected}
-              hasUploadedReceipt={hasUploadedReceipt}
-              openRequestKey={receiptScanOpenRequestKey}
-            />
+          <div ref={receiptScanSectionRef} className="flex flex-col gap-2">
+            <div className="grid grid-cols-2 gap-3">
+              <ReceiptScanButton
+                fileName={receiptFileName}
+                onFileSelected={handleReceiptFileSelected}
+                hasUploadedReceipt={hasUploadedReceipt}
+                openRequestKey={receiptScanOpenRequestKey}
+                disabled={isSttBusy}
+                hideHelperText
+              />
+              <button
+                type="button"
+                disabled={isOcrBusy}
+                onClick={() => {
+                  if (isOcrBusy) {
+                    setFormError("영수증 분석 중에는 음성 기록을 시작할 수 없습니다.");
+                    return;
+                  }
+                  setIsSttDialogOpen(true);
+                }}
+                className="flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface text-muted-foreground disabled:opacity-50 disabled:cursor-not-allowed transition hover:bg-surface-subtle"
+              >
+                <Mic className="size-8" />
+                <span className="text-sm font-medium">음성 기록</span>
+              </button>
+            </div>
+            
+            {/* 공통 헬퍼 텍스트 영역 */}
+            {hasUploadedReceipt && !isSttResultApplied ? (
+              <p className="px-1 text-xs text-muted-foreground">영수증 업로드 및 OCR 분석 요청이 완료되었습니다.</p>
+            ) : null}
+            {!hasUploadedReceipt && !recordedAudioBlob && !isSttResultApplied ? (
+              <p className="px-1 text-xs text-muted-foreground">영수증을 찍거나 목소리로 지출을 채워보세요.</p>
+            ) : null}
+            {recordedAudioBlob && !isSttResultApplied ? (
+              <p className="px-1 text-xs text-muted-foreground">음성 기록 준비 완료 (길이: {recordedAudioDurationSec}초). 자동 입력을 시작해 주세요.</p>
+            ) : null}
+            {isSttResultApplied ? (
+              <p className="px-1 text-xs text-muted-foreground">음성 인식 결과가 폼에 반영되었습니다.</p>
+            ) : null}
           </div>
           {receiptUploadError && !isReceiptPreviewOpen ? (
             <p className="text-sm text-[#fb2c36]">{receiptUploadError}</p>
+          ) : null}
+          {sttErrorMessage ? (
+            <p className="text-sm text-[#fb2c36]">{sttErrorMessage}</p>
           ) : null}
           {currentOcrJobId && receiptAnalyzeStep === "waiting-result" ? (
             <p className="px-1 text-xs text-muted-foreground">
@@ -2119,7 +2617,7 @@ export function ExpenseCreateView() {
           <Button
             type="button"
             fullWidth
-            disabled={isSubmitting}
+            disabled={isSubmitting || isOcrBusy || isSttBusy}
             className="h-12 rounded-2xl bg-[#55d2c3] text-sm font-bold text-white shadow-none hover:brightness-95"
             onClick={() => {
               void handleSubmit();
@@ -2144,6 +2642,20 @@ export function ExpenseCreateView() {
         }}
         onAddMore={handleUploadAndAddMore}
         onRemovePiece={handleRemoveReceiptPiece}
+      />
+
+      <SttRecorderDialog
+        open={isSttDialogOpen}
+        onClose={() => setIsSttDialogOpen(false)}
+        onRecordingReady={handleRecordingReady}
+        onStartAnalyze={handleStartSttAnalyze}
+        disabled={!canStartStt}
+        sttAnalyzeStep={sttAnalyzeStep}
+        sttErrorMessage={sttErrorMessage}
+        resetSttState={resetSttState}
+        sttResult={sttResult}
+        onConfirmSttResult={handleConfirmSttResult}
+        onRecordingStateChange={setIsSttRecording}
       />
 
       <ReceiptOcrReviewDialog

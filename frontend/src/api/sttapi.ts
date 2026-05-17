@@ -5,6 +5,8 @@ import type {
   SttAnalyzeResponse,
   SttResultResponse,
   SttSseEvent,
+  SttUploadUrlRequest,
+  SttUploadUrlResponse,
 } from "@/types/expense";
 
 type SttEventName = "stt_completed" | "stt_failed";
@@ -322,3 +324,110 @@ export async function getSttResult(
     return response;
   });
 }
+
+/**
+ * STT 오디오 업로드를 위한 Presigned URL 발급을 요청합니다.
+ */
+export async function requestSttUploadUrl(
+  payload: SttUploadUrlRequest,
+): Promise<SttUploadUrlResponse> {
+  const startedAt = performance.now();
+  console.info("[STT-TIMELINE] frontend->backend upload_url_request_start", {
+    planId: payload.planId,
+    fileName: payload.fileName,
+    contentType: payload.contentType,
+    fileSize: payload.fileSize,
+    at: new Date().toISOString(),
+  });
+
+  return apiRequest<SttUploadUrlResponse>("/api/v1/stt/upload-url", {
+    method: "POST",
+    body: payload,
+  }).then((response) => {
+    console.info("[STT-TIMELINE] backend->frontend upload_url_response_done", {
+      expiresInSeconds: response.expiresInSeconds,
+      contentType: response.contentType,
+      durationMs: Math.round(performance.now() - startedAt),
+      at: new Date().toISOString(),
+    });
+    return response;
+  });
+}
+
+/**
+ * 발급받은 Presigned URL을 사용하여 S3에 오디오 파일을 직접 업로드합니다.
+ */
+export async function uploadAudioToPresignedUrl(params: {
+  uploadUrl: string;
+  audioBlob: Blob;
+  contentType: string;
+}): Promise<void> {
+  const startedAt = performance.now();
+  console.info("[STT-TIMELINE] frontend->S3 put_upload_start", {
+    contentType: params.contentType,
+    blobSize: params.audioBlob.size,
+    at: new Date().toISOString(),
+  });
+
+  const response = await fetch(params.uploadUrl, {
+    method: "PUT",
+    headers: {
+      "Content-Type": params.contentType,
+    },
+    body: params.audioBlob,
+  });
+
+  if (!response.ok) {
+    throw new Error(`S3 audio upload failed: ${response.status}`);
+  }
+
+  console.info("[STT-TIMELINE] S3->frontend put_upload_done", {
+    durationMs: Math.round(performance.now() - startedAt),
+    at: new Date().toISOString(),
+  });
+}
+
+/**
+ * STT 오디오 업로드 통합 헬퍼입니다.
+ * Presigned URL 발급부터 S3 PUT 업로드까지의 흐름을 수행하고, 최종 audioS3Key만 반환합니다.
+ */
+export async function uploadSttAudio(params: {
+  planId: number;
+  audioBlob: Blob;
+  fileName: string;
+  contentType: string;
+}): Promise<{ audioS3Key: string }> {
+  if (params.audioBlob.size === 0) {
+    throw new Error("업로드할 오디오 파일의 크기가 0입니다.");
+  }
+
+  try {
+    const response = await requestSttUploadUrl({
+      planId: params.planId,
+      fileName: params.fileName,
+      contentType: params.contentType,
+      fileSize: params.audioBlob.size,
+    });
+
+    if (response.contentType !== params.contentType) {
+      throw new Error("STT 오디오 Content-Type이 업로드 URL 발급 응답과 일치하지 않습니다.");
+    }
+
+    await uploadAudioToPresignedUrl({
+      uploadUrl: response.uploadUrl,
+      audioBlob: params.audioBlob,
+      contentType: response.contentType,
+    });
+
+    return { audioS3Key: response.audioS3Key };
+  } catch (error) {
+    logger.error("STT 오디오 업로드 통합 처리 실패", error, {
+      planId: params.planId,
+      fileName: params.fileName,
+      contentType: params.contentType,
+      fileSize: params.audioBlob.size,
+    });
+    throw error;
+  }
+}
+

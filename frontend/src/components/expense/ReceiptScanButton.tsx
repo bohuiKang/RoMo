@@ -9,6 +9,8 @@ type ReceiptScanButtonProps = {
   fileName: string | null;
   onFileSelected: (file: File | null) => void;
   hasUploadedReceipt?: boolean;
+  disabled?: boolean;
+  hideHelperText?: boolean;
 
   /**
    * 부모 컴포넌트에서 BottomSheet 열기를 요청할 때 사용하는 값입니다.
@@ -21,6 +23,8 @@ export function ReceiptScanButton({
   fileName,
   onFileSelected,
   hasUploadedReceipt = false,
+  disabled = false,
+  hideHelperText = false,
   openRequestKey = 0,
 }: ReceiptScanButtonProps) {
   // 사용자가 버튼을 직접 눌러 연 BottomSheet 상태입니다.
@@ -144,18 +148,19 @@ export function ReceiptScanButton({
       {/* 기존 영수증 스캔 버튼입니다. */}
       <button
         type="button"
-        className="flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface text-muted-foreground"
+        disabled={disabled}
+        className="flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface text-muted-foreground disabled:opacity-50 disabled:cursor-not-allowed"
         onClick={handleOpenSheet}
       >
         <Camera className="size-8" />
         <span className="text-sm font-medium">영수증 스캔</span>
       </button>
 
-      {hasUploadedReceipt ? (
+      {!hideHelperText && hasUploadedReceipt ? (
         <p className="px-1 text-xs text-muted-foreground">영수증 업로드 및 OCR 분석 요청이 완료되었습니다.</p>
       ) : null}
 
-      {!hasUploadedReceipt ? (
+      {!hideHelperText && !hasUploadedReceipt ? (
         <p className="px-1 text-xs text-muted-foreground">영수증을 찍으면 항목이 자동으로 채워져요.</p>
       ) : null}
 

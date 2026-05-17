@@ -74,6 +74,7 @@ export function createInitialExpenseForm(planId: number): ExpenseFormState {
     receiptUrl: undefined,
     receiptKey: undefined,
     ocrJobId: undefined,
+    sttJobId: undefined,
 
     locationName: "",
     latitude: undefined,

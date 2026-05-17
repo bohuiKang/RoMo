@@ -337,6 +337,26 @@ export type PendingOcrJob = {
 };
 
 /**
+ * STT upload-url 요청 타입입니다.
+ */
+export interface SttUploadUrlRequest {
+  planId: number;
+  fileName: string;
+  contentType: string;
+  fileSize: number;
+}
+
+/**
+ * STT upload-url 응답 타입입니다.
+ */
+export interface SttUploadUrlResponse {
+  audioS3Key: string;
+  uploadUrl: string;
+  expiresInSeconds: number;
+  contentType: string;
+}
+
+/**
  * STT 분석 요청 타입입니다.
  */
 export interface SttAnalyzeRequest {

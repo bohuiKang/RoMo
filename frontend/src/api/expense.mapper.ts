@@ -173,6 +173,7 @@ export function toExpenseCreateRequest(
       participants: mapItemParticipants(item, ownerId),
     })),
     ocrJobId: requestForm.ocrJobId,
+    sttJobId: requestForm.sttJobId,
     memo: requestForm.memo?.trim() || undefined,
   };
 }

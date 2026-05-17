@@ -290,6 +290,7 @@ export function ExpenseCreateView() {
     setRecordedAudioDurationSec(0);
     setIsSttResultApplied(false);
     sttAnalyzeInFlightRef.current = false;
+    setForm((prev) => ({ ...prev, sttJobId: undefined }));
 
     // 명시적 cleanup
     sttEventSubscriptionRef.current?.close();
@@ -467,13 +468,21 @@ export function ExpenseCreateView() {
 
   const handleConfirmSttResult = useCallback(() => {
     if (sttResult) {
-      // 1. 카테고리 반영 (비어 있거나 OTHER인 경우에만, 그리고 유효한 ExpenseCategory인 경우에만)
-      if ((selectedCategoryUi === "" || selectedCategoryUi === "OTHER") && sttResult.category) {
-        if (isExpenseCategory(sttResult.category)) {
-          setSelectedCategoryUi(sttResult.category);
-          setForm((prev) => ({ ...prev, category: sttResult.category as ExpenseCategory }));
+      // 1. 카테고리 반영 및 sttJobId/ocrJobId 갱신
+      setForm((prev) => {
+        const nextForm = {
+          ...prev,
+          sttJobId: currentSttJobId || undefined,
+          ocrJobId: undefined,
+        };
+        if ((selectedCategoryUi === "" || selectedCategoryUi === "OTHER") && sttResult.category) {
+          if (isExpenseCategory(sttResult.category)) {
+            setSelectedCategoryUi(sttResult.category);
+            nextForm.category = sttResult.category;
+          }
         }
-      }
+        return nextForm;
+      });
       
       // 2. 메모 반영 (비어 있는 경우에만)
       if (!memo.trim() && sttResult.rawText) {
@@ -486,7 +495,7 @@ export function ExpenseCreateView() {
     
     // 4. 모달 닫기
     setIsSttDialogOpen(false);
-  }, [sttResult, selectedCategoryUi, memo]);
+  }, [sttResult, selectedCategoryUi, memo, currentSttJobId]);
 
   // 1. SSE 구독 연결 및 Timer 제어 이펙트
   useEffect(() => {
@@ -1167,6 +1176,7 @@ export function ExpenseCreateView() {
       totalDiscountAmount: draft.totalDiscountAmount,
       receiptUrl: draft.receiptUrl ?? prev.receiptUrl,
       ocrJobId: draft.ocrJobId,
+      sttJobId: undefined, // 3-1: OCR 적용 시 sttJobId 제거
       items: draft.items.map((item) => ({
         itemName: item.itemName,
         totalPrice: String(item.totalPrice),
@@ -1190,6 +1200,7 @@ export function ExpenseCreateView() {
       has_category: Boolean(draft.category),
     });
 
+    setIsSttResultApplied(false); // 3-1: OCR 적용 시 STT 적용 플래그 초기화
     setOcrDraft(null);
     setIsOcrReviewOpen(false);
     setCurrentOcrJobId(null);
@@ -1812,6 +1823,31 @@ export function ExpenseCreateView() {
   const handleSubmit = async () => {
     if (isSubmitting) return;
 
+    if (isOcrBusy) {
+      setFormError("영수증 분석이 진행 중입니다. 분석이 완료된 후 다시 시도해 주세요.");
+      return;
+    }
+
+    if (isSttBusy) {
+      setFormError("음성 분석이 진행 중입니다. 분석이 완료된 후 다시 시도해 주세요.");
+      return;
+    }
+
+    if (form.ocrJobId && form.sttJobId) {
+      setFormError("영수증 인식 결과와 음성 인식 결과를 동시에 연결할 수 없습니다. 하나만 선택해주세요.");
+      return;
+    }
+
+    if (sttAnalyzeStep === "error" && form.sttJobId) {
+      setFormError("음성 인식 오류 상태입니다. 음성 입력을 초기화하거나 다시 시도해주세요.");
+      return;
+    }
+
+    if (!isSttResultApplied && form.sttJobId) {
+      setFormError("음성 인식 결과가 적용되지 않았습니다. 분석 창에서 확인을 누르거나 음성 입력을 취소해주세요.");
+      return;
+    }
+
     if (membersLoading) {
       setFormError("플랜 멤버 정보를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.");
       return;
@@ -1896,9 +1932,16 @@ export function ExpenseCreateView() {
       };
       const requestBody = toExpenseCreateRequest(finalForm, ownerId);
       await createExpense(requestBody);
+
+      const sourceType = finalForm.sttJobId
+        ? "STT"
+        : finalForm.ocrJobId
+          ? "OCR"
+          : "MANUAL";
+
       // 지출명, 금액, planId 없이 생성 결과의 구조적 속성만 전송합니다.
       trackEvent("complete_create_expense", {
-        source_type: form.ocrJobId ? "OCR" : form.sttJobId ? "STT" : "MANUAL",
+        source_type: sourceType,
         expense_type: form.expenseType,
         category: finalForm.category,
         payer_count: selectedPayerIds.length,

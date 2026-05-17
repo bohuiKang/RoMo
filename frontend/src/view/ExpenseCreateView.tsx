@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Info } from "lucide-react";
+import { Info, Mic } from "lucide-react";
 import { getOcrResult, subscribeOcrResult } from "@/api/ocrapi";
 import { ApiError, ensureAuthenticated } from "@/api/client";
 import {
@@ -38,6 +38,7 @@ import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } fr
 import { createInitialExpenseForm } from "@/mocks/expense.mock";
 import { useAuthStore } from "@/stores/auth.store";
 import { validateImageFile } from "@/lib/utils/imageUtils";
+import { SttRecorderDialog } from "@/components/expense/SttRecorderDialog";
 
 import type {
   ExpenseCategory,
@@ -273,6 +274,23 @@ export function ExpenseCreateView() {
     setRecordedAudioDurationSec(0);
     setIsSttResultApplied(false);
     sttAnalyzeInFlightRef.current = false;
+  }, []);
+
+  const [isSttDialogOpen, setIsSttDialogOpen] = useState(false);
+
+  const handleRecordingReady = useCallback((payload: {
+    audioBlob: Blob;
+    contentType: string;
+    durationSec: number;
+  }) => {
+    setRecordedAudioBlob(payload.audioBlob);
+    setRecordedAudioContentType(payload.contentType);
+    setRecordedAudioDurationSec(payload.durationSec);
+  }, []);
+
+  const handleStartSttAnalyze = useCallback(() => {
+    setSttAnalyzeStep("recorded");
+    setIsSttDialogOpen(false);
   }, []);
   const [fieldErrors, setFieldErrors] = useState<{ title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean; items?: boolean }>({});
 
@@ -1682,16 +1700,46 @@ export function ExpenseCreateView() {
 
       <main className="flex-1 overflow-y-auto px-5 py-8">
         <div className="mx-auto flex w-full max-w-[var(--app-max-width)] flex-col gap-8 pb-28">
-          <div ref={receiptScanSectionRef}>
-            <ReceiptScanButton
-              fileName={receiptFileName}
-              onFileSelected={handleReceiptFileSelected}
-              hasUploadedReceipt={hasUploadedReceipt}
-              openRequestKey={receiptScanOpenRequestKey}
-            />
+          <div ref={receiptScanSectionRef} className="flex flex-col gap-2">
+            <div className="grid grid-cols-2 gap-3">
+              <ReceiptScanButton
+                fileName={receiptFileName}
+                onFileSelected={handleReceiptFileSelected}
+                hasUploadedReceipt={hasUploadedReceipt}
+                openRequestKey={receiptScanOpenRequestKey}
+                disabled={isSttBusy}
+                hideHelperText
+              />
+              <button
+                type="button"
+                disabled={isOcrBusy}
+                onClick={() => setIsSttDialogOpen(true)}
+                className="flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface text-muted-foreground disabled:opacity-50 disabled:cursor-not-allowed transition hover:bg-surface-subtle"
+              >
+                <Mic className="size-8" />
+                <span className="text-sm font-medium">음성 기록</span>
+              </button>
+            </div>
+            
+            {/* 공통 헬퍼 텍스트 영역 */}
+            {hasUploadedReceipt && !isSttResultApplied ? (
+              <p className="px-1 text-xs text-muted-foreground">영수증 업로드 및 OCR 분석 요청이 완료되었습니다.</p>
+            ) : null}
+            {!hasUploadedReceipt && !recordedAudioBlob && !isSttResultApplied ? (
+              <p className="px-1 text-xs text-muted-foreground">영수증을 찍거나 목소리로 지출을 채워보세요.</p>
+            ) : null}
+            {recordedAudioBlob && !isSttResultApplied ? (
+              <p className="px-1 text-xs text-muted-foreground">음성 기록 준비 완료 (길이: {recordedAudioDurationSec}초). 자동 입력을 시작해 주세요.</p>
+            ) : null}
+            {isSttResultApplied ? (
+              <p className="px-1 text-xs text-muted-foreground">음성 인식 결과가 폼에 반영되었습니다.</p>
+            ) : null}
           </div>
           {receiptUploadError && !isReceiptPreviewOpen ? (
             <p className="text-sm text-[#fb2c36]">{receiptUploadError}</p>
+          ) : null}
+          {sttErrorMessage ? (
+            <p className="text-sm text-[#fb2c36]">{sttErrorMessage}</p>
           ) : null}
           {currentOcrJobId && receiptAnalyzeStep === "waiting-result" ? (
             <p className="px-1 text-xs text-muted-foreground">
@@ -2214,6 +2262,14 @@ export function ExpenseCreateView() {
         }}
         onAddMore={handleUploadAndAddMore}
         onRemovePiece={handleRemoveReceiptPiece}
+      />
+
+      <SttRecorderDialog
+        open={isSttDialogOpen}
+        onClose={() => setIsSttDialogOpen(false)}
+        onRecordingReady={handleRecordingReady}
+        onStartAnalyze={handleStartSttAnalyze}
+        disabled={!canStartStt}
       />
 
       <ReceiptOcrReviewDialog

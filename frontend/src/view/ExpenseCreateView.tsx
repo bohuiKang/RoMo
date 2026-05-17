@@ -48,6 +48,7 @@ import type {
   OcrSseEvent,
   ReceiptOcrDraft,
   ReceiptUploadResponse,
+  SttResultResponse,
 } from "@/types/expense";
 import { resolveOcrJobId, SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
 import {
@@ -93,6 +94,16 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
 };
 
 const MAX_RECEIPT_OCR_IMAGES = 5;
+
+type SttAnalyzeStep =
+  | "idle"
+  | "recording"
+  | "recorded"
+  | "uploading"
+  | "requesting-stt"
+  | "waiting-result"
+  | "completed"
+  | "error";
 
 
 function toNumberAmount(totalAmount: ExpenseFormState["totalAmount"]) {
@@ -214,6 +225,55 @@ export function ExpenseCreateView() {
   const [isOcrReviewOpen, setIsOcrReviewOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // STT 상태 및 Ref
+  const [sttAnalyzeStep, setSttAnalyzeStep] = useState<SttAnalyzeStep>("idle");
+  const [sttErrorMessage, setSttErrorMessage] = useState<string | null>(null);
+  const [currentSttJobId, setCurrentSttJobId] = useState<string | null>(null);
+  const [currentAudioS3Key, setCurrentAudioS3Key] = useState<string | null>(null);
+  const [sttResult, setSttResult] = useState<SttResultResponse | null>(null);
+  const [useSttPollingFallback, setUseSttPollingFallback] = useState(false);
+  const sttAnalyzeInFlightRef = useRef(false);
+  const sttEventSubscriptionRef = useRef<{ close: () => void } | null>(null);
+  const sttPollingTimerRef = useRef<number | null>(null);
+  const [recordedAudioBlob, setRecordedAudioBlob] = useState<Blob | null>(null);
+  const [recordedAudioContentType, setRecordedAudioContentType] = useState<string | null>(null);
+  const [recordedAudioDurationSec, setRecordedAudioDurationSec] = useState<number>(0);
+  const [isSttResultApplied, setIsSttResultApplied] = useState(false);
+
+  // OCR/STT 상호배타 및 시작 가능 여부 Guard Helpers
+  const isOcrBusy = useMemo(() => 
+    receiptAnalyzeStep === "uploading" ||
+    receiptAnalyzeStep === "requesting-ocr" ||
+    receiptAnalyzeStep === "waiting-result",
+    [receiptAnalyzeStep]
+  );
+
+  const isSttBusy = useMemo(() => 
+    sttAnalyzeStep === "recording" ||
+    sttAnalyzeStep === "uploading" ||
+    sttAnalyzeStep === "requesting-stt" ||
+    sttAnalyzeStep === "waiting-result",
+    [sttAnalyzeStep]
+  );
+
+  const canStartOcr = useMemo(() => !isSttBusy && !isSubmitting, [isSttBusy, isSubmitting]);
+  const canStartStt = useMemo(() => !isOcrBusy && !isSubmitting, [isOcrBusy, isSubmitting]);
+
+  // STT 상태 초기화 Helper
+  const resetSttState = useCallback(() => {
+    setSttAnalyzeStep("idle");
+    setSttErrorMessage(null);
+    setCurrentSttJobId(null);
+    setCurrentAudioS3Key(null);
+    setSttResult(null);
+    setUseSttPollingFallback(false);
+    setRecordedAudioBlob(null);
+    setRecordedAudioContentType(null);
+    setRecordedAudioDurationSec(0);
+    setIsSttResultApplied(false);
+    sttAnalyzeInFlightRef.current = false;
+  }, []);
   const [fieldErrors, setFieldErrors] = useState<{ title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean; items?: boolean }>({});
 
   useEffect(() => {
@@ -1219,6 +1279,11 @@ export function ExpenseCreateView() {
       return;
     }
 
+    if (!canStartOcr) {
+      setReceiptUploadError("음성 입력 처리 중에는 영수증 스캔을 시작할 수 없습니다.");
+      return;
+    }
+
     if (receiptFiles.length >= MAX_RECEIPT_OCR_IMAGES) {
       setReceiptFileName(null);
       setSelectedReceiptFile(null);
@@ -1326,6 +1391,11 @@ export function ExpenseCreateView() {
   };
 
   const handleAnalyzeReceipt = async () => {
+    if (!canStartOcr) {
+      setReceiptUploadError("음성 입력 처리 중에는 영수증 스캔을 시작할 수 없습니다.");
+      return;
+    }
+
     if (receiptAnalyzeInFlightRef.current || (receiptAnalyzeStep !== "preview" && receiptAnalyzeStep !== "error")) {
       return;
     }
@@ -1511,7 +1581,7 @@ export function ExpenseCreateView() {
       await createExpense(requestBody);
       // 지출명, 금액, planId 없이 생성 결과의 구조적 속성만 전송합니다.
       trackEvent("complete_create_expense", {
-        source_type: form.ocrJobId ? "OCR" : "MANUAL",
+        source_type: form.ocrJobId ? "OCR" : form.sttJobId ? "STT" : "MANUAL",
         expense_type: form.expenseType,
         category: finalForm.category,
         payer_count: selectedPayerIds.length,
@@ -2119,7 +2189,7 @@ export function ExpenseCreateView() {
           <Button
             type="button"
             fullWidth
-            disabled={isSubmitting}
+            disabled={isSubmitting || isOcrBusy || isSttBusy}
             className="h-12 rounded-2xl bg-[#55d2c3] text-sm font-bold text-white shadow-none hover:brightness-95"
             onClick={() => {
               void handleSubmit();

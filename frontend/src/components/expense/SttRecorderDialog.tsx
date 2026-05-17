@@ -35,6 +35,7 @@ export interface SttRecorderDialogProps {
   resetSttState: () => void;
   sttResult: SttResultResponse | null;
   onConfirmSttResult: () => void;
+  onRecordingStateChange?: (isRecording: boolean) => void;
 }
 
 // 초 단위를 MM:SS 형식으로 변환
@@ -64,6 +65,7 @@ export function SttRecorderDialog({
   resetSttState,
   sttResult,
   onConfirmSttResult,
+  onRecordingStateChange,
 }: SttRecorderDialogProps) {
   const {
     status,
@@ -91,6 +93,13 @@ export function SttRecorderDialog({
       resetRecording();
     }
   }, [open, resetRecording]);
+
+  // 녹음 상태가 변할 때 상위 컴포넌트에 통지
+  useEffect(() => {
+    if (onRecordingStateChange) {
+      onRecordingStateChange(isRecording);
+    }
+  }, [isRecording, onRecordingStateChange]);
 
   const handleConfirmReady = () => {
     if (!audioBlob) return;

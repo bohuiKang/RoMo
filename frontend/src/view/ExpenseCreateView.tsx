@@ -243,6 +243,7 @@ export function ExpenseCreateView() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // STT 상태 및 Ref
+  const [isSttRecording, setIsSttRecording] = useState(false);
   const [sttAnalyzeStep, setSttAnalyzeStep] = useState<SttAnalyzeStep>("idle");
   const [sttErrorMessage, setSttErrorMessage] = useState<string | null>(null);
   const [currentSttJobId, setCurrentSttJobId] = useState<string | null>(null);
@@ -267,11 +268,12 @@ export function ExpenseCreateView() {
   );
 
   const isSttBusy = useMemo(() => 
+    isSttRecording ||
     sttAnalyzeStep === "recording" ||
     sttAnalyzeStep === "uploading" ||
     sttAnalyzeStep === "requesting-stt" ||
     sttAnalyzeStep === "waiting-result",
-    [sttAnalyzeStep]
+    [isSttRecording, sttAnalyzeStep]
   );
 
   const canStartOcr = useMemo(() => !isSttBusy && !isSubmitting, [isSttBusy, isSubmitting]);
@@ -279,6 +281,7 @@ export function ExpenseCreateView() {
 
   // STT 상태 초기화 Helper
   const resetSttState = useCallback(() => {
+    setIsSttRecording(false);
     setSttAnalyzeStep("idle");
     setSttErrorMessage(null);
     setCurrentSttJobId(null);
@@ -1847,6 +1850,11 @@ export function ExpenseCreateView() {
   const handleSubmit = async () => {
     if (isSubmitting) return;
 
+    if (isSttRecording) {
+      setFormError("음성 기록 중에는 지출을 저장할 수 없습니다. 녹음을 먼저 완료해 주세요.");
+      return;
+    }
+
     if (isOcrBusy) {
       setFormError("영수증 분석이 진행 중입니다. 분석이 완료된 후 다시 시도해 주세요.");
       return;
@@ -2647,6 +2655,7 @@ export function ExpenseCreateView() {
         resetSttState={resetSttState}
         sttResult={sttResult}
         onConfirmSttResult={handleConfirmSttResult}
+        onRecordingStateChange={setIsSttRecording}
       />
 
       <ReceiptOcrReviewDialog

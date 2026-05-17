@@ -1,15 +1,12 @@
-from arq import create_pool
-from arq.connections import RedisSettings, ArqRedis
+from redis.asyncio import Redis
 from app.core.config import settings
 
-_redis: ArqRedis | None = None
+_redis: Redis | None = None
 
 
 async def init() -> None:
     global _redis
-    _redis = await create_pool(
-        RedisSettings(host=settings.REDIS_HOST, port=settings.REDIS_PORT)
-    )
+    _redis = Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, decode_responses=True)
 
 
 async def close() -> None:
@@ -19,7 +16,7 @@ async def close() -> None:
         _redis = None
 
 
-async def get_redis() -> ArqRedis:
+async def get_redis() -> Redis:
     if _redis is None:
         raise RuntimeError("Redis pool not initialized. Call redis.init() first.")
     return _redis

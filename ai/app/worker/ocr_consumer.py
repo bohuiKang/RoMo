@@ -10,6 +10,7 @@ from redis.asyncio import Redis
 from app.core.config import settings
 from app.core.constants import OCR_JOB_KEY_PREFIX, OCR_JOB_TTL, JobStatus
 from app.core.metrics import (
+    observe_message_discarded,
     observe_ocr_job_failure,
     observe_ocr_job_success,
     observe_ocr_queue_wait,
@@ -26,6 +27,7 @@ RESPONSE_QUEUE_NAME = "ocr.response.queue"
 RESPONSE_ROUTING_KEY = "ocr.response.key"
 DLX_NAME = "ai.ocr.dlx"
 DLQ_NAME = "ocr.dlq"
+DLQ_ROUTING_KEY = "ocr.dead"
 
 _adapter = GeminiVisionOCRAdapter()
 _s3 = boto3.client(
@@ -102,16 +104,19 @@ async def _process(
     except Exception as e:
         elapsed_sec = round(time.perf_counter() - started_at, 3)
         await r.setex(key, OCR_JOB_TTL, json.dumps({"status": JobStatus.FAILED, "error": str(e)}))
-        await _publish_ocr_result(
-            response_exchange,
-            {
-                "jobId": job_id,
-                "success": False,
-                "rawText": json.dumps({"error": str(e)}, ensure_ascii=False),
-                "elapsedSec": elapsed_sec,
-                "taskType": "OCR",
-            },
-        )
+        try:
+            await _publish_ocr_result(
+                response_exchange,
+                {
+                    "jobId": job_id,
+                    "success": False,
+                    "rawText": json.dumps({"error": str(e)}, ensure_ascii=False),
+                    "elapsedSec": elapsed_sec,
+                    "taskType": "OCR",
+                },
+            )
+        except Exception:
+            logger.exception("Failed to publish OCR failure result. job_id=%s", job_id)
         observe_ocr_job_failure("ocr_consumer", elapsed_sec)
         logger.exception("OCR failed for job_id=%s", job_id)
         raise  # nack -> DLQ
@@ -135,6 +140,7 @@ async def _on_message(r: Redis, response_exchange, message: AbstractIncomingMess
             msg = json.loads(raw)
         except json.JSONDecodeError:
             logger.error("Malformed JSON, skipping: %.200s", raw)
+            observe_message_discarded("ocr_consumer", "malformed_json")
             return  # ack -- unprocessable message, discard
         msg.pop("@class", None)  # Spring GenericJackson2JsonRedisSerializer type field
 
@@ -144,9 +150,27 @@ async def _on_message(r: Redis, response_exchange, message: AbstractIncomingMess
             single_key = msg.get("s3Key")
             s3_keys = [single_key] if single_key else []
 
-        if job_id is None or not str(job_id).strip() or not s3_keys:
-            logger.error("Missing required fields (jobId, s3Keys), skipping: %.200s", raw)
-            return  # ack -- invalid message, discard
+        if job_id is None or not str(job_id).strip():
+            logger.error("Missing jobId, skipping: %.200s", raw)
+            observe_message_discarded("ocr_consumer", "missing_job_id")
+            return  # ack -- jobId 없으면 백엔드에 실패 통지 불가
+        if not s3_keys:
+            logger.error("Missing s3Keys/s3Key, publishing failure. jobId=%s", job_id)
+            try:
+                await _publish_ocr_result(
+                    response_exchange,
+                    {
+                        "jobId": job_id,
+                        "success": False,
+                        "rawText": json.dumps({"error": "missing s3Keys"}, ensure_ascii=False),
+                        "elapsedSec": 0.0,
+                        "taskType": "OCR",
+                    },
+                )
+                return
+            except Exception:
+                logger.exception("Failed to publish missing-s3key failure result. job_id=%s", job_id)
+                raise  # nack -> DLQ
 
         enqueued_at = _parse_enqueued_at(msg.get("enqueuedAt", msg.get("enqueued_at")))
         await _process(r, response_exchange, str(job_id), s3_keys, msg.get("requesterId"), enqueued_at)
@@ -173,7 +197,7 @@ async def run() -> None:
 
         dlx = await channel.declare_exchange(DLX_NAME, ExchangeType.DIRECT, durable=True)
         dlq = await channel.declare_queue(DLQ_NAME, durable=True)
-        await dlq.bind(dlx, routing_key=ROUTING_KEY)
+        await dlq.bind(dlx, routing_key=DLQ_ROUTING_KEY)
 
         exchange = await channel.declare_exchange(EXCHANGE_NAME, ExchangeType.TOPIC, durable=True)
         queue = await channel.declare_queue(
@@ -181,14 +205,14 @@ async def run() -> None:
             durable=True,
             arguments={
                 "x-dead-letter-exchange": DLX_NAME,
-                "x-dead-letter-routing-key": ROUTING_KEY,
+                "x-dead-letter-routing-key": DLQ_ROUTING_KEY,
             },
         )
         await queue.bind(exchange, routing_key=ROUTING_KEY)
         response_queue = await channel.declare_queue(RESPONSE_QUEUE_NAME, durable=True)
         await response_queue.bind(exchange, routing_key=RESPONSE_ROUTING_KEY)
         logger.info(
-            "OCR consumer started — exchange: %s queue: %s max_concurrent: %d",
+            "OCR consumer started -- exchange: %s queue: %s max_concurrent: %d",
             EXCHANGE_NAME, QUEUE_NAME, max_concurrent,
         )
 

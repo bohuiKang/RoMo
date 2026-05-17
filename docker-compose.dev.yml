@@ -83,13 +83,6 @@ services:
       retries: 5
     volumes:
       - huggingface-cache:/root/.cache/huggingface
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
     restart: unless-stopped
 
   ai-worker:
@@ -118,13 +111,6 @@ services:
         condition: service_healthy
     volumes:
       - huggingface-cache:/root/.cache/huggingface
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
     restart: unless-stopped
 
   ocr-consumer:
@@ -173,13 +159,6 @@ services:
         condition: service_started
     volumes:
       - huggingface-cache:/root/.cache/huggingface
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
     restart: unless-stopped
 
   redis:

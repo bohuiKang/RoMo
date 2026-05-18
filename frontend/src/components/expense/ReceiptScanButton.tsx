@@ -1,6 +1,6 @@
 "use client";
 
-import { type ChangeEvent, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, useRef, useState } from "react";
 import { Camera, ImageIcon, X } from "lucide-react";
 import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils/cn";
@@ -22,7 +22,6 @@ type ReceiptScanButtonProps = {
 };
 
 export function ReceiptScanButton({
-  fileName,
   onFileSelected,
   hasUploadedReceipt = false,
   disabled = false,

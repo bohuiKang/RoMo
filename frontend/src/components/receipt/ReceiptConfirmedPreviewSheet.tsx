@@ -22,6 +22,7 @@ export function ReceiptConfirmedPreviewSheet({
     <>
       {/* 배경 딤 처리 */}
       <div
+        data-testid="backdrop"
         className={cn(
           "fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm transition-opacity duration-300",
           open ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"

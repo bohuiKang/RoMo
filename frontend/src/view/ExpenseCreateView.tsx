@@ -32,6 +32,7 @@ import ReceiptPhotoPreviewDialog, {
 import { ReceiptOcrReviewDialog } from "@/components/receipt/ReceiptOcrReviewDialog";
 import { ReceiptSttReviewDialog } from "@/components/receipt/ReceiptSttReviewDialog";
 import { ReceiptConfirmedPreviewSheet } from "@/components/receipt/ReceiptConfirmedPreviewSheet";
+import { shouldBlockReceiptScanOpen } from "@/lib/utils/ocrUtils";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { trackEvent } from "@/lib/analytics";
@@ -65,22 +66,12 @@ import {
 } from "@/lib/expenseUtils";
 
 
-const EXPENSE_CATEGORY_VALUES: ExpenseCategory[] = [
-  "FOOD",
-  "AVIATION",
-  "TRANSPORT",
-  "LODGING",
-  "SHOPPING",
-  "ATTRACTION",
-  "OTHER",
-];
+
 
 // 멤버 매핑이 실패해도 내부 memberId를 사용자 화면의 이름처럼 노출하지 않습니다.
 const UNKNOWN_MEMBER_LABEL = "알 수 없는 멤버";
 
-const isExpenseCategory = (value: unknown): value is ExpenseCategory => {
-  return typeof value === "string" && EXPENSE_CATEGORY_VALUES.includes(value as ExpenseCategory);
-};
+
 
 const CATEGORY_LABEL_BY_VALUE: Record<ExpenseCategoryUiValue, string> = {
   LODGING: "숙박",
@@ -262,6 +253,7 @@ export function ExpenseCreateView() {
 
   const [isConfirmedReceiptSheetOpen, setIsConfirmedReceiptSheetOpen] = useState(false);
   const [isResettingOcr, setIsResettingOcr] = useState(false);
+  const resetOcrInFlightRef = useRef(false);
 
   const confirmedReceiptImageUrl = useMemo(() => {
     if (!confirmedOcr) return null;
@@ -1996,7 +1988,8 @@ export function ExpenseCreateView() {
   }, []);
 
   const resetOcrSessionAndRestart = useCallback(async () => {
-    if (isResettingOcr) return;
+    if (resetOcrInFlightRef.current || isResettingOcr) return;
+    resetOcrInFlightRef.current = true;
     setIsResettingOcr(true);
     try {
       setConfirmedOcr(null);
@@ -2036,11 +2029,12 @@ export function ExpenseCreateView() {
       console.error("OCR 상태 및 연계 정보 정리 중 에러 발생:", error);
     } finally {
       setIsResettingOcr(false);
+      resetOcrInFlightRef.current = false;
     }
   }, [isResettingOcr]);
 
   const handleBeforeOpenReceiptScan = useCallback(() => {
-    if (confirmedOcr) {
+    if (shouldBlockReceiptScanOpen(confirmedOcr)) {
       setIsConfirmedReceiptSheetOpen(true);
       return false; // 기존 스캔 시트 열림 차단
     }

@@ -67,6 +67,8 @@ public class ExpenseService {
     private static final Long PUBLIC_FUNDS_ID = -1L;
     private static final int EDIT_SESSION_ACTIVE_MINUTES = 5;
     private static final String PUBLIC_FUNDS_NAME = "공금";
+    // 지출 1건의 비즈니스 상한은 원통화가 아니라 KRW 환산 총액 기준으로 제한한다.
+    private static final BigDecimal MAX_EXPENSE_AMOUNT_IN_KRW = new BigDecimal("100000000");
 
     @Autowired
     public ExpenseService(ExpenseRepository expenseRepository,
@@ -139,6 +141,7 @@ public class ExpenseService {
 
     private void validateExpenseAmountPolicy(
             Expense.Currency currency,
+            BigDecimal exchangeRate,
             BigDecimal totalAmount,
             BigDecimal totalDiscountAmount,
             List<ExpenseItemDto> items,
@@ -148,41 +151,115 @@ public class ExpenseService {
     ) {
         String currencyName = currency != null ? currency.name() : Expense.Currency.KRW.name();
         // 지출 한 건 안의 모든 금액은 지출 통화 기준으로 동일한 소수점 정책을 적용한다.
+        // 총액/세부금액 모두 통화 소수점 규칙과 KRW 환산 기준 검증을 함께 수행한다.
+        CurrencyAmountValidator.validateExchangeRate(currencyName, exchangeRate, "exchangeRate");
         CurrencyAmountValidator.validateCurrencyAmount(currencyName, totalAmount, "totalAmount");
         CurrencyAmountValidator.validateCurrencyAmount(currencyName, totalDiscountAmount, "totalDiscountAmount");
+        CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                currencyName,
+                totalAmount,
+                exchangeRate,
+                "totalAmountInKrw"
+        );
+        CurrencyAmountValidator.validateKrwConvertedAmountMax(
+                currencyName,
+                totalAmount,
+                exchangeRate,
+                MAX_EXPENSE_AMOUNT_IN_KRW,
+                "totalAmountInKrw"
+        );
 
         if (payers != null) {
-            payers.forEach(payer -> CurrencyAmountValidator.validateCurrencyAmount(currencyName, payer.getAmount(), "payerAmount"));
+            payers.forEach(payer -> {
+                // payer 세부 금액은 총액 상한이 아니라 통화 소수점과 KRW 환산 DB precision만 방어한다.
+                CurrencyAmountValidator.validateCurrencyAmount(currencyName, payer.getAmount(), "payerAmount");
+                CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                        currencyName,
+                        payer.getAmount(),
+                        exchangeRate,
+                        "payerAmountInKrw"
+                );
+            });
         }
 
         if (participants != null) {
             participants.forEach(participant -> {
+                // participant 금액도 지출 통화 기준으로 입력되므로 같은 decimalScale 정책을 적용한다.
                 CurrencyAmountValidator.validateCurrencyAmount(currencyName, participant.getAmount(), "participantAmount");
                 CurrencyAmountValidator.validateCurrencyAmount(currencyName, participant.getDiscountAmount(), "participantDiscountAmount");
+                CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                        currencyName,
+                        participant.getAmount(),
+                        exchangeRate,
+                        "participantAmountInKrw"
+                );
+                CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                        currencyName,
+                        participant.getDiscountAmount(),
+                        exchangeRate,
+                        "participantDiscountAmountInKrw"
+                );
             });
         }
 
         if (items != null) {
             items.forEach(item -> {
+                // 품목 금액과 단가/할인액은 모두 지출 통화 금액이므로 동일한 fraction/precision 검증을 적용한다.
                 CurrencyAmountValidator.validateCurrencyAmount(currencyName, item.getTotalPrice(), "itemTotalPrice");
                 CurrencyAmountValidator.validateCurrencyAmount(currencyName, item.getUnitPrice(), "itemUnitPrice");
                 CurrencyAmountValidator.validateCurrencyAmount(currencyName, item.getDiscountAmount(), "itemDiscountAmount");
+                CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                        currencyName,
+                        item.getTotalPrice(),
+                        exchangeRate,
+                        "itemTotalPriceInKrw"
+                );
+                CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                        currencyName,
+                        item.getUnitPrice(),
+                        exchangeRate,
+                        "itemUnitPriceInKrw"
+                );
+                CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                        currencyName,
+                        item.getDiscountAmount(),
+                        exchangeRate,
+                        "itemDiscountAmountInKrw"
+                );
                 if (item.getParticipants() != null) {
-                    item.getParticipants().forEach(participant -> CurrencyAmountValidator.validateCurrencyAmount(
-                            currencyName,
-                            participant.getAmount(),
-                            "itemParticipantAmount"
-                    ));
+                    item.getParticipants().forEach(participant -> {
+                        // 품목별 참여자 부담액도 저장 전 KRW 환산 precision을 확인한다.
+                        CurrencyAmountValidator.validateCurrencyAmount(
+                                currencyName,
+                                participant.getAmount(),
+                                "itemParticipantAmount"
+                        );
+                        CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                                currencyName,
+                                participant.getAmount(),
+                                exchangeRate,
+                                "itemParticipantAmountInKrw"
+                        );
+                    });
                 }
             });
         }
 
         if (participantDiscounts != null) {
-            participantDiscounts.forEach(discount -> CurrencyAmountValidator.validateCurrencyAmount(
-                    currencyName,
-                    discount.getDiscountAmount(),
-                    "participantDiscountAmount"
-            ));
+            participantDiscounts.forEach(discount -> {
+                // 별도 할인 분배 입력도 지출 통화 기준이므로 외화 소수점과 환산 precision을 함께 검증한다.
+                CurrencyAmountValidator.validateCurrencyAmount(
+                        currencyName,
+                        discount.getDiscountAmount(),
+                        "participantDiscountAmount"
+                );
+                CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                        currencyName,
+                        discount.getDiscountAmount(),
+                        exchangeRate,
+                        "participantDiscountAmountInKrw"
+                );
+            });
         }
     }
 
@@ -388,6 +465,7 @@ public class ExpenseService {
         BigDecimal exchangeRate = resolveExpenseExchangeRate(plan.getId(), request.getExchangeRate(), BigDecimal.ONE);
         validateExpenseAmountPolicy(
                 currency,
+                exchangeRate,
                 request.getTotalAmount(),
                 request.getTotalDiscountAmount(),
                 request.getItems(),
@@ -573,6 +651,7 @@ public class ExpenseService {
         BigDecimal exchangeRate = resolveExpenseExchangeRate(expense.getPlan().getId(), request.getExchangeRate(), expense.getExchangeRate());
         validateExpenseAmountPolicy(
                 currency,
+                exchangeRate,
                 request.getTotalAmount(),
                 request.getTotalDiscountAmount(),
                 request.getItems(),

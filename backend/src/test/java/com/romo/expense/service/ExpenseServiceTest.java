@@ -161,6 +161,7 @@ class ExpenseServiceTest {
 
         assertThatCode(() -> validateExpenseAmountPolicy(
                 Expense.Currency.USD,
+                new BigDecimal("1300"),
                 new BigDecimal("12.34"),
                 BigDecimal.ZERO,
                 List.of(item),
@@ -174,6 +175,7 @@ class ExpenseServiceTest {
     void validateExpenseAmountPolicyRejectsKrwFractionAmount() {
         assertThatThrownBy(() -> validateExpenseAmountPolicy(
                 Expense.Currency.KRW,
+                BigDecimal.ONE,
                 new BigDecimal("1000.5"),
                 BigDecimal.ZERO,
                 List.of(),
@@ -189,6 +191,7 @@ class ExpenseServiceTest {
     void validateExpenseAmountPolicyRejectsUsdFractionOverTwoDigits() {
         assertThatThrownBy(() -> validateExpenseAmountPolicy(
                 Expense.Currency.USD,
+                new BigDecimal("1300"),
                 new BigDecimal("12.345"),
                 BigDecimal.ZERO,
                 List.of(),
@@ -213,6 +216,7 @@ class ExpenseServiceTest {
 
         assertThatThrownBy(() -> validateExpenseAmountPolicy(
                 Expense.Currency.USD,
+                new BigDecimal("1300"),
                 new BigDecimal("12.34"),
                 BigDecimal.ZERO,
                 List.of(item),
@@ -228,11 +232,77 @@ class ExpenseServiceTest {
     void validateExpenseAmountPolicyRejectsDecimalPrecisionExceeded() {
         assertThatThrownBy(() -> validateExpenseAmountPolicy(
                 Expense.Currency.USD,
+                new BigDecimal("1300"),
                 new BigDecimal("10000000000000"),
                 BigDecimal.ZERO,
                 List.of(),
                 List.of(payerDto(1L, new BigDecimal("10000000000000"))),
                 List.of(participantDto(1L, new BigDecimal("10000000000000"))),
+                List.of()
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void validateExpenseAmountPolicyRejectsConvertedKrwAmountOverMax() {
+        // 외화 1건 지출은 환산 금액 기준으로 1억원 상한을 넘기면 차단되어야 한다.
+        assertThatThrownBy(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                new BigDecimal("1300"),
+                new BigDecimal("100000"),
+                BigDecimal.ZERO,
+                List.of(),
+                List.of(payerDto(1L, new BigDecimal("100000"))),
+                List.of(participantDto(1L, new BigDecimal("100000"))),
+                List.of()
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void validateExpenseAmountPolicyRejectsNullExchangeRateForForeignCurrency() {
+        assertThatThrownBy(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                null,
+                new BigDecimal("100"),
+                BigDecimal.ZERO,
+                List.of(),
+                List.of(payerDto(1L, new BigDecimal("100"))),
+                List.of(participantDto(1L, new BigDecimal("100"))),
+                List.of()
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void validateExpenseAmountPolicyRejectsZeroExchangeRateForForeignCurrency() {
+        assertThatThrownBy(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                BigDecimal.ZERO,
+                new BigDecimal("100"),
+                BigDecimal.ZERO,
+                List.of(),
+                List.of(payerDto(1L, new BigDecimal("100"))),
+                List.of(participantDto(1L, new BigDecimal("100"))),
+                List.of()
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void validateExpenseAmountPolicyRejectsConvertedNestedAmountPrecisionOverflow() {
+        assertThatThrownBy(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                new BigDecimal("1300"),
+                new BigDecimal("12.34"),
+                BigDecimal.ZERO,
+                List.of(),
+                List.of(payerDto(1L, new BigDecimal("9999999999999"))),
+                List.of(participantDto(1L, new BigDecimal("12.34"))),
                 List.of()
         ))
                 .isInstanceOf(CustomException.class)
@@ -2426,6 +2496,7 @@ class ExpenseServiceTest {
 
     private void validateExpenseAmountPolicy(
             Expense.Currency currency,
+            BigDecimal exchangeRate,
             BigDecimal totalAmount,
             BigDecimal totalDiscountAmount,
             List<ExpenseItemDto> items,
@@ -2437,6 +2508,7 @@ class ExpenseServiceTest {
                 expenseService,
                 "validateExpenseAmountPolicy",
                 currency,
+                exchangeRate,
                 totalAmount,
                 totalDiscountAmount,
                 items,

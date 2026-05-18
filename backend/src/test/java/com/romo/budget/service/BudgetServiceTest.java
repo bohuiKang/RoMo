@@ -174,6 +174,74 @@ class BudgetServiceTest {
 
             verify(planRepository, never()).findById(any());
         }
+
+        @Test
+        @DisplayName("실패: 외화 예산의 KRW 환산값이 1억원을 초과하면 생성이 차단된다.")
+        void createBudget_Fail_ConvertedKrwAmountOverMax() {
+            BudgetCreateRequest request = new BudgetCreateRequest(
+                    new BigDecimal("100000"),
+                    "USD",
+                    new BigDecimal("1300"),
+                    null
+            );
+
+            assertThatThrownBy(() -> budgetService.createBudget(ownerId, planId, request))
+                    .isInstanceOf(CustomException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+
+            verify(planRepository, never()).findById(any());
+        }
+
+        @Test
+        @DisplayName("실패: 외화 예산에서 환율이 0이면 생성이 차단된다.")
+        void createBudget_Fail_ExchangeRateZeroForForeignCurrency() {
+            BudgetCreateRequest request = new BudgetCreateRequest(
+                    new BigDecimal("100"),
+                    "USD",
+                    BigDecimal.ZERO,
+                    null
+            );
+
+            assertThatThrownBy(() -> budgetService.createBudget(ownerId, planId, request))
+                    .isInstanceOf(CustomException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+
+            verify(planRepository, never()).findById(any());
+        }
+
+        @Test
+        @DisplayName("실패: 외화 예산에서 환율이 누락되면 생성이 차단된다.")
+        void createBudget_Fail_ExchangeRateNullForForeignCurrency() {
+            BudgetCreateRequest request = new BudgetCreateRequest(
+                    new BigDecimal("100"),
+                    "USD",
+                    null,
+                    null
+            );
+
+            assertThatThrownBy(() -> budgetService.createBudget(ownerId, planId, request))
+                    .isInstanceOf(CustomException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+
+            verify(planRepository, never()).findById(any());
+        }
+
+        @Test
+        @DisplayName("실패: contribution 통화가 예산 통화와 다르면 생성이 차단된다.")
+        void createBudget_Fail_ContributionCurrencyMismatch() {
+            BudgetCreateRequest request = new BudgetCreateRequest(
+                    new BigDecimal("100"),
+                    "USD",
+                    new BigDecimal("1300"),
+                    List.of(new ContributionRequest(memberId, new BigDecimal("100"), "KRW", BigDecimal.ONE))
+            );
+
+            assertThatThrownBy(() -> budgetService.createBudget(ownerId, planId, request))
+                    .isInstanceOf(CustomException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+
+            verify(planRepository, never()).findById(any());
+        }
     }
 
     @Nested
@@ -271,6 +339,23 @@ class BudgetServiceTest {
         @DisplayName("실패: JPY 예산 금액에는 소수점 금액을 사용할 수 없다.")
         void updateBudget_Fail_JpyFractionAmount() {
             BudgetUpdateRequest request = new BudgetUpdateRequest(new BigDecimal("1000.5"), "JPY", BigDecimal.ONE, null);
+
+            assertThatThrownBy(() -> budgetService.updateBudget(ownerId, planId, request))
+                    .isInstanceOf(CustomException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+
+            verify(planRepository, never()).findById(any());
+        }
+
+        @Test
+        @DisplayName("실패: 외화 예산 수정 시 KRW 환산값이 1억원을 초과하면 차단된다.")
+        void updateBudget_Fail_ConvertedKrwAmountOverMax() {
+            BudgetUpdateRequest request = new BudgetUpdateRequest(
+                    new BigDecimal("100000"),
+                    "USD",
+                    new BigDecimal("1300"),
+                    null
+            );
 
             assertThatThrownBy(() -> budgetService.updateBudget(ownerId, planId, request))
                     .isInstanceOf(CustomException.class)

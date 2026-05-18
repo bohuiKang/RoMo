@@ -49,6 +49,8 @@ public class BudgetService {
 
     private static final Long PUBLIC_FUNDS_ID = -1L;
     private static final BigDecimal MAX_BUDGET_AMOUNT = new BigDecimal("100000000");
+    // 기존 원통화 상한은 유지하되, 실제 서비스 상한은 KRW 환산 예산 기준으로 한 번 더 검증한다.
+    private static final BigDecimal MAX_BUDGET_AMOUNT_IN_KRW = new BigDecimal("100000000");
 
     private final PlanBudgetRepository planBudgetRepository;
     private final BudgetContributionRepository budgetContributionRepository;
@@ -64,8 +66,8 @@ public class BudgetService {
     @Transactional
     public void createBudget(Long userId, Long planId, BudgetCreateRequest request) {
         // 공금 예산은 선택 통화 기준으로 소수 자릿수와 DB 저장 가능 범위를 먼저 검증한다.
-        validateBudgetAmountPolicy(request.budgetAmount(), request.currency());
-        validateContributionAmountPolicy(request.currency(), request.contributions());
+        validateBudgetAmountPolicy(request.budgetAmount(), request.currency(), request.exchangeRate());
+        validateContributionAmountPolicy(request.currency(), request.exchangeRate(), request.contributions());
         validateBudgetAmountLimit(request.budgetAmount());
 
         // 1. 플랜 조회 및 Owner 권한 검증
@@ -117,9 +119,10 @@ public class BudgetService {
             Member member = memberMap.get(req.memberId());
             if (member == null) throw new CustomException(ErrorCode.MEMBER_NOT_FOUND);
 
-            BigDecimal currencyRate = req.exchangeRate() != null ? req.exchangeRate() : 
-                                   (req.currency() != null && req.currency().equals("KRW") ? BigDecimal.ONE : planBudget.getExchangeRate());
-            String currency = req.currency() != null ? req.currency() : planBudget.getCurrency();
+            String currency = resolveCurrency(req.currency() != null ? req.currency() : planBudget.getCurrency());
+            BigDecimal currencyRate = req.exchangeRate() != null
+                    ? req.exchangeRate()
+                    : resolveExchangeRate(currency, planBudget.getExchangeRate());
             BigDecimal amountInKrw = req.amount().multiply(currencyRate != null ? currencyRate : BigDecimal.ONE);
 
             if (currentMap.containsKey(req.memberId())) {
@@ -187,8 +190,8 @@ public class BudgetService {
     @Transactional
     public void updateBudget(Long userId, Long planId, BudgetUpdateRequest request) {
         // 수정 요청도 생성과 동일하게 원통화 예산과 멤버별 기여 금액을 검증한다.
-        validateBudgetAmountPolicy(request.budgetAmount(), request.currency());
-        validateContributionAmountPolicy(request.currency(), request.contributions());
+        validateBudgetAmountPolicy(request.budgetAmount(), request.currency(), request.exchangeRate());
+        validateContributionAmountPolicy(request.currency(), request.exchangeRate(), request.contributions());
         validateBudgetAmountLimit(request.budgetAmount());
 
         // 1. 플랜 조회 및 Owner 권한 검증
@@ -258,31 +261,77 @@ public class BudgetService {
         }
     }
 
-    private void validateBudgetAmountPolicy(BigDecimal budgetAmount, String currency) {
-        CurrencyAmountValidator.validateCurrencyAmount(resolveCurrency(currency), budgetAmount, "budgetAmount");
+    private void validateBudgetAmountPolicy(BigDecimal budgetAmount, String currency, BigDecimal exchangeRate) {
+        String resolvedCurrency = resolveCurrency(currency);
+        BigDecimal resolvedExchangeRate = resolveExchangeRate(resolvedCurrency, exchangeRate);
+
+        // 예산 원금액의 통화별 소수점 정책 검증
+        CurrencyAmountValidator.validateCurrencyAmount(resolvedCurrency, budgetAmount, "budgetAmount");
+        // 외화 환율 필수/양수 검증
+        CurrencyAmountValidator.validateExchangeRate(resolvedCurrency, resolvedExchangeRate, "exchangeRate");
+        // KRW 환산값 DB 정밀도 검증
+        CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                resolvedCurrency,
+                budgetAmount,
+                resolvedExchangeRate,
+                "budgetAmountInKrw"
+        );
+        // KRW 환산 예산 1억원 상한 검증
+        CurrencyAmountValidator.validateKrwConvertedAmountMax(
+                resolvedCurrency,
+                budgetAmount,
+                resolvedExchangeRate,
+                MAX_BUDGET_AMOUNT_IN_KRW,
+                "budgetAmountInKrw"
+        );
     }
 
-    private void validateContributionAmountPolicy(String budgetCurrency, List<ContributionRequest> contributions) {
+    private void validateContributionAmountPolicy(
+            String budgetCurrency,
+            BigDecimal budgetExchangeRate,
+            List<ContributionRequest> contributions
+    ) {
         if (contributions == null || contributions.isEmpty()) {
             return;
         }
 
         String resolvedBudgetCurrency = resolveCurrency(budgetCurrency);
+        BigDecimal resolvedBudgetExchangeRate = resolveExchangeRate(resolvedBudgetCurrency, budgetExchangeRate);
         for (ContributionRequest contribution : contributions) {
             // 기여 금액에 개별 통화가 있으면 그 통화를 우선하고, 없으면 공금 예산 통화를 따른다.
-            String contributionCurrency = contribution.currency() != null
-                    ? contribution.currency()
-                    : resolvedBudgetCurrency;
-            CurrencyAmountValidator.validateCurrencyAmount(
+            String contributionCurrency = resolveCurrency(
+                    contribution.currency() != null ? contribution.currency() : resolvedBudgetCurrency
+            );
+            // MVP 정책: contribution 통화는 예산 통화와 동일해야 한다.
+            if (!resolvedBudgetCurrency.equalsIgnoreCase(contributionCurrency)) {
+                throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
+            }
+
+            BigDecimal contributionExchangeRate = contribution.exchangeRate() != null
+                    ? contribution.exchangeRate()
+                    : resolvedBudgetExchangeRate;
+
+            // contribution은 예산과 같은 통화만 허용하므로 예산 환율을 fallback으로 사용해 KRW 환산 저장 가능 여부를 본다.
+            CurrencyAmountValidator.validateCurrencyAmount(contributionCurrency, contribution.amount(), "contributionAmount");
+            CurrencyAmountValidator.validateExchangeRate(contributionCurrency, contributionExchangeRate, "contributionExchangeRate");
+            CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
                     contributionCurrency,
                     contribution.amount(),
-                    "contributionAmount"
+                    contributionExchangeRate,
+                    "contributionAmountInKrw"
             );
         }
     }
 
     private String resolveCurrency(String currency) {
-        return currency != null && !currency.isBlank() ? currency : "KRW";
+        return currency != null && !currency.isBlank() ? currency.trim().toUpperCase() : "KRW";
+    }
+
+    private BigDecimal resolveExchangeRate(String currency, BigDecimal exchangeRate) {
+        if (exchangeRate != null) {
+            return exchangeRate;
+        }
+        return "KRW".equalsIgnoreCase(currency) ? BigDecimal.ONE : null;
     }
 
     /**

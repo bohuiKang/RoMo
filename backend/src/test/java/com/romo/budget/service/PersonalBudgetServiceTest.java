@@ -174,17 +174,26 @@ class PersonalBudgetServiceTest {
         }
 
         @Test
-        void updatePersonalBudgetAllowsUsdTwoFractionDigitsBeforeRepositoryLookup() {
+        void updatePersonalBudgetRejectsNonKrwCurrency() {
                 PersonalBudgetUpdateRequest request = new PersonalBudgetUpdateRequest(new BigDecimal("12.34"), "USD");
 
                 assertThatThrownBy(() -> personalBudgetService.updatePersonalBudget(10L, 1L, request))
                                 .isInstanceOf(CustomException.class)
-                                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PLAN_NOT_FOUND);
+                                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+        }
+
+        @Test
+        void updatePersonalBudgetRejectsOverMaxAmount() {
+                PersonalBudgetUpdateRequest request = new PersonalBudgetUpdateRequest(new BigDecimal("100000001"), "KRW");
+
+                assertThatThrownBy(() -> personalBudgetService.updatePersonalBudget(10L, 1L, request))
+                                .isInstanceOf(CustomException.class)
+                                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
         }
 
         @Test
         void updatePersonalBudgetRejectsDecimalPrecisionExceeded() {
-                PersonalBudgetUpdateRequest request = new PersonalBudgetUpdateRequest(new BigDecimal("10000000000000"), "USD");
+                PersonalBudgetUpdateRequest request = new PersonalBudgetUpdateRequest(new BigDecimal("10000000000000"), "KRW");
 
                 assertThatThrownBy(() -> personalBudgetService.updatePersonalBudget(10L, 1L, request))
                                 .isInstanceOf(CustomException.class)

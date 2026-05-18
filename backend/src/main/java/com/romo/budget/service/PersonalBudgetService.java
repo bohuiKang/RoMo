@@ -31,6 +31,8 @@ import java.util.List;
 public class PersonalBudgetService {
 
     private static final Long PUBLIC_FUNDS_ID = -1L;
+    // 개인 예산 화면은 현재 KRW 기준 UX이므로 공금 예산과 동일한 1억원 상한을 적용한다.
+    private static final BigDecimal MAX_PERSONAL_BUDGET_AMOUNT = new BigDecimal("100000000");
 
     private final PersonalBudgetRepository personalBudgetRepository;
     private final MemberRepository memberRepository;
@@ -116,7 +118,17 @@ public class PersonalBudgetService {
     @Transactional
     public PersonalBudgetResponse updatePersonalBudget(Long userId, Long planId, PersonalBudgetUpdateRequest request) {
         // 개인 예산은 요청 통화가 없으면 현재 UX에 맞춰 KRW 정수 정책을 기본값으로 적용한다.
-        String currency = request.currency() != null && !request.currency().isBlank() ? request.currency() : "KRW";
+        String currency = request.currency() != null && !request.currency().isBlank()
+                ? request.currency().trim().toUpperCase()
+                : "KRW";
+        // 개인 예산은 현재 KRW 전용 UX를 유지한다.
+        if (!"KRW".equalsIgnoreCase(currency)) {
+            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+        // 개인 예산도 서비스 상한 1억원을 적용한다.
+        if (request.budgetAmount() != null && request.budgetAmount().compareTo(MAX_PERSONAL_BUDGET_AMOUNT) > 0) {
+            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
+        }
         CurrencyAmountValidator.validateCurrencyAmount(currency, request.budgetAmount(), "personalBudgetAmount");
 
         Plan plan = planRepository.findById(planId)

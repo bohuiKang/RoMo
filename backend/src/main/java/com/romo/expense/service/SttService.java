@@ -13,6 +13,7 @@ import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
 import com.romo.plan.entity.Plan;
 import com.romo.plan.repository.PlanRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
@@ -34,6 +35,7 @@ public class SttService {
     private final SttAudioStorageService sttAudioStorageService;
     private final SttMessageProducer sttMessageProducer;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final ObjectMapper objectMapper;
 
     private static final String TASK_TYPE_STT = "STT";
 
@@ -106,17 +108,14 @@ public class SttService {
 
         boolean success = Boolean.TRUE.equals(message.getSuccess());
         Expense.ExpenseCategory category = resolveCategory(message.getCategory());
+        String resolvedRawText = resolveRawText(success, message.getRawText());
 
-        // TODO(ai): rawText is expected to contain serialized STTResult JSON from AI
-        // worker.
-        // TODO(refactor): expense_ocr_results.ocr_confidence is reused as STT
-        // confidence until AI result table is generalized.
         stt.updateResult(
                 null, // STT는 ocrEngine 필드 미사용 (필요시 추가 확장 가능)
                 message.getSttConfidence(),
                 message.getModelUsed(),
                 message.getElapsedSec(),
-                message.getRawText(),
+                resolvedRawText,
                 success,
                 category,
                 TASK_TYPE_STT);
@@ -141,6 +140,40 @@ public class SttService {
 
         eventPublisher
                 .publishEvent(new com.romo.expense.event.SttResultSsePublishEvent(stt.getRequesterId(), ssePayload));
+    }
+
+    /**
+     * 실패 상태인 경우 rawText를 안전하게 JSON Object 형식으로 변환/래핑합니다.
+     */
+    private String resolveRawText(boolean success, String rawText) {
+        if (success) {
+            return rawText;
+        }
+
+        if (!StringUtils.hasText(rawText)) {
+            return "{\"error\":\"STT 분석에 실패했습니다.\"}";
+        }
+
+        String trimmed = rawText.trim();
+        // 유효한 JSON Object인지 판단
+        if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+            try {
+                objectMapper.readTree(trimmed);
+                return trimmed;
+            } catch (Exception e) {
+                // 파싱에 실패하면 일반 텍스트 취급하여 아래에서 래핑 진행
+            }
+        }
+
+        // 일반 텍스트, JSON Array, JSON Primitive 등은 모두 {"error": "<rawText>"} 형태로 ObjectMapper를 통해 래핑
+        try {
+            java.util.Map<String, String> errorMap = new java.util.HashMap<>();
+            errorMap.put("error", trimmed);
+            return objectMapper.writeValueAsString(errorMap);
+        } catch (Exception e) {
+            log.error("[STT-RESULT] Failed to serialize error rawText", e);
+            return "{\"error\":\"STT 분석에 실패했습니다.\"}";
+        }
     }
 
     /**

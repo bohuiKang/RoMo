@@ -241,8 +241,8 @@ export function ExpenseCreateView() {
   const sttEventSubscriptionRef = useRef<{ close: () => void } | null>(null);
   const sttPollingTimerRef = useRef<number | null>(null);
   const sttRecoverInFlightRef = useRef(false);
-  const [isSttResultApplied, setIsSttResultApplied] = useState(false);
-  const [sttDraft, setSttDraft] = useState<ReceiptSttDraft | null>(null);
+  const isSttResultApplied = Boolean(form.sttJobId);
+  const [sttDraft, setSttDraft] = useState<ReceiptSttDraft | null>(() => null);
   const [isSttReviewOpen, setIsSttReviewOpen] = useState(false);
 
   // OCR/STT 상호배타 및 시작 가능 여부 Guard Helpers
@@ -272,9 +272,7 @@ export function ExpenseCreateView() {
     setSttErrorMessage(null);
     setCurrentSttJobId(null);
     setUseSttPollingFallback(false);
-    setIsSttResultApplied(false);
     sttAnalyzeInFlightRef.current = false;
-    setForm((prev) => ({ ...prev, sttJobId: undefined }));
 
     // 명시적 cleanup
     sttEventSubscriptionRef.current?.close();
@@ -546,7 +544,6 @@ export function ExpenseCreateView() {
       has_category: Boolean(draft.category),
     });
 
-    setIsSttResultApplied(true);
     setSttDraft(null);
     setIsSttReviewOpen(false);
   }, [form.totalAmount, selectedPayerIds, selectedParticipantIds, ownerId, form.payers, form.participants]);
@@ -1250,7 +1247,6 @@ export function ExpenseCreateView() {
       has_category: Boolean(draft.category),
     });
 
-    setIsSttResultApplied(false); // 3-1: OCR 적용 시 STT 적용 플래그 초기화
     setOcrDraft(null);
     setIsOcrReviewOpen(false);
     setCurrentOcrJobId(null);

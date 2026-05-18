@@ -1218,8 +1218,8 @@ export function ExpenseCreateView() {
       payers: nextPayers,
       participants: nextParticipants,
       category: (draft.category ?? prev.category) || "OTHER",
-      currency: draft.currency && CURRENCY_OPTIONS.some(c => c.value === draft.currency.toUpperCase())
-        ? (draft.currency.toUpperCase() as CurrencyCode)
+      currency: draft.currency && CURRENCY_OPTIONS.some(c => c.value === draft.currency?.toUpperCase())
+        ? (draft.currency?.toUpperCase() as CurrencyCode)
         : prev.currency,
     }));
 

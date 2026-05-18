@@ -24,7 +24,7 @@ import {
   sanitizeBudgetAmountInput,
 } from "@/lib/validators/budget";
 import type { PlanMember } from "@/components/plan/create/PlanMemberForm";
-import type { PlanMemberResponse } from "@/types/plan";
+import type { PlanBudgetResponse, PlanMemberResponse } from "@/types/plan";
 
 type ViewStatus = "loading" | "error" | "ready";
 
@@ -40,6 +40,22 @@ const PASTEL_COLORS = [
   "#FFFDD0",
   "#B2AC88",
 ];
+
+function formatKrwAmount(amount: number | null | undefined, approximate = false) {
+  const safeAmount = Math.round(Number(amount ?? 0));
+  return `${approximate ? "약 " : ""}${safeAmount.toLocaleString("ko-KR")}원`;
+}
+
+function formatCurrencyAmount(amount: number | null | undefined, currency: string) {
+  const safeAmount = Number(amount ?? 0);
+  if (currency === "KRW") {
+    return formatKrwAmount(safeAmount);
+  }
+  return `${currency} ${safeAmount.toLocaleString("ko-KR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })}`;
+}
 
 function shuffled(arr: string[]): string[] {
   const copy = [...arr];
@@ -99,6 +115,7 @@ export function BudgetView() {
   const [exchangeRate, setExchangeRate] = useState("1.0");
   const [initialCurrency, setInitialCurrency] = useState("KRW");
   const [initialExchangeRate, setInitialExchangeRate] = useState("1.0");
+  const [budgetSummary, setBudgetSummary] = useState<PlanBudgetResponse | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [savedToastOpen, setSavedToastOpen] = useState(false);
@@ -138,6 +155,7 @@ export function BudgetView() {
 
         const plan = planRes.value;
         const budget = budgetRes.status === "fulfilled" ? budgetRes.value : null;
+        setBudgetSummary(budget);
         const rawMembers: PlanMemberResponse[] =
           membersRes.status === "fulfilled" ? (membersRes.value ?? []) : [];
 
@@ -157,8 +175,9 @@ export function BudgetView() {
         setIsCreateMode(budget?.totalBudget == null);
         setMembers(planMembers);
 
-        if (budget?.totalBudget != null) {
-          setTotalBudget(String(budget.totalBudget));
+        const loadedBudgetAmount = budget?.budgetAmount ?? budget?.totalBudget ?? null;
+        if (budget && loadedBudgetAmount != null) {
+          setTotalBudget(String(loadedBudgetAmount));
           setCurrency(budget.currency || "KRW");
           setExchangeRate(String(budget.exchangeRate || 1.0));
           for (const c of budget.contributions) {
@@ -171,7 +190,7 @@ export function BudgetView() {
         }
 
         setMemberBudgets(initialBudgets);
-        setInitialTotalBudget(budget?.totalBudget != null ? String(budget.totalBudget) : "");
+        setInitialTotalBudget(loadedBudgetAmount != null ? String(loadedBudgetAmount) : "");
         setInitialMemberBudgets(initialBudgets);
         setInitialCurrency(budget?.currency || "KRW");
         setInitialExchangeRate(String(budget?.exchangeRate || 1.0));
@@ -209,6 +228,12 @@ export function BudgetView() {
 
   const rateNum = parseFloat(exchangeRate) || 1.0;
   const totalAmountInKrw = Math.round(totalNum * rateNum);
+  const summaryCurrency = budgetSummary?.currency ?? currency;
+  const summaryBudgetAmount = budgetSummary?.budgetAmount ?? budgetSummary?.totalBudget ?? null;
+  const summaryTotalBudgetInKrw = budgetSummary?.totalBudgetInKrw ?? budgetSummary?.amountInKrw ?? null;
+  const summaryTotalSpentInKrw = budgetSummary?.totalSpentInKrw ?? budgetSummary?.totalSpent ?? 0;
+  const summaryRemainingInKrw = budgetSummary?.remainingBudgetInKrw ?? budgetSummary?.remainingBudget ?? null;
+  const isForeignBudget = summaryCurrency !== "KRW";
 
   useEffect(() => {
     if (!savedToastOpen) return;
@@ -268,6 +293,8 @@ export function BudgetView() {
         });
       }
 
+      const refreshedBudget = await getPlanBudget(planId);
+      setBudgetSummary(refreshedBudget);
       setIsCreateMode(false);
       setInitialTotalBudget(String(totalNum));
       setInitialMemberBudgets({ ...memberBudgets });
@@ -368,6 +395,45 @@ export function BudgetView() {
 
             {status === "ready" && (
               <>
+                {budgetSummary?.totalBudget != null && (
+                  <section className="rounded-[var(--radius-md)] border border-border bg-surface p-4 shadow-[0_6px_20px_2px_rgba(0,0,0,0.04)]">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-[13px] font-medium text-[#6a7282]">공금 예산</p>
+                        <p className="mt-1 text-[22px] font-bold text-[#101828]">
+                          {isForeignBudget
+                            ? formatCurrencyAmount(summaryBudgetAmount, summaryCurrency)
+                            : formatKrwAmount(summaryTotalBudgetInKrw ?? summaryBudgetAmount)}
+                        </p>
+                      </div>
+                      {budgetSummary.usageRate != null && (
+                        <span className="rounded-full bg-[#eefaf8] px-3 py-1 text-[12px] font-semibold text-[#178b7d]">
+                          {Number(budgetSummary.usageRate).toFixed(1)}%
+                        </span>
+                      )}
+                    </div>
+                    {isForeignBudget && (
+                      <div className="mt-2 text-[13px] text-[#6a7282]">
+                        환산 예산 {formatKrwAmount(summaryTotalBudgetInKrw, true)}
+                        <span className="ml-2">환율 {Number(budgetSummary.exchangeRate ?? 1).toLocaleString("ko-KR")}원 기준</span>
+                      </div>
+                    )}
+                    <div className="mt-4 grid grid-cols-2 gap-3 text-[13px]">
+                      <div className="rounded-[var(--radius-sm)] bg-[#f9fafb] p-3">
+                        <p className="text-[#6a7282]">공동 예산 지출액</p>
+                        <p className="mt-1 text-[16px] font-semibold text-[#101828]">
+                          {formatKrwAmount(summaryTotalSpentInKrw)}
+                        </p>
+                      </div>
+                      <div className="rounded-[var(--radius-sm)] bg-[#f9fafb] p-3">
+                        <p className="text-[#6a7282]">잔액</p>
+                        <p className="mt-1 text-[16px] font-semibold text-[#101828]">
+                          {formatKrwAmount(summaryRemainingInKrw)}
+                        </p>
+                      </div>
+                    </div>
+                  </section>
+                )}
                 {/* 예산 설정 */}
                 <section>
                   <div className="mb-2 flex items-center justify-between">

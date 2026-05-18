@@ -289,7 +289,6 @@ public class BudgetService {
 
         // 4. 예산 정보 및 기여 내역 조회
         PlanBudget planBudget = planBudgetRepository.findByPlanId(planId).orElse(null);
-        BigDecimal totalBudget = planBudget != null ? planBudget.getBudgetAmount() : null;
 
         List<ContributionResponse> contributions = null;
         if (planBudget != null) {
@@ -307,7 +306,15 @@ public class BudgetService {
         PersonalBudgetResponse personalBudgetResponse = userId != null
                 ? personalBudgetService.getPersonalBudgetResponse(userId, planId)
                 : null;
-        return BudgetResponse.of(totalBudget, totalSpent, contributions, personalBudgetResponse);
+        return BudgetResponse.of(
+                planBudget != null ? planBudget.getBudgetAmount() : null,
+                planBudget != null ? planBudget.getCurrency() : "KRW",
+                planBudget != null ? planBudget.getExchangeRate() : BigDecimal.ONE,
+                planBudget != null ? planBudget.getAmountInKrw() : null,
+                totalSpent,
+                contributions,
+                personalBudgetResponse
+        );
     }
 
     // ────────────────────────────────────────────────────────────────────────

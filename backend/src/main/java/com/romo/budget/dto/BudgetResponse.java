@@ -8,82 +8,133 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 
-/**
- * 예산 정보 응답 DTO
- * - Lombok @Getter, @Builder 활용
- */
-@Schema(description = "예산 정보 및 지출 현황 응답")
+@Schema(description = "Shared budget response")
 @Getter
 @Builder
 public class BudgetResponse {
-    
-    @Schema(description = "총 예산 금액 (미등록 시 null)", example = "1000000")
+
+    @Schema(description = "Original-currency budget amount. Kept for backward compatibility.", example = "100")
     private final BigDecimal totalBudget;
 
-    @Schema(description = "공동 지출 합계 (지출 없는 경우 0)", example = "450000")
+    @Schema(description = "Original-currency budget amount.", example = "100")
+    private final BigDecimal budgetAmount;
+
+    @Schema(description = "Budget currency.", example = "USD")
+    private final String currency;
+
+    @Schema(description = "Exchange rate: KRW per 1 unit of the original currency.", example = "1300")
+    private final BigDecimal exchangeRate;
+
+    @Schema(description = "KRW-converted total budget.", example = "130000")
+    private final BigDecimal amountInKrw;
+
+    @Schema(description = "KRW-converted total budget.", example = "130000")
+    private final BigDecimal totalBudgetInKrw;
+
+    @Schema(description = "KRW-converted public-fund spending.", example = "65000")
     private final BigDecimal totalSpent;
 
-    @Schema(description = "남은 예산 (totalBudget - totalSpent, 미등록 시 null)", example = "550000")
+    @Schema(description = "KRW-converted public-fund spending.", example = "65000")
+    private final BigDecimal totalSpentInKrw;
+
+    @Schema(description = "Remaining shared budget in KRW.", example = "65000")
     private final BigDecimal remainingBudget;
 
-    @Schema(description = "예산 사용률 (소수점 2자리 반올림, 예산 미등록 또는 계산 불가 시 null)", example = "45.00")
+    @Schema(description = "Remaining shared budget in KRW.", example = "65000")
+    private final BigDecimal remainingBudgetInKrw;
+
+    @Schema(description = "KRW-based budget usage rate.", example = "50.00")
     private final BigDecimal usageRate;
 
-    @Schema(description = "예산 초과 여부 (spent > budget, 미등록 시 null)", example = "false")
+    @Schema(description = "Whether KRW-converted spending exceeds the KRW-converted budget.", example = "false")
     private final Boolean isOverBudget;
 
-    @Schema(description = "멤버별 기여 내역 상세")
+    @Schema(description = "Member contribution list.")
     private final List<ContributionResponse> contributions;
 
-    @Schema(description = "현재 사용자의 개인 예산 및 지출 현황")
+    @Schema(description = "Personal budget response for the requester.")
     private final PersonalBudgetResponse personalBudget;
 
-    /**
-     * 예산과 사용액을 바탕으로 응답 DTO를 생성하는 정적 팩토리 메서드
-     * - 예산 미등록 상태 및 계산 로직을 내부에서 캡슐화
-     *
-     * @param totalBudget     plan_budgets 테이블의 예산 총액 (미등록 시 null)
-     * @param totalSpent      Expense 합산 쿼리 결과 (공동 지출 내역이 아예 없는 경우 null이 반환될 수 있음)
-     * @param contributions   멤버별 기여 내역 리스트
-     * @param personalBudget  현재 사용자의 개인 예산 정보
-     */
-    public static BudgetResponse of(BigDecimal totalBudget, BigDecimal totalSpent, List<ContributionResponse> contributions, PersonalBudgetResponse personalBudget) {
-        // 합계 쿼리 결과가 null이면, 조건(공동 지출)에 맞는 지출이 전혀 없다는 의미이므로 0원으로 간주하여 처리
-        BigDecimal spent = totalSpent != null ? totalSpent : BigDecimal.ZERO;
+    public static BudgetResponse of(
+            BigDecimal budgetAmount,
+            String currency,
+            BigDecimal exchangeRate,
+            BigDecimal amountInKrw,
+            BigDecimal totalSpent,
+            List<ContributionResponse> contributions,
+            PersonalBudgetResponse personalBudget
+    ) {
+        BigDecimal spentInKrw = totalSpent != null ? totalSpent : BigDecimal.ZERO;
+        String resolvedCurrency = currency != null ? currency : "KRW";
+        BigDecimal resolvedExchangeRate = exchangeRate != null ? exchangeRate : BigDecimal.ONE;
+        BigDecimal totalBudgetInKrw = resolveAmountInKrw(
+                budgetAmount,
+                resolvedCurrency,
+                resolvedExchangeRate,
+                amountInKrw
+        );
 
-        // 1. 예산 미등록 상태 처리 (null 응답 정책)
-        if (totalBudget == null) {
+        if (budgetAmount == null) {
             return BudgetResponse.builder()
                     .totalBudget(null)
-                    .totalSpent(spent)
+                    .budgetAmount(null)
+                    .currency(resolvedCurrency)
+                    .exchangeRate(resolvedExchangeRate)
+                    .amountInKrw(null)
+                    .totalBudgetInKrw(null)
+                    .totalSpent(spentInKrw)
+                    .totalSpentInKrw(spentInKrw)
                     .remainingBudget(null)
+                    .remainingBudgetInKrw(null)
                     .usageRate(null)
                     .isOverBudget(null)
+                    .contributions(contributions)
                     .personalBudget(personalBudget)
                     .build();
         }
 
-        // 2. 예산이 등록된 정상 상태 처리
-        BigDecimal remaining = totalBudget.subtract(spent);
-        boolean isOver = spent.compareTo(totalBudget) > 0;
-        
+        BigDecimal remainingInKrw = totalBudgetInKrw.subtract(spentInKrw);
+        boolean isOver = spentInKrw.compareTo(totalBudgetInKrw) > 0;
         BigDecimal usageRate = null;
-        // 방어적 예외 처리: 분모가 0 이하인 경우 연산을 우회하여 예외 방지 (null 반환 정책)
-        if (totalBudget.compareTo(BigDecimal.ZERO) > 0) {
-            // TODO: [확인 필요] usageRate(예산 사용률)의 소수점 자릿수와 반올림 정책은 프론트엔드와 최종 합의 필요
-            // 현재 구현은 임시로 소수점 둘째 자리까지 반올림(HALF_UP)으로 처리
-            usageRate = spent.multiply(new BigDecimal("100"))
-                    .divide(totalBudget, 2, RoundingMode.HALF_UP);
+
+        if (totalBudgetInKrw.compareTo(BigDecimal.ZERO) > 0) {
+            usageRate = spentInKrw.multiply(new BigDecimal("100"))
+                    .divide(totalBudgetInKrw, 2, RoundingMode.HALF_UP);
         }
 
         return BudgetResponse.builder()
-                .totalBudget(totalBudget)
-                .totalSpent(spent)
-                .remainingBudget(remaining)
+                .totalBudget(budgetAmount)
+                .budgetAmount(budgetAmount)
+                .currency(resolvedCurrency)
+                .exchangeRate(resolvedExchangeRate)
+                .amountInKrw(totalBudgetInKrw)
+                .totalBudgetInKrw(totalBudgetInKrw)
+                .totalSpent(spentInKrw)
+                .totalSpentInKrw(spentInKrw)
+                .remainingBudget(remainingInKrw)
+                .remainingBudgetInKrw(remainingInKrw)
                 .usageRate(usageRate)
                 .isOverBudget(isOver)
                 .contributions(contributions)
                 .personalBudget(personalBudget)
                 .build();
+    }
+
+    private static BigDecimal resolveAmountInKrw(
+            BigDecimal budgetAmount,
+            String currency,
+            BigDecimal exchangeRate,
+            BigDecimal amountInKrw
+    ) {
+        if (amountInKrw != null) {
+            return amountInKrw;
+        }
+        if (budgetAmount == null) {
+            return null;
+        }
+        if ("KRW".equalsIgnoreCase(currency)) {
+            return budgetAmount;
+        }
+        return budgetAmount.multiply(exchangeRate != null ? exchangeRate : BigDecimal.ONE);
     }
 }

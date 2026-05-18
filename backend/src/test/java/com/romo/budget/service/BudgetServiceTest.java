@@ -256,6 +256,50 @@ class BudgetServiceTest {
 
             assertThat(response.getTotalSpent()).isEqualByComparingTo("20000");
         }
+
+        @Test
+        @DisplayName("외화 공금 예산은 KRW 환산 총예산 기준으로 잔액과 사용률을 계산한다.")
+        void getBudget_UsesAmountInKrwForForeignBudgetCalculation() {
+            Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
+            PlanBudget planBudget = PlanBudget.create(plan, new BigDecimal("100"), "USD", new BigDecimal("1300"));
+
+            given(planRepository.findById(planId)).willReturn(Optional.of(plan));
+            given(expenseRepository.sumPayerAmountInKrwByPlanIdAndTypeAndMemberId(planId, Expense.ExpenseType.SHARED, -1L))
+                    .willReturn(new BigDecimal("65000"));
+            given(planBudgetRepository.findByPlanId(planId)).willReturn(Optional.of(planBudget));
+
+            BudgetResponse response = budgetService.getBudget(ownerId, planId);
+
+            assertThat(response.getBudgetAmount()).isEqualByComparingTo("100");
+            assertThat(response.getCurrency()).isEqualTo("USD");
+            assertThat(response.getExchangeRate()).isEqualByComparingTo("1300");
+            assertThat(response.getAmountInKrw()).isEqualByComparingTo("130000");
+            assertThat(response.getTotalBudgetInKrw()).isEqualByComparingTo("130000");
+            assertThat(response.getTotalSpentInKrw()).isEqualByComparingTo("65000");
+            assertThat(response.getRemainingBudgetInKrw()).isEqualByComparingTo("65000");
+            assertThat(response.getUsageRate()).isEqualByComparingTo("50.00");
+            assertThat(response.getIsOverBudget()).isFalse();
+        }
+
+        @Test
+        @DisplayName("기존 데이터의 amountInKrw가 null이면 예산 금액과 환율로 KRW 총예산을 계산한다.")
+        void getBudget_FallsBackWhenAmountInKrwIsNull() {
+            Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
+            PlanBudget planBudget = PlanBudget.create(plan, new BigDecimal("100"), "USD", new BigDecimal("1300"));
+            ReflectionTestUtils.setField(planBudget, "amountInKrw", null);
+
+            given(planRepository.findById(planId)).willReturn(Optional.of(plan));
+            given(expenseRepository.sumPayerAmountInKrwByPlanIdAndTypeAndMemberId(planId, Expense.ExpenseType.SHARED, -1L))
+                    .willReturn(new BigDecimal("140000"));
+            given(planBudgetRepository.findByPlanId(planId)).willReturn(Optional.of(planBudget));
+
+            BudgetResponse response = budgetService.getBudget(ownerId, planId);
+
+            assertThat(response.getTotalBudgetInKrw()).isEqualByComparingTo("130000");
+            assertThat(response.getRemainingBudgetInKrw()).isEqualByComparingTo("-10000");
+            assertThat(response.getUsageRate()).isEqualByComparingTo("107.69");
+            assertThat(response.getIsOverBudget()).isTrue();
+        }
     }
 
     private Plan createPlan(Long id, PlanType type, PlanStatus status, Long ownerId) {

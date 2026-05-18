@@ -69,15 +69,19 @@ public class PersonalBudgetService {
     }
 
     private BigDecimal calculatePersonalSharedSpent(Expense expense, Long memberId) {
+        if (expense == null) return BigDecimal.ZERO;
         BigDecimal rate = expense.getExchangeRate() != null ? expense.getExchangeRate() : BigDecimal.ONE;
         BigDecimal myConsumedAmount = BigDecimal.ZERO;
         BigDecimal totalConsumedAmount = BigDecimal.ZERO;
 
-        for (ExpenseParticipant participant : expense.getParticipants()) {
-            BigDecimal participantAmount = participant.getAmount().multiply(rate);
-            totalConsumedAmount = totalConsumedAmount.add(participantAmount);
-            if (participant.getMemberId().equals(memberId)) {
-                myConsumedAmount = participantAmount;
+        if (expense.getParticipants() != null) {
+            for (ExpenseParticipant participant : expense.getParticipants()) {
+                if (participant == null || participant.getAmount() == null || participant.getMemberId() == null) continue;
+                BigDecimal participantAmount = participant.getAmount().multiply(rate);
+                totalConsumedAmount = totalConsumedAmount.add(participantAmount);
+                if (participant.getMemberId().equals(memberId)) {
+                    myConsumedAmount = participantAmount;
+                }
             }
         }
 
@@ -86,9 +90,12 @@ public class PersonalBudgetService {
         }
 
         BigDecimal publicFundPaidAmount = BigDecimal.ZERO;
-        for (ExpensePayer payer : expense.getPayers()) {
-            if (PUBLIC_FUNDS_ID.equals(payer.getMemberId())) {
-                publicFundPaidAmount = publicFundPaidAmount.add(payer.getAmount().multiply(rate));
+        if (expense.getPayers() != null) {
+            for (ExpensePayer payer : expense.getPayers()) {
+                if (payer == null || payer.getAmount() == null || payer.getMemberId() == null) continue;
+                if (PUBLIC_FUNDS_ID.equals(payer.getMemberId())) {
+                    publicFundPaidAmount = publicFundPaidAmount.add(payer.getAmount().multiply(rate));
+                }
             }
         }
 

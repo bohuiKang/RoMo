@@ -6,6 +6,8 @@ import com.romo.budget.service.PersonalBudgetService;
 import com.romo.common.dto.ApiResponse;
 import com.romo.common.util.SecurityUtil;
 import com.romo.plan.service.PlanService;
+import com.romo.common.exception.CustomException;
+import com.romo.common.exception.ErrorCode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -47,6 +49,10 @@ public class PersonalBudgetController {
             }
         }
 
+        if (userId == null) {
+            throw new CustomException(ErrorCode.UNAUTHORIZED);
+        }
+
         PersonalBudgetResponse response = personalBudgetService.getPersonalBudgetResponse(userId, planId);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "개인 예산 조회가 완료되었습니다.", response));
@@ -60,6 +66,10 @@ public class PersonalBudgetController {
             @Valid @RequestBody PersonalBudgetUpdateRequest request) {
 
         Long userId = securityUtil.getCurrentUserId(authentication);
+        if (userId == null) {
+            throw new CustomException(ErrorCode.UNAUTHORIZED);
+        }
+
         PersonalBudgetResponse response = personalBudgetService.updatePersonalBudget(userId, planId, request);
 
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "개인 예산이 저장되었습니다.", response));

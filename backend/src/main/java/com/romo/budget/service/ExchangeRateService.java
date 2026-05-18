@@ -25,7 +25,7 @@ public class ExchangeRateService {
      * @param date 조회 날짜 (null일 경우 오늘)
      * @return 환율 (1 외화 당 KRW). 데이터를 찾을 수 없으면 Optional.empty()
      */
-    @org.springframework.cache.annotation.Cacheable(value = "exchangeRates", key = "#currencyCode + '-' + (#date ?: T(java.time.LocalDate).now())", unless = "#result == null")
+    @org.springframework.cache.annotation.Cacheable(value = "exchangeRates", key = "#currencyCode + '-' + (#date ?: T(java.time.LocalDate).now())", unless = "#result.isEmpty()")
     public Optional<BigDecimal> getExchangeRate(String currencyCode, LocalDate date) {
         if ("KRW".equalsIgnoreCase(currencyCode)) {
             return Optional.of(BigDecimal.ONE);

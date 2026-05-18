@@ -113,4 +113,46 @@ class PersonalBudgetServiceTest {
                 .amount(BigDecimal.valueOf(amount))
                 .build();
     }
+
+    @Test
+    void getPersonalBudgetResponseHandlesNullsNegativeAmountsAndPrecisionDifferences() {
+        Long planId = 1L;
+        Long userId = 10L;
+        Long memberId = 100L;
+        Plan plan = Plan.builder()
+                .title("trip")
+                .ownerId(userId)
+                .type(PlanType.TRAVEL)
+                .isPersonalBudgetEnabled(true)
+                .build();
+        Member member = Member.builder()
+                .planId(planId)
+                .userId(userId)
+                .build();
+        ReflectionTestUtils.setField(member, "id", memberId);
+
+        // 1. 환율 null, 참가자 금액 음수/null 테스트
+        Expense nullRateExpense = expense(plan, Expense.ExpenseType.SHARED, userId, 1000);
+        ReflectionTestUtils.setField(nullRateExpense, "exchangeRate", null);
+        nullRateExpense.getParticipants().add(participant(nullRateExpense, memberId, -500));
+        nullRateExpense.getParticipants().add(ExpenseParticipant.builder().expense(nullRateExpense).memberId(memberId).amount(null).build());
+
+        // 2. 소수점 정밀도 차이 및 부분 공금 커버리지 테스트 (예: 총 100.55 중 공금이 50.275 커버)
+        Expense precisionExpense = expense(plan, Expense.ExpenseType.SHARED, userId, 100);
+        ReflectionTestUtils.setField(precisionExpense, "exchangeRate", BigDecimal.valueOf(1.0));
+        precisionExpense.getPayers().add(ExpensePayer.builder().expense(precisionExpense).memberId(-1L).amount(new BigDecimal("50.275")).build());
+        precisionExpense.getParticipants().add(ExpenseParticipant.builder().expense(precisionExpense).memberId(memberId).amount(new BigDecimal("100.550")).build());
+
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(memberRepository.findByPlanIdAndUserIdAndStatus(planId, userId, MemberStatus.ACTIVE))
+                .thenReturn(Optional.of(member));
+        when(personalBudgetRepository.findByPlanIdAndMemberId(planId, memberId)).thenReturn(Optional.empty());
+        when(expenseRepository.findByPlanIdOrderByDisplayOrderAscExpenseDateDesc(planId))
+                .thenReturn(List.of(nullRateExpense, precisionExpense));
+
+        PersonalBudgetResponse response = personalBudgetService.getPersonalBudgetResponse(userId, planId);
+
+        // 100.550 중 50% (50.275)가 공금으로 커버되므로 개인 부담분은 50.275
+        assertThat(new BigDecimal(response.getTotalSpent())).isEqualByComparingTo(new BigDecimal("50.275"));
+    }
 }

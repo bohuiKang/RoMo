@@ -73,8 +73,15 @@ function isDuplicateEmailMessage(message: string) {
   );
 }
 
+function normalizeKeywordText(value: string) {
+  return value.toLowerCase();
+}
+
 function includesAny(message: string, keywords: string[]) {
-  return keywords.some((keyword) => message.includes(keyword));
+  const normalizedMessage = normalizeKeywordText(message);
+  return keywords.some((keyword) =>
+    normalizedMessage.includes(normalizeKeywordText(keyword)),
+  );
 }
 
 // 초대 미리보기/overview/참여 API만 초대 전용 문구 후보로 봅니다.
@@ -111,13 +118,11 @@ function isAiAnalysisPath(path: string) {
 
 // 인증 API는 같은 status라도 사용자에게 보여줄 문구가 보호 API와 다르므로 endpoint 단위로 예외 처리합니다.
 function getAuthErrorMessage(
-  path: string,
+  normalizedPath: string,
   method: string | undefined,
   status: number,
   payload: ApiResponse<unknown> | null,
 ): string | null {
-  const normalizedPath = normalizePathname(path);
-
   // 로그인 실패 401은 보호 API의 인증 필요 401과 구분해 통합 로그인 실패 문구를 보여줍니다.
   if (normalizedPath === "/api/auth/login" && isPostRequest(method) && status === 401) {
     return "가입되지 않은 메일이거나 비밀번호가 맞지 않습니다.";
@@ -154,7 +159,7 @@ function getInviteErrorMessage(
   }
 
   // CLOSED 플랜 참여 시도처럼 상태가 명확한 경우에만 참여 불가 문구로 바꿉니다.
-  if (status === 400 && includesAny(payloadMessage, ["종료", "완료", "closed", "CLOSED"])) {
+  if (status === 400 && includesAny(payloadMessage, ["종료", "완료", "closed"])) {
     return "정산이 완료된 플랜에는 참여할 수 없습니다.";
   }
 
@@ -171,17 +176,17 @@ function getPlanErrorMessage(
   const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
 
   // 플랜 endpoint의 404라도 message가 플랜 계열일 때만 플랜 없음 문구로 매핑합니다.
-  if (status === 404 && includesAny(payloadMessage, ["플랜", "plan", "Plan"])) {
+  if (status === 404 && includesAny(payloadMessage, ["플랜", "plan"])) {
     return "존재하지 않거나 삭제된 플랜입니다.";
   }
 
   // 권한 403은 플랜/멤버/owner 권한 문제로 판별될 때만 플랜 접근 권한 문구를 사용합니다.
-  if (status === 403 && includesAny(payloadMessage, ["플랜", "멤버", "권한", "owner", "Owner"])) {
+  if (status === 403 && includesAny(payloadMessage, ["플랜", "멤버", "권한", "owner"])) {
     return "이 플랜에 접근할 권한이 없습니다.";
   }
 
   // 플랜 생성 validation 400과 섞이지 않도록 CLOSED/완료 계열 메시지만 수정 불가 문구로 처리합니다.
-  if (status === 400 && includesAny(payloadMessage, ["종료", "완료", "closed", "CLOSED"])) {
+  if (status === 400 && includesAny(payloadMessage, ["종료", "완료", "closed"])) {
     return "정산이 완료된 플랜은 수정할 수 없습니다.";
   }
 
@@ -198,7 +203,7 @@ function getSettlementErrorMessage(
   const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
 
   // 정산 API 권한 오류는 일반 접근 권한 문구보다 정산 처리 권한 문구가 더 정확합니다.
-  if (status === 403 && includesAny(payloadMessage, ["권한", "멤버", "owner", "Owner"])) {
+  if (status === 403 && includesAny(payloadMessage, ["권한", "멤버", "owner"])) {
     return "정산을 처리할 권한이 없습니다.";
   }
 
@@ -208,7 +213,7 @@ function getSettlementErrorMessage(
   }
 
   // 이미 완료/종료된 상태임을 알 수 있을 때만 완료된 플랜 문구로 매핑합니다.
-  if (status === 400 && includesAny(payloadMessage, ["종료", "완료", "closed", "CLOSED"])) {
+  if (status === 400 && includesAny(payloadMessage, ["종료", "완료", "closed"])) {
     return "이미 정산이 완료된 플랜입니다.";
   }
 
@@ -230,7 +235,7 @@ function getExpenseErrorMessage(
   const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
 
   // 지출 endpoint의 404 중 지출 리소스 문제로 확인되는 경우만 지출 없음 문구를 사용합니다.
-  if (status === 404 && includesAny(payloadMessage, ["지출", "expense", "Expense"])) {
+  if (status === 404 && includesAny(payloadMessage, ["지출", "expense"])) {
     return "존재하지 않거나 삭제된 지출입니다.";
   }
 
@@ -250,7 +255,7 @@ function getExpenseErrorMessage(
   }
 
   // CLOSED 플랜의 지출 변경은 일반 입력 오류와 구분해 플랜 상태 문구로 안내합니다.
-  if (status === 400 && includesAny(payloadMessage, ["종료", "완료된 플랜", "closed", "CLOSED"])) {
+  if (status === 400 && includesAny(payloadMessage, ["종료", "완료된 플랜", "closed"])) {
     return "정산이 완료된 플랜의 지출은 수정할 수 없습니다.";
   }
 
@@ -324,11 +329,16 @@ function normalizePathname(path: string): string {
     const resolved = path.startsWith("http")
       ? new URL(path)
       : new URL(path, "http://localhost");
-    return resolved.pathname;
+    return stripTrailingSlash(resolved.pathname);
   } catch {
     // URL 파싱에 실패하면 최소한 쿼리 문자열만 제거해서 비교합니다.
-    return path.split("?")[0];
+    return stripTrailingSlash(path.split("?")[0]);
   }
+}
+
+function stripTrailingSlash(pathname: string) {
+  if (pathname === "/") return pathname;
+  return pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
 }
 
 /**

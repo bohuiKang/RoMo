@@ -32,6 +32,7 @@ import ReceiptPhotoPreviewDialog, {
 import { ReceiptOcrReviewDialog } from "@/components/receipt/ReceiptOcrReviewDialog";
 import { ReceiptSttReviewDialog } from "@/components/receipt/ReceiptSttReviewDialog";
 import { ReceiptConfirmedPreviewSheet } from "@/components/receipt/ReceiptConfirmedPreviewSheet";
+import { ReceiptSttConfirmedSummarySheet } from "@/components/receipt/ReceiptSttConfirmedSummarySheet";
 import { shouldBlockReceiptScanOpen } from "@/lib/utils/ocrUtils";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -251,11 +252,18 @@ export function ExpenseCreateView() {
 
   const [confirmedStt, setConfirmedStt] = useState<{
     sttJobId: string;
+    durationSec?: number;
   } | null>(null);
 
   const [isConfirmedReceiptSheetOpen, setIsConfirmedReceiptSheetOpen] = useState(false);
   const [isResettingOcr, setIsResettingOcr] = useState(false);
   const resetOcrInFlightRef = useRef(false);
+
+  // STT 확정 미리보기/요약 시트 관련 상태
+  const [isConfirmedSttSheetOpen, setIsConfirmedSttSheetOpen] = useState(false);
+  const [isResettingStt, setIsResettingStt] = useState(false);
+  const resetSttInFlightRef = useRef(false);
+  const [sttDuration, setSttDuration] = useState<number | null>(null);
 
   const confirmedReceiptImageUrl = useMemo(() => {
     if (!confirmedOcr) return null;
@@ -266,6 +274,16 @@ export function ExpenseCreateView() {
       null
     );
   }, [confirmedOcr, receiptUploadResults]);
+
+  const sttDurationText = useMemo(() => {
+    if (!confirmedStt || typeof confirmedStt.durationSec !== "number") {
+      return "정보 없음";
+    }
+    const sec = confirmedStt.durationSec;
+    const m = String(Math.floor(sec / 60)).padStart(2, "0");
+    const s = String(sec % 60).padStart(2, "0");
+    return `${m}:${s}`;
+  }, [confirmedStt]);
 
   // STT 상태 및 Ref
   const [isSttRecording, setIsSttRecording] = useState(false);
@@ -341,6 +359,7 @@ export function ExpenseCreateView() {
     durationSec: number;
   }) => {
     // 1. 상태 동기화 및 시작 전 검증
+    setSttDuration(payload.durationSec);
     const audioBlob = payload.audioBlob;
     const contentType = payload.contentType;
 
@@ -548,6 +567,7 @@ export function ExpenseCreateView() {
 
     setConfirmedStt({
       sttJobId: draft.sttJobId,
+      durationSec: sttDuration ?? undefined,
     });
     setConfirmedOcr(null);
 
@@ -591,7 +611,7 @@ export function ExpenseCreateView() {
     setSttDraft(null);
     setIsSttReviewOpen(false);
     resetSttState();
-  }, [form.totalAmount, selectedPayerIds, selectedParticipantIds, ownerId, form.payers, form.participants, resetSttState]);
+  }, [form.totalAmount, selectedPayerIds, selectedParticipantIds, ownerId, form.payers, form.participants, resetSttState, sttDuration]);
 
   // 1. SSE 구독 연결 및 Timer 제어 이펙트
   useEffect(() => {
@@ -2046,6 +2066,69 @@ export function ExpenseCreateView() {
     return true; // 기존 스캔 시트 열림 허용
   }, [confirmedOcr]);
 
+  const resetSttSessionAndRestart = useCallback(async () => {
+    if (resetSttInFlightRef.current || isResettingStt) return;
+    resetSttInFlightRef.current = true;
+    setIsResettingStt(true);
+
+    try {
+      setConfirmedStt(null);
+      setSttDraft(null);
+      setIsSttReviewOpen(false);
+      
+      setForm((prev) => ({
+        ...prev,
+        sttJobId: undefined,
+      }));
+
+      // resetSttState 호출 (기존에 정의된 resetSttState 함수 호출)
+      resetSttState();
+
+      // 관련 에러/로딩 상태 정리
+      setSttErrorMessage(null);
+      setIsSttRecording(false);
+      setSttAnalyzeStep("idle");
+      setCurrentSttJobId(null);
+      setSttDuration(null);
+      setUseSttPollingFallback(false);
+
+      // SSE 구독 및 폴링 타이머 정리
+      if (sttEventSubscriptionRef.current) {
+        sttEventSubscriptionRef.current.close();
+        sttEventSubscriptionRef.current = null;
+      }
+      if (sttPollingTimerRef.current) {
+        window.clearTimeout(sttPollingTimerRef.current);
+        sttPollingTimerRef.current = null;
+      }
+      sttRecoverInFlightRef.current = false;
+      sttAnalyzeInFlightRef.current = false;
+
+      // 하단 시트 닫기
+      setIsConfirmedSttSheetOpen(false);
+
+      // 녹음 시작 화면 복귀
+      setIsSttDialogOpen(true);
+    } catch (error) {
+      console.error("STT 상태 및 연계 정보 정리 중 에러 발생:", error);
+    } finally {
+      setIsResettingStt(false);
+      resetSttInFlightRef.current = false;
+    }
+  }, [isResettingStt, resetSttState]);
+
+  const handleBeforeOpenSttRecord = useCallback(() => {
+    if (isOcrBusy) {
+      setFormError("영수증 분석 중에는 음성 기록을 시작할 수 없습니다.");
+      return;
+    }
+    if (confirmedStt) {
+      setIsConfirmedSttSheetOpen(true);
+      return;
+    }
+    setIsSttDialogOpen(true);
+  }, [isOcrBusy, confirmedStt]);
+
   const handleSubmit = async () => {
     if (isSubmitting) return;
 
@@ -2295,13 +2378,7 @@ export function ExpenseCreateView() {
               <button
                 type="button"
                 disabled={isOcrBusy}
-                onClick={() => {
-                  if (isOcrBusy) {
-                    setFormError("영수증 분석 중에는 음성 기록을 시작할 수 없습니다.");
-                    return;
-                  }
-                  setIsSttDialogOpen(true);
-                }}
+                onClick={handleBeforeOpenSttRecord}
                 className={`flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 transition ${
                   isSttConfirmed
                     ? "border-solid border-[#55d2c3] bg-[#ecfaf8] text-[#34b2a4] hover:bg-[#d7f5f1]"
@@ -2907,6 +2984,14 @@ export function ExpenseCreateView() {
         onClose={() => setIsConfirmedReceiptSheetOpen(false)}
         onReScan={resetOcrSessionAndRestart}
         isResetting={isResettingOcr}
+      />
+
+      <ReceiptSttConfirmedSummarySheet
+        open={isConfirmedSttSheetOpen}
+        durationText={sttDurationText}
+        onClose={() => setIsConfirmedSttSheetOpen(false)}
+        onReRecord={resetSttSessionAndRestart}
+        isResetting={isResettingStt}
       />
 
       <ConfirmDialog

@@ -64,6 +64,7 @@ function isPostRequest(method: string | undefined) {
   return (method ?? "GET").toUpperCase() === "POST";
 }
 
+// 백엔드 메시지를 그대로 보여주지 않고, 회원가입 중복 이메일 여부를 판별하는 용도로만 사용합니다.
 function isDuplicateEmailMessage(message: string) {
   return (
     message.includes("이미 가입된 이메일") ||
@@ -72,6 +73,7 @@ function isDuplicateEmailMessage(message: string) {
   );
 }
 
+// 인증 API는 같은 status라도 사용자에게 보여줄 문구가 보호 API와 다르므로 endpoint 단위로 예외 처리합니다.
 function getAuthErrorMessage(
   path: string,
   method: string | undefined,
@@ -80,10 +82,12 @@ function getAuthErrorMessage(
 ): string | null {
   const normalizedPath = normalizePathname(path);
 
+  // 로그인 실패 401은 보호 API의 인증 필요 401과 구분해 통합 로그인 실패 문구를 보여줍니다.
   if (normalizedPath === "/api/auth/login" && isPostRequest(method) && status === 401) {
     return "가입되지 않은 메일이거나 비밀번호가 맞지 않습니다.";
   }
 
+  // 회원가입 중복 이메일은 사용자가 바로 수정할 수 있는 입력 오류이므로 안전한 고정 문구로 안내합니다.
   if (normalizedPath === "/api/auth/signup" && isPostRequest(method) && status === 400) {
     const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
     if (isDuplicateEmailMessage(payloadMessage)) {
@@ -94,6 +98,7 @@ function getAuthErrorMessage(
   return null;
 }
 
+// 향후 초대/플랜/지출/OCR/STT 등 도메인별 예외 매핑을 이 함수 아래로 확장할 수 있습니다.
 function getEndpointSpecificErrorMessage(
   path: string,
   method: string | undefined,

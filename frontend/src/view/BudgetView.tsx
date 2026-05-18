@@ -16,12 +16,14 @@ import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Input } from "@/components/ui/Input";
 import { ENABLE_SHARED_BUDGET_SETTING } from "@/lib/features";
 import { logger } from "@/lib/logger";
-import { formatAmountInput, parseAmountInput } from "@/lib/numberFormat";
 import {
+  formatBudgetAmountInputByCurrency,
+  getCurrencyDecimalScale,
   MAX_BUDGET_AMOUNT,
   MAX_BUDGET_ERROR_MESSAGE,
   mapBudgetValidationMessage,
-  sanitizeBudgetAmountInput,
+  parseBudgetAmountByCurrency,
+  sanitizeBudgetAmountInputByCurrency,
 } from "@/lib/validators/budget";
 import type { PlanMember } from "@/components/plan/create/PlanMemberForm";
 import type { PlanBudgetResponse, PlanMemberResponse } from "@/types/plan";
@@ -82,7 +84,7 @@ function ContributionBar({
   return (
     <div className="mt-5 flex h-[10px] w-full overflow-hidden rounded-full bg-[#e5e7eb]">
       {members.map((member, index) => {
-        const amount = parseAmountInput(memberBudgets[member.id] ?? "");
+        const amount = parseBudgetAmountByCurrency(memberBudgets[member.id] ?? "");
         const pct = Math.min((amount / base) * 100, 100);
         if (pct <= 0) return null;
         return (
@@ -207,13 +209,18 @@ export function BudgetView() {
     };
   }, [isValidId, planId, router]);
 
-  const totalNum = parseAmountInput(totalBudget);
+  const totalNum = parseBudgetAmountByCurrency(totalBudget);
   const allocatedSum = Object.values(memberBudgets).reduce(
-    (sum, v) => sum + parseAmountInput(v),
+    (sum, v) => sum + parseBudgetAmountByCurrency(v),
     0,
   );
+  // 외화 예산의 0.01 단위 합산 오차를 피하기 위해 통화별 최소 단위로 비교합니다.
+  const currencyDecimalScale = getCurrencyDecimalScale(currency);
+  const currencyUnit = 10 ** currencyDecimalScale;
   const hasAnyContribution = allocatedSum > 0;
-  const isAllocationValid = !hasAnyContribution || allocatedSum === totalNum;
+  const isAllocationValid =
+    !hasAnyContribution ||
+    Math.round(allocatedSum * currencyUnit) === Math.round(totalNum * currencyUnit);
   const hasBudgetChanged = totalBudget !== initialTotalBudget;
   const hasCurrencyChanged = currency !== initialCurrency;
   const hasExchangeRateChanged = exchangeRate !== initialExchangeRate;
@@ -243,15 +250,38 @@ export function BudgetView() {
 
   function handleEqualDistribution() {
     if (totalNum <= 0 || members.length === 0) return;
-    const base = Math.floor(totalNum / members.length);
-    const remainder = totalNum % members.length;
+    // 균등 분할도 KRW 정수/외화 소수 2자리 정책에 맞춰 최소 단위 기준으로 나눕니다.
+    const unit = currencyUnit;
+    const totalUnits = Math.round(totalNum * unit);
+    const baseUnits = Math.floor(totalUnits / members.length);
+    const remainderUnits = totalUnits % members.length;
     const ownerIndex = members.findIndex((m) => m.isOwner);
     const remainderTarget = ownerIndex >= 0 ? ownerIndex : 0;
     const newBudgets: Record<string, string> = {};
     members.forEach((m, i) => {
-      newBudgets[m.id] = String(base + (i === remainderTarget ? remainder : 0));
+      const amountUnits = baseUnits + (i === remainderTarget ? remainderUnits : 0);
+      newBudgets[m.id] = String(amountUnits / unit);
     });
     setMemberBudgets(newBudgets);
+  }
+
+  function normalizeBudgetInputsForCurrency(nextCurrency: string) {
+    // 통화 변경 시 기존 입력값을 새 통화의 decimalScale에 맞춰 즉시 정리합니다.
+    const total = sanitizeBudgetAmountInputByCurrency(totalBudget, nextCurrency);
+    const normalizedMembers: Record<string, string> = {};
+    let nextErrorMessage = total.errorMessage;
+
+    for (const [memberId, amount] of Object.entries(memberBudgets)) {
+      const normalized = sanitizeBudgetAmountInputByCurrency(amount, nextCurrency);
+      normalizedMembers[memberId] = normalized.value;
+      if (!nextErrorMessage && normalized.errorMessage) {
+        nextErrorMessage = normalized.errorMessage;
+      }
+    }
+
+    setTotalBudget(total.value);
+    setMemberBudgets(normalizedMembers);
+    setSaveError(nextErrorMessage);
   }
 
   async function handleSave() {
@@ -273,8 +303,8 @@ export function BudgetView() {
     try {
       const contributions = hasAnyContribution
         ? Object.entries(memberBudgets)
-            .filter(([, v]) => parseAmountInput(v) > 0)
-            .map(([id, amount]) => ({ memberId: Number(id), amount: parseAmountInput(amount) }))
+            .filter(([, v]) => parseBudgetAmountByCurrency(v) > 0)
+            .map(([id, amount]) => ({ memberId: Number(id), amount: parseBudgetAmountByCurrency(amount) }))
         : null;
 
       if (isCreateMode) {
@@ -341,6 +371,8 @@ export function BudgetView() {
                     onChange={(e) => {
                       const newCurrency = e.target.value;
                       setCurrency(newCurrency);
+                      // 예: USD 12.34 -> KRW 변경 시 12로 정리하고, 1234로 붙지 않게 합니다.
+                      normalizeBudgetInputsForCurrency(newCurrency);
                       // 통화 변경 시 기본 환율 설정
                       if (newCurrency === "KRW") setExchangeRate("1.0");
                       else if (newCurrency === "JPY") setExchangeRate("9.0");
@@ -441,17 +473,17 @@ export function BudgetView() {
                   </div>
                   <Input
                     type="text"
-                    inputMode="numeric"
-                    maxLength={13}
-                    value={formatAmountInput(totalBudget)}
+                    inputMode={getCurrencyDecimalScale(currency) === 0 ? "numeric" : "decimal"}
+                    maxLength={16}
+                    value={formatBudgetAmountInputByCurrency(totalBudget, currency)}
                     onChange={(e) => {
-                      // 소수점/문자 입력과 과도하게 큰 숫자는 입력 단계에서 먼저 사용자 문구로 안내합니다.
-                      const { value, errorMessage } = sanitizeBudgetAmountInput(e.target.value);
+                      // 총 예산 입력은 선택 통화 기준으로 소수점 허용 여부를 결정합니다.
+                      const { value, errorMessage } = sanitizeBudgetAmountInputByCurrency(e.target.value, currency);
                       setTotalBudget(value);
                       setSaveError(errorMessage);
                     }}
                     onBlur={(e) => {
-                      const { value, errorMessage } = sanitizeBudgetAmountInput(e.target.value);
+                      const { value, errorMessage } = sanitizeBudgetAmountInputByCurrency(e.target.value, currency);
                       setTotalBudget(value);
                       setSaveError(errorMessage);
                     }}
@@ -503,21 +535,17 @@ export function BudgetView() {
                         </span>
                         <Input
                           type="text"
-                          inputMode="numeric"
-                          maxLength={13}
-                          value={
-                            memberBudgets[member.id]
-                              ? Number(memberBudgets[member.id]).toLocaleString("ko-KR")
-                              : ""
-                          }
+                          inputMode={getCurrencyDecimalScale(currency) === 0 ? "numeric" : "decimal"}
+                          maxLength={16}
+                          value={formatBudgetAmountInputByCurrency(memberBudgets[member.id] ?? "", currency)}
                           onChange={(e) => {
-                            // 멤버별 금액도 동일한 규칙으로 정규화해 members[n].amount 오류가 화면에 나오지 않게 합니다.
-                            const { value, errorMessage } = sanitizeBudgetAmountInput(e.target.value);
+                            // 멤버별 부담액도 총 예산과 같은 통화별 소수점 정책을 적용합니다.
+                            const { value, errorMessage } = sanitizeBudgetAmountInputByCurrency(e.target.value, currency);
                             setMemberBudgets((prev) => ({ ...prev, [member.id]: value }));
                             setSaveError(errorMessage);
                           }}
                           onBlur={(e) => {
-                            const { value, errorMessage } = sanitizeBudgetAmountInput(e.target.value);
+                            const { value, errorMessage } = sanitizeBudgetAmountInputByCurrency(e.target.value, currency);
                             setMemberBudgets((prev) => ({ ...prev, [member.id]: value }));
                             setSaveError(errorMessage);
                           }}

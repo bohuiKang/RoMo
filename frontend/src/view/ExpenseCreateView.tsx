@@ -286,6 +286,13 @@ export function ExpenseCreateView() {
 
   const [isSttDialogOpen, setIsSttDialogOpen] = useState(false);
 
+  const handleCloseSttDialog = useCallback(() => {
+    if (sttAnalyzeStep === "uploading" || sttAnalyzeStep === "requesting-stt" || sttAnalyzeStep === "waiting-result") {
+      return;
+    }
+    setIsSttDialogOpen(false);
+  }, [sttAnalyzeStep]);
+
   const handleRecordingReady = useCallback(() => {
     // No-op
   }, []);
@@ -304,7 +311,6 @@ export function ExpenseCreateView() {
     if (currentSttJobId && sttAnalyzeStep === "error") {
       setSttAnalyzeStep("waiting-result");
       setSttErrorMessage(null);
-      setIsSttDialogOpen(false);
       return;
     }
 
@@ -375,9 +381,6 @@ export function ExpenseCreateView() {
       // 4. 완료 상태 갱신
       setCurrentSttJobId(analyzeResponse.jobId);
       setSttAnalyzeStep("waiting-result");
-
-      // 성공 시 다이얼로그 닫기
-      setIsSttDialogOpen(false);
     } catch (err) {
       logger.error("STT 음성 분석 초기 요청 실패", err);
       setSttAnalyzeStep("error");
@@ -463,7 +466,6 @@ export function ExpenseCreateView() {
           window.clearTimeout(sttPollingTimerRef.current);
           sttPollingTimerRef.current = null;
         }
-        setIsSttDialogOpen(false);
         return;
       }
 
@@ -496,7 +498,6 @@ export function ExpenseCreateView() {
         window.clearTimeout(sttPollingTimerRef.current);
         sttPollingTimerRef.current = null;
       }
-      setIsSttDialogOpen(false);
     } finally {
       sttRecoverInFlightRef.current = false;
     }
@@ -548,7 +549,8 @@ export function ExpenseCreateView() {
 
     setSttDraft(null);
     setIsSttReviewOpen(false);
-  }, [form.totalAmount, selectedPayerIds, selectedParticipantIds, ownerId, form.payers, form.participants]);
+    resetSttState();
+  }, [form.totalAmount, selectedPayerIds, selectedParticipantIds, ownerId, form.payers, form.participants, resetSttState]);
 
   // 1. SSE 구독 연결 및 Timer 제어 이펙트
   useEffect(() => {
@@ -2667,15 +2669,20 @@ export function ExpenseCreateView() {
 
       <SttRecorderDialog
         open={isSttDialogOpen}
-        onClose={() => setIsSttDialogOpen(false)}
+        onClose={handleCloseSttDialog}
         onRecordingReady={handleRecordingReady}
         onStartAnalyze={handleStartSttAnalyze}
         disabled={!canStartStt}
         sttAnalyzeStep={sttAnalyzeStep}
         sttErrorMessage={sttErrorMessage}
         resetSttState={resetSttState}
-        sttResult={null}
-        onConfirmSttResult={() => setIsSttDialogOpen(false)}
+        sttResult={sttDraft}
+        onConfirmSttResult={() => {
+          if (sttDraft) {
+            handleConfirmSttDraft(sttDraft);
+          }
+          setIsSttDialogOpen(false);
+        }}
         onRecordingStateChange={setIsSttRecording}
       />
 

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { Mic, X, AlertTriangle, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { useSttRecorder } from "@/hooks/useSttRecorder";
-import type { SttResultResponse } from "@/types/expense";
+import type { ReceiptSttDraft } from "@/types/expense";
 
 export type SttAnalyzeStep =
   | "idle"
@@ -33,7 +33,7 @@ export interface SttRecorderDialogProps {
   sttAnalyzeStep: SttAnalyzeStep;
   sttErrorMessage: string | null;
   resetSttState: () => void;
-  sttResult: SttResultResponse | null;
+  sttResult: ReceiptSttDraft | null;
   onConfirmSttResult: () => void;
   onRecordingStateChange?: (isRecording: boolean) => void;
 }
@@ -87,6 +87,23 @@ export function SttRecorderDialog({
 
   const isSttError = sttAnalyzeStep === "error";
 
+  // STT 결과 화면에 표시할 값 추출 및 안정화 (MR 피드백 반영)
+  const displayRawText = sttResult?.raw?.rawText || "인식된 내용이 없습니다.";
+  const displayCategory = sttResult?.category
+    ? (CATEGORY_LABEL[sttResult.category] || sttResult.category)
+    : "미지정";
+
+  // 숫자 표시는 단순 truthy 체크가 아닌 typeof 'number' 검증 (0 값 정상 노출 보장)
+  const displayConfidence = typeof sttResult?.sttConfidence === "number"
+    ? `${(sttResult.sttConfidence * 100).toFixed(0)}%`
+    : "-";
+
+  const displayModelUsed = sttResult?.raw?.modelUsed || "-";
+
+  const displayElapsedSec = typeof sttResult?.raw?.elapsedSec === "number"
+    ? `${sttResult.raw.elapsedSec.toFixed(1)}초`
+    : "-";
+
   // 모달이 닫히면 안전하게 녹음 리소스 리셋
   useEffect(() => {
     if (!open) {
@@ -121,12 +138,36 @@ export function SttRecorderDialog({
     }
   };
 
+  /**
+   * 1) 일반 상태(idle, error 등)의 닫기 핸들러
+   * - 분석 진행 중(isProcessing)에는 닫기를 완벽 차단합니다.
+   * - 모달을 닫고, 상태를 깨끗이 초기화(resetSttState)하여 다음 오프닝에 대비합니다.
+   */
   const handleClose = () => {
+    if (isProcessing) return;
     onClose();
     resetSttState();
   };
 
+  /**
+   * 2) 완료(completed) 화면에서 '수정하기' 클릭 시 닫기 핸들러
+   * - 분석 진행 중(isProcessing)에는 닫기를 완벽 차단합니다.
+   * - 모달을 닫고, 상태를 깨끗이 초기화(resetSttState)하여 다음 진입 시 새 녹음이 가능하도록 idle 상태로 초기화합니다.
+   */
   const handleModifyClose = () => {
+    if (isProcessing) return;
+    onClose();
+    resetSttState();
+  };
+
+  /**
+   * 3) 완료(completed) 화면에서 '닫기(X)' 또는 '배경 딤(Dim)' 클릭 시 닫기 핸들러
+   * - 분석 진행 중(isProcessing)에는 닫기를 완벽 차단합니다.
+   * - 상태(sttAnalyzeStep)를 초기화하지 않고 그대로 유지한 채 모달만 단순 닫습니다. (onClose만 수행)
+   * - 이를 통해 사용자가 폼에 미반영한 결과 상태를 그대로 복원/보존할 수 있습니다.
+   */
+  const handleSimpleClose = () => {
+    if (isProcessing) return;
     onClose();
   };
 
@@ -153,7 +194,7 @@ export function SttRecorderDialog({
         onClick={() => {
           if (!isRecording && status !== "stopping" && !isProcessing) {
             if (isCompleted) {
-              handleModifyClose();
+              handleSimpleClose();
             } else {
               handleClose();
             }
@@ -183,7 +224,7 @@ export function SttRecorderDialog({
                 <h2 id="stt-recorder-dialog-title" className="text-xl font-bold text-[#101828]">음성 기록</h2>
                 <button
                   type="button"
-                  onClick={handleModifyClose}
+                  onClick={handleSimpleClose}
                   aria-label="닫기"
                   className="flex size-10 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282] hover:bg-[#e5e7eb] transition-colors"
                 >
@@ -205,13 +246,13 @@ export function SttRecorderDialog({
                   <div className="mb-2.5 flex items-center gap-2">
                     <span className="font-semibold text-[#6a7282] min-w-[50px]">카테고리</span>
                     <span className="rounded-lg bg-[#f3f4f6] px-2 py-0.5 font-semibold text-[#364153]">
-                      {sttResult?.category ? (CATEGORY_LABEL[sttResult.category] || sttResult.category) : "미지정"}
+                      {displayCategory}
                     </span>
                   </div>
                   <div className="flex flex-col gap-1">
                     <span className="font-semibold text-[#6a7282]">인식 내용</span>
                     <p className="max-h-24 overflow-y-auto rounded-lg border border-[#f3f4f6] bg-white p-2 text-[11px] leading-5 text-[#364153] break-all whitespace-pre-wrap">
-                      {sttResult?.rawText || "인식된 내용이 없습니다."}
+                      {displayRawText}
                     </p>
                   </div>
                 </div>
@@ -220,9 +261,9 @@ export function SttRecorderDialog({
 
                 {/* 상세 정보 메타 */}
                 <div className="w-full flex justify-between text-[10px] text-[#9aa1ae] px-1">
-                  <span>신뢰도: <strong className="text-[#6a7282]">{sttResult?.sttConfidence ? `${(sttResult.sttConfidence * 100).toFixed(0)}%` : "-"}</strong></span>
-                  <span>모델: <strong className="text-[#6a7282]">{sttResult?.modelUsed || "-"}</strong></span>
-                  <span>시간: <strong className="text-[#6a7282]">{sttResult?.elapsedSec ? `${sttResult.elapsedSec.toFixed(1)}초` : "-"}</strong></span>
+                  <span>신뢰도: <strong className="text-[#6a7282]">{displayConfidence}</strong></span>
+                  <span>모델: <strong className="text-[#6a7282]">{displayModelUsed}</strong></span>
+                  <span>시간: <strong className="text-[#6a7282]">{displayElapsedSec}</strong></span>
                 </div>
               </div>
 
@@ -240,8 +281,9 @@ export function SttRecorderDialog({
                 </button>
                 <button
                   type="button"
+                  disabled={!sttResult}
                   onClick={onConfirmSttResult}
-                  className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95"
+                  className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95 disabled:bg-[#f3f4f6] disabled:text-[#9aa1ae] disabled:cursor-not-allowed"
                 >
                   확인
                 </button>
@@ -252,14 +294,6 @@ export function SttRecorderDialog({
               {/* 상단 헤더 */}
               <div className="flex items-center justify-between">
                 <h2 id="stt-recorder-dialog-title" className="text-xl font-bold text-[#101828]">음성 기록</h2>
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  aria-label="닫기"
-                  className="flex size-10 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282] hover:bg-[#e5e7eb] transition-colors"
-                >
-                  <X className="size-5" />
-                </button>
               </div>
 
               {/* 로딩/진행 영역 (OCR 톤앤매너 매치) */}

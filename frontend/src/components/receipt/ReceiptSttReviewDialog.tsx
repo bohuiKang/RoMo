@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { X, Mic } from "lucide-react";
+import { X } from "lucide-react";
 import type { ExpenseCategoryUiValue } from "@/components/expense/CategorySelector";
 import { Button } from "@/components/ui/Button";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
@@ -18,13 +18,13 @@ type ReceiptSttReviewDialogProps = {
   onChangeCategory?: (nextCategory: ExpenseCategoryUiValue) => void;
 };
 
-type EditableSttItem = {
+export type EditableSttItem = {
   itemName: string;
   quantity: string;
   totalPrice: string;
 };
 
-type EditableSttDraft = {
+export type EditableSttDraft = {
   merchantName: string;
   expenseDate: string;
   totalAmount: string;
@@ -44,7 +44,7 @@ const CATEGORY_OPTIONS: { value: ExpenseCategoryUiValue; label: string }[] = [
   { value: "OTHER", label: "기타" },
 ];
 
-function toEditableDraft(draft: ReceiptSttDraft): EditableSttDraft {
+export function toEditableDraft(draft: ReceiptSttDraft): EditableSttDraft {
   return {
     merchantName: draft.merchantName ?? "",
     expenseDate: draft.expenseDate ?? "",
@@ -54,13 +54,13 @@ function toEditableDraft(draft: ReceiptSttDraft): EditableSttDraft {
     requireRecheck: draft.requireRecheck,
     items: (draft.items ?? []).map((item) => ({
       itemName: item.itemName,
-      quantity: item.quantity ? String(item.quantity) : "",
+      quantity: typeof item.quantity === "number" ? String(item.quantity) : "",
       totalPrice: String(item.totalPrice),
     })),
   };
 }
 
-function toReceiptSttDraft(base: ReceiptSttDraft, editable: EditableSttDraft): ReceiptSttDraft {
+export function toReceiptSttDraft(base: ReceiptSttDraft, editable: EditableSttDraft): ReceiptSttDraft {
   const nextItems = editable.items.map((item, index) => ({
     ...(base.items?.[index] ?? {}),
     itemName: item.itemName.trim() || `품목 ${index + 1}`,
@@ -208,16 +208,6 @@ export function ReceiptSttReviewDialog({
         </header>
 
         <div className="max-h-[calc(82vh-160px)] space-y-4 overflow-y-auto px-6 pb-4">
-          <div className="flex aspect-square w-full flex-col items-center justify-center rounded-[24px] bg-[#f3f4f6] text-sm text-[#6a7282]">
-            <Mic className="mb-2 size-10 text-[#6a7282]" />
-            <span className="font-medium">음성 인식 결과 검토</span>
-            {draft?.sttConfidence !== undefined && (
-              <span className="mt-1 text-xs opacity-75">
-                신뢰도: {(draft.sttConfidence * 100).toFixed(0)}%
-              </span>
-            )}
-          </div>
-
           {shouldShowRecheckNotice ? (
             <div className="rounded-2xl border border-border bg-surface-subtle p-3">
               <p className="text-sm font-semibold text-foreground">결과 확인이 필요해요.</p>
@@ -266,7 +256,10 @@ export function ReceiptSttReviewDialog({
                       key={`${index}-${item.itemName}`}
                       className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2 text-sm"
                     >
-                      <span className="text-[#364153]">{item.itemName || `품목 ${index + 1}`}</span>
+                      <span className="text-[#364153]">
+                        {item.itemName || `품목 ${index + 1}`}
+                        {item.quantity && Number(item.quantity) > 0 ? ` · ${item.quantity}개` : ""}
+                      </span>
                       <span className="font-medium text-[#101828]">
                         {formatAmountInput(item.totalPrice)}원
                       </span>
@@ -360,6 +353,26 @@ export function ReceiptSttReviewDialog({
                               if (!prev) return prev;
                               const nextItems = [...prev.items];
                               nextItems[index] = { ...nextItems[index], itemName: event.target.value };
+                              return { ...prev, items: nextItems };
+                            })
+                          }
+                          className="mb-2 h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-foreground outline-none"
+                        />
+
+                        <label className="mb-1 block text-xs font-medium text-muted-foreground">수량</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="1"
+                          value={item.quantity}
+                          onChange={(event) =>
+                            setEditableDraft((prev) => {
+                              if (!prev) return prev;
+                              const nextItems = [...prev.items];
+                              nextItems[index] = {
+                                ...nextItems[index],
+                                quantity: onlyDigits(event.target.value),
+                              };
                               return { ...prev, items: nextItems };
                             })
                           }

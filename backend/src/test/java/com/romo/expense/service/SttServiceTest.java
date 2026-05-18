@@ -434,4 +434,176 @@ class SttServiceTest {
         assertThatThrownBy(() -> sttService.handleResult(message))
                 .isInstanceOf(CustomException.class);
     }
+
+    @Test
+    @DisplayName("STT 결과 처리 시 rawText 총액 누락 시 합산 금액 보정이 정상 처리된다")
+    void handleResult_AppliesRawTextNormalizationBeforePersistingAndPublishing() {
+        // given
+        String jobId = "stt_123";
+        ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.of(stt));
+
+        SttResultMessage message = new SttResultMessage();
+        message.setJobId(jobId);
+        message.setSuccess(true);
+        message.setCategory("FOOD");
+        // total_amount is missing, but items have price
+        message.setRawText("{\"items\":[{\"name\":\"Coffee\",\"price\":4500},{\"name\":\"Cookie\",\"price\":\"2,500\"}]}");
+        message.setSttConfidence(0.9);
+        message.setModelUsed("whisper-v3");
+        message.setElapsedSec(1.5);
+
+        // when
+        sttService.handleResult(message);
+
+        // then
+        // Verify DB update contains normalized rawText
+        assertThat(stt.getRawText()).contains("\"total_amount\":7000");
+
+        // Verify SSE event payload contains normalized rawText
+        ArgumentCaptor<SttResultSsePublishEvent> eventCaptor = ArgumentCaptor.forClass(SttResultSsePublishEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().payload().getRawText()).contains("\"total_amount\":7000");
+    }
+    @Test
+    @DisplayName("STT 결과 처리 시 최상위 totalAmount가 유효하게 존재하면 그대로 바인딩된다")
+    void handleResult_BindsTopLevelTotalAmountWhenItIsValidlyPresent() {
+        // given
+        String jobId = "stt_123";
+        ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.of(stt));
+
+        SttResultMessage message = new SttResultMessage();
+        message.setJobId(jobId);
+        message.setSuccess(true);
+        message.setCategory("FOOD");
+        message.setRawText("{\"totalAmount\": 25000, \"items\": [{\"price\": 2000}]}");
+
+        // when
+        sttService.handleResult(message);
+
+        // then
+        ArgumentCaptor<SttResultSsePublishEvent> eventCaptor = ArgumentCaptor.forClass(SttResultSsePublishEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        
+        // Assert top-level totalAmount is directly preserved
+        assertThat(eventCaptor.getValue().payload().getTotalAmount()).isEqualTo(25000.0);
+    }
+
+    @Test
+    @DisplayName("STT 결과 처리 시 최상위 totalAmount가 null이면 items[].price 합산으로 바인딩된다")
+    void handleResult_CalculatesTopLevelTotalAmountWhenTotalAmountIsNull() {
+        // given
+        String jobId = "stt_123";
+        ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.of(stt));
+
+        SttResultMessage message = new SttResultMessage();
+        message.setJobId(jobId);
+        message.setSuccess(true);
+        message.setCategory("FOOD");
+        message.setRawText("{\"total_amount\": null, \"items\": [{\"price\": 1000}, {\"price\": \"1,500\"}]}");
+
+        // when
+        sttService.handleResult(message);
+
+        // then
+        ArgumentCaptor<SttResultSsePublishEvent> eventCaptor = ArgumentCaptor.forClass(SttResultSsePublishEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+
+        // Assert top-level totalAmount is directly resolved to items' price sum (2500.0)
+        assertThat(eventCaptor.getValue().payload().getTotalAmount()).isEqualTo(2500.0);
+    }
+
+    @Test
+    @DisplayName("STT 결과 처리 시 최상위 totalAmount가 비유효한 텍스트면 items[].price 합산으로 바인딩된다")
+    void handleResult_CalculatesTopLevelTotalAmountWhenTotalAmountIsInvalidText() {
+        // given
+        String jobId = "stt_123";
+        ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.of(stt));
+
+        SttResultMessage message = new SttResultMessage();
+        message.setJobId(jobId);
+        message.setSuccess(true);
+        message.setCategory("FOOD");
+        message.setRawText("{\"totalAmount\": \"NaN\", \"items\": [{\"price\": 500}, {\"price\": 1500}]}");
+
+        // when
+        sttService.handleResult(message);
+
+        // then
+        ArgumentCaptor<SttResultSsePublishEvent> eventCaptor = ArgumentCaptor.forClass(SttResultSsePublishEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+
+        // Assert top-level totalAmount is directly resolved to items' price sum (2000.0)
+        assertThat(eventCaptor.getValue().payload().getTotalAmount()).isEqualTo(2000.0);
+    }
+
+    @Test
+    @DisplayName("STT 결과 처리 시 items가 없으면 최상위 totalAmount가 null이 된다")
+    void handleResult_SetsTopLevelTotalAmountNullWhenItemsMissing() {
+        // given
+        String jobId = "stt_123";
+        ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.of(stt));
+
+        SttResultMessage message1 = new SttResultMessage();
+        message1.setJobId(jobId);
+        message1.setSuccess(true);
+        message1.setCategory("FOOD");
+        message1.setRawText("{\"totalAmount\": \"NaN\"}");
+
+        sttService.handleResult(message1);
+
+        ArgumentCaptor<SttResultSsePublishEvent> eventCaptor1 = ArgumentCaptor.forClass(SttResultSsePublishEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor1.capture());
+        assertThat(eventCaptor1.getValue().payload().getTotalAmount()).isNull();
+    }
+
+    @Test
+    @DisplayName("STT 결과 처리 시 파싱에 실패하면 최상위 totalAmount가 null이 된다")
+    void handleResult_SetsTopLevelTotalAmountNullWhenParsingFails() {
+        // given
+        String jobId = "stt_123";
+        ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.of(stt));
+
+        SttResultMessage message2 = new SttResultMessage();
+        message2.setJobId(jobId);
+        message2.setSuccess(true);
+        message2.setCategory("FOOD");
+        message2.setRawText("Not JSON String");
+
+        sttService.handleResult(message2);
+
+        ArgumentCaptor<SttResultSsePublishEvent> eventCaptor2 = ArgumentCaptor.forClass(SttResultSsePublishEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor2.capture());
+        // Assert top-level totalAmount is null but SSE publishes successfully
+        assertThat(eventCaptor2.getValue().payload().getTotalAmount()).isNull();
+    }
+
+    @Test
+    @DisplayName("STT: totalAmount 비유효('NaN') + total_amount 유효 -> payload.getTotalAmount()는 total_amount 값")
+    void handleResult_BindsTopLevelTotalAmount_WhenTotalAmountInvalidButSnakeCaseValid() {
+        // given
+        String jobId = "stt_123";
+        ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.of(stt));
+
+        SttResultMessage message = new SttResultMessage();
+        message.setJobId(jobId);
+        message.setSuccess(true);
+        message.setCategory("FOOD");
+        message.setRawText("{\"totalAmount\": \"NaN\", \"total_amount\": 12345, \"items\": [{\"price\": 500}]}");
+
+        // when
+        sttService.handleResult(message);
+
+        // then
+        ArgumentCaptor<SttResultSsePublishEvent> eventCaptor = ArgumentCaptor.forClass(SttResultSsePublishEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        // totalAmount가 비유효해도 total_amount 유효값 12345가 top-level에 바인딩되어야 한다
+        assertThat(eventCaptor.getValue().payload().getTotalAmount()).isEqualTo(12345.0);
+    }
 }

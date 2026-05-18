@@ -31,6 +31,9 @@ import ReceiptPhotoPreviewDialog, {
 } from "@/components/receipt/ReceiptPhotoPreviewDialog";
 import { ReceiptOcrReviewDialog } from "@/components/receipt/ReceiptOcrReviewDialog";
 import { ReceiptSttReviewDialog } from "@/components/receipt/ReceiptSttReviewDialog";
+import { ReceiptConfirmedPreviewSheet } from "@/components/receipt/ReceiptConfirmedPreviewSheet";
+import { ReceiptSttConfirmedSummarySheet } from "@/components/receipt/ReceiptSttConfirmedSummarySheet";
+import { shouldBlockReceiptScanOpen } from "@/lib/utils/ocrUtils";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { trackEvent } from "@/lib/analytics";
@@ -64,22 +67,12 @@ import {
 } from "@/lib/expenseUtils";
 
 
-const EXPENSE_CATEGORY_VALUES: ExpenseCategory[] = [
-  "FOOD",
-  "AVIATION",
-  "TRANSPORT",
-  "LODGING",
-  "SHOPPING",
-  "ATTRACTION",
-  "OTHER",
-];
+
 
 // 멤버 매핑이 실패해도 내부 memberId를 사용자 화면의 이름처럼 노출하지 않습니다.
 const UNKNOWN_MEMBER_LABEL = "알 수 없는 멤버";
 
-const isExpenseCategory = (value: unknown): value is ExpenseCategory => {
-  return typeof value === "string" && EXPENSE_CATEGORY_VALUES.includes(value as ExpenseCategory);
-};
+
 
 const CATEGORY_LABEL_BY_VALUE: Record<ExpenseCategoryUiValue, string> = {
   LODGING: "숙박",
@@ -250,6 +243,48 @@ export function ExpenseCreateView() {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // 확정 상태 (Confirmed States)
+  const [confirmedOcr, setConfirmedOcr] = useState<{
+    ocrJobId: string;
+    receiptKeys: string[];
+    receiptUrl?: string;
+  } | null>(null);
+
+  const [confirmedStt, setConfirmedStt] = useState<{
+    sttJobId: string;
+    durationSec?: number;
+  } | null>(null);
+
+  const [isConfirmedReceiptSheetOpen, setIsConfirmedReceiptSheetOpen] = useState(false);
+  const [isResettingOcr, setIsResettingOcr] = useState(false);
+  const resetOcrInFlightRef = useRef(false);
+
+  // STT 확정 미리보기/요약 시트 관련 상태
+  const [isConfirmedSttSheetOpen, setIsConfirmedSttSheetOpen] = useState(false);
+  const [isResettingStt, setIsResettingStt] = useState(false);
+  const resetSttInFlightRef = useRef(false);
+  const [sttDuration, setSttDuration] = useState<number | null>(null);
+
+  const confirmedReceiptImageUrl = useMemo(() => {
+    if (!confirmedOcr) return null;
+    return (
+      confirmedOcr.receiptUrl ||
+      receiptUploadResults[0]?.ocrImageUrl ||
+      receiptUploadResults[0]?.receiptUrl ||
+      null
+    );
+  }, [confirmedOcr, receiptUploadResults]);
+
+  const sttDurationText = useMemo(() => {
+    if (!confirmedStt || typeof confirmedStt.durationSec !== "number") {
+      return "정보 없음";
+    }
+    const sec = confirmedStt.durationSec;
+    const m = String(Math.floor(sec / 60)).padStart(2, "0");
+    const s = String(sec % 60).padStart(2, "0");
+    return `${m}:${s}`;
+  }, [confirmedStt]);
+
   // STT 상태 및 Ref
   const [isSttRecording, setIsSttRecording] = useState(false);
   const [sttAnalyzeStep, setSttAnalyzeStep] = useState<SttAnalyzeStep>("idle");
@@ -260,7 +295,9 @@ export function ExpenseCreateView() {
   const sttEventSubscriptionRef = useRef<{ close: () => void } | null>(null);
   const sttPollingTimerRef = useRef<number | null>(null);
   const sttRecoverInFlightRef = useRef(false);
-  const isSttResultApplied = Boolean(form.sttJobId);
+  const isSttResultApplied = Boolean(confirmedStt);
+  const isOcrConfirmed = Boolean(confirmedOcr);
+  const isSttConfirmed = Boolean(confirmedStt);
   const [sttDraft, setSttDraft] = useState<ReceiptSttDraft | null>(() => null);
   const [isSttReviewOpen, setIsSttReviewOpen] = useState(false);
 
@@ -322,6 +359,7 @@ export function ExpenseCreateView() {
     durationSec: number;
   }) => {
     // 1. 상태 동기화 및 시작 전 검증
+    setSttDuration(payload.durationSec);
     const audioBlob = payload.audioBlob;
     const contentType = payload.contentType;
 
@@ -516,7 +554,7 @@ export function ExpenseCreateView() {
     }
   }, [planId]);
 
-  const handleConfirmSttDraft = useCallback((draft: ReceiptSttDraft) => {
+  const handleConfirmSttDraft = useCallback((draft: ReceiptSttDraft, category?: ExpenseCategoryUiValue) => {
     const nextTotalAmount = draft.totalAmount !== undefined ? String(draft.totalAmount) : form.totalAmount;
     const nextAmountValue = parseAmountInput(nextTotalAmount);
 
@@ -527,6 +565,15 @@ export function ExpenseCreateView() {
         ? splitAmount(nextAmountValue, selectedParticipantIds, ownerId)
         : form.participants;
 
+    setConfirmedStt({
+      sttJobId: draft.sttJobId,
+      durationSec: sttDuration ?? undefined,
+    });
+    setConfirmedOcr(null);
+
+    const finalCategory = category || draft.category || form.category || "OTHER";
+    setSelectedCategoryUi(finalCategory);
+
     setForm((prev) => ({
       ...prev,
       title: prev.title.trim() ? prev.title : (draft.merchantName ?? prev.title),
@@ -534,8 +581,9 @@ export function ExpenseCreateView() {
       expenseDate: draft.expenseDate ?? prev.expenseDate,
       totalAmount: nextTotalAmount,
       totalDiscountAmount: draft.totalDiscountAmount !== undefined ? draft.totalDiscountAmount : prev.totalDiscountAmount,
-      sttJobId: draft.sttJobId,
-      ocrJobId: undefined, // STT 적용 시 ocrJobId 제거
+      sttJobId: undefined,
+      ocrJobId: undefined,
+      receiptKeys: undefined,
       items: draft.items && draft.items.length > 0
         ? draft.items.map((item) => ({
             itemName: item.itemName,
@@ -551,7 +599,7 @@ export function ExpenseCreateView() {
         : prev.items,
       payers: nextPayers,
       participants: nextParticipants,
-      category: (draft.category ?? prev.category) || "OTHER",
+      category: finalCategory,
       currency: draft.currency && CURRENCY_OPTIONS.some(c => c.value === draft.currency?.toUpperCase())
         ? (draft.currency?.toUpperCase() as CurrencyCode)
         : prev.currency,
@@ -566,7 +614,7 @@ export function ExpenseCreateView() {
     setSttDraft(null);
     setIsSttReviewOpen(false);
     resetSttState();
-  }, [form.totalAmount, selectedPayerIds, selectedParticipantIds, ownerId, form.payers, form.participants, resetSttState]);
+  }, [form.totalAmount, selectedPayerIds, selectedParticipantIds, ownerId, form.payers, form.participants, resetSttState, sttDuration, form.category]);
 
   // 1. SSE 구독 연결 및 Timer 제어 이펙트
   useEffect(() => {
@@ -963,9 +1011,6 @@ export function ExpenseCreateView() {
         has_category: Boolean(draft.category),
       });
       setOcrDraft(draft);
-      if (draft.category) {
-        setSelectedCategoryUi(draft.category);
-      }
       setReceiptAnalyzeStep("review");
       setIsReceiptPreviewOpen(false);
       setIsOcrReviewOpen(true);
@@ -1223,7 +1268,7 @@ export function ExpenseCreateView() {
   }, [onboardingStorageKey]);
 
 
-  const handleConfirmOcrDraft = (draft: ReceiptOcrDraft) => {
+  const handleConfirmOcrDraft = (draft: ReceiptOcrDraft, category?: ExpenseCategoryUiValue) => {
     // OCR 반영 시에도 기존 분담 구조를 유지하고, 선택된 멤버 기준으로만 금액을 재분배합니다.
     const nextPayers: ExpensePayerDto[] =
       selectedPayerIds.length > 0 ? splitAmount(draft.totalAmount, selectedPayerIds, ownerId) : form.payers;
@@ -1231,6 +1276,17 @@ export function ExpenseCreateView() {
       selectedParticipantIds.length > 0
         ? splitAmount(draft.totalAmount, selectedParticipantIds, ownerId)
         : form.participants;
+
+    const confirmedKeys = receiptUploadResults.map(r => r.receiptKey).filter((k): k is string => !!k);
+    setConfirmedOcr({
+      ocrJobId: draft.ocrJobId,
+      receiptKeys: confirmedKeys,
+      receiptUrl: draft.receiptUrl ?? form.receiptUrl,
+    });
+    setConfirmedStt(null);
+
+    const finalCategory = category || draft.category || form.category || "OTHER";
+    setSelectedCategoryUi(finalCategory);
 
     setForm((prev) => ({
       ...prev,
@@ -1242,8 +1298,9 @@ export function ExpenseCreateView() {
       totalAmount: String(draft.totalAmount),
       totalDiscountAmount: draft.totalDiscountAmount,
       receiptUrl: draft.receiptUrl ?? prev.receiptUrl,
-      ocrJobId: draft.ocrJobId,
-      sttJobId: undefined, // 3-1: OCR 적용 시 sttJobId 제거
+      ocrJobId: undefined,
+      sttJobId: undefined,
+      receiptKeys: undefined,
       items: draft.items.map((item) => ({
         itemName: item.itemName,
         totalPrice: String(item.totalPrice),
@@ -1257,7 +1314,7 @@ export function ExpenseCreateView() {
       })),
       payers: nextPayers,
       participants: nextParticipants,
-      category: (draft.category ?? prev.category) || "OTHER",
+      category: finalCategory,
       currency: draft.currency && CURRENCY_OPTIONS.some(c => c.value === draft.currency?.toUpperCase())
         ? (draft.currency?.toUpperCase() as CurrencyCode)
         : prev.currency,
@@ -1663,6 +1720,7 @@ export function ExpenseCreateView() {
   };
 
   const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
+  const [receiptFileMap, setReceiptFileMap] = useState<Record<string, File>>({});
   // ... (기존에 수정한 handleReceiptFileSelected, handleAnalyzeReceipt 등은 유지됨)
 
   const handleReceiptFileSelected = async (file: File | null) => {
@@ -1738,6 +1796,7 @@ export function ExpenseCreateView() {
       }
 
       setReceiptUploadResults((prev) => [...prev, uploadResult]);
+      setReceiptFileMap((prev) => ({ ...prev, [uploadResult.receiptKey!]: selectedReceiptFile }));
       setReceiptFiles((prev) => [...prev, selectedReceiptFile]);
       
       // 다음 사진을 위해 현재 선택된 파일 초기화
@@ -1766,6 +1825,18 @@ export function ExpenseCreateView() {
       ? receiptUploadResults.filter((_, resultIndex) => resultIndex !== index)
       : receiptUploadResults;
     const nextSelectedReceiptFile = isConfirmedPiece ? selectedReceiptFile : null;
+
+    if (isConfirmedPiece) {
+      const removedResult = receiptUploadResults[index];
+      if (removedResult?.receiptKey) {
+        const keyToRemove = removedResult.receiptKey;
+        setReceiptFileMap((prev) => {
+          const next = { ...prev };
+          delete next[keyToRemove];
+          return next;
+        });
+      }
+    }
 
     setReceiptFiles(nextReceiptFiles);
     setReceiptUploadResults(nextUploadResults);
@@ -1826,6 +1897,7 @@ export function ExpenseCreateView() {
         if (!uploadResult || !uploadResult.receiptKey) throw new Error("업로드 실패");
         currentResults.push(uploadResult);
         setReceiptUploadResults(currentResults);
+        setReceiptFileMap((prev) => ({ ...prev, [uploadResult.receiptKey!]: selectedReceiptFile }));
         setReceiptFiles((prev) => [...prev, selectedReceiptFile]);
         setSelectedReceiptFile(null);
         setReceiptFileName(null);
@@ -1841,7 +1913,6 @@ export function ExpenseCreateView() {
       trackEvent("request_receipt_ocr");
       setCurrentOcrJobId(ocrJobId);
 
-      setForm((prev) => ({ ...prev, ocrJobId, receiptKeys: allKeys }));
       setReceiptAnalyzeStep("waiting-result");
       
       // 결과 통지용 대표 이미지 URL (첫 번째 조각 사용)
@@ -1863,10 +1934,12 @@ export function ExpenseCreateView() {
     setReceiptUploadError(null);
     setReceiptUploadResults([]);
     setReceiptFiles([]);
+    setReceiptFileMap({});
     setReceiptAnalyzeStep("preview");
     setOcrDraft(null);
     setIsOcrReviewOpen(false);
     setCurrentOcrJobId(null);
+    setConfirmedOcr(null); // Clear confirmed OCR state
     ocrSubscriptionRef.current?.close();
     ocrSubscriptionRef.current = null;
 
@@ -1889,6 +1962,176 @@ export function ExpenseCreateView() {
     setIsReceiptPreviewOpen(false);
   };
 
+  const handleCloseOcrReview = () => {
+    setIsOcrReviewOpen(false);
+    setOcrDraft(null);
+    setCurrentOcrJobId(null);
+    setReceiptAnalyzeStep("preview");
+    
+    if (confirmedOcr) {
+      // Revert to confirmed state by filtering receiptUploadResults by receiptKey (index mapping forbidden)
+      const confirmedKeys = confirmedOcr.receiptKeys;
+      const nextResults = receiptUploadResults.filter((r) => r.receiptKey && confirmedKeys.includes(r.receiptKey));
+      setReceiptUploadResults(nextResults);
+      
+      // Reconstruct receiptFiles strictly using receiptFileMap based on confirmedKeys
+      const nextFiles = nextResults
+        .map((r) => (r.receiptKey ? receiptFileMap[r.receiptKey] : null))
+        .filter((f): f is File => !!f);
+      setReceiptFiles(nextFiles);
+
+      // Clean up receiptFileMap to only retain confirmed keys
+      setReceiptFileMap((prev) => {
+        const nextMap: Record<string, File> = {};
+        confirmedKeys.forEach((key) => {
+          if (prev[key]) {
+            nextMap[key] = prev[key];
+          }
+        });
+        return nextMap;
+      });
+    } else {
+      // Clear all since there is no confirmed OCR
+      setReceiptUploadResults([]);
+      setReceiptFiles([]);
+      setReceiptFileMap({});
+      setSelectedReceiptFile(null);
+      setReceiptFileName(null);
+    }
+
+    ocrSubscriptionRef.current?.close();
+    ocrSubscriptionRef.current = null;
+  };
+
+  const handleCloseSttReview = () => {
+    setIsSttReviewOpen(false);
+    setSttDraft(null);
+    setForm((prev) => ({ ...prev, sttJobId: undefined }));
+    resetSttState();
+  };
+
+  const handleRequestSttReRecord = useCallback(() => {
+    setConfirmedStt(null);
+    setForm((prev) => ({ ...prev, sttJobId: undefined }));
+  }, []);
+
+  const resetOcrSessionAndRestart = useCallback(async () => {
+    if (resetOcrInFlightRef.current || isResettingOcr) return;
+    resetOcrInFlightRef.current = true;
+    setIsResettingOcr(true);
+    try {
+      setConfirmedOcr(null);
+      setOcrDraft(null);
+      setIsOcrReviewOpen(false);
+      setCurrentOcrJobId(null);
+      setUsePollingFallback(false);
+      setReceiptAnalyzeStep("preview");
+      setReceiptUploadError(null);
+      setReceiptUploadResults([]);
+      setReceiptFiles([]);
+      setReceiptFileMap({});
+      setSelectedReceiptFile(null);
+      setReceiptFileName(null);
+
+      // 명시적 OCR SSE subscription 정리
+      ocrSubscriptionRef.current?.close();
+      ocrSubscriptionRef.current = null;
+
+      // form의 OCR 연계값 초기화 (팀 정책: 영수증 분석 결과 연계 속성들을 안전하게 지우되, 기존 폼 입력 필드들의 값은 유지하여 수동 작성을 돕습니다)
+      setForm((prev) => ({
+        ...prev,
+        receiptKey: undefined,
+        receiptKeys: undefined,
+        receiptUrl: undefined,
+        ocrJobId: undefined,
+        ocrImageUrl: undefined,
+      }));
+
+      // 하단 시트 닫기 및 초기 화면 복귀
+      setIsConfirmedReceiptSheetOpen(false);
+      setIsReceiptPreviewOpen(false);
+      
+      // 스캔 버튼이 다시 시트를 열 수 있도록 open key 증가
+      setReceiptScanOpenRequestKey((prev) => prev + 1);
+    } catch (error) {
+      console.error("OCR 상태 및 연계 정보 정리 중 에러 발생:", error);
+    } finally {
+      setIsResettingOcr(false);
+      resetOcrInFlightRef.current = false;
+    }
+  }, [isResettingOcr]);
+
+  const handleBeforeOpenReceiptScan = useCallback(() => {
+    if (shouldBlockReceiptScanOpen(confirmedOcr)) {
+      setIsConfirmedReceiptSheetOpen(true);
+      return false; // 기존 스캔 시트 열림 차단
+    }
+    return true; // 기존 스캔 시트 열림 허용
+  }, [confirmedOcr]);
+
+  const resetSttSessionAndRestart = useCallback(async () => {
+    if (resetSttInFlightRef.current || isResettingStt) return;
+    resetSttInFlightRef.current = true;
+    setIsResettingStt(true);
+
+    try {
+      setConfirmedStt(null);
+      setSttDraft(null);
+      setIsSttReviewOpen(false);
+      
+      setForm((prev) => ({
+        ...prev,
+        sttJobId: undefined,
+      }));
+
+      // resetSttState 호출 (기존에 정의된 resetSttState 함수 호출)
+      resetSttState();
+
+      // 관련 에러/로딩 상태 정리
+      setSttErrorMessage(null);
+      setIsSttRecording(false);
+      setSttAnalyzeStep("idle");
+      setCurrentSttJobId(null);
+      setSttDuration(null);
+      setUseSttPollingFallback(false);
+
+      // SSE 구독 및 폴링 타이머 정리
+      if (sttEventSubscriptionRef.current) {
+        sttEventSubscriptionRef.current.close();
+        sttEventSubscriptionRef.current = null;
+      }
+      if (sttPollingTimerRef.current) {
+        window.clearTimeout(sttPollingTimerRef.current);
+        sttPollingTimerRef.current = null;
+      }
+      sttRecoverInFlightRef.current = false;
+      sttAnalyzeInFlightRef.current = false;
+
+      // 하단 시트 닫기
+      setIsConfirmedSttSheetOpen(false);
+
+      // 녹음 시작 화면 복귀
+      setIsSttDialogOpen(true);
+    } catch (error) {
+      console.error("STT 상태 및 연계 정보 정리 중 에러 발생:", error);
+    } finally {
+      setIsResettingStt(false);
+      resetSttInFlightRef.current = false;
+    }
+  }, [isResettingStt, resetSttState]);
+
+  const handleBeforeOpenSttRecord = useCallback(() => {
+    if (isOcrBusy) {
+      setFormError("영수증 분석 중에는 음성 기록을 시작할 수 없습니다.");
+      return;
+    }
+    if (confirmedStt) {
+      setIsConfirmedSttSheetOpen(true);
+      return;
+    }
+    setIsSttDialogOpen(true);
+  }, [isOcrBusy, confirmedStt]);
+
   const handleSubmit = async () => {
     if (isSubmitting) return;
 
@@ -1907,18 +2150,23 @@ export function ExpenseCreateView() {
       return;
     }
 
-    if (form.ocrJobId && form.sttJobId) {
+    if (confirmedOcr && confirmedStt) {
       setFormError("영수증 인식 결과와 음성 인식 결과를 동시에 연결할 수 없습니다. 하나만 선택해주세요.");
       return;
     }
 
-    if (sttAnalyzeStep === "error" && form.sttJobId) {
+    if (sttAnalyzeStep === "error" && currentSttJobId && !confirmedStt) {
       setFormError("음성 인식 오류 상태입니다. 음성 입력을 초기화하거나 다시 시도해주세요.");
       return;
     }
 
-    if (!isSttResultApplied && form.sttJobId) {
+    if ((currentSttJobId || sttDraft) && !confirmedStt) {
       setFormError("음성 인식 결과가 적용되지 않았습니다. 분석 창에서 확인을 누르거나 음성 입력을 취소해주세요.");
+      return;
+    }
+
+    if ((currentOcrJobId || ocrDraft) && !confirmedOcr) {
+      setFormError("영수증 OCR 결과가 적용되지 않았습니다. 분석 창에서 확인을 누르거나 분석을 취소해주세요.");
       return;
     }
 
@@ -1997,12 +2245,14 @@ export function ExpenseCreateView() {
       setIsSubmitting(true);
       // 화면 진입 후 refresh 세션이 삭제된 경우에도 지출 생성 요청이 나가지 않도록 제출 직전에 다시 확인한다.
       await ensureAuthenticated();
-      const allKeys = receiptUploadResults.map(r => r.receiptKey).filter((k): k is string => !!k);
       const finalForm = { 
         ...form, 
         category: (form.category || "OTHER") as ExpenseCategory, 
         memo: memo.trim() || undefined,
-        receiptKeys: allKeys.length > 0 ? allKeys : form.receiptKeys
+        ocrJobId: confirmedOcr ? confirmedOcr.ocrJobId : undefined,
+        receiptKeys: confirmedOcr ? confirmedOcr.receiptKeys : undefined,
+        receiptUrl: confirmedOcr ? confirmedOcr.receiptUrl : undefined,
+        sttJobId: confirmedStt ? confirmedStt.sttJobId : undefined,
       };
       const requestBody = toExpenseCreateRequest(finalForm, ownerId);
       await createExpense(requestBody);
@@ -2021,7 +2271,7 @@ export function ExpenseCreateView() {
         payer_count: selectedPayerIds.length,
         participant_count: selectedParticipantIds.length,
         item_count: form.items.length,
-        has_receipt: Boolean(form.receiptKey || form.receiptUrl),
+        has_receipt: Boolean(finalForm.receiptUrl || (finalForm.receiptKeys && finalForm.receiptKeys.length > 0)),
         has_discount: form.totalDiscountAmount > 0,
         is_private: form.expenseType === "PERSONAL",
       });
@@ -2124,19 +2374,19 @@ export function ExpenseCreateView() {
                 hasUploadedReceipt={hasUploadedReceipt}
                 openRequestKey={receiptScanOpenRequestKey}
                 disabled={isSttBusy}
+                isConfirmed={isOcrConfirmed}
+                onBeforeOpen={handleBeforeOpenReceiptScan}
                 hideHelperText
               />
               <button
                 type="button"
                 disabled={isOcrBusy}
-                onClick={() => {
-                  if (isOcrBusy) {
-                    setFormError("영수증 분석 중에는 음성 기록을 시작할 수 없습니다.");
-                    return;
-                  }
-                  setIsSttDialogOpen(true);
-                }}
-                className="flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface text-muted-foreground disabled:opacity-50 disabled:cursor-not-allowed transition hover:bg-surface-subtle"
+                onClick={handleBeforeOpenSttRecord}
+                className={`flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 transition ${
+                  isSttConfirmed
+                    ? "border-solid border-[#55d2c3] bg-[#ecfaf8] text-[#34b2a4] hover:bg-[#d7f5f1]"
+                    : "border-dashed border-border bg-surface text-muted-foreground hover:bg-surface-subtle"
+                } disabled:opacity-50 disabled:cursor-not-allowed`}
               >
                 <Mic className="size-8" />
                 <span className="text-sm font-medium">음성 기록</span>
@@ -2700,6 +2950,7 @@ export function ExpenseCreateView() {
           setIsSttDialogOpen(false);
         }}
         onRecordingStateChange={setIsSttRecording}
+        onRequestSttReRecord={handleRequestSttReRecord}
       />
 
       <ReceiptOcrReviewDialog
@@ -2713,10 +2964,8 @@ export function ExpenseCreateView() {
           form.receiptUrl
         }
         categoryLabel={selectedCategoryLabel}
-        categoryValue={selectedCategoryUi}
-        onClose={() => setIsOcrReviewOpen(false)}
+        onClose={handleCloseOcrReview}
         onConfirm={handleConfirmOcrDraft}
-        onChangeCategory={handleCategoryChange}
       />
 
       <ReceiptSttReviewDialog
@@ -2724,10 +2973,24 @@ export function ExpenseCreateView() {
         open={isSttReviewOpen}
         draft={sttDraft}
         categoryLabel={selectedCategoryLabel}
-        categoryValue={selectedCategoryUi}
-        onClose={() => setIsSttReviewOpen(false)}
+        onClose={handleCloseSttReview}
         onConfirm={handleConfirmSttDraft}
-        onChangeCategory={handleCategoryChange}
+      />
+
+      <ReceiptConfirmedPreviewSheet
+        open={isConfirmedReceiptSheetOpen}
+        imageUrl={confirmedReceiptImageUrl}
+        onClose={() => setIsConfirmedReceiptSheetOpen(false)}
+        onReScan={resetOcrSessionAndRestart}
+        isResetting={isResettingOcr}
+      />
+
+      <ReceiptSttConfirmedSummarySheet
+        open={isConfirmedSttSheetOpen}
+        durationText={sttDurationText}
+        onClose={() => setIsConfirmedSttSheetOpen(false)}
+        onReRecord={resetSttSessionAndRestart}
+        isResetting={isResettingStt}
       />
 
       <ConfirmDialog

@@ -37,22 +37,27 @@ public class OcrResultHandlerService {
 
         boolean success = Boolean.TRUE.equals(request.getSuccess());
         Expense.ExpenseCategory category = resolveCategory(request.getCategory());
+        String normalizedRawText = RawTextTotalAmountNormalizer.normalize(request.getRawText(), request.getJobId());
+
         ocr.updateResult(
                 request.getOcrEngine(),
                 request.getOcrConfidence(),
                 request.getModelUsed(),
                 request.getElapsedSec(),
-                request.getRawText(),
+                normalizedRawText,
                 success,
                 category,
                 request.getTaskType()
         );
 
+        Double totalAmount = RawTextTotalAmountNormalizer.extractTotalAmount(normalizedRawText);
+
         OcrResultEvent event = OcrResultEvent.builder()
                 .jobId(request.getJobId())
                 .success(success)
                 .status(success ? "DONE" : "FAILED")
-                .rawText(request.getRawText())
+                .rawText(normalizedRawText)
+                .totalAmount(totalAmount)
                 .category(category)
                 .ocrEngine(request.getOcrEngine())
                 .ocrConfidence(request.getOcrConfidence())

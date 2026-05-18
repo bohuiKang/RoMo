@@ -15,6 +15,7 @@ public class SttResultEvent {
     private Boolean success;
     private String status;
     private String rawText;
+    private Double totalAmount;
     private Expense.ExpenseCategory category;
     private Double sttConfidence;
     @Schema(description = "OCR-compatible 신뢰도 alias. STT에서는 sttConfidence와 동일한 값", example = "0.92")

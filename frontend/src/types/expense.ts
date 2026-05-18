@@ -233,6 +233,7 @@ export type OcrSseEvent = {
   success: boolean;
   status: "DONE" | "FAILED" | string;
   rawText?: string;
+  totalAmount?: number | null;
   category?: ExpenseCategory | null;
   ocrEngine?: string | null;
   ocrConfidence?: number | null;
@@ -430,6 +431,7 @@ export interface SttSseEvent {
   status: "PENDING" | "DONE" | "FAILED" | string;
   success: boolean | null;
   rawText?: string | null;
+  totalAmount?: number | null;
   category?: ExpenseCategory | null;
   sttConfidence?: number | null;
   ocrConfidence?: number | null;

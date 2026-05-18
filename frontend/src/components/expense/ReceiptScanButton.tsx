@@ -1,6 +1,6 @@
 "use client";
 
-import { type ChangeEvent, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, useRef, useState } from "react";
 import { Camera, ImageIcon, X } from "lucide-react";
 import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils/cn";
@@ -11,21 +11,24 @@ type ReceiptScanButtonProps = {
   hasUploadedReceipt?: boolean;
   disabled?: boolean;
   hideHelperText?: boolean;
+  isConfirmed?: boolean;
 
   /**
    * 부모 컴포넌트에서 BottomSheet 열기를 요청할 때 사용하는 값입니다.
    * 값이 증가하면 ReceiptScanButton 내부에서 BottomSheet를 다시 엽니다.
    */
   openRequestKey?: number;
+  onBeforeOpen?: () => boolean | void;
 };
 
 export function ReceiptScanButton({
-  fileName,
   onFileSelected,
   hasUploadedReceipt = false,
   disabled = false,
   hideHelperText = false,
+  isConfirmed = false,
   openRequestKey = 0,
+  onBeforeOpen,
 }: ReceiptScanButtonProps) {
   // 사용자가 버튼을 직접 눌러 연 BottomSheet 상태입니다.
   const [isSheetOpenByUser, setIsSheetOpenByUser] = useState(false);
@@ -104,6 +107,10 @@ export function ReceiptScanButton({
   };
 
   const handleOpenSheet = () => {
+    const shouldContinue = onBeforeOpen?.();
+    if (shouldContinue === false) {
+      return;
+    }
     // 사용자가 영수증 스캔 시트를 직접 연 시점을 기록합니다.
     trackEvent("open_receipt_scan_sheet", {
       is_mobile: isMobile,
@@ -145,11 +152,16 @@ export function ReceiptScanButton({
         onChange={handleFileChange}
       />
 
-      {/* 기존 영수증 스캔 버튼입니다. */}
       <button
         type="button"
         disabled={disabled}
-        className="flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface text-muted-foreground disabled:opacity-50 disabled:cursor-not-allowed"
+        className={cn(
+          "flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 transition",
+          isConfirmed
+            ? "border-solid border-[#55d2c3] bg-[#ecfaf8] text-[#34b2a4] hover:bg-[#d7f5f1]"
+            : "border-dashed border-border bg-surface text-muted-foreground hover:bg-surface-subtle",
+          "disabled:opacity-50 disabled:cursor-not-allowed"
+        )}
         onClick={handleOpenSheet}
       >
         <Camera className="size-8" />

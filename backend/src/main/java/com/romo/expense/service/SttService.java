@@ -109,13 +109,14 @@ public class SttService {
         boolean success = Boolean.TRUE.equals(message.getSuccess());
         Expense.ExpenseCategory category = resolveCategory(message.getCategory());
         String resolvedRawText = resolveRawText(success, message.getRawText());
+        String normalizedRawText = RawTextTotalAmountNormalizer.normalize(resolvedRawText, message.getJobId());
 
         stt.updateResult(
                 null, // STT는 ocrEngine 필드 미사용 (필요시 추가 확장 가능)
                 message.getSttConfidence(),
                 message.getModelUsed(),
                 message.getElapsedSec(),
-                resolvedRawText,
+                normalizedRawText,
                 success,
                 category,
                 TASK_TYPE_STT);
@@ -123,12 +124,15 @@ public class SttService {
         log.info("[STT-RESULT] STT result updated. jobId={}, success={}, category={}",
                 message.getJobId(), success, category);
 
+        Double totalAmount = RawTextTotalAmountNormalizer.extractTotalAmount(normalizedRawText);
+
         // SSE 이벤트 발행 (비동기 리스너에서 처리)
         com.romo.expense.dto.SttResultEvent ssePayload = com.romo.expense.dto.SttResultEvent.builder()
                 .jobId(stt.getJobId())
                 .success(success)
                 .status(success ? "DONE" : "FAILED")
                 .rawText(stt.getRawText())
+                .totalAmount(totalAmount)
                 .category(category)
                 .sttConfidence(stt.getOcrConfidence())
                 .ocrConfidence(stt.getOcrConfidence())

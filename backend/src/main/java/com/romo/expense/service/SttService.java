@@ -129,6 +129,14 @@ public class SttService {
                 .jobId(stt.getJobId())
                 .success(success)
                 .status(success ? "DONE" : "FAILED")
+                .rawText(stt.getRawText())
+                .category(category)
+                .sttConfidence(stt.getOcrConfidence())
+                .ocrConfidence(stt.getOcrConfidence())
+                .modelUsed(stt.getModelUsed())
+                .elapsedSec(stt.getElapsedSec())
+                .message(success ? "STT 분석이 완료되었습니다." : "STT 분석에 실패했습니다.")
+                .taskType(TASK_TYPE_STT)
                 .build();
 
         eventPublisher

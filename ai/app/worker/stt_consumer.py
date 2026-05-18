@@ -93,9 +93,19 @@ async def _process(
     await r.setex(key, STT_JOB_TTL, json.dumps({"status": JobStatus.PROCESSING}))
     try:
         audio_bytes = await _download_from_s3(s3_key)
+        s3_elapsed_sec = round(time.perf_counter() - started_at, 3)
+        audio_kb = len(audio_bytes) / 1024
+        logger.info("[STT] s3_ready job_id=%s audio_kb=%.1f s3_sec=%.3f", job_id, audio_kb, s3_elapsed_sec)
+
         result = await _adapter.transcribe(audio_bytes)
-        result_payload = result.model_dump(mode="json")
         elapsed_sec = round(time.perf_counter() - started_at, 3)
+        infer_sec = round(elapsed_sec - s3_elapsed_sec, 3)
+        logger.info(
+            "[STT] done job_id=%s total_sec=%.3f infer_sec=%.3f items=%d total=%.0f confidence=%.2f",
+            job_id, elapsed_sec, infer_sec, len(result.items), result.total, result.confidence,
+        )
+
+        result_payload = result.model_dump(mode="json")
         await r.setex(key, STT_JOB_TTL, json.dumps({"status": JobStatus.DONE, "result": result_payload}))
         await _publish_stt_result(
             response_exchange,
@@ -110,6 +120,7 @@ async def _process(
                 "taskType": "STT",
             },
         )
+        logger.info("[STT] published job_id=%s success=True total_sec=%.3f", job_id, elapsed_sec)
         observe_stt_job_success("stt_consumer", elapsed_sec)
     except Exception as e:
         elapsed_sec = round(time.perf_counter() - started_at, 3)
@@ -179,7 +190,7 @@ async def run() -> None:
     if not settings.AWS_S3_BUCKET:
         logger.warning("AWS_S3_BUCKET is not set -- S3 downloads will fail")
 
-    max_concurrent = 1  # Whisper는 CUDA 집중 작업으로 단일 처리
+    max_concurrent = 3  # Whisper는 CUDA 집중 작업으로 단일 처리
 
     r = Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, decode_responses=True)
     connection = await connect_robust(settings.RABBITMQ_URL)

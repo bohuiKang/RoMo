@@ -499,6 +499,7 @@ function mapRawItemToDraftItem(
   const itemNameCandidate = [item.name, item.itemName, item.title]
     .find((value): value is string => typeof value === "string" && value.trim().length > 0);
   const itemName = itemNameCandidate?.trim() || `품목 ${index + 1}`;
+  const itemNameTranslated = pickFirstNonEmptyString(item.name_translated, item.nameTranslated);
 
   // AI 스키마에서 quantity는 required지만, 프론트는 안전하게 1로 보정합니다.
   const quantity = toNumber(item.quantity, 1);
@@ -514,6 +515,7 @@ function mapRawItemToDraftItem(
 
   return {
     itemName,
+    itemNameTranslated,
     quantity: quantity > 0 ? quantity : 1,
     unitPrice,
     totalPrice,
@@ -539,6 +541,13 @@ export function mapOcrEventToReceiptDraft(
     raw.shop_name,
     raw.vendorName,
   ) ?? "미확인 장소";
+  
+  const merchantNameTranslated = pickFirstNonEmptyString(
+    raw.merchant_name_translated,
+    raw.merchantNameTranslated
+  );
+
+  const country = toOptionalString(raw.country);
 
   const items = (Array.isArray(raw.items) ? raw.items : [])
     .map((item, index) => mapRawItemToDraftItem(item, index));
@@ -575,7 +584,9 @@ export function mapOcrEventToReceiptDraft(
   return {
     ocrJobId: event.jobId,
     merchantName,
+    merchantNameTranslated,
     expenseDate: normalizeDateTime(raw),
+    country,
     totalAmount,
     totalDiscountAmount,
     receiptUrl,

@@ -236,6 +236,8 @@ export function ExpenseCreateView() {
   const ocrSubscriptionRef = useRef<{ close: () => void } | null>(null);
   const receiptAnalyzeInFlightRef = useRef(false);
   const canceledOcrJobIds = useRef<Set<string>>(new Set());
+  // 분석 세션 generation: 취소 시 값을 증가시켜 진행 중인 비동기 체인을 무효화합니다.
+  const ocrAnalysisGenerationRef = useRef(0);
   const [currentOcrJobId, setCurrentOcrJobId] = useState<string | null>(null);
   const [usePollingFallback, setUsePollingFallback] = useState(false);
   const [ocrDraft, setOcrDraft] = useState<ReceiptOcrDraft | null>(null);
@@ -1883,11 +1885,19 @@ export function ExpenseCreateView() {
 
     receiptAnalyzeInFlightRef.current = true;
 
+    // 이 분석 세션의 generation을 캡처합니다.
+    // 취소 시 ocrAnalysisGenerationRef.current가 증가하므로, 이후 await 결과가
+    // 현재 세션에 속하지 않으면 즉시 return해 레이스를 완전히 차단합니다.
+    ocrAnalysisGenerationRef.current += 1;
+    const myGeneration = ocrAnalysisGenerationRef.current;
+    const isStale = () => ocrAnalysisGenerationRef.current !== myGeneration;
+
     const requestedPieceCount = receiptUploadResults.length + (selectedReceiptFile ? 1 : 0);
     if (requestedPieceCount > MAX_RECEIPT_OCR_IMAGES) {
       setReceiptUploadError(`영수증 OCR은 최대 ${MAX_RECEIPT_OCR_IMAGES}장까지 처리할 수 있어요.`);
       setReceiptAnalyzeStep("preview");
       setIsReceiptPreviewOpen(true);
+      receiptAnalyzeInFlightRef.current = false;
       return;
     }
 
@@ -1903,6 +1913,10 @@ export function ExpenseCreateView() {
       // 마지막으로 선택된 파일이 아직 업로드 전이라면 업로드
       if (selectedReceiptFile) {
         const uploadResult = await uploadTempReceipt(selectedReceiptFile);
+
+        // [STALE GUARD] 업로드 응답 도착 전에 취소됐으면 결과를 버립니다.
+        if (isStale()) return;
+
         if (!uploadResult || !uploadResult.receiptKey) throw new Error("업로드 실패");
         currentResults.push(uploadResult);
         setReceiptUploadResults(currentResults);
@@ -1917,6 +1931,10 @@ export function ExpenseCreateView() {
       
       const allKeys = currentResults.map(r => r.receiptKey).filter((k): k is string => !!k);
       const scanResult = await requestReceiptOcrScan(allKeys);
+
+      // [STALE GUARD] scan 응답 도착 전에 취소됐으면 jobId를 절대 등록하지 않습니다.
+      if (isStale()) return;
+
       const ocrJobId = resolveOcrJobId(scanResult);
       
       trackEvent("request_receipt_ocr");
@@ -1927,13 +1945,18 @@ export function ExpenseCreateView() {
       // 결과 통지용 대표 이미지 URL (첫 번째 조각 사용)
       startOcrSseSubscription(ocrJobId, currentResults[0]?.receiptUrl);
     } catch (error) {
+      // stale 세션의 에러는 무시합니다 (취소 후 에러 메시지가 덮어쓰지 않도록).
+      if (isStale()) return;
       logger.error("영수증 업로드 또는 OCR 요청 실패", error, { planId: safePlanId });
       trackEvent("fail_receipt_ocr", { reason: failReason });
       setReceiptAnalyzeStep("error");
       setCurrentOcrJobId(null);
       setReceiptUploadError("죄송합니다. 분석 요청 중 오류가 발생했습니다.");
     } finally {
-      receiptAnalyzeInFlightRef.current = false;
+      // stale 세션은 finally에서도 공유 플래그를 건드리지 않습니다.
+      if (!isStale()) {
+        receiptAnalyzeInFlightRef.current = false;
+      }
     }
   };
 
@@ -1966,10 +1989,16 @@ export function ExpenseCreateView() {
 
   /**
    * OCR 분석 진행 중(uploading/requesting-ocr/waiting-result) 사용자가 X를 눌렀을 때 호출됩니다.
-   * 취소된 jobId를 기록해 이후 도착하는 SSE/폴링 결과를 완전히 무시합니다.
+   *
+   * 두 가지 방어 레이어를 적용합니다.
+   *  1) ocrAnalysisGenerationRef 증가: handleAnalyzeReceipt의 비동기 체인이 stale 검사에서 중단됩니다.
+   *  2) canceledOcrJobIds 기록: 이미 발급된 jobId의 늦은 SSE/폴링 결과도 무시됩니다.
    */
   const handleCancelOcrAnalysis = useCallback(() => {
-    // 현재 진행 중인 jobId를 취소 목록에 기록합니다.
+    // [레이스 차단] generation을 증가시켜 진행 중인 비동기 단계를 즉시 무효화합니다.
+    ocrAnalysisGenerationRef.current += 1;
+
+    // [지연 결과 차단] 이미 발급된 jobId의 SSE/폴링 결과를 무시합니다.
     if (currentOcrJobId) {
       canceledOcrJobIds.current.add(currentOcrJobId);
     }
@@ -1981,13 +2010,32 @@ export function ExpenseCreateView() {
     // 분석 진행 플래그 초기화
     receiptAnalyzeInFlightRef.current = false;
 
-    // OCR 관련 UI/임시 상태 일괄 정리 (리뷰 모달 재오픈 방지)
+    // ── OCR 분석 임시 파일/업로드 상태 정리 ──────────────────────────────────
+    // confirmedOcr은 건드리지 않습니다(이전에 확정된 스캔 강조 표시는 유지).
+    // 이번 분석 세션의 미확정 흔적만 제거합니다.
+    setSelectedReceiptFile(null);
+    setReceiptFileName(null);
+    setReceiptUploadResults([]);
+    setReceiptFiles([]);
+    setReceiptFileMap({});
+
+    // ── OCR UI 상태 초기화 (리뷰 모달 재오픈 방지) ───────────────────────────
     setCurrentOcrJobId(null);
     setOcrDraft(null);
     setIsOcrReviewOpen(false);
     setUsePollingFallback(false);
     setReceiptAnalyzeStep("preview");
     setReceiptUploadError(null);
+
+    // ── form의 OCR 연계 필드 초기화 ──────────────────────────────────────────
+    setForm((prev) => ({
+      ...prev,
+      receiptKey: undefined,
+      receiptKeys: undefined,
+      receiptUrl: undefined,
+      ocrJobId: undefined,
+      ocrImageUrl: undefined,
+    }));
 
     // 프리뷰 시트 닫기
     setIsReceiptPreviewOpen(false);

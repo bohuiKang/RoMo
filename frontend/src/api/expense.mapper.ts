@@ -501,6 +501,7 @@ function normalizeDateTime(raw: RawOcrPayload): string {
 function mapRawItemToDraftItem(
   item: RawOcrItemPayload,
   index: number,
+  sourceType: "OCR" | "STT" = "OCR",
 ): ReceiptOcrItemDraft {
   const itemNameCandidate = [item.name, item.itemName, item.title]
     .find((value): value is string => typeof value === "string" && value.trim().length > 0);
@@ -509,6 +510,56 @@ function mapRawItemToDraftItem(
 
   // AI 스키마에서 quantity는 required지만, 프론트는 안전하게 1로 보정합니다.
   const quantity = toNumber(item.quantity, 1);
+
+  if (sourceType === "STT") {
+    const parsedQuantity = toOptionalNumber(item.quantity);
+    const finalQuantity =
+      parsedQuantity !== undefined && Number.isFinite(parsedQuantity) && parsedQuantity > 0
+        ? parsedQuantity
+        : 1;
+
+    const sttTotalPrice = toOptionalNumber(item.totalPrice) !== undefined ? Math.max(0, toOptionalNumber(item.totalPrice)!) : undefined;
+    const sttTotal = toOptionalNumber(item.total) !== undefined ? Math.max(0, toOptionalNumber(item.total)!) : undefined;
+    const sttPrice = toOptionalNumber(item.price) !== undefined ? Math.max(0, toOptionalNumber(item.price)!) : undefined;
+    const hasValidQuantity = parsedQuantity !== undefined && Number.isFinite(parsedQuantity) && parsedQuantity > 0;
+
+    let totalPrice = 0;
+    let unitPrice: number | undefined = undefined;
+
+    if (sttTotalPrice !== undefined) {
+      totalPrice = sttTotalPrice;
+      unitPrice = sttPrice !== undefined ? sttPrice : Math.round(totalPrice / finalQuantity);
+    } else if (sttTotal !== undefined) {
+      totalPrice = sttTotal;
+      unitPrice = sttPrice !== undefined ? sttPrice : Math.round(totalPrice / finalQuantity);
+    } else if (sttPrice !== undefined) {
+      const unit = sttPrice;
+      if (hasValidQuantity) {
+        totalPrice = unit * finalQuantity;
+        unitPrice = unit;
+      } else {
+        totalPrice = unit;
+        unitPrice = unit;
+      }
+    }
+
+    const rawDiscountAmount = Math.max(0, toNumber(item.discountAmount ?? item.discount, 0));
+    const discountAmount = Math.min(rawDiscountAmount, totalPrice);
+    totalPrice = Math.max(0, totalPrice - discountAmount);
+
+    if (unitPrice !== undefined) {
+      unitPrice = Math.max(0, unitPrice);
+    }
+
+    return {
+      itemName,
+      itemNameTranslated,
+      quantity: finalQuantity,
+      unitPrice,
+      totalPrice,
+      discountAmount,
+    };
+  }
 
   // AI price is the item's gross total before item-level discount.
   const fallbackTotal = toNumber(item.unitPrice, 0) * quantity;
@@ -592,7 +643,7 @@ function mapAiRawTextToReceiptDraft(
   );
 
   const items = (Array.isArray(raw.items) ? raw.items : [])
-    .map((item, index) => mapRawItemToDraftItem(item, index));
+    .map((item, index) => mapRawItemToDraftItem(item, index, sourceType));
 
   const totalDiscountAmount = toNumber(
     raw.total_discount ?? raw.totalDiscountAmount ?? raw.discountAmount,

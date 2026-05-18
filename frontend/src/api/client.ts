@@ -73,6 +73,37 @@ function isDuplicateEmailMessage(message: string) {
   );
 }
 
+function includesAny(message: string, keywords: string[]) {
+  return keywords.some((keyword) => message.includes(keyword));
+}
+
+function isInvitePath(path: string) {
+  return (
+    /^\/api\/plans\/invites\/[^/]+(?:\/overview)?$/.test(path) ||
+    path === "/api/plans/join"
+  );
+}
+
+function isPlanPath(path: string) {
+  return /^\/api\/plans(?:\/|$)/.test(path) && !isInvitePath(path);
+}
+
+function isExpensePath(path: string) {
+  return /^\/api\/expense(?:\/|$)/.test(path);
+}
+
+function isSettlementPath(path: string) {
+  return /^\/api\/expense\/plan\/[^/]+\/settlement(?:\/|$)/.test(path);
+}
+
+function isAiAnalysisPath(path: string) {
+  return (
+    /^\/api\/v1\/ocr(?:\/|$)/.test(path) ||
+    /^\/api\/v1\/stt(?:\/|$)/.test(path) ||
+    path === "/api/expense/receipt/temp"
+  );
+}
+
 // 인증 API는 같은 status라도 사용자에게 보여줄 문구가 보호 API와 다르므로 endpoint 단위로 예외 처리합니다.
 function getAuthErrorMessage(
   path: string,
@@ -98,6 +129,152 @@ function getAuthErrorMessage(
   return null;
 }
 
+function getInviteErrorMessage(
+  path: string,
+  status: number,
+  payload: ApiResponse<unknown> | null,
+): string | null {
+  if (!isInvitePath(path)) return null;
+
+  const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
+
+  if (status === 404 && includesAny(payloadMessage, ["초대", "링크", "invite"])) {
+    return "유효하지 않은 초대 링크입니다.";
+  }
+
+  if (status === 400 && includesAny(payloadMessage, ["이미 참여", "already"])) {
+    return "이미 참여 중인 플랜입니다.";
+  }
+
+  if (status === 400 && includesAny(payloadMessage, ["종료", "완료", "closed", "CLOSED"])) {
+    return "정산이 완료된 플랜에는 참여할 수 없습니다.";
+  }
+
+  return null;
+}
+
+function getPlanErrorMessage(
+  path: string,
+  status: number,
+  payload: ApiResponse<unknown> | null,
+): string | null {
+  if (!isPlanPath(path)) return null;
+
+  const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
+
+  if (status === 404 && includesAny(payloadMessage, ["플랜", "plan", "Plan"])) {
+    return "존재하지 않거나 삭제된 플랜입니다.";
+  }
+
+  if (status === 403 && includesAny(payloadMessage, ["플랜", "멤버", "권한", "owner", "Owner"])) {
+    return "이 플랜에 접근할 권한이 없습니다.";
+  }
+
+  if (status === 400 && includesAny(payloadMessage, ["종료", "완료", "closed", "CLOSED"])) {
+    return "정산이 완료된 플랜은 수정할 수 없습니다.";
+  }
+
+  return null;
+}
+
+function getSettlementErrorMessage(
+  path: string,
+  status: number,
+  payload: ApiResponse<unknown> | null,
+): string | null {
+  if (!isSettlementPath(path)) return null;
+
+  const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
+
+  if (status === 403 && includesAny(payloadMessage, ["권한", "멤버", "owner", "Owner"])) {
+    return "정산을 처리할 권한이 없습니다.";
+  }
+
+  if (status === 400 && includesAny(payloadMessage, ["취소할 정산", "취소", "cancel"])) {
+    return "현재 상태에서는 정산을 취소할 수 없습니다.";
+  }
+
+  if (status === 400 && includesAny(payloadMessage, ["종료", "완료", "closed", "CLOSED"])) {
+    return "이미 정산이 완료된 플랜입니다.";
+  }
+
+  if (status === 400 && includesAny(payloadMessage, ["취소할 정산 내역", "정산 내역이 없습니다"])) {
+    return "정산할 지출 내역이 없습니다.";
+  }
+
+  return null;
+}
+
+function getExpenseErrorMessage(
+  path: string,
+  status: number,
+  payload: ApiResponse<unknown> | null,
+): string | null {
+  if (!isExpensePath(path) || isSettlementPath(path)) return null;
+
+  const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
+
+  if (status === 404 && includesAny(payloadMessage, ["지출", "expense", "Expense"])) {
+    return "존재하지 않거나 삭제된 지출입니다.";
+  }
+
+  if (status === 403 && includesAny(payloadMessage, ["권한", "접근", "access"])) {
+    return "이 지출에 접근할 권한이 없습니다.";
+  }
+
+  if (status === 409) {
+    return "다른 사용자가 먼저 수정했습니다. 새로고침 후 다시 시도해주세요.";
+  }
+
+  if (status === 400 && includesAny(payloadMessage, ["정산 완료", "수정하거나 삭제", "settled"])) {
+    return "정산이 완료된 지출은 수정하거나 삭제할 수 없습니다.";
+  }
+
+  if (status === 400 && includesAny(payloadMessage, ["종료", "완료된 플랜", "closed", "CLOSED"])) {
+    return "정산이 완료된 플랜의 지출은 수정할 수 없습니다.";
+  }
+
+  return null;
+}
+
+function getAiAnalysisErrorMessage(
+  path: string,
+  status: number,
+  payload: ApiResponse<unknown> | null,
+): string | null {
+  if (!isAiAnalysisPath(path)) return null;
+
+  const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
+  const isSttPath = path.startsWith("/api/v1/stt");
+  const isOcrPath = path.startsWith("/api/v1/ocr") || path === "/api/expense/receipt/temp";
+
+  if (status === 413 || includesAny(payloadMessage, ["용량", "크기", "too large"])) {
+    return "파일 용량이 너무 큽니다. 더 작은 파일을 선택해주세요.";
+  }
+
+  if (status === 400 && includesAny(payloadMessage, ["형식", "파일명", "Content-Type", "지원", "type"])) {
+    return "지원하지 않는 파일 형식입니다.";
+  }
+
+  if (status === 403 && isOcrPath) {
+    return "영수증 분석 요청에 실패했습니다. 다시 시도해주세요.";
+  }
+
+  if (status === 403 && isSttPath) {
+    return "음성 분석 요청에 실패했습니다. 다시 시도해주세요.";
+  }
+
+  if (status === 503 && isOcrPath) {
+    return "영수증 분석 요청에 실패했습니다. 다시 시도해주세요.";
+  }
+
+  if (status === 503 && isSttPath) {
+    return "음성 분석 요청에 실패했습니다. 다시 시도해주세요.";
+  }
+
+  return null;
+}
+
 // 향후 초대/플랜/지출/OCR/STT 등 도메인별 예외 매핑을 이 함수 아래로 확장할 수 있습니다.
 function getEndpointSpecificErrorMessage(
   path: string,
@@ -105,7 +282,15 @@ function getEndpointSpecificErrorMessage(
   status: number,
   payload: ApiResponse<unknown> | null,
 ): string | null {
-  return getAuthErrorMessage(path, method, status, payload);
+  const normalizedPath = normalizePathname(path);
+  return (
+    getAuthErrorMessage(normalizedPath, method, status, payload) ??
+    getInviteErrorMessage(normalizedPath, status, payload) ??
+    getPlanErrorMessage(normalizedPath, status, payload) ??
+    getSettlementErrorMessage(normalizedPath, status, payload) ??
+    getExpenseErrorMessage(normalizedPath, status, payload) ??
+    getAiAnalysisErrorMessage(normalizedPath, status, payload)
+  );
 }
 
 function normalizePathname(path: string): string {

@@ -87,9 +87,13 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
             SET e.editingUserId = :userId,
                 e.editingStartedAt = :startedAt
             WHERE e.id = :expenseId
+              AND ((e.editingUserId IS NULL AND :previousUserId IS NULL) OR e.editingUserId = :previousUserId)
+              AND ((e.editingStartedAt IS NULL AND :previousStartedAt IS NULL) OR e.editingStartedAt = :previousStartedAt)
             """)
     int updateEditingSession(
             @Param("expenseId") Long expenseId,
             @Param("userId") Long userId,
-            @Param("startedAt") LocalDateTime startedAt);
+            @Param("startedAt") LocalDateTime startedAt,
+            @Param("previousUserId") Long previousUserId,
+            @Param("previousStartedAt") LocalDateTime previousStartedAt);
 }

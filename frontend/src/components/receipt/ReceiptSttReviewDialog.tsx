@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
 import type { ExpenseCategoryUiValue } from "@/components/expense/CategorySelector";
 import { Button } from "@/components/ui/Button";
-import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
+import { formatAmountInput, formatAmountWithSymbol, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
 import { cn } from "@/lib/utils/cn";
 import type { ReceiptSttDraft } from "@/types/expense";
 
@@ -247,7 +247,7 @@ export function ReceiptSttReviewDialog({
                 <div className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2">
                   <span className="text-[#6a7282]">총 금액</span>
                   <span className="font-medium text-[#101828]">
-                    {editableDraft?.totalAmount ? `${formatAmountInput(editableDraft.totalAmount)}${currencySymbol}` : "-"}
+                    {editableDraft?.totalAmount ? formatAmountWithSymbol(editableDraft.totalAmount, currencySymbol) : "-"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2">
@@ -281,7 +281,7 @@ export function ReceiptSttReviewDialog({
                         {item.quantity && Number(item.quantity) > 0 ? ` · ${item.quantity}개` : ""}
                       </span>
                       <span className="font-medium text-[#101828]">
-                        {formatAmountInput(item.totalPrice)}{currencySymbol}
+                        {formatAmountWithSymbol(item.totalPrice, currencySymbol)}
                       </span>
                     </div>
                   ))

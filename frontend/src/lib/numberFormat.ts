@@ -31,3 +31,20 @@ export function parseAmountInput(value: string): number {
 
   return Number(digits);
 }
+
+/**
+ * 금액과 통화 기호를 결합하여 올바른 위치(앞 또는 뒤)에 표기합니다.
+ * - 예: "$1,000", "1,000₩"
+ */
+export function formatAmountWithSymbol(amount: string | number, symbol: string): string {
+  const formattedAmount = formatAmountInput(String(amount)) || "0";
+  if (!symbol) return formattedAmount;
+
+  // 기호가 앞에 오는 통화들
+  if (["$", "£", "€", "¥", "₱", "฿"].includes(symbol)) {
+    return `${symbol}${formattedAmount}`;
+  }
+  
+  // 기호가 뒤에 오는 통화들 (원화 ₩ 등)
+  return `${formattedAmount}${symbol}`;
+}

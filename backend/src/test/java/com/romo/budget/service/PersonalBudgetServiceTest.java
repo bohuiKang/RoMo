@@ -152,7 +152,8 @@ class PersonalBudgetServiceTest {
 
         PersonalBudgetResponse response = personalBudgetService.getPersonalBudgetResponse(userId, planId);
 
-        // 100.550 중 50% (50.275)가 공금으로 커버되므로 개인 부담분은 50.275
-        assertThat(response.getTotalSpent()).isEqualByComparingTo(new BigDecimal("50.275"));
+        // 100.550 중 50% (50.275)가 공금으로 커버되므로 개인 부담분은 50.275이며,
+        // PersonalBudgetResponse.of 메서드에서 roundWon 호출로 소수점이 반올림되어 최종 50이 반환됩니다.
+        assertThat(response.getTotalSpent()).isEqualByComparingTo(new BigDecimal("50"));
     }
 }

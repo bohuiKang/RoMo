@@ -21,7 +21,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { trackEvent } from "@/lib/analytics";
 import { logger } from "@/lib/logger";
-import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
+import { formatAmountInput, formatAmountWithSymbol, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
 import { useAuthStore } from "@/stores/auth.store";
 import type { ExpenseFormState, ExpenseItemFormDto } from "@/types/expense";
 import { SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
@@ -1299,7 +1299,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               <div className="flex flex-col gap-1">
                 <div className="flex items-center gap-3">
                   <p className="min-w-0 flex-1 text-base font-medium leading-relaxed text-[#364153]">
-                    {formatAmountInput(form.totalAmount)}{CURRENCY_SYMBOLS[form.currency ?? "KRW"]}
+                    {formatAmountWithSymbol(form.totalAmount, CURRENCY_SYMBOLS[form.currency ?? "KRW"])}
                   </p>
                   {originalTotalAmount ? (
                     <p className="shrink-0 text-xs text-[#364153]">

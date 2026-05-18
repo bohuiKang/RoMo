@@ -424,7 +424,7 @@ public class ExpenseService {
     @Transactional
     public ExpenseEditSessionResponse startEditSession(Long id, Long userId) {
         Expense expense = expenseRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("吏異??뺣낫瑜?李얠쓣 ???놁뒿?덈떎."));
+                .orElseThrow(() -> new CustomException(ErrorCode.EXPENSE_NOT_FOUND));
         validatePlanAccess(expense.getPlan().getId(), userId);
         validatePlanNotClosed(expense.getPlan());
         validateExpenseNotSettled(expense);
@@ -444,7 +444,12 @@ public class ExpenseService {
                     .orElse(null);
         }
 
-        expenseRepository.updateEditingSession(id, userId, now);
+        int updatedCount = expenseRepository.updateEditingSession(id, userId, now, previousEditingUserId, previousEditingStartedAt);
+        if (updatedCount == 0) {
+            // 레이스 컨디션: 다른 사용자가 방금 세션을 가져갔음
+            log.info("[Edit Session] 세션 갱신 충돌 발생 (expenseId={}), 재조회 시도", id);
+            return startEditSession(id, userId);
+        }
 
         String message = hasActiveEditor
                 ? String.format("%s님이 이 지출을 수정 중입니다.\n그래도 수정하시겠습니까?",

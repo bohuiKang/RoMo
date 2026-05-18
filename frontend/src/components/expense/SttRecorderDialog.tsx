@@ -130,10 +130,6 @@ export function SttRecorderDialog({
     onClose();
   };
 
-  const handleRetry = () => {
-    resetRecording();
-    resetSttState();
-  };
 
   const handleStartAnalyzeRetry = () => {
     if (!audioBlob) return;
@@ -389,31 +385,22 @@ export function SttRecorderDialog({
               {/* 버튼 영역 제어 */}
               <div className="flex w-full gap-2">
                 {isSttError && (
-                  <div className="flex flex-col gap-2 w-full">
-                    <div className="flex gap-2 w-full">
-                      <button
-                        type="button"
-                        onClick={handleRetry}
-                        className="flex h-11 flex-1 items-center justify-center rounded-[12px] border border-[#d0d5dd] bg-white text-[13px] font-medium text-[#364153] transition hover:bg-[#f9fafb]"
-                      >
-                        다시 녹음
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleStartAnalyzeRetry}
-                        className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[13px] font-semibold text-white transition hover:brightness-95"
-                      >
-                        다시 시도
-                      </button>
-                    </div>
+                  <>
                     <button
                       type="button"
                       onClick={handleClose}
-                      className="flex h-9 w-full items-center justify-center rounded-[10px] text-[13px] font-medium text-[#6a7282] transition hover:bg-[#f3f4f6]"
+                      className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#f3f4f6] text-[14px] font-medium text-[#364153] transition hover:bg-[#e5e7eb]"
                     >
                       취소
                     </button>
-                  </div>
+                    <button
+                      type="button"
+                      onClick={handleStartAnalyzeRetry}
+                      className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95"
+                    >
+                      다시 시도
+                    </button>
+                  </>
                 )}
 
                 {!isSttError && status === "idle" && (

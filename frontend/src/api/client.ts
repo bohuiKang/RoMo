@@ -77,6 +77,7 @@ function includesAny(message: string, keywords: string[]) {
   return keywords.some((keyword) => message.includes(keyword));
 }
 
+// 초대 미리보기/overview/참여 API만 초대 전용 문구 후보로 봅니다.
 function isInvitePath(path: string) {
   return (
     /^\/api\/plans\/invites\/[^/]+(?:\/overview)?$/.test(path) ||
@@ -84,18 +85,22 @@ function isInvitePath(path: string) {
   );
 }
 
+// /api/plans 하위라도 초대 API는 별도 helper에서 처리하므로 제외합니다.
 function isPlanPath(path: string) {
   return /^\/api\/plans(?:\/|$)/.test(path) && !isInvitePath(path);
 }
 
+// 지출 API 전체를 식별하되, 정산 API는 더 구체적인 helper가 우선 처리합니다.
 function isExpensePath(path: string) {
   return /^\/api\/expense(?:\/|$)/.test(path);
 }
 
+// 정산 API는 /api/expense 하위에 있으므로 지출 일반 오류보다 먼저 분리합니다.
 function isSettlementPath(path: string) {
   return /^\/api\/expense\/plan\/[^/]+\/settlement(?:\/|$)/.test(path);
 }
 
+// OCR/STT 및 영수증 임시 업로드처럼 분석/파일 처리와 직접 관련된 API만 묶습니다.
 function isAiAnalysisPath(path: string) {
   return (
     /^\/api\/v1\/ocr(?:\/|$)/.test(path) ||
@@ -138,14 +143,17 @@ function getInviteErrorMessage(
 
   const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
 
+  // 초대 404 전체가 아니라, 백엔드 메시지도 초대/링크 계열일 때만 초대 링크 문구로 고정합니다.
   if (status === 404 && includesAny(payloadMessage, ["초대", "링크", "invite"])) {
     return "유효하지 않은 초대 링크입니다.";
   }
 
+  // 참여 API의 400 중 이미 참여한 상황으로 판별 가능한 경우에만 구체 문구를 사용합니다.
   if (status === 400 && includesAny(payloadMessage, ["이미 참여", "already"])) {
     return "이미 참여 중인 플랜입니다.";
   }
 
+  // CLOSED 플랜 참여 시도처럼 상태가 명확한 경우에만 참여 불가 문구로 바꿉니다.
   if (status === 400 && includesAny(payloadMessage, ["종료", "완료", "closed", "CLOSED"])) {
     return "정산이 완료된 플랜에는 참여할 수 없습니다.";
   }
@@ -162,14 +170,17 @@ function getPlanErrorMessage(
 
   const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
 
+  // 플랜 endpoint의 404라도 message가 플랜 계열일 때만 플랜 없음 문구로 매핑합니다.
   if (status === 404 && includesAny(payloadMessage, ["플랜", "plan", "Plan"])) {
     return "존재하지 않거나 삭제된 플랜입니다.";
   }
 
+  // 권한 403은 플랜/멤버/owner 권한 문제로 판별될 때만 플랜 접근 권한 문구를 사용합니다.
   if (status === 403 && includesAny(payloadMessage, ["플랜", "멤버", "권한", "owner", "Owner"])) {
     return "이 플랜에 접근할 권한이 없습니다.";
   }
 
+  // 플랜 생성 validation 400과 섞이지 않도록 CLOSED/완료 계열 메시지만 수정 불가 문구로 처리합니다.
   if (status === 400 && includesAny(payloadMessage, ["종료", "완료", "closed", "CLOSED"])) {
     return "정산이 완료된 플랜은 수정할 수 없습니다.";
   }
@@ -186,18 +197,22 @@ function getSettlementErrorMessage(
 
   const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
 
+  // 정산 API 권한 오류는 일반 접근 권한 문구보다 정산 처리 권한 문구가 더 정확합니다.
   if (status === 403 && includesAny(payloadMessage, ["권한", "멤버", "owner", "Owner"])) {
     return "정산을 처리할 권한이 없습니다.";
   }
 
+  // 정산 취소 계열 오류만 취소 불가 문구로 고정하고, 다른 400은 fallback에 맡깁니다.
   if (status === 400 && includesAny(payloadMessage, ["취소할 정산", "취소", "cancel"])) {
     return "현재 상태에서는 정산을 취소할 수 없습니다.";
   }
 
+  // 이미 완료/종료된 상태임을 알 수 있을 때만 완료된 플랜 문구로 매핑합니다.
   if (status === 400 && includesAny(payloadMessage, ["종료", "완료", "closed", "CLOSED"])) {
     return "이미 정산이 완료된 플랜입니다.";
   }
 
+  // 정산 내역 없음은 백엔드 문구가 명확한 경우에만 좁게 매핑합니다.
   if (status === 400 && includesAny(payloadMessage, ["취소할 정산 내역", "정산 내역이 없습니다"])) {
     return "정산할 지출 내역이 없습니다.";
   }
@@ -214,22 +229,27 @@ function getExpenseErrorMessage(
 
   const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
 
+  // 지출 endpoint의 404 중 지출 리소스 문제로 확인되는 경우만 지출 없음 문구를 사용합니다.
   if (status === 404 && includesAny(payloadMessage, ["지출", "expense", "Expense"])) {
     return "존재하지 않거나 삭제된 지출입니다.";
   }
 
+  // 지출 권한 오류로 판별되는 403만 지출 접근 권한 문구로 좁게 매핑합니다.
   if (status === 403 && includesAny(payloadMessage, ["권한", "접근", "access"])) {
     return "이 지출에 접근할 권한이 없습니다.";
   }
 
+  // 현재 지출 API의 409는 동시 수정 충돌로 사용되므로 사용자에게 새로고침 후 재시도를 안내합니다.
   if (status === 409) {
     return "다른 사용자가 먼저 수정했습니다. 새로고침 후 다시 시도해주세요.";
   }
 
+  // 정산 완료 지출 수정/삭제처럼 사용자가 상태를 이해해야 하는 400만 구체화합니다.
   if (status === 400 && includesAny(payloadMessage, ["정산 완료", "수정하거나 삭제", "settled"])) {
     return "정산이 완료된 지출은 수정하거나 삭제할 수 없습니다.";
   }
 
+  // CLOSED 플랜의 지출 변경은 일반 입력 오류와 구분해 플랜 상태 문구로 안내합니다.
   if (status === 400 && includesAny(payloadMessage, ["종료", "완료된 플랜", "closed", "CLOSED"])) {
     return "정산이 완료된 플랜의 지출은 수정할 수 없습니다.";
   }
@@ -248,22 +268,27 @@ function getAiAnalysisErrorMessage(
   const isSttPath = path.startsWith("/api/v1/stt");
   const isOcrPath = path.startsWith("/api/v1/ocr") || path === "/api/expense/receipt/temp";
 
+  // 파일 크기/용량 오류는 OCR/STT 공통으로 재시도 가능한 안내 문구를 사용합니다.
   if (status === 413 || includesAny(payloadMessage, ["용량", "크기", "too large"])) {
     return "파일 용량이 너무 큽니다. 더 작은 파일을 선택해주세요.";
   }
 
+  // 파일 형식/타입 오류는 백엔드 원문 대신 고정된 형식 안내 문구로 표시합니다.
   if (status === 400 && includesAny(payloadMessage, ["형식", "파일명", "Content-Type", "지원", "type"])) {
     return "지원하지 않는 파일 형식입니다.";
   }
 
+  // OCR 권한/S3 key/큐 오류는 내부 사유를 숨기고 영수증 분석 요청 실패로 안내합니다.
   if (status === 403 && isOcrPath) {
     return "영수증 분석 요청에 실패했습니다. 다시 시도해주세요.";
   }
 
+  // STT 권한/S3 key 오류는 내부 사유를 숨기고 음성 분석 요청 실패로 안내합니다.
   if (status === 403 && isSttPath) {
     return "음성 분석 요청에 실패했습니다. 다시 시도해주세요.";
   }
 
+  // 분석 큐 사용 불가 같은 일시 장애는 내부 상태를 숨기고 재시도 문구로 안내합니다.
   if (status === 503 && isOcrPath) {
     return "영수증 분석 요청에 실패했습니다. 다시 시도해주세요.";
   }

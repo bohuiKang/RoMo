@@ -20,6 +20,8 @@ export interface SttRecorderDialogProps {
   open: boolean;
   disabled?: boolean;
   onClose: () => void;
+  /** 분석 진행 중(uploading/requesting-stt/waiting-result) X 클릭 시 호출되는 취소 핸들러 */
+  onCancel?: () => void;
   onRecordingReady: (payload: {
     audioBlob: Blob;
     contentType: string;
@@ -59,6 +61,7 @@ export function SttRecorderDialog({
   open,
   disabled = false,
   onClose,
+  onCancel,
   onRecordingReady,
   onStartAnalyze,
   sttAnalyzeStep,
@@ -317,9 +320,17 @@ export function SttRecorderDialog({
             </>
           ) : isProcessing ? (
             <>
-              {/* 상단 헤더 */}
+              {/* 상단 헤더 - 분석 중에도 X(취소) 버튼 노출 */}
               <div className="flex items-center justify-between">
                 <h2 id="stt-recorder-dialog-title" className="text-xl font-bold text-[#101828]">음성 기록</h2>
+                <button
+                  type="button"
+                  onClick={onCancel ?? onClose}
+                  aria-label="STT 분석 취소"
+                  className="flex size-10 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282] hover:bg-[#e5e7eb] transition-colors"
+                >
+                  <X className="size-5" />
+                </button>
               </div>
 
               {/* 로딩/진행 영역 (OCR 톤앤매너 매치) */}

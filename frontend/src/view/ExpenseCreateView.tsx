@@ -298,6 +298,10 @@ export function ExpenseCreateView() {
   const sttEventSubscriptionRef = useRef<{ close: () => void } | null>(null);
   const sttPollingTimerRef = useRef<number | null>(null);
   const sttRecoverInFlightRef = useRef(false);
+  // 취소된 STT jobId 목록: 늦은 SSE/폴링 결과를 무시하기 위해 사용합니다.
+  const canceledSttJobIds = useRef<Set<string>>(new Set());
+  // 분석 세션 generation: 취소 시 값을 증가시켜 진행 중인 비동기 체인을 무효화합니다.
+  const sttAnalysisGenerationRef = useRef(0);
   const isSttResultApplied = Boolean(confirmedStt);
   const isOcrConfirmed = Boolean(confirmedOcr);
   const isSttConfirmed = Boolean(confirmedStt);
@@ -345,12 +349,57 @@ export function ExpenseCreateView() {
 
   const [isSttDialogOpen, setIsSttDialogOpen] = useState(false);
 
+  /**
+   * STT 분석 진행 중(uploading/requesting-stt/waiting-result) 사용자가 X를 눌렀을 때 호출됩니다.
+   * 취소된 jobId를 기록해 이후 도착하는 SSE/폴링 결과를 완전히 무시합니다.
+   */
+  const handleCancelSttAnalysis = useCallback(() => {
+    // [레이스 차단] generation을 증가시켜 진행 중인 비동기 단계를 즉시 무효화합니다.
+    sttAnalysisGenerationRef.current += 1;
+
+    // [지연 결과 차단] 이미 발급된 jobId의 SSE/폴링 결과를 무시합니다.
+    if (currentSttJobId) {
+      canceledSttJobIds.current.add(currentSttJobId);
+    }
+
+    // SSE 구독 즉시 해제
+    if (sttEventSubscriptionRef.current) {
+      sttEventSubscriptionRef.current.close();
+      sttEventSubscriptionRef.current = null;
+    }
+
+    // 폴링 타이머 해제
+    if (sttPollingTimerRef.current) {
+      window.clearTimeout(sttPollingTimerRef.current);
+      sttPollingTimerRef.current = null;
+    }
+
+    // 진행 플래그 초기화
+    sttAnalyzeInFlightRef.current = false;
+    sttRecoverInFlightRef.current = false;
+
+    // STT 관련 UI/임시 상태 일괄 정리 (리뷰 모달 재오픈 방지)
+    setCurrentSttJobId(null);
+    setSttDraft(null);
+    setIsSttReviewOpen(false);
+    setUseSttPollingFallback(false);
+    setSttAnalyzeStep("idle");
+    setSttErrorMessage(null);
+
+    // 모달 닫기
+    setIsSttDialogOpen(false);
+
+    logger.warn("STT 분석 취소됨", undefined, { planId: safePlanId });
+  }, [currentSttJobId, safePlanId]);
+
   const handleCloseSttDialog = useCallback(() => {
+    // 분석 중에는 단순 닫기를 막고 취소 핸들러로 위임합니다.
     if (sttAnalyzeStep === "uploading" || sttAnalyzeStep === "requesting-stt" || sttAnalyzeStep === "waiting-result") {
+      handleCancelSttAnalysis();
       return;
     }
     setIsSttDialogOpen(false);
-  }, [sttAnalyzeStep]);
+  }, [sttAnalyzeStep, handleCancelSttAnalysis]);
 
   const handleRecordingReady = useCallback(() => {
     // No-op
@@ -394,6 +443,11 @@ export function ExpenseCreateView() {
     sttAnalyzeInFlightRef.current = true;
     setSttErrorMessage(null);
 
+    // [레이스 차단] 이 분석 세션의 generation을 캡처합니다.
+    sttAnalysisGenerationRef.current += 1;
+    const myGeneration = sttAnalysisGenerationRef.current;
+    const isStale = () => sttAnalysisGenerationRef.current !== myGeneration;
+
     // 확장자 검출
     let ext = "";
     if (contentType.includes("audio/webm")) {
@@ -427,6 +481,9 @@ export function ExpenseCreateView() {
         contentType,
       });
 
+      // [STALE GUARD] 업로드 후 취소되었는지 확인
+      if (isStale()) return;
+
       // 3. STT Analyze 요청
       setSttAnalyzeStep("requesting-stt");
       failedStep = "analyze";
@@ -436,12 +493,16 @@ export function ExpenseCreateView() {
         audioS3Key,
       });
 
+      // [STALE GUARD] 분석 요청 후 취소되었는지 확인 (jobId 등록 방지)
+      if (isStale()) return;
+
       failedStep = "none";
 
       // 4. 완료 상태 갱신
       setCurrentSttJobId(analyzeResponse.jobId);
       setSttAnalyzeStep("waiting-result");
     } catch (err) {
+      if (isStale()) return;
       logger.error("STT 음성 분석 초기 요청 실패", err);
       setSttAnalyzeStep("error");
       
@@ -456,7 +517,9 @@ export function ExpenseCreateView() {
 
       setSttErrorMessage(contextualMsg);
     } finally {
-      sttAnalyzeInFlightRef.current = false;
+      if (!isStale()) {
+        sttAnalyzeInFlightRef.current = false;
+      }
     }
   }, [canStartStt, planId, currentSttJobId, sttAnalyzeStep]);
 
@@ -468,6 +531,12 @@ export function ExpenseCreateView() {
 
     sttRecoverInFlightRef.current = true;
     const jobId = typeof eventOrJobId === "string" ? eventOrJobId : eventOrJobId.jobId;
+
+    // 취소된 jobId의 늦은 SSE/폴링 결과는 절대 반영하지 않습니다.
+    if (jobId && canceledSttJobIds.current.has(jobId)) {
+      sttRecoverInFlightRef.current = false;
+      return;
+    }
 
     try {
       // 1. SSE payload 직접 변환 조건 확인
@@ -3027,6 +3096,7 @@ export function ExpenseCreateView() {
       <SttRecorderDialog
         open={isSttDialogOpen}
         onClose={handleCloseSttDialog}
+        onCancel={handleCancelSttAnalysis}
         onRecordingReady={handleRecordingReady}
         onStartAnalyze={handleStartSttAnalyze}
         disabled={!canStartStt}

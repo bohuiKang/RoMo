@@ -114,6 +114,9 @@ const PUBLIC_MEMBER: Member = {
   variant: "black",
 };
 
+// 멤버 매핑이 실패해도 내부 memberId를 사용자 화면의 이름처럼 노출하지 않습니다.
+const UNKNOWN_MEMBER_LABEL = "알 수 없는 멤버";
+
 const CATEGORY_COLORS: Record<string, string> = {
   FOOD: "#f47676",
   TRANSPORT: "#61cfc2",
@@ -380,7 +383,7 @@ function buildMemberStats(
 
       return {
         id: member?.id ?? String(memberId),
-        name: member?.name ?? String(memberId),
+        name: member?.name ?? UNKNOWN_MEMBER_LABEL,
         fullName: member?.fullName,
         variant: member?.variant,
         amount,

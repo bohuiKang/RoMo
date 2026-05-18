@@ -43,6 +43,9 @@ const CURRENCY_OPTIONS = [
   { label: "페소 (PHP)", value: "PHP" },
 ] as const;
 
+// 멤버 매핑이 실패해도 내부 memberId를 사용자 화면의 이름처럼 노출하지 않습니다.
+const UNKNOWN_MEMBER_LABEL = "알 수 없는 멤버";
+
 type CurrencyCode = (typeof CURRENCY_OPTIONS)[number]["value"];
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
@@ -162,7 +165,7 @@ function toExpenseMemberOptions(members: PlanMemberResponse[]): ExpenseMemberOpt
   return members.map((member) => ({
     memberId: member.memberId,
     userId: member.userId,
-    username: member.username ?? `멤버${member.memberId}`,
+    username: member.username ?? UNKNOWN_MEMBER_LABEL,
     owner: member.owner ?? false,
     profileImageUrl: member.profileImageUrl ?? null,
   }));
@@ -499,7 +502,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       ? members
       : Array.from(new Set([...selectedPayerIds, ...selectedParticipantIds]))
           .filter(id => id !== SHARED_BUDGET_MEMBER_ID)
-          .map((id, i) => ({ memberId: id, username: `멤버${i + 1}`, owner: false, profileImageUrl: null }));
+          .map((id) => ({ memberId: id, username: UNKNOWN_MEMBER_LABEL, owner: false, profileImageUrl: null }));
 
     // 공금(-1)이 결제자로 포함된 경우 resolvedMembers에도 추가합니다.
     const hasSharedBudget = selectedPayerIds.includes(SHARED_BUDGET_MEMBER_ID);
@@ -979,7 +982,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       const discountAmount = stateDiscountAmount > 0 ? stateDiscountAmount : Math.max(0, fallbackGross - finalAmount);
       return {
         memberId,
-        username: member?.username ?? `멤버 ${memberId}`,
+        username: member?.username ?? UNKNOWN_MEMBER_LABEL,
         profileImageUrl: member?.profileImageUrl ?? null,
         discountAmount,
         finalAmount,
@@ -1043,7 +1046,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       const discountAmount = stateDiscountAmount > 0 ? stateDiscountAmount : Math.max(0, fallbackGross - finalAmount);
       return {
         memberId,
-        username: member?.username ?? `멤버 ${memberId}`,
+        username: member?.username ?? UNKNOWN_MEMBER_LABEL,
         discountAmount,
         finalAmount,
         grossAmount: finalAmount + discountAmount,

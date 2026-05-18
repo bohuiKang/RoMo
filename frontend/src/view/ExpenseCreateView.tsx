@@ -71,6 +71,9 @@ const EXPENSE_CATEGORY_VALUES: ExpenseCategory[] = [
   "OTHER",
 ];
 
+// 멤버 매핑이 실패해도 내부 memberId를 사용자 화면의 이름처럼 노출하지 않습니다.
+const UNKNOWN_MEMBER_LABEL = "알 수 없는 멤버";
+
 const isExpenseCategory = (value: unknown): value is ExpenseCategory => {
   return typeof value === "string" && EXPENSE_CATEGORY_VALUES.includes(value as ExpenseCategory);
 };
@@ -1055,7 +1058,7 @@ export function ExpenseCreateView() {
         // 지출 저장 payload에는 mock memberId가 아니라 실제 플랜 멤버의 memberId를 사용합니다.
         const mappedMembers: ExpenseMemberOption[] = memberResponse.map((member) => ({
           memberId: member.memberId,
-          username: member.username?.trim() || `멤버${member.memberId}`,
+          username: member.username?.trim() || UNKNOWN_MEMBER_LABEL,
           owner: Boolean(member.owner),
           profileImageUrl: member.profileImageUrl ?? null,
           userId: member.userId ?? null,
@@ -2014,7 +2017,7 @@ export function ExpenseCreateView() {
       const discountAmount = parseAmountInput(form.participantDiscountAmounts[memberId] ?? "0");
       return {
         memberId,
-        username: member?.username ?? `멤버 ${memberId}`,
+        username: member?.username ?? UNKNOWN_MEMBER_LABEL,
         discountAmount,
         finalAmount,
         grossAmount: finalAmount + discountAmount,

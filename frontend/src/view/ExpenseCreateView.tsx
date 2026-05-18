@@ -31,6 +31,7 @@ import ReceiptPhotoPreviewDialog, {
 } from "@/components/receipt/ReceiptPhotoPreviewDialog";
 import { ReceiptOcrReviewDialog } from "@/components/receipt/ReceiptOcrReviewDialog";
 import { ReceiptSttReviewDialog } from "@/components/receipt/ReceiptSttReviewDialog";
+import { ReceiptConfirmedPreviewSheet } from "@/components/receipt/ReceiptConfirmedPreviewSheet";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { trackEvent } from "@/lib/analytics";
@@ -258,6 +259,19 @@ export function ExpenseCreateView() {
   const [confirmedStt, setConfirmedStt] = useState<{
     sttJobId: string;
   } | null>(null);
+
+  const [isConfirmedReceiptSheetOpen, setIsConfirmedReceiptSheetOpen] = useState(false);
+  const [isResettingOcr, setIsResettingOcr] = useState(false);
+
+  const confirmedReceiptImageUrl = useMemo(() => {
+    if (!confirmedOcr) return null;
+    return (
+      confirmedOcr.receiptUrl ||
+      receiptUploadResults[0]?.ocrImageUrl ||
+      receiptUploadResults[0]?.receiptUrl ||
+      null
+    );
+  }, [confirmedOcr, receiptUploadResults]);
 
   // STT 상태 및 Ref
   const [isSttRecording, setIsSttRecording] = useState(false);
@@ -1981,6 +1995,58 @@ export function ExpenseCreateView() {
     setForm((prev) => ({ ...prev, sttJobId: undefined }));
   }, []);
 
+  const resetOcrSessionAndRestart = useCallback(async () => {
+    if (isResettingOcr) return;
+    setIsResettingOcr(true);
+    try {
+      setConfirmedOcr(null);
+      setOcrDraft(null);
+      setIsOcrReviewOpen(false);
+      setCurrentOcrJobId(null);
+      setUsePollingFallback(false);
+      setReceiptAnalyzeStep("preview");
+      setReceiptUploadError(null);
+      setReceiptUploadResults([]);
+      setReceiptFiles([]);
+      setReceiptFileMap({});
+      setSelectedReceiptFile(null);
+      setReceiptFileName(null);
+
+      // 명시적 OCR SSE subscription 정리
+      ocrSubscriptionRef.current?.close();
+      ocrSubscriptionRef.current = null;
+
+      // form의 OCR 연계값 초기화 (팀 정책: 영수증 분석 결과 연계 속성들을 안전하게 지우되, 기존 폼 입력 필드들의 값은 유지하여 수동 작성을 돕습니다)
+      setForm((prev) => ({
+        ...prev,
+        receiptKey: undefined,
+        receiptKeys: undefined,
+        receiptUrl: undefined,
+        ocrJobId: undefined,
+        ocrImageUrl: undefined,
+      }));
+
+      // 하단 시트 닫기 및 초기 화면 복귀
+      setIsConfirmedReceiptSheetOpen(false);
+      setIsReceiptPreviewOpen(false);
+      
+      // 스캔 버튼이 다시 시트를 열 수 있도록 open key 증가
+      setReceiptScanOpenRequestKey((prev) => prev + 1);
+    } catch (error) {
+      console.error("OCR 상태 및 연계 정보 정리 중 에러 발생:", error);
+    } finally {
+      setIsResettingOcr(false);
+    }
+  }, [isResettingOcr]);
+
+  const handleBeforeOpenReceiptScan = useCallback(() => {
+    if (confirmedOcr) {
+      setIsConfirmedReceiptSheetOpen(true);
+      return false; // 기존 스캔 시트 열림 차단
+    }
+    return true; // 기존 스캔 시트 열림 허용
+  }, [confirmedOcr]);
+
   const handleSubmit = async () => {
     if (isSubmitting) return;
 
@@ -2224,6 +2290,7 @@ export function ExpenseCreateView() {
                 openRequestKey={receiptScanOpenRequestKey}
                 disabled={isSttBusy}
                 isConfirmed={isOcrConfirmed}
+                onBeforeOpen={handleBeforeOpenReceiptScan}
                 hideHelperText
               />
               <button
@@ -2833,6 +2900,14 @@ export function ExpenseCreateView() {
         onClose={handleCloseSttReview}
         onConfirm={handleConfirmSttDraft}
         onChangeCategory={handleCategoryChange}
+      />
+
+      <ReceiptConfirmedPreviewSheet
+        open={isConfirmedReceiptSheetOpen}
+        imageUrl={confirmedReceiptImageUrl}
+        onClose={() => setIsConfirmedReceiptSheetOpen(false)}
+        onReScan={resetOcrSessionAndRestart}
+        isResetting={isResettingOcr}
       />
 
       <ConfirmDialog

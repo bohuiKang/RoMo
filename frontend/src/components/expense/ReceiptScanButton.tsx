@@ -18,6 +18,7 @@ type ReceiptScanButtonProps = {
    * 값이 증가하면 ReceiptScanButton 내부에서 BottomSheet를 다시 엽니다.
    */
   openRequestKey?: number;
+  onBeforeOpen?: () => boolean | void;
 };
 
 export function ReceiptScanButton({
@@ -28,6 +29,7 @@ export function ReceiptScanButton({
   hideHelperText = false,
   isConfirmed = false,
   openRequestKey = 0,
+  onBeforeOpen,
 }: ReceiptScanButtonProps) {
   // 사용자가 버튼을 직접 눌러 연 BottomSheet 상태입니다.
   const [isSheetOpenByUser, setIsSheetOpenByUser] = useState(false);
@@ -106,6 +108,10 @@ export function ReceiptScanButton({
   };
 
   const handleOpenSheet = () => {
+    const shouldContinue = onBeforeOpen?.();
+    if (shouldContinue === false) {
+      return;
+    }
     // 사용자가 영수증 스캔 시트를 직접 연 시점을 기록합니다.
     trackEvent("open_receipt_scan_sheet", {
       is_mobile: isMobile,

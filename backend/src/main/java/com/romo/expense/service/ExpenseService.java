@@ -238,6 +238,26 @@ public class ExpenseService {
         }
     }
 
+    private void validatePublicFundsCurrency(Long planId, List<ExpensePayerDto> payers, Expense.Currency expenseCurrency) {
+        boolean usesPublicFunds = payers.stream()
+                .anyMatch(payer -> PUBLIC_FUNDS_ID.equals(payer.getMemberId())
+                        && payer.getAmount() != null
+                        && payer.getAmount().compareTo(BigDecimal.ZERO) > 0);
+
+        if (!usesPublicFunds || planBudgetRepository == null) {
+            return;
+        }
+
+        String budgetCurrency = planBudgetRepository.findByPlanId(planId)
+                .map(PlanBudget::getCurrency)
+                .filter(currency -> currency != null && !currency.isBlank())
+                .orElse(Expense.Currency.KRW.name());
+
+        if (!budgetCurrency.equalsIgnoreCase(expenseCurrency.name())) {
+            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+    }
+
     /**
      * [지출 생성]
      */
@@ -310,6 +330,7 @@ public class ExpenseService {
         }
         if (currency == null) currency = Expense.Currency.KRW;
         if (exchangeRate == null) exchangeRate = BigDecimal.ONE;
+        validatePublicFundsCurrency(plan.getId(), request.getPayers(), currency);
 
         Expense expense = Expense.builder()
                 .plan(plan)
@@ -451,6 +472,7 @@ public class ExpenseService {
         }
         if (currency == null) currency = expense.getCurrency(); // 수정 시에는 기존 값 유지 시도
         if (exchangeRate == null) exchangeRate = expense.getExchangeRate();
+        validatePublicFundsCurrency(expense.getPlan().getId(), request.getPayers(), currency);
 
         // presigned URL의 쿼리스트링을 제거하고 순수 object URL만 저장합니다.
         String receiptUrl = request.getReceiptUrl();
@@ -1767,10 +1789,12 @@ public class ExpenseService {
      */
     private List<ExpenseSettlementTransferDto> buildTransfers(List<ExpenseSettlementMemberSummaryDto> memberSummaries) {
         List<ExpenseSettlementMemberSummaryDto> creditors = memberSummaries.stream()
+                .filter(summary -> !PUBLIC_FUNDS_ID.equals(summary.getMemberId()))
                 .filter(summary -> summary.getBalanceAmount().compareTo(BigDecimal.ZERO) > 0)
                 .sorted(Comparator.comparing(ExpenseSettlementMemberSummaryDto::getMemberId))
                 .collect(Collectors.toCollection(ArrayList::new));
         List<ExpenseSettlementMemberSummaryDto> debtors = memberSummaries.stream()
+                .filter(summary -> !PUBLIC_FUNDS_ID.equals(summary.getMemberId()))
                 .filter(summary -> summary.getBalanceAmount().compareTo(BigDecimal.ZERO) < 0)
                 .sorted(Comparator.comparing(ExpenseSettlementMemberSummaryDto::getMemberId))
                 .collect(Collectors.toCollection(ArrayList::new));

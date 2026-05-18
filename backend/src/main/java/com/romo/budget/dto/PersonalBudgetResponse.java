@@ -34,7 +34,7 @@ public class PersonalBudgetResponse {
     private final String currency;
 
     public static PersonalBudgetResponse of(BigDecimal budgetAmount, BigDecimal totalSpent, String currency) {
-        BigDecimal spent = totalSpent != null ? totalSpent : BigDecimal.ZERO;
+        BigDecimal spent = roundWon(totalSpent != null ? totalSpent : BigDecimal.ZERO);
         String cur = currency != null ? currency : "KRW";
 
         if (budgetAmount == null) {
@@ -65,5 +65,9 @@ public class PersonalBudgetResponse {
                 .isOverBudget(isOver)
                 .currency(cur)
                 .build();
+    }
+
+    private static BigDecimal roundWon(BigDecimal amount) {
+        return amount.setScale(0, RoundingMode.HALF_UP);
     }
 }

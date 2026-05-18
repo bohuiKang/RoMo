@@ -202,9 +202,9 @@ function getSettlementErrorMessage(
     return "정산을 처리할 권한이 없습니다.";
   }
 
-  // 정산 취소 계열 오류만 취소 불가 문구로 고정하고, 다른 400은 fallback에 맡깁니다.
-  if (status === 400 && includesAny(payloadMessage, ["취소할 정산", "취소", "cancel"])) {
-    return "현재 상태에서는 정산을 취소할 수 없습니다.";
+  // 정산 내역 없음은 더 넓은 "취소" 계열 키워드보다 먼저 검사해야 의도한 문구로 매핑됩니다.
+  if (status === 400 && includesAny(payloadMessage, ["취소할 정산 내역", "정산 내역이 없습니다"])) {
+    return "정산할 지출 내역이 없습니다.";
   }
 
   // 이미 완료/종료된 상태임을 알 수 있을 때만 완료된 플랜 문구로 매핑합니다.
@@ -212,9 +212,9 @@ function getSettlementErrorMessage(
     return "이미 정산이 완료된 플랜입니다.";
   }
 
-  // 정산 내역 없음은 백엔드 문구가 명확한 경우에만 좁게 매핑합니다.
-  if (status === 400 && includesAny(payloadMessage, ["취소할 정산 내역", "정산 내역이 없습니다"])) {
-    return "정산할 지출 내역이 없습니다.";
+  // 정산 취소 계열 오류만 취소 불가 문구로 고정하고, "취소" 단독 키워드는 과매칭을 막기 위해 제외합니다.
+  if (status === 400 && includesAny(payloadMessage, ["취소할 수 없습니다", "취소 불가", "cancel"])) {
+    return "현재 상태에서는 정산을 취소할 수 없습니다.";
   }
 
   return null;

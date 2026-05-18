@@ -48,6 +48,8 @@ class SttServiceTest {
     private SttMessageProducer sttMessageProducer;
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @org.mockito.Spy
+    private com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
 
     @InjectMocks
     private SttService sttService;
@@ -219,11 +221,18 @@ class SttServiceTest {
         assertThat(payload.getJobId()).isEqualTo(jobId);
         assertThat(payload.getStatus()).isEqualTo("DONE");
         assertThat(payload.isSuccess()).isTrue();
+        assertThat(payload.getRawText()).isEqualTo("{\"text\":\"yummy\"}");
+        assertThat(payload.getTaskType()).isEqualTo("STT");
+        assertThat(payload.getSttConfidence()).isEqualTo(0.95);
+        assertThat(payload.getOcrConfidence()).isEqualTo(0.95);
+        assertThat(payload.getModelUsed()).isEqualTo("whisper-v3");
+        assertThat(payload.getElapsedSec()).isEqualTo(2.5);
+        assertThat(payload.getMessage()).isEqualTo("STT 분석이 완료되었습니다.");
     }
 
     @Test
-    @DisplayName("실패 메시지 수신 시 실패 상태로 업데이트되고 SSE 이벤트가 발행된다")
-    void handleResult_Failure() {
+    @DisplayName("실패 메시지 수신 시 rawText가 null이면 기본 에러 JSON으로 보정된다")
+    void handleResult_Failure_WithNullRawText() {
         // given
         String jobId = "stt_123";
         ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
@@ -232,7 +241,7 @@ class SttServiceTest {
         SttResultMessage message = new SttResultMessage();
         message.setJobId(jobId);
         message.setSuccess(false);
-        message.setRawText("{\"error\":\"timeout\"}");
+        message.setRawText(null);
         message.setModelUsed("whisper-v3");
         message.setElapsedSec(3.0);
 
@@ -241,15 +250,174 @@ class SttServiceTest {
 
         // then
         assertThat(stt.getSuccess()).isFalse();
-        assertThat(stt.getRawText()).isEqualTo("{\"error\":\"timeout\"}");
-        assertThat(stt.getTaskType()).isEqualTo("STT");
+        assertThat(stt.getRawText()).isEqualTo("{\"error\":\"STT 분석에 실패했습니다.\"}");
 
         ArgumentCaptor<SttResultSsePublishEvent> eventCaptor = ArgumentCaptor.forClass(SttResultSsePublishEvent.class);
         verify(eventPublisher).publishEvent(eventCaptor.capture());
 
         SttResultEvent payload = eventCaptor.getValue().payload();
+        assertThat(payload.getJobId()).isEqualTo(jobId);
         assertThat(payload.getStatus()).isEqualTo("FAILED");
         assertThat(payload.isSuccess()).isFalse();
+        assertThat(payload.getRawText()).isEqualTo("{\"error\":\"STT 분석에 실패했습니다.\"}");
+        assertThat(payload.getTaskType()).isEqualTo("STT");
+        assertThat(payload.getSttConfidence()).isNull();
+        assertThat(payload.getOcrConfidence()).isNull();
+        assertThat(payload.getModelUsed()).isEqualTo("whisper-v3");
+        assertThat(payload.getElapsedSec()).isEqualTo(3.0);
+        assertThat(payload.getMessage()).isEqualTo("STT 분석에 실패했습니다.");
+    }
+
+    @Test
+    @DisplayName("실패 메시지 수신 시 rawText가 빈 문자열이면 기본 에러 JSON으로 보정된다")
+    void handleResult_Failure_WithBlankRawText() {
+        // given
+        String jobId = "stt_123";
+        ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.of(stt));
+
+        SttResultMessage message = new SttResultMessage();
+        message.setJobId(jobId);
+        message.setSuccess(false);
+        message.setRawText("   ");
+        message.setModelUsed("whisper-v3");
+        message.setElapsedSec(3.0);
+
+        // when
+        sttService.handleResult(message);
+
+        // then
+        assertThat(stt.getSuccess()).isFalse();
+        assertThat(stt.getRawText()).isEqualTo("{\"error\":\"STT 분석에 실패했습니다.\"}");
+
+        ArgumentCaptor<SttResultSsePublishEvent> eventCaptor = ArgumentCaptor.forClass(SttResultSsePublishEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+
+        SttResultEvent payload = eventCaptor.getValue().payload();
+        assertThat(payload.getJobId()).isEqualTo(jobId);
+        assertThat(payload.getStatus()).isEqualTo("FAILED");
+        assertThat(payload.isSuccess()).isFalse();
+        assertThat(payload.getRawText()).isEqualTo("{\"error\":\"STT 분석에 실패했습니다.\"}");
+        assertThat(payload.getTaskType()).isEqualTo("STT");
+        assertThat(payload.getSttConfidence()).isNull();
+        assertThat(payload.getOcrConfidence()).isNull();
+        assertThat(payload.getModelUsed()).isEqualTo("whisper-v3");
+        assertThat(payload.getElapsedSec()).isEqualTo(3.0);
+        assertThat(payload.getMessage()).isEqualTo("STT 분석에 실패했습니다.");
+    }
+
+    @Test
+    @DisplayName("실패 메시지 수신 시 rawText가 일반 문자열이면 따옴표가 이스케이프된 에러 JSON으로 보정된다")
+    void handleResult_Failure_WithPlainString() {
+        // given
+        String jobId = "stt_123";
+        ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.of(stt));
+
+        SttResultMessage message = new SttResultMessage();
+        message.setJobId(jobId);
+        message.setSuccess(false);
+        message.setRawText("Whisper timeout \"error\"");
+        message.setModelUsed("whisper-v3");
+        message.setElapsedSec(3.0);
+
+        // when
+        sttService.handleResult(message);
+
+        // then
+        assertThat(stt.getSuccess()).isFalse();
+        assertThat(stt.getRawText()).isEqualTo("{\"error\":\"Whisper timeout \\\"error\\\"\"}");
+
+        ArgumentCaptor<SttResultSsePublishEvent> eventCaptor = ArgumentCaptor.forClass(SttResultSsePublishEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+
+        SttResultEvent payload = eventCaptor.getValue().payload();
+        assertThat(payload.getJobId()).isEqualTo(jobId);
+        assertThat(payload.getStatus()).isEqualTo("FAILED");
+        assertThat(payload.isSuccess()).isFalse();
+        assertThat(payload.getRawText()).isEqualTo("{\"error\":\"Whisper timeout \\\"error\\\"\"}");
+        assertThat(payload.getTaskType()).isEqualTo("STT");
+        assertThat(payload.getSttConfidence()).isNull();
+        assertThat(payload.getOcrConfidence()).isNull();
+        assertThat(payload.getModelUsed()).isEqualTo("whisper-v3");
+        assertThat(payload.getElapsedSec()).isEqualTo(3.0);
+        assertThat(payload.getMessage()).isEqualTo("STT 분석에 실패했습니다.");
+    }
+
+    @Test
+    @DisplayName("실패 메시지 수신 시 rawText가 JSON 배열이면 JSON 오브젝트 에러 메시지로 보정된다")
+    void handleResult_Failure_WithJsonArray() {
+        // given
+        String jobId = "stt_123";
+        ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.of(stt));
+
+        SttResultMessage message = new SttResultMessage();
+        message.setJobId(jobId);
+        message.setSuccess(false);
+        message.setRawText("[\"error\", \"failed\"]");
+        message.setModelUsed("whisper-v3");
+        message.setElapsedSec(3.0);
+
+        // when
+        sttService.handleResult(message);
+
+        // then
+        assertThat(stt.getSuccess()).isFalse();
+        assertThat(stt.getRawText()).isEqualTo("{\"error\":\"[\\\"error\\\", \\\"failed\\\"]\"}");
+
+        ArgumentCaptor<SttResultSsePublishEvent> eventCaptor = ArgumentCaptor.forClass(SttResultSsePublishEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+
+        SttResultEvent payload = eventCaptor.getValue().payload();
+        assertThat(payload.getJobId()).isEqualTo(jobId);
+        assertThat(payload.getStatus()).isEqualTo("FAILED");
+        assertThat(payload.isSuccess()).isFalse();
+        assertThat(payload.getRawText()).isEqualTo("{\"error\":\"[\\\"error\\\", \\\"failed\\\"]\"}");
+        assertThat(payload.getTaskType()).isEqualTo("STT");
+        assertThat(payload.getSttConfidence()).isNull();
+        assertThat(payload.getOcrConfidence()).isNull();
+        assertThat(payload.getModelUsed()).isEqualTo("whisper-v3");
+        assertThat(payload.getElapsedSec()).isEqualTo(3.0);
+        assertThat(payload.getMessage()).isEqualTo("STT 분석에 실패했습니다.");
+    }
+
+    @Test
+    @DisplayName("실패 메시지 수신 시 rawText가 이미 JSON 오브젝트이면 원래 값 그대로 보존된다")
+    void handleResult_Failure_WithJsonObject() {
+        // given
+        String jobId = "stt_123";
+        ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.of(stt));
+
+        SttResultMessage message = new SttResultMessage();
+        message.setJobId(jobId);
+        message.setSuccess(false);
+        message.setRawText("{\"error\":\"AI failed\"}");
+        message.setModelUsed("whisper-v3");
+        message.setElapsedSec(3.0);
+
+        // when
+        sttService.handleResult(message);
+
+        // then
+        assertThat(stt.getSuccess()).isFalse();
+        assertThat(stt.getRawText()).isEqualTo("{\"error\":\"AI failed\"}");
+
+        ArgumentCaptor<SttResultSsePublishEvent> eventCaptor = ArgumentCaptor.forClass(SttResultSsePublishEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+
+        SttResultEvent payload = eventCaptor.getValue().payload();
+        assertThat(payload.getJobId()).isEqualTo(jobId);
+        assertThat(payload.getStatus()).isEqualTo("FAILED");
+        assertThat(payload.isSuccess()).isFalse();
+        assertThat(payload.getRawText()).isEqualTo("{\"error\":\"AI failed\"}");
+        assertThat(payload.getTaskType()).isEqualTo("STT");
+        assertThat(payload.getSttConfidence()).isNull();
+        assertThat(payload.getOcrConfidence()).isNull();
+        assertThat(payload.getModelUsed()).isEqualTo("whisper-v3");
+        assertThat(payload.getElapsedSec()).isEqualTo(3.0);
+        assertThat(payload.getMessage()).isEqualTo("STT 분석에 실패했습니다.");
     }
 
     @Test

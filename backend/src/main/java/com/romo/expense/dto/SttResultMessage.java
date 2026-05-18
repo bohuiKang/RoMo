@@ -24,6 +24,9 @@ public class SttResultMessage {
     @Schema(description = "STT confidence", example = "0.92")
     private Double sttConfidence;
 
+    @Schema(description = "OCR-compatible 신뢰도 alias. STT에서는 sttConfidence와 동일한 값", example = "0.92")
+    private Double ocrConfidence;
+
     @Schema(description = "Model used for STT", example = "whisper-large-v3")
     private String modelUsed;
 
@@ -32,4 +35,16 @@ public class SttResultMessage {
 
     @Schema(description = "Task type (OCR or STT)", example = "STT")
     private String taskType;
+
+    public Double getSttConfidence() {
+        return sttConfidence != null ? sttConfidence : ocrConfidence;
+    }
+
+    public Double getOcrConfidence() {
+        return ocrConfidence != null ? ocrConfidence : sttConfidence;
+    }
+
+    public String getTaskType() {
+        return taskType != null ? taskType : "STT";
+    }
 }

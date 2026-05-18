@@ -3,13 +3,21 @@
 import { useEffect, useMemo, useState } from "react";
 import { X, AlertTriangle } from "lucide-react";
 import type { ExpenseCategoryUiValue } from "@/components/expense/CategorySelector";
-import { formatAmountInput, formatAmountWithSymbol, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
+import {
+  formatCurrencyAmountInput,
+  formatCurrencyAmountWithSymbol,
+  getCurrencyDecimalScale,
+  onlyDigits,
+  parseCurrencyAmountInput,
+  sanitizeCurrencyAmountInput,
+} from "@/lib/numberFormat";
 import { cn } from "@/lib/utils/cn";
 import type { ReceiptSttDraft } from "@/types/expense";
 
 type ReceiptSttReviewDialogProps = {
   open: boolean;
   draft: ReceiptSttDraft | null;
+  currency?: string;
   categoryLabel?: string;
   onClose: () => void;
   onConfirm: (draft: ReceiptSttDraft, category?: ExpenseCategoryUiValue) => void;
@@ -60,36 +68,42 @@ function getCurrencySymbol(currency?: string) {
   return CURRENCY_SYMBOLS[code] ?? code;
 }
 
-export function toEditableDraft(draft: ReceiptSttDraft): EditableSttDraft {
+function getEffectiveCurrency(draftCurrency?: string, fallbackCurrency?: string) {
+  return draftCurrency?.toUpperCase() || fallbackCurrency?.toUpperCase() || "KRW";
+}
+
+export function toEditableDraft(draft: ReceiptSttDraft, currency = "KRW"): EditableSttDraft {
   return {
     merchantName: draft.merchantName ?? "",
     expenseDate: draft.expenseDate ?? "",
-    totalAmount: draft.totalAmount !== undefined && draft.totalAmount !== null ? String(draft.totalAmount) : "",
-    totalDiscountAmount: draft.totalDiscountAmount !== undefined && draft.totalDiscountAmount !== null ? String(draft.totalDiscountAmount) : "",
+    // STT 금액도 리뷰 화면에 올리기 전에 현재 지출 통화의 소수점 정책으로 먼저 정리합니다.
+    totalAmount: draft.totalAmount !== undefined && draft.totalAmount !== null ? sanitizeCurrencyAmountInput(String(draft.totalAmount), currency) : "",
+    totalDiscountAmount: draft.totalDiscountAmount !== undefined && draft.totalDiscountAmount !== null ? sanitizeCurrencyAmountInput(String(draft.totalDiscountAmount), currency) : "",
     warning: draft.warning,
     requireRecheck: draft.requireRecheck,
     items: (draft.items ?? []).map((item) => ({
       itemName: item.itemName,
       quantity: typeof item.quantity === "number" ? String(item.quantity) : "",
-      totalPrice: String(item.totalPrice),
+      totalPrice: sanitizeCurrencyAmountInput(String(item.totalPrice), currency),
     })),
   };
 }
 
-export function toReceiptSttDraft(base: ReceiptSttDraft, editable: EditableSttDraft): ReceiptSttDraft {
+export function toReceiptSttDraft(base: ReceiptSttDraft, editable: EditableSttDraft, currency = "KRW"): ReceiptSttDraft {
   const nextItems = editable.items.map((item, index) => ({
     ...(base.items?.[index] ?? {}),
     itemName: item.itemName.trim() || `품목 ${index + 1}`,
     quantity: item.quantity ? Math.max(1, Number(item.quantity)) : undefined,
-    totalPrice: parseAmountInput(item.totalPrice),
+    // 확정 시에도 같은 통화 기준으로 파싱해 USD 12.34가 1234로 바뀌지 않게 합니다.
+    totalPrice: parseCurrencyAmountInput(item.totalPrice, currency),
   }));
 
   return {
     ...base,
     merchantName: editable.merchantName.trim() || undefined,
     expenseDate: editable.expenseDate || undefined,
-    totalAmount: editable.totalAmount ? parseAmountInput(editable.totalAmount) : undefined,
-    totalDiscountAmount: editable.totalDiscountAmount ? parseAmountInput(editable.totalDiscountAmount) : undefined,
+    totalAmount: editable.totalAmount ? parseCurrencyAmountInput(editable.totalAmount, currency) : undefined,
+    totalDiscountAmount: editable.totalDiscountAmount ? parseCurrencyAmountInput(editable.totalDiscountAmount, currency) : undefined,
     items: nextItems,
   };
 }
@@ -110,16 +124,18 @@ function getCategoryLabel(value?: ExpenseCategoryUiValue | "") {
 export function ReceiptSttReviewDialog({
   open,
   draft,
+  currency,
   categoryLabel,
   onClose,
   onConfirm,
 }: ReceiptSttReviewDialogProps) {
+  const effectiveCurrency = getEffectiveCurrency(draft?.currency, currency);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [editableDraft, setEditableDraft] = useState<EditableSttDraft | null>(() =>
-    draft ? toEditableDraft(draft) : null,
+    draft ? toEditableDraft(draft, effectiveCurrency) : null,
   );
   const [snapshotDraft, setSnapshotDraft] = useState<EditableSttDraft | null>(() =>
-    draft ? toEditableDraft(draft) : null,
+    draft ? toEditableDraft(draft, effectiveCurrency) : null,
   );
   const [editableCategory, setEditableCategory] = useState<ExpenseCategoryUiValue | "">(
     draft?.category ?? "",
@@ -130,7 +146,7 @@ export function ReceiptSttReviewDialog({
 
   useEffect(() => {
     if (!open) return;
-    const nextEditable = draft ? toEditableDraft(draft) : null;
+    const nextEditable = draft ? toEditableDraft(draft, effectiveCurrency) : null;
     const timerId = window.setTimeout(() => {
       setMode("view");
       setEditableDraft(nextEditable);
@@ -142,23 +158,23 @@ export function ReceiptSttReviewDialog({
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [open, draft]);
+  }, [open, draft, effectiveCurrency]);
 
   const normalizedItems = useMemo(() => editableDraft?.items ?? [], [editableDraft?.items]);
-  const parsedTotalAmount = parseAmountInput(editableDraft?.totalAmount ?? "");
+  const parsedTotalAmount = parseCurrencyAmountInput(editableDraft?.totalAmount ?? "", effectiveCurrency);
   const canConfirm = Boolean(draft && editableDraft) && parsedTotalAmount > 0;
   const shouldShowRecheckNotice = Boolean(
     editableDraft?.requireRecheck || editableDraft?.warning,
   );
   const displayCategoryLabel =
     getCategoryLabel(snapshotCategory) ?? categoryLabel ?? "미선택";
-  const currencySymbol = getCurrencySymbol(draft?.currency);
+  const currencySymbol = getCurrencySymbol(effectiveCurrency);
 
   const handleConfirm = () => {
     if (!draft || !editableDraft || !canConfirm) {
       return;
     }
-    onConfirm(toReceiptSttDraft(draft, editableDraft), snapshotCategory || undefined);
+    onConfirm(toReceiptSttDraft(draft, editableDraft, effectiveCurrency), snapshotCategory || undefined);
   };
 
   const handleSaveEdit = () => {
@@ -242,7 +258,7 @@ export function ReceiptSttReviewDialog({
                 <div className="flex items-center justify-between py-3">
                   <span className="text-sm font-medium text-[#667085]">총 금액</span>
                   <span className="text-base font-extrabold text-[#fb2c36]">
-                    {editableDraft?.totalAmount ? formatAmountWithSymbol(editableDraft.totalAmount, currencySymbol) : "-"}
+                    {editableDraft?.totalAmount ? formatCurrencyAmountWithSymbol(editableDraft.totalAmount, currencySymbol, effectiveCurrency) : "-"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between py-3">
@@ -281,7 +297,7 @@ export function ReceiptSttReviewDialog({
                           ) : ""}
                         </span>
                         <span className="font-bold text-[#1d2939] shrink-0">
-                          {formatAmountWithSymbol(item.totalPrice, currencySymbol)}
+                          {formatCurrencyAmountWithSymbol(item.totalPrice, currencySymbol, effectiveCurrency)}
                         </span>
                       </div>
                     ))}
@@ -315,11 +331,11 @@ export function ReceiptSttReviewDialog({
                 <label className="block text-xs font-semibold text-[#475467] mb-1.5">총 금액</label>
                 <input
                   type="text"
-                  inputMode="numeric"
-                  value={formatAmountInput(editableDraft?.totalAmount ?? "")}
+                  inputMode={getCurrencyDecimalScale(effectiveCurrency) === 0 ? "numeric" : "decimal"}
+                  value={formatCurrencyAmountInput(editableDraft?.totalAmount ?? "", effectiveCurrency)}
                   onChange={(event) =>
                     setEditableDraft((prev) =>
-                      prev ? { ...prev, totalAmount: onlyDigits(event.target.value) } : prev,
+                      prev ? { ...prev, totalAmount: sanitizeCurrencyAmountInput(event.target.value, effectiveCurrency) } : prev,
                     )
                   }
                   className="w-full bg-transparent text-sm font-bold text-[#1d2939] outline-none"
@@ -408,15 +424,15 @@ export function ReceiptSttReviewDialog({
                           <label className="block text-[11px] font-semibold text-[#667085] mb-1.5">품목 금액</label>
                           <input
                             type="text"
-                            inputMode="numeric"
-                            value={formatAmountInput(item.totalPrice)}
+                            inputMode={getCurrencyDecimalScale(effectiveCurrency) === 0 ? "numeric" : "decimal"}
+                            value={formatCurrencyAmountInput(item.totalPrice, effectiveCurrency)}
                             onChange={(event) =>
                               setEditableDraft((prev) => {
                                 if (!prev) return prev;
                                 const nextItems = [...prev.items];
                                 nextItems[index] = {
                                   ...nextItems[index],
-                                  totalPrice: onlyDigits(event.target.value),
+                                  totalPrice: sanitizeCurrencyAmountInput(event.target.value, effectiveCurrency),
                                 };
                                 return { ...prev, items: nextItems };
                               })

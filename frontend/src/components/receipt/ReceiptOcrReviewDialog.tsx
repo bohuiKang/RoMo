@@ -3,7 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { X, AlertTriangle } from "lucide-react";
 import type { ExpenseCategoryUiValue } from "@/components/expense/CategorySelector";
-import { formatAmountInput, formatAmountWithSymbol, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
+import {
+  formatCurrencyAmountInput,
+  formatCurrencyAmountWithSymbol,
+  getCurrencyDecimalScale,
+  parseCurrencyAmountInput,
+  sanitizeCurrencyAmountInput,
+} from "@/lib/numberFormat";
 import { cn } from "@/lib/utils/cn";
 import type { ReceiptOcrDraft } from "@/types/expense";
 
@@ -11,6 +17,7 @@ type ReceiptOcrReviewDialogProps = {
   open: boolean;
   draft: ReceiptOcrDraft | null;
   receiptImageUrl?: string;
+  currency?: string;
   categoryLabel?: string;
   onClose: () => void;
   onConfirm: (draft: ReceiptOcrDraft, category?: ExpenseCategoryUiValue) => void;
@@ -64,32 +71,38 @@ function getCurrencySymbol(currency?: string) {
   return CURRENCY_SYMBOLS[code] ?? code;
 }
 
-function toEditableDraft(draft: ReceiptOcrDraft): EditableOcrDraft {
+function getEffectiveCurrency(draftCurrency?: string, fallbackCurrency?: string) {
+  return draftCurrency?.toUpperCase() || fallbackCurrency?.toUpperCase() || "KRW";
+}
+
+function toEditableDraft(draft: ReceiptOcrDraft, currency: string): EditableOcrDraft {
   return {
     merchantName: draft.merchantName,
     merchantNameTranslated: draft.merchantNameTranslated,
     expenseDate: draft.expenseDate,
     country: draft.country,
-    totalAmount: String(draft.totalAmount),
-    totalDiscountAmount: String(draft.totalDiscountAmount),
+    // OCR 금액은 리뷰 화면에 올리기 전에 현재 지출 통화의 소수점 정책으로 먼저 정리합니다.
+    totalAmount: sanitizeCurrencyAmountInput(String(draft.totalAmount), currency),
+    totalDiscountAmount: sanitizeCurrencyAmountInput(String(draft.totalDiscountAmount), currency),
     warning: draft.warning,
     requireRecheck: draft.requireRecheck,
     items: draft.items.map((item) => ({
       itemName: item.itemName,
       itemNameTranslated: item.itemNameTranslated,
       quantity: item.quantity ? String(item.quantity) : "",
-      totalPrice: String(item.totalPrice),
+      totalPrice: sanitizeCurrencyAmountInput(String(item.totalPrice), currency),
     })),
   };
 }
 
-function toReceiptOcrDraft(base: ReceiptOcrDraft, editable: EditableOcrDraft): ReceiptOcrDraft {
+function toReceiptOcrDraft(base: ReceiptOcrDraft, editable: EditableOcrDraft, currency: string): ReceiptOcrDraft {
   const nextItems = editable.items.map((item, index) => ({
     ...base.items[index],
     itemName: item.itemName.trim() || `품목 ${index + 1}`,
     itemNameTranslated: item.itemNameTranslated,
     quantity: item.quantity ? Math.max(1, Number(item.quantity)) : undefined,
-    totalPrice: parseAmountInput(item.totalPrice),
+    // 확정 시에도 같은 통화 기준으로 파싱해 USD 12.34가 1234로 바뀌지 않게 합니다.
+    totalPrice: parseCurrencyAmountInput(item.totalPrice, currency),
   }));
 
   return {
@@ -98,8 +111,8 @@ function toReceiptOcrDraft(base: ReceiptOcrDraft, editable: EditableOcrDraft): R
     merchantNameTranslated: editable.merchantNameTranslated,
     expenseDate: editable.expenseDate || base.expenseDate,
     country: editable.country || base.country,
-    totalAmount: parseAmountInput(editable.totalAmount),
-    totalDiscountAmount: parseAmountInput(editable.totalDiscountAmount),
+    totalAmount: parseCurrencyAmountInput(editable.totalAmount, currency),
+    totalDiscountAmount: parseCurrencyAmountInput(editable.totalDiscountAmount, currency),
     items: nextItems,
   };
 }
@@ -121,16 +134,18 @@ export function ReceiptOcrReviewDialog({
   open,
   draft,
   receiptImageUrl,
+  currency,
   categoryLabel,
   onClose,
   onConfirm,
 }: ReceiptOcrReviewDialogProps) {
+  const effectiveCurrency = getEffectiveCurrency(draft?.currency, currency);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [editableDraft, setEditableDraft] = useState<EditableOcrDraft | null>(() =>
-    draft ? toEditableDraft(draft) : null,
+    draft ? toEditableDraft(draft, effectiveCurrency) : null,
   );
   const [snapshotDraft, setSnapshotDraft] = useState<EditableOcrDraft | null>(() =>
-    draft ? toEditableDraft(draft) : null,
+    draft ? toEditableDraft(draft, effectiveCurrency) : null,
   );
   const [editableCategory, setEditableCategory] = useState<ExpenseCategoryUiValue | "">(
     draft?.category ?? "",
@@ -148,7 +163,7 @@ export function ReceiptOcrReviewDialog({
 
   useEffect(() => {
     if (!open) return;
-    const nextEditable = draft ? toEditableDraft(draft) : null;
+    const nextEditable = draft ? toEditableDraft(draft, effectiveCurrency) : null;
     const timerId = window.setTimeout(() => {
       setMode("view");
       setEditableDraft(nextEditable);
@@ -160,23 +175,23 @@ export function ReceiptOcrReviewDialog({
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [open, draft]);
+  }, [open, draft, effectiveCurrency]);
 
   const normalizedItems = useMemo(() => editableDraft?.items ?? [], [editableDraft?.items]);
-  const parsedTotalAmount = parseAmountInput(editableDraft?.totalAmount ?? "");
+  const parsedTotalAmount = parseCurrencyAmountInput(editableDraft?.totalAmount ?? "", effectiveCurrency);
   const canConfirm = Boolean(draft && editableDraft) && parsedTotalAmount > 0;
   const shouldShowRecheckNotice = Boolean(
     editableDraft?.requireRecheck || editableDraft?.warning,
   );
   const displayCategoryLabel =
     getCategoryLabel(snapshotCategory) ?? categoryLabel ?? "미선택";
-  const currencySymbol = getCurrencySymbol(draft?.currency);
+  const currencySymbol = getCurrencySymbol(effectiveCurrency);
 
   const handleConfirm = () => {
     if (!draft || !editableDraft || !canConfirm) {
       return;
     }
-    onConfirm(toReceiptOcrDraft(draft, editableDraft), snapshotCategory || undefined);
+    onConfirm(toReceiptOcrDraft(draft, editableDraft, effectiveCurrency), snapshotCategory || undefined);
   };
 
   const handleSaveEdit = () => {
@@ -275,7 +290,7 @@ export function ReceiptOcrReviewDialog({
                 <div className="flex items-center justify-between py-3">
                   <span className="text-sm font-medium text-[#667085]">총 금액</span>
                   <span className="text-base font-extrabold text-[#fb2c36]">
-                    {formatAmountWithSymbol(editableDraft?.totalAmount ?? "0", currencySymbol)}
+                    {formatCurrencyAmountWithSymbol(editableDraft?.totalAmount ?? "0", currencySymbol, effectiveCurrency)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between py-3">
@@ -340,7 +355,7 @@ export function ReceiptOcrReviewDialog({
                           )}
                         </div>
                         <span className="font-bold text-[#1d2939] mt-0.5 shrink-0">
-                          {formatAmountWithSymbol(item.totalPrice, currencySymbol)}
+                          {formatCurrencyAmountWithSymbol(item.totalPrice, currencySymbol, effectiveCurrency)}
                         </span>
                       </div>
                     ))}
@@ -374,11 +389,11 @@ export function ReceiptOcrReviewDialog({
                 <label className="block text-xs font-semibold text-[#475467] mb-1.5">총 금액</label>
                 <input
                   type="text"
-                  inputMode="numeric"
-                  value={formatAmountInput(editableDraft?.totalAmount ?? "")}
+                  inputMode={getCurrencyDecimalScale(effectiveCurrency) === 0 ? "numeric" : "decimal"}
+                  value={formatCurrencyAmountInput(editableDraft?.totalAmount ?? "", effectiveCurrency)}
                   onChange={(event) =>
                     setEditableDraft((prev) =>
-                      prev ? { ...prev, totalAmount: onlyDigits(event.target.value) } : prev,
+                      prev ? { ...prev, totalAmount: sanitizeCurrencyAmountInput(event.target.value, effectiveCurrency) } : prev,
                     )
                   }
                   className="w-full bg-transparent text-sm font-bold text-[#1d2939] outline-none"
@@ -445,15 +460,15 @@ export function ReceiptOcrReviewDialog({
                           <label className="block text-[11px] font-semibold text-[#667085] mb-1.5">품목 금액</label>
                           <input
                             type="text"
-                            inputMode="numeric"
-                            value={formatAmountInput(item.totalPrice)}
+                            inputMode={getCurrencyDecimalScale(effectiveCurrency) === 0 ? "numeric" : "decimal"}
+                            value={formatCurrencyAmountInput(item.totalPrice, effectiveCurrency)}
                             onChange={(event) =>
                               setEditableDraft((prev) => {
                                 if (!prev) return prev;
                                 const nextItems = [...prev.items];
                                 nextItems[index] = {
                                   ...nextItems[index],
-                                  totalPrice: onlyDigits(event.target.value),
+                                  totalPrice: sanitizeCurrencyAmountInput(event.target.value, effectiveCurrency),
                                 };
                                 return { ...prev, items: nextItems };
                               })

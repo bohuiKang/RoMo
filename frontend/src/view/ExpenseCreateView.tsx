@@ -598,6 +598,7 @@ export function ExpenseCreateView() {
     const nextCurrency = draft.currency && CURRENCY_OPTIONS.some(c => c.value === draft.currency?.toUpperCase())
       ? (draft.currency?.toUpperCase() as CurrencyCode)
       : form.currency;
+    // STT 확정값은 form에 넣기 전에 실제 적용 통화 기준으로 정리합니다.
     const nextTotalAmount = sanitizeCurrencyAmountInput(
       draft.totalAmount !== undefined ? String(draft.totalAmount) : form.totalAmount,
       nextCurrency,
@@ -626,17 +627,17 @@ export function ExpenseCreateView() {
       locationName: draft.merchantName || prev.locationName,
       expenseDate: draft.expenseDate ?? prev.expenseDate,
       totalAmount: nextTotalAmount,
-      totalDiscountAmount: draft.totalDiscountAmount !== undefined ? draft.totalDiscountAmount : prev.totalDiscountAmount,
+      totalDiscountAmount: draft.totalDiscountAmount !== undefined ? parseCurrencyAmountInput(String(draft.totalDiscountAmount), nextCurrency) : prev.totalDiscountAmount,
       sttJobId: undefined,
       ocrJobId: undefined,
       receiptKeys: undefined,
       items: draft.items && draft.items.length > 0
         ? draft.items.map((item) => ({
             itemName: item.itemName,
-            totalPrice: String(item.totalPrice),
+            totalPrice: sanitizeCurrencyAmountInput(String(item.totalPrice), nextCurrency),
             quantity: item.quantity ?? 1,
-            discountAmount: item.discountAmount,
-            unitPrice: item.unitPrice,
+            discountAmount: item.discountAmount === undefined ? undefined : parseCurrencyAmountInput(String(item.discountAmount), nextCurrency),
+            unitPrice: item.unitPrice === undefined ? undefined : parseCurrencyAmountInput(String(item.unitPrice), nextCurrency),
             participantMemberIds: selectedParticipantIds,
             participantAmounts: {},
             isParticipantAmountOpen: false,
@@ -1316,11 +1317,20 @@ export function ExpenseCreateView() {
 
   const handleConfirmOcrDraft = (draft: ReceiptOcrDraft, category?: ExpenseCategoryUiValue) => {
     // OCR 반영 시에도 기존 분담 구조를 유지하고, 선택된 멤버 기준으로만 금액을 재분배합니다.
+    const nextCurrency = draft.currency && CURRENCY_OPTIONS.some(c => c.value === draft.currency?.toUpperCase())
+      ? (draft.currency?.toUpperCase() as CurrencyCode)
+      : form.currency;
+    // OCR 확정값은 form에 넣기 전에 실제 적용 통화 기준으로 정리합니다.
+    const nextTotalAmount = sanitizeCurrencyAmountInput(String(draft.totalAmount), nextCurrency);
+    const nextTotalAmountValue = parseCurrencyAmountInput(nextTotalAmount, nextCurrency);
+    const nextTotalDiscountAmount = parseCurrencyAmountInput(String(draft.totalDiscountAmount), nextCurrency);
+
+    // OCR 결과 금액도 선택 통화의 최소 단위 기준으로 분배해 외화 소수점이 1/N 분배에서 사라지지 않게 합니다.
     const nextPayers: ExpensePayerDto[] =
-      selectedPayerIds.length > 0 ? splitAmount(draft.totalAmount, selectedPayerIds, ownerId) : form.payers;
+      selectedPayerIds.length > 0 ? splitAmount(nextTotalAmountValue, selectedPayerIds, ownerId, getCurrencyDecimalScale(nextCurrency)) : form.payers;
     const nextParticipants: ExpenseParticipantDto[] =
       selectedParticipantIds.length > 0
-        ? splitAmount(draft.totalAmount, selectedParticipantIds, ownerId)
+        ? splitAmount(nextTotalAmountValue, selectedParticipantIds, ownerId, getCurrencyDecimalScale(nextCurrency))
         : form.participants;
 
     const confirmedKeys = receiptUploadResults.map(r => r.receiptKey).filter((k): k is string => !!k);
@@ -1341,18 +1351,18 @@ export function ExpenseCreateView() {
       // OCR 가맹점명은 장소 필드에도 함께 반영해 이후 저장 요청에 포함되도록 합니다.
       locationName: draft.merchantName || prev.locationName,
       expenseDate: draft.expenseDate,
-      totalAmount: String(draft.totalAmount),
-      totalDiscountAmount: draft.totalDiscountAmount,
+      totalAmount: nextTotalAmount,
+      totalDiscountAmount: nextTotalDiscountAmount,
       receiptUrl: draft.receiptUrl ?? prev.receiptUrl,
       ocrJobId: undefined,
       sttJobId: undefined,
       receiptKeys: undefined,
       items: draft.items.map((item) => ({
         itemName: item.itemName,
-        totalPrice: String(item.totalPrice),
+        totalPrice: sanitizeCurrencyAmountInput(String(item.totalPrice), nextCurrency),
         quantity: item.quantity ?? 1,
-        discountAmount: item.discountAmount,
-        unitPrice: item.unitPrice,
+        discountAmount: item.discountAmount === undefined ? undefined : parseCurrencyAmountInput(String(item.discountAmount), nextCurrency),
+        unitPrice: item.unitPrice === undefined ? undefined : parseCurrencyAmountInput(String(item.unitPrice), nextCurrency),
         participantMemberIds: selectedParticipantIds,
         participantAmounts: {},
         isParticipantAmountOpen: false,
@@ -1361,9 +1371,7 @@ export function ExpenseCreateView() {
       payers: nextPayers,
       participants: nextParticipants,
       category: finalCategory,
-      currency: draft.currency && CURRENCY_OPTIONS.some(c => c.value === draft.currency?.toUpperCase())
-        ? (draft.currency?.toUpperCase() as CurrencyCode)
-        : prev.currency,
+      currency: nextCurrency,
     }));
 
     // 사용자가 OCR 결과를 실제 폼에 반영한 시점만 기록합니다.
@@ -3075,6 +3083,7 @@ export function ExpenseCreateView() {
           form.ocrImageUrl ??
           form.receiptUrl
         }
+        currency={form.currency}
         categoryLabel={selectedCategoryLabel}
         onClose={handleCloseOcrReview}
         onConfirm={handleConfirmOcrDraft}
@@ -3084,6 +3093,7 @@ export function ExpenseCreateView() {
         key={sttDraft?.sttJobId ?? "empty-stt-draft"}
         open={isSttReviewOpen}
         draft={sttDraft}
+        currency={form.currency}
         categoryLabel={selectedCategoryLabel}
         onClose={handleCloseSttReview}
         onConfirm={handleConfirmSttDraft}

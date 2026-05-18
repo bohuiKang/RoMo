@@ -21,6 +21,7 @@ interface ReceiptPhotoPreviewDialogProps {
   errorMessage: string | null;
   maxFiles?: number;
   onClose: () => void;
+  onCancel?: () => void;
   onReselect: () => void;
   onConfirmAnalyze: () => void;
   onAddMore: () => void;
@@ -35,6 +36,7 @@ export default function ReceiptPhotoPreviewDialog({
   errorMessage,
   maxFiles = 5,
   onClose,
+  onCancel,
   onReselect,
   onConfirmAnalyze,
   onAddMore,
@@ -108,14 +110,13 @@ export default function ReceiptPhotoPreviewDialog({
                 {allFiles.length}개의 조각이 준비되었습니다.
               </p>
             </div>
-            {!isProcessing && (
-              <button
-                onClick={onClose}
-                className="flex size-10 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282] hover:bg-[#e5e7eb] transition-colors"
-              >
-                <X className="size-5" />
-              </button>
-            )}
+            <button
+              onClick={isProcessing ? (onCancel ?? onClose) : onClose}
+              aria-label={isProcessing ? "OCR 분석 취소" : "닫기"}
+              className="flex size-10 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282] hover:bg-[#e5e7eb] transition-colors"
+            >
+              <X className="size-5" />
+            </button>
           </div>
 
           {/* 에러 메시지 */}

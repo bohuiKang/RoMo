@@ -235,6 +235,7 @@ export function ExpenseCreateView() {
   const [receiptUploadError, setReceiptUploadError] = useState<string | null>(null);
   const ocrSubscriptionRef = useRef<{ close: () => void } | null>(null);
   const receiptAnalyzeInFlightRef = useRef(false);
+  const canceledOcrJobIds = useRef<Set<string>>(new Set());
   const [currentOcrJobId, setCurrentOcrJobId] = useState<string | null>(null);
   const [usePollingFallback, setUsePollingFallback] = useState(false);
   const [ocrDraft, setOcrDraft] = useState<ReceiptOcrDraft | null>(null);
@@ -1001,6 +1002,8 @@ export function ExpenseCreateView() {
   );
 
   const handleOcrCompleted = useCallback((event: OcrSseEvent, receiptUrl?: string) => {
+    // 취소된 jobId의 늦은 SSE/폴링 결과는 절대 반영하지 않습니다.
+    if (event.jobId && canceledOcrJobIds.current.has(event.jobId)) return;
     try {
       const draft = mapOcrEventToReceiptDraft(event, receiptUrl);
       // OCR 원문이나 품목명은 보내지 않고, 결과 요약 정보만 전송합니다.
@@ -1035,6 +1038,8 @@ export function ExpenseCreateView() {
   }, [safePlanId]);
 
   const handleOcrFailed = useCallback((event: OcrSseEvent) => {
+    // 취소된 jobId의 늦은 SSE/폴링 결과는 절대 반영하지 않습니다.
+    if (event.jobId && canceledOcrJobIds.current.has(event.jobId)) return;
     logger.error("OCR 분석 실패", undefined, {
       planId: safePlanId,
       jobId: event.jobId,
@@ -1051,10 +1056,14 @@ export function ExpenseCreateView() {
   }, [safePlanId]);
 
   const recoverOcrResult = useCallback(async (ocrJobId: string, receiptUrl?: string) => {
+    // 취소된 jobId는 GET fallback 폴링에서도 무시합니다.
+    if (canceledOcrJobIds.current.has(ocrJobId)) return;
     const delay = (ms: number) =>
       new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
+      // 재시도 사이에도 취소 여부를 재확인합니다.
+      if (canceledOcrJobIds.current.has(ocrJobId)) return;
       try {
         if (attempt > 0) {
           await delay(2000);
@@ -1955,8 +1964,41 @@ export function ExpenseCreateView() {
     setReceiptScanOpenRequestKey((prev) => prev + 1);
   };
 
+  /**
+   * OCR 분석 진행 중(uploading/requesting-ocr/waiting-result) 사용자가 X를 눌렀을 때 호출됩니다.
+   * 취소된 jobId를 기록해 이후 도착하는 SSE/폴링 결과를 완전히 무시합니다.
+   */
+  const handleCancelOcrAnalysis = useCallback(() => {
+    // 현재 진행 중인 jobId를 취소 목록에 기록합니다.
+    if (currentOcrJobId) {
+      canceledOcrJobIds.current.add(currentOcrJobId);
+    }
+
+    // SSE 구독 즉시 해제
+    ocrSubscriptionRef.current?.close();
+    ocrSubscriptionRef.current = null;
+
+    // 분석 진행 플래그 초기화
+    receiptAnalyzeInFlightRef.current = false;
+
+    // OCR 관련 UI/임시 상태 일괄 정리 (리뷰 모달 재오픈 방지)
+    setCurrentOcrJobId(null);
+    setOcrDraft(null);
+    setIsOcrReviewOpen(false);
+    setUsePollingFallback(false);
+    setReceiptAnalyzeStep("preview");
+    setReceiptUploadError(null);
+
+    // 프리뷰 시트 닫기
+    setIsReceiptPreviewOpen(false);
+
+    logger.warn("OCR 분석 취소됨", undefined, { planId: safePlanId });
+  }, [currentOcrJobId, safePlanId]);
+
   const handleCloseReceiptPreview = () => {
+    // 분석 중에는 단순 닫기를 막고 취소 핸들러로 위임합니다.
     if (receiptAnalyzeStep === "uploading" || receiptAnalyzeStep === "requesting-ocr" || receiptAnalyzeStep === "waiting-result") {
+      handleCancelOcrAnalysis();
       return;
     }
     setIsReceiptPreviewOpen(false);
@@ -2925,6 +2967,7 @@ export function ExpenseCreateView() {
         maxFiles={MAX_RECEIPT_OCR_IMAGES}
         confirmedFiles={receiptFiles}
         onClose={handleCloseReceiptPreview}
+        onCancel={handleCancelOcrAnalysis}
         onReselect={handleReselectReceipt}
         onConfirmAnalyze={() => {
           void handleAnalyzeReceipt();

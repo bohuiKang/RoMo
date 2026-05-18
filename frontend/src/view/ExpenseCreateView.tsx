@@ -411,13 +411,7 @@ export function ExpenseCreateView() {
         contextualMsg = "음성 업로드 또는 분석 요청 도중 오류가 발생했습니다.";
       }
 
-      if (err instanceof ApiError) {
-        setSttErrorMessage(`${contextualMsg} (${err.message || "서버 응답 오류"})`);
-      } else if (err instanceof Error) {
-        setSttErrorMessage(`${contextualMsg} (${err.message})`);
-      } else {
-        setSttErrorMessage(`${contextualMsg} (알 수 없는 에러)`);
-      }
+      setSttErrorMessage(contextualMsg);
     } finally {
       sttAnalyzeInFlightRef.current = false;
     }

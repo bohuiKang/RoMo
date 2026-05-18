@@ -253,9 +253,9 @@ function normalizeDiscountDistributionForSave(form: ExpenseFormState, ownerId?: 
   // 백엔드는 participantDiscounts와 participants.amount를 함께 받으므로 두 값을 같은 기준으로 맞춰 보낸다.
   const participantDiscounts = discountDistributionType === "CUSTOM"
     ? form.participants.map((participant) => ({
-        memberId: participant.memberId,
-        amount: parseAmountInput(form.participantDiscountAmounts[participant.memberId] ?? "0"),
-      }))
+      memberId: participant.memberId,
+      amount: parseAmountInput(form.participantDiscountAmounts[participant.memberId] ?? "0"),
+    }))
     : discountDistributionType === "EQUAL"
       ? distributeDiscountEqually(grossParticipants, totalDiscountAmount, ownerId)
       : distributeDiscountProportionally(grossParticipants, totalDiscountAmount, ownerId);
@@ -505,6 +505,7 @@ function mapRawItemToDraftItem(
   const itemNameCandidate = [item.name, item.itemName, item.title]
     .find((value): value is string => typeof value === "string" && value.trim().length > 0);
   const itemName = itemNameCandidate?.trim() || `품목 ${index + 1}`;
+  const itemNameTranslated = pickFirstNonEmptyString(item.name_translated, item.nameTranslated);
 
   // AI 스키마에서 quantity는 required지만, 프론트는 안전하게 1로 보정합니다.
   const quantity = toNumber(item.quantity, 1);
@@ -520,6 +521,7 @@ function mapRawItemToDraftItem(
 
   return {
     itemName,
+    itemNameTranslated,
     quantity: quantity > 0 ? quantity : 1,
     unitPrice,
     totalPrice,

@@ -21,13 +21,16 @@ type ReceiptOcrReviewDialogProps = {
 
 type EditableOcrItem = {
   itemName: string;
+  itemNameTranslated?: string;
   quantity: string;
   totalPrice: string;
 };
 
 type EditableOcrDraft = {
   merchantName: string;
+  merchantNameTranslated?: string;
   expenseDate: string;
+  country?: string;
   totalAmount: string;
   totalDiscountAmount: string;
   warning?: string;
@@ -48,13 +51,16 @@ const CATEGORY_OPTIONS: { value: ExpenseCategoryUiValue; label: string }[] = [
 function toEditableDraft(draft: ReceiptOcrDraft): EditableOcrDraft {
   return {
     merchantName: draft.merchantName,
+    merchantNameTranslated: draft.merchantNameTranslated,
     expenseDate: draft.expenseDate,
+    country: draft.country,
     totalAmount: String(draft.totalAmount),
     totalDiscountAmount: String(draft.totalDiscountAmount),
     warning: draft.warning,
     requireRecheck: draft.requireRecheck,
     items: draft.items.map((item) => ({
       itemName: item.itemName,
+      itemNameTranslated: item.itemNameTranslated,
       quantity: item.quantity ? String(item.quantity) : "",
       totalPrice: String(item.totalPrice),
     })),
@@ -65,6 +71,7 @@ function toReceiptOcrDraft(base: ReceiptOcrDraft, editable: EditableOcrDraft): R
   const nextItems = editable.items.map((item, index) => ({
     ...base.items[index],
     itemName: item.itemName.trim() || `품목 ${index + 1}`,
+    itemNameTranslated: item.itemNameTranslated,
     quantity: item.quantity ? Math.max(1, Number(item.quantity)) : undefined,
     totalPrice: parseAmountInput(item.totalPrice),
   }));
@@ -72,7 +79,9 @@ function toReceiptOcrDraft(base: ReceiptOcrDraft, editable: EditableOcrDraft): R
   return {
     ...base,
     merchantName: editable.merchantName.trim() || base.merchantName,
+    merchantNameTranslated: editable.merchantNameTranslated,
     expenseDate: editable.expenseDate || base.expenseDate,
+    country: editable.country || base.country,
     totalAmount: parseAmountInput(editable.totalAmount),
     totalDiscountAmount: parseAmountInput(editable.totalDiscountAmount),
     items: nextItems,
@@ -115,6 +124,13 @@ export function ReceiptOcrReviewDialog({
   const [snapshotCategory, setSnapshotCategory] = useState<ExpenseCategoryUiValue | "">(
     categoryValue ?? "",
   );
+  const [showTranslation, setShowTranslation] = useState(false);
+
+  const hasTranslation = useMemo(() => {
+    if (editableDraft?.merchantNameTranslated) return true;
+    if (editableDraft?.items.some((item) => item.itemNameTranslated)) return true;
+    return false;
+  }, [editableDraft]);
 
   useEffect(() => {
     if (!open) return;
@@ -256,14 +272,37 @@ export function ReceiptOcrReviewDialog({
                 </div>
                 <div className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2">
                   <span className="text-[#6a7282]">장소</span>
-                  <span className="font-medium text-[#101828]">{editableDraft?.merchantName || "-"}</span>
+                  <div className="flex flex-col items-end">
+                    <span className="font-medium text-[#101828] text-right">{editableDraft?.merchantName || "-"}</span>
+                    {showTranslation && editableDraft?.merchantNameTranslated && (
+                      <span className="text-xs text-[#6a7282] mt-0.5 text-right font-medium text-blue-600">
+                        {editableDraft.merchantNameTranslated}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
               <div className="h-px bg-[#f3f4f6]" />
 
               <div className="space-y-2">
-                <p className="text-sm font-semibold text-[#101828]">품목 리스트</p>
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-[#101828]">품목 리스트</p>
+                  {hasTranslation && (
+                    <button
+                      type="button"
+                      onClick={() => setShowTranslation((prev) => !prev)}
+                      className={cn(
+                        "flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
+                        showTranslation
+                          ? "bg-blue-50 text-blue-600"
+                          : "bg-[#f3f4f6] text-[#6a7282] hover:bg-[#e4e7ec]"
+                      )}
+                    >
+                      🌐 {showTranslation ? "번역 숨기기" : "번역 보기"}
+                    </button>
+                  )}
+                </div>
                 {normalizedItems.length === 0 ? (
                   <p className="rounded-xl bg-[#f9fafb] px-3 py-2 text-xs text-muted-foreground">
                     인식된 품목이 없습니다.
@@ -272,10 +311,19 @@ export function ReceiptOcrReviewDialog({
                   normalizedItems.map((item, index) => (
                     <div
                       key={`${index}-${item.itemName}`}
-                      className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2 text-sm"
+                      className="flex items-start justify-between rounded-xl bg-[#f9fafb] px-3 py-2 text-sm"
                     >
-                      <span className="text-[#364153]">{item.itemName || `품목 ${index + 1}`}</span>
-                      <span className="font-medium text-[#101828]">
+                      <div className="flex flex-col max-w-[65%]">
+                        <span className="text-[#364153] leading-snug break-words">
+                          {item.itemName || `품목 ${index + 1}`}
+                        </span>
+                        {showTranslation && item.itemNameTranslated && (
+                          <span className="text-[11px] text-blue-600 font-medium mt-0.5 leading-snug break-words">
+                            {item.itemNameTranslated}
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-medium text-[#101828] mt-0.5 shrink-0">
                         {formatAmountInput(item.totalPrice)}원
                       </span>
                     </div>

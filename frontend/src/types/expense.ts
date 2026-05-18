@@ -247,6 +247,8 @@ export type RawOcrItemPayload = {
   name?: string;
   itemName?: string;
   title?: string;
+  name_translated?: string | null;
+  nameTranslated?: string | null;
   price?: number | string | null;
   totalPrice?: number | string | null;
   amount?: number | string | null;
@@ -264,6 +266,9 @@ export type RawOcrPayload = {
   storeName?: string | null;
   shop_name?: string | null;
   vendorName?: string | null;
+  merchant_name_translated?: string | null;
+  merchantNameTranslated?: string | null;
+  country?: string | null;
 
   category?: string | null;
   date?: string | null;
@@ -304,6 +309,7 @@ export type RawOcrPayload = {
 
 export type ReceiptOcrItemDraft = {
   itemName: string;
+  itemNameTranslated?: string;
   quantity?: number;
   unitPrice?: number;
   totalPrice: number;
@@ -315,7 +321,9 @@ export type ReceiptOcrDraft = {
   sttJobId?: undefined;
   sourceType?: "OCR";
   merchantName: string;
+  merchantNameTranslated?: string;
   expenseDate: string;
+  country?: string;
   totalAmount: number;
   totalDiscountAmount: number;
   receiptUrl?: string;

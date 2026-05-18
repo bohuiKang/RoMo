@@ -14,6 +14,7 @@ import {
   updateTempMember,
   deleteTempMember,
 } from "@/api/planapi";
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { MemberAddSheet } from "@/components/plan/MemberAddSheet";
@@ -94,7 +95,7 @@ type ViewState = {
 type TabType = "expense" | "stats";
 
 function getErrorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
+  return getSafeDisplayErrorMessage(error, fallback);
 }
 
 // ─── 상수 ─────────────────────────────────────────────────────────────────────
@@ -112,6 +113,9 @@ const PUBLIC_MEMBER: Member = {
   name: "공",
   variant: "black",
 };
+
+// 멤버 매핑이 실패해도 내부 memberId를 사용자 화면의 이름처럼 노출하지 않습니다.
+const UNKNOWN_MEMBER_LABEL = "알 수 없는 멤버";
 
 const CATEGORY_COLORS: Record<string, string> = {
   FOOD: "#f47676",
@@ -379,7 +383,7 @@ function buildMemberStats(
 
       return {
         id: member?.id ?? String(memberId),
-        name: member?.name ?? String(memberId),
+        name: member?.name ?? UNKNOWN_MEMBER_LABEL,
         fullName: member?.fullName,
         variant: member?.variant,
         amount,

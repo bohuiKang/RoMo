@@ -39,7 +39,8 @@ function OAuthCallbackContent() {
         window.location.replace(redirectPath);
       } catch (err) {
         if (process.env.NODE_ENV === "development") {
-          console.error("OAuth exchange failed:", err instanceof Error ? err.message : err);
+          const status = err instanceof Error && "status" in err ? (err as { status?: unknown }).status : undefined;
+          console.error("OAuth exchange failed:", status ? { status } : "Authentication processing error");
         } else {
           console.error("OAuth exchange failed: Authentication processing error");
         }

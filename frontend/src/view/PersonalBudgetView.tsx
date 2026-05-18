@@ -5,12 +5,17 @@ import { useParams, useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 
 import { getPersonalBudget, updatePersonalBudget } from "@/api/planapi";
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Input } from "@/components/ui/Input";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { logger } from "@/lib/logger";
-import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
+import { formatAmountInput, parseAmountInput } from "@/lib/numberFormat";
+import {
+  mapBudgetValidationMessage,
+  sanitizeBudgetAmountInput,
+} from "@/lib/validators/budget";
 import type { PersonalBudgetResponse } from "@/types/plan";
 
 type ViewState = "loading" | "error" | "ready";
@@ -37,7 +42,6 @@ export function PersonalBudgetView() {
   const [errorMessage, setErrorMessage] = useState("");
   const [personalBudget, setPersonalBudget] = useState<PersonalBudgetResponse | null>(null);
   const [savedToastOpen, setSavedToastOpen] = useState(false);
-  const MAX_BUDGET_AMOUNT = 100_000_000;
 
   const handleBackToPlanDetail = () => {
     // 플랜 메뉴 하위 화면은 플랜 상세로 고정 복귀합니다.
@@ -113,8 +117,10 @@ export function PersonalBudgetView() {
       window.dispatchEvent(new CustomEvent("plan-budget-saved", { detail: { planId } }));
     } catch (error) {
       logger.error("개인 예산 저장 실패", error, { planId });
-      const message = error instanceof Error ? error.message : "개인 예산 저장에 실패했습니다.";
-      setErrorMessage(message);
+      const message = getSafeDisplayErrorMessage(error, "개인 예산 저장에 실패했습니다.");
+      // 개인 예산 API에서 field path가 섞인 validation 메시지가 와도 화면에는 사용자 문구만 표시합니다.
+      const safeMessage = mapBudgetValidationMessage(message, message);
+      setErrorMessage(safeMessage);
     } finally {
       setSaving(false);
     }
@@ -145,21 +151,18 @@ export function PersonalBudgetView() {
                 <Input
                   type="text"
                   inputMode="numeric"
+                  maxLength={13}
                   value={formatAmountInput(budgetInput)}
                   onChange={(e) => {
-                    const raw = onlyDigits(e.target.value);
-                    const num = parseAmountInput(raw);
-                    if (num > MAX_BUDGET_AMOUNT) {
-                      setBudgetInput(String(MAX_BUDGET_AMOUNT));
-                    } else {
-                      setBudgetInput(raw);
-                    }
+                    // 개인 예산 금액은 숫자 문자열만 상태에 저장하고, 잘못된 문자는 즉시 안내 문구로 처리합니다.
+                    const { value, errorMessage: nextErrorMessage } = sanitizeBudgetAmountInput(e.target.value);
+                    setBudgetInput(value);
+                    setErrorMessage(nextErrorMessage);
                   }}
                   onBlur={(e) => {
-                    const num = parseAmountInput(e.target.value);
-                    if (num > MAX_BUDGET_AMOUNT) {
-                      setBudgetInput(String(MAX_BUDGET_AMOUNT));
-                    }
+                    const { value, errorMessage: nextErrorMessage } = sanitizeBudgetAmountInput(e.target.value);
+                    setBudgetInput(value);
+                    setErrorMessage(nextErrorMessage);
                   }}
                   placeholder="개인 예산 금액 입력"
                   disabled={!isEnabled}

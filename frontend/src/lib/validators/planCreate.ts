@@ -1,3 +1,6 @@
+import { getSafeDisplayErrorMessage } from "@/api/client";
+import { mapBudgetValidationMessage } from "@/lib/validators/budget";
+
 export type PlanType = "travel" | "daily" | "club" | "other";
 
 export type PlanDateErrors = {
@@ -78,7 +81,6 @@ export function hasPlanDateValidationError(
   return Boolean(startDateError || endDateError);
 }
 
-// 400 검증 에러의 메시지를 우선적으로 노출하고, 날짜 관련 기본 문구를 보강합니다.
 export function mapPlanCreateError(error: unknown) {
   const isApi400 =
     typeof error === "object" &&
@@ -87,11 +89,10 @@ export function mapPlanCreateError(error: unknown) {
     (error as { status?: unknown }).status === 400;
 
   if (isApi400) {
-    const message = String((error as { message?: unknown }).message ?? "").trim();
-    if (!message) return "입력값을 다시 확인해 주세요.";
-    if (message.includes("입력값이 올바르지 않습니다")) return "날짜를 포함한 입력값을 확인해 주세요.";
-    return message;
+    const message = String((error as { message?: unknown }).message ?? "");
+    // 플랜 생성 payload의 budgetAmount/ownerAmount/members[n].amount 오류는 화면용 문구로 치환합니다.
+    return mapBudgetValidationMessage(message, "입력값을 다시 확인해 주세요.");
   }
 
-  return error instanceof Error ? error.message : "플랜 생성 중 오류가 발생했습니다.";
+  return getSafeDisplayErrorMessage(error, "플랜 생성 중 오류가 발생했습니다.");
 }

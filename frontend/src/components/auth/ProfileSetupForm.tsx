@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera } from "lucide-react";
 import { getMyProfile, onboardUser, uploadProfileImage } from "@/api/userapi";
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { useAuthStore } from "@/stores/auth.store";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
@@ -15,6 +16,11 @@ import { validateImageFile, compressImageWithFallback } from "@/lib/utils/imageU
 import type { UserProfile } from "@/types/user";
 
 const USERNAME_MAX_LENGTH = 20;
+
+// 세션 스토리지에 임시 저장하는 프로필 입력값만 복원하므로 필요한 필드로 타입을 좁힙니다.
+type SavedProfileSetupFormState = Partial<
+  Pick<UserProfile, "username" | "bankName" | "accountNumber">
+>;
 
 const BANKS = [
   "NH농협",
@@ -95,7 +101,7 @@ export function ProfileSetupForm() {
 
         // 아직 저장 안 한 내용이 있으면 브라우저 세션 스토리지에서 먼저 가져옴
         const saved = sessionStorage.getItem("profile_setup_form_state");
-        let savedData: any = null;
+        let savedData: SavedProfileSetupFormState | null = null;
         if (saved) {
           try {
             savedData = JSON.parse(saved);
@@ -111,7 +117,7 @@ export function ProfileSetupForm() {
         setPreviewUrl(nextProfile.profileImageUrl ?? null);
       } catch (error) {
         if (isMounted) {
-          setErrorMessage(error instanceof Error ? error.message : "프로필을 불러오지 못했습니다.");
+          setErrorMessage(getSafeDisplayErrorMessage(error, "프로필을 불러오지 못했습니다."));
         }
       } finally {
         if (isMounted) {
@@ -165,7 +171,7 @@ export function ProfileSetupForm() {
       sessionStorage.removeItem("profile_setup_form_state");
       router.replace("/plans");
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "프로필 저장에 실패했습니다.");
+      setErrorMessage(getSafeDisplayErrorMessage(error, "프로필 저장에 실패했습니다."));
     } finally {
       setIsSubmitting(false);
     }
@@ -204,7 +210,7 @@ export function ProfileSetupForm() {
       // 업로드 실패 시 새로 만든 blob URL 해제 후 이전 미리보기로 복구
       URL.revokeObjectURL(localUrl);
       blobUrlRef.current = previousBlobUrl;
-      setErrorMessage(error instanceof Error ? error.message : "이미지 업로드에 실패했습니다.");
+      setErrorMessage(getSafeDisplayErrorMessage(error, "이미지 업로드에 실패했습니다."));
       setPreviewUrl(previousPreviewUrl);
       logger.error("프로필 이미지 업로드 실패", error);
     } finally {

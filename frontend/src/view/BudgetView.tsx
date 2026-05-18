@@ -16,14 +16,17 @@ import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Input } from "@/components/ui/Input";
 import { ENABLE_SHARED_BUDGET_SETTING } from "@/lib/features";
 import { logger } from "@/lib/logger";
-import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
+import { formatAmountInput, parseAmountInput } from "@/lib/numberFormat";
+import {
+  MAX_BUDGET_AMOUNT,
+  MAX_BUDGET_ERROR_MESSAGE,
+  mapBudgetValidationMessage,
+  sanitizeBudgetAmountInput,
+} from "@/lib/validators/budget";
 import type { PlanMember } from "@/components/plan/create/PlanMemberForm";
 import type { PlanMemberResponse } from "@/types/plan";
 
 type ViewStatus = "loading" | "error" | "ready";
-
-const MAX_BUDGET_AMOUNT = 100_000_000;
-const MAX_BUDGET_ERROR_MESSAGE = "예산은 최대 1억 원까지 설정할 수 있습니다.";
 
 const PASTEL_COLORS = [
   "#FFD1DC",
@@ -277,7 +280,12 @@ export function BudgetView() {
         planId,
         mode: isCreateMode ? "create" : "update",
       });
-      setSaveError(err instanceof ApiError ? err.message : "저장에 실패했습니다. 다시 시도해주세요.");
+      setSaveError(
+        err instanceof ApiError
+          // 예산 API validation 메시지는 DTO field path를 제거한 사용자 문구로 변환합니다.
+          ? mapBudgetValidationMessage(err.message, err.message)
+          : "저장에 실패했습니다. 다시 시도해주세요.",
+      );
     } finally {
       setSaving(false);
     }
@@ -368,21 +376,18 @@ export function BudgetView() {
                   <Input
                     type="text"
                     inputMode="numeric"
+                    maxLength={13}
                     value={formatAmountInput(totalBudget)}
                     onChange={(e) => {
-                      const raw = onlyDigits(e.target.value);
-                      const num = parseAmountInput(raw);
-                      if (num > MAX_BUDGET_AMOUNT) {
-                        setTotalBudget(String(MAX_BUDGET_AMOUNT));
-                      } else {
-                        setTotalBudget(raw);
-                      }
+                      // 소수점/문자 입력과 과도하게 큰 숫자는 입력 단계에서 먼저 사용자 문구로 안내합니다.
+                      const { value, errorMessage } = sanitizeBudgetAmountInput(e.target.value);
+                      setTotalBudget(value);
+                      setSaveError(errorMessage);
                     }}
                     onBlur={(e) => {
-                      const num = parseAmountInput(e.target.value);
-                      if (num > MAX_BUDGET_AMOUNT) {
-                        setTotalBudget(String(MAX_BUDGET_AMOUNT));
-                      }
+                      const { value, errorMessage } = sanitizeBudgetAmountInput(e.target.value);
+                      setTotalBudget(value);
+                      setSaveError(errorMessage);
                     }}
                     placeholder="예산을 입력해주세요"
                   >
@@ -433,25 +438,22 @@ export function BudgetView() {
                         <Input
                           type="text"
                           inputMode="numeric"
+                          maxLength={13}
                           value={
                             memberBudgets[member.id]
                               ? Number(memberBudgets[member.id]).toLocaleString("ko-KR")
                               : ""
                           }
                           onChange={(e) => {
-                            const raw = onlyDigits(e.target.value);
-                            const num = parseAmountInput(raw);
-                            if (num > MAX_BUDGET_AMOUNT) {
-                              setMemberBudgets((prev) => ({ ...prev, [member.id]: String(MAX_BUDGET_AMOUNT) }));
-                            } else {
-                              setMemberBudgets((prev) => ({ ...prev, [member.id]: raw }));
-                            }
+                            // 멤버별 금액도 동일한 규칙으로 정규화해 members[n].amount 오류가 화면에 나오지 않게 합니다.
+                            const { value, errorMessage } = sanitizeBudgetAmountInput(e.target.value);
+                            setMemberBudgets((prev) => ({ ...prev, [member.id]: value }));
+                            setSaveError(errorMessage);
                           }}
                           onBlur={(e) => {
-                            const num = parseAmountInput(e.target.value);
-                            if (num > MAX_BUDGET_AMOUNT) {
-                              setMemberBudgets((prev) => ({ ...prev, [member.id]: String(MAX_BUDGET_AMOUNT) }));
-                            }
+                            const { value, errorMessage } = sanitizeBudgetAmountInput(e.target.value);
+                            setMemberBudgets((prev) => ({ ...prev, [member.id]: value }));
+                            setSaveError(errorMessage);
                           }}
                           invalid={
                             hasAnyContribution &&

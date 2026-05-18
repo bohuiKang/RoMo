@@ -50,6 +50,7 @@ export function OcrTab({ setError, setNotice }: Props) {
   }, [page, setError]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 관리자 탭 진입/페이지 변경 시 서버 OCR 목록을 즉시 조회합니다.
     void loadOcr(page);
   }, [page]);
 

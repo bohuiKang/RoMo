@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Info, Pencil, Receipt, Trash2 } from "lucide-react";
 import { deleteExpense, getExpenseDetail, updateExpense } from "@/api/expenseapi";
+import { DisplayError, getSafeDisplayErrorMessage } from "@/api/client";
 import { getPlanBudget, getPlanDetail, getPlanMembers } from "@/api/planapi";
 import { budgetApi } from "@/api/budgetapi";
 import type { PlanDetailResponse, PlanMemberResponse, PlanBudgetResponse } from "@/types/plan";
@@ -41,6 +42,9 @@ const CURRENCY_OPTIONS = [
   { label: "바트 (THB)", value: "THB" },
   { label: "페소 (PHP)", value: "PHP" },
 ] as const;
+
+// 멤버 매핑이 실패해도 내부 memberId를 사용자 화면의 이름처럼 노출하지 않습니다.
+const UNKNOWN_MEMBER_LABEL = "알 수 없는 멤버";
 
 type CurrencyCode = (typeof CURRENCY_OPTIONS)[number]["value"];
 
@@ -161,7 +165,7 @@ function toExpenseMemberOptions(members: PlanMemberResponse[]): ExpenseMemberOpt
   return members.map((member) => ({
     memberId: member.memberId,
     userId: member.userId,
-    username: member.username ?? `멤버${member.memberId}`,
+    username: member.username ?? UNKNOWN_MEMBER_LABEL,
     owner: member.owner ?? false,
     profileImageUrl: member.profileImageUrl ?? null,
   }));
@@ -337,13 +341,14 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         const currentOwnerId = memberOptions?.find((m) => m.owner)?.memberId;
 
         if (response.expenseType === "PERSONAL") {
+          // 개인 지출 접근 제한은 프론트에서 판단한 사용자 안내 문구이므로 DisplayError로 전달합니다.
           // 상세 URL로 직접 접근하는 경우에도 개인 지출은 본인에게만 노출합니다.
           if (isGuestView) {
-            throw new Error("개인 지출은 작성자만 확인할 수 있습니다.");
+            throw new DisplayError("개인 지출은 작성자만 확인할 수 있습니다.");
           }
 
           if (!memberOptions) {
-            throw new Error("개인 지출 권한 확인에 필요한 멤버 정보를 불러오지 못했습니다.");
+            throw new DisplayError("개인 지출 권한 확인에 필요한 멤버 정보를 불러오지 못했습니다.");
           }
 
           const currentMemberId = memberOptions.find((member) => member.userId === user?.userId)?.memberId ?? null;
@@ -353,7 +358,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               response.participants.some((participant) => participant.memberId === currentMemberId));
 
           if (!canViewPersonalExpense) {
-            throw new Error("개인 지출은 작성자만 확인할 수 있습니다.");
+            throw new DisplayError("개인 지출은 작성자만 확인할 수 있습니다.");
           }
         }
 
@@ -487,7 +492,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         setErrorMessage(null);
       } catch (error) {
         logger.error("지출 상세 조회 실패", error, { planId, expenseId });
-        setErrorMessage(error instanceof Error ? error.message : "지출 상세를 불러오지 못했습니다.");
+        setErrorMessage(getSafeDisplayErrorMessage(error, "지출 상세를 불러오지 못했습니다."));
       }
     };
     if (Number.isFinite(expenseId) && expenseId > 0) void load();
@@ -498,7 +503,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       ? members
       : Array.from(new Set([...selectedPayerIds, ...selectedParticipantIds]))
           .filter(id => id !== SHARED_BUDGET_MEMBER_ID)
-          .map((id, i) => ({ memberId: id, username: `멤버${i + 1}`, owner: false, profileImageUrl: null }));
+          .map((id) => ({ memberId: id, username: UNKNOWN_MEMBER_LABEL, owner: false, profileImageUrl: null }));
 
     // 공금(-1)이 결제자로 포함된 경우 resolvedMembers에도 추가합니다.
     const hasSharedBudget = selectedPayerIds.includes(SHARED_BUDGET_MEMBER_ID);
@@ -978,7 +983,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       const discountAmount = stateDiscountAmount > 0 ? stateDiscountAmount : Math.max(0, fallbackGross - finalAmount);
       return {
         memberId,
-        username: member?.username ?? `멤버 ${memberId}`,
+        username: member?.username ?? UNKNOWN_MEMBER_LABEL,
         profileImageUrl: member?.profileImageUrl ?? null,
         discountAmount,
         finalAmount,
@@ -1042,7 +1047,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       const discountAmount = stateDiscountAmount > 0 ? stateDiscountAmount : Math.max(0, fallbackGross - finalAmount);
       return {
         memberId,
-        username: member?.username ?? `멤버 ${memberId}`,
+        username: member?.username ?? UNKNOWN_MEMBER_LABEL,
         discountAmount,
         finalAmount,
         grossAmount: finalAmount + discountAmount,
@@ -1081,7 +1086,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       handleBackToPlanDetail();
     } catch (error) {
       logger.error("지출 삭제 실패", error, { planId, expenseId });
-      setErrorMessage(error instanceof Error ? error.message : "지출 삭제에 실패했습니다.");
+      setErrorMessage(getSafeDisplayErrorMessage(error, "지출 삭제에 실패했습니다."));
       setIsDeleteConfirmOpen(false);
     } finally {
       setIsDeleting(false);
@@ -2044,7 +2049,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                       setErrorMessage(null);
                     } catch (error) {
                       logger.error("지출 수정 실패", error, { planId, expenseId });
-                      setErrorMessage(error instanceof Error ? error.message : "지출 수정에 실패했습니다.");
+                      setErrorMessage(getSafeDisplayErrorMessage(error, "지출 수정에 실패했습니다."));
                     } finally {
                       setIsSubmitting(false);
                     }

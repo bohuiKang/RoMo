@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, AlertCircle } from "lucide-react";
 import { getMe, login } from "@/api/authapi";
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthPasswordInput } from "@/components/auth/AuthPasswordInput";
@@ -73,9 +74,7 @@ export function LoginView() {
       // 로그인 직후 /me 실패를 포함한 인증 실패 시 사용자 상태를 정리합니다.
       setUser(null);
       setLocalError(
-        error instanceof Error
-          ? error.message
-          : "로그인에 실패했습니다. 이메일과 비밀번호를 확인해주세요.",
+        getSafeDisplayErrorMessage(error, "로그인에 실패했습니다. 이메일과 비밀번호를 확인해주세요."),
       );
     } finally {
       setIsLoading(false);

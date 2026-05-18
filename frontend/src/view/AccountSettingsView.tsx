@@ -8,7 +8,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { useAuthStore } from "@/stores/auth.store";
 import { updateMyUsername, onboardUser, uploadProfileImage, deleteMyAccount } from "@/api/userapi";
 import { logout } from "@/api/authapi";
-import { ensureAuthenticated } from "@/api/client";
+import { ensureAuthenticated, getSafeDisplayErrorMessage } from "@/api/client";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthSelect } from "@/components/auth/AuthSelect";
@@ -95,7 +95,7 @@ export function AccountSettingsView() {
       URL.revokeObjectURL(localUrl);
       blobUrlRef.current = previousBlobUrl;
       logger.error("프로필 이미지 업로드 실패", error);
-      setImageError(error instanceof Error ? error.message : "이미지 업로드 중 오류가 발생했습니다.");
+      setImageError(getSafeDisplayErrorMessage(error, "이미지 업로드 중 오류가 발생했습니다."));
       setPreviewUrl(previousPreviewUrl);
     } finally {
       if (seq === compressionSeqRef.current) setIsUploading(false);

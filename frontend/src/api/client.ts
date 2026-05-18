@@ -14,6 +14,21 @@ export class ApiError extends Error {
   }
 }
 
+// 프론트에서 의도적으로 만든 사용자 표시용 에러만 이 타입으로 명시합니다.
+export class DisplayError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DisplayError";
+  }
+}
+
+export function getSafeDisplayErrorMessage(error: unknown, fallback: string): string {
+  // 일반 Error.message는 백엔드 원문이 섞일 수 있으므로 표시하지 않습니다.
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof DisplayError) return error.message;
+  return fallback;
+}
+
 type ApiRequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
   // 앱 최초 진입 시 /me 확인은 로그인 복구용 확인이므로 refresh 실패 이벤트를 숨길 수 있게 한다.
@@ -35,6 +50,15 @@ const AUTH_REFRESH_EXCLUDED_PATHS = new Set([
   "/api/auth/reset-password",
   "/api/auth/oauth/exchange",
 ]);
+
+function getSafeApiErrorMessage(status: number): string {
+  if (status === 400) return "요청 값을 확인해주세요.";
+  if (status === 401) return "로그인이 필요합니다.";
+  if (status === 403) return "접근 권한이 없습니다.";
+  if (status === 404) return "요청한 정보를 찾을 수 없습니다.";
+  if (status >= 500) return "서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.";
+  return "요청을 처리하지 못했습니다.";
+}
 
 function normalizePathname(path: string): string {
   try {
@@ -199,7 +223,7 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     throw new ApiError(
-      payload?.message ?? "API 요청 처리에 실패했습니다.",
+      getSafeApiErrorMessage(response.status),
       response.status,
     );
   }

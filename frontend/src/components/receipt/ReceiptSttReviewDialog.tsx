@@ -266,7 +266,10 @@ export function ReceiptSttReviewDialog({
                       key={`${index}-${item.itemName}`}
                       className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2 text-sm"
                     >
-                      <span className="text-[#364153]">{item.itemName || `품목 ${index + 1}`}</span>
+                      <span className="text-[#364153]">
+                        {item.itemName || `품목 ${index + 1}`}
+                        {item.quantity && Number(item.quantity) > 0 ? ` · ${item.quantity}개` : ""}
+                      </span>
                       <span className="font-medium text-[#101828]">
                         {formatAmountInput(item.totalPrice)}원
                       </span>
@@ -360,6 +363,26 @@ export function ReceiptSttReviewDialog({
                               if (!prev) return prev;
                               const nextItems = [...prev.items];
                               nextItems[index] = { ...nextItems[index], itemName: event.target.value };
+                              return { ...prev, items: nextItems };
+                            })
+                          }
+                          className="mb-2 h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-foreground outline-none"
+                        />
+
+                        <label className="mb-1 block text-xs font-medium text-muted-foreground">수량</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="1"
+                          value={item.quantity}
+                          onChange={(event) =>
+                            setEditableDraft((prev) => {
+                              if (!prev) return prev;
+                              const nextItems = [...prev.items];
+                              nextItems[index] = {
+                                ...nextItems[index],
+                                quantity: onlyDigits(event.target.value),
+                              };
                               return { ...prev, items: nextItems };
                             })
                           }

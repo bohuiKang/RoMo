@@ -1,12 +1,18 @@
 import type {
+  ExpenseCategory,
   ExpenseCreateRequest,
+  ExpenseCurrency,
   ExpenseFormState,
   ExpenseUpdateRequest,
   OcrSseEvent,
   RawOcrItemPayload,
   RawOcrPayload,
+  ReceiptDraft,
   ReceiptOcrDraft,
   ReceiptOcrItemDraft,
+  ReceiptSttDraft,
+  SttResultResponse,
+  SttSseEvent,
 } from "@/types/expense";
 import { parseAmountInput } from "@/lib/numberFormat";
 import {
@@ -247,9 +253,9 @@ function normalizeDiscountDistributionForSave(form: ExpenseFormState, ownerId?: 
   // 백엔드는 participantDiscounts와 participants.amount를 함께 받으므로 두 값을 같은 기준으로 맞춰 보낸다.
   const participantDiscounts = discountDistributionType === "CUSTOM"
     ? form.participants.map((participant) => ({
-        memberId: participant.memberId,
-        amount: parseAmountInput(form.participantDiscountAmounts[participant.memberId] ?? "0"),
-      }))
+      memberId: participant.memberId,
+      amount: parseAmountInput(form.participantDiscountAmounts[participant.memberId] ?? "0"),
+    }))
     : discountDistributionType === "EQUAL"
       ? distributeDiscountEqually(grossParticipants, totalDiscountAmount, ownerId)
       : distributeDiscountProportionally(grossParticipants, totalDiscountAmount, ownerId);
@@ -409,9 +415,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * - { job_id, status, result } wrapper
  * - { raw_text: "{...}" } nested raw_text
  */
-function unwrapRawOcrPayload(parsed: unknown): RawOcrPayload {
+function unwrapAiPayload(parsed: unknown): RawOcrPayload {
   if (!isRecord(parsed)) {
-    throw new Error("OCR 결과 형식이 올바르지 않습니다.");
+    throw new Error("AI 결과 형식이 올바르지 않습니다.");
   }
 
   // 1) wrapper.result 구조
@@ -432,11 +438,11 @@ function unwrapRawOcrPayload(parsed: unknown): RawOcrPayload {
         return nested as RawOcrPayload;
       }
     } catch (error) {
-      logger.error("OCR raw_text 중첩 JSON 파싱 실패", error);
+      logger.error("AI raw_text 중첩 JSON 파싱 실패", error);
     }
   }
 
-  // 3) rawText 자체가 OCR 결과 본문
+  // 3) rawText 자체가 AI 결과 본문
   return parsed as RawOcrPayload;
 }
 
@@ -495,13 +501,65 @@ function normalizeDateTime(raw: RawOcrPayload): string {
 function mapRawItemToDraftItem(
   item: RawOcrItemPayload,
   index: number,
+  sourceType: "OCR" | "STT" = "OCR",
 ): ReceiptOcrItemDraft {
   const itemNameCandidate = [item.name, item.itemName, item.title]
     .find((value): value is string => typeof value === "string" && value.trim().length > 0);
   const itemName = itemNameCandidate?.trim() || `품목 ${index + 1}`;
+  const itemNameTranslated = pickFirstNonEmptyString(item.name_translated, item.nameTranslated);
 
   // AI 스키마에서 quantity는 required지만, 프론트는 안전하게 1로 보정합니다.
   const quantity = toNumber(item.quantity, 1);
+
+  if (sourceType === "STT") {
+    const parsedQuantity = toOptionalNumber(item.quantity);
+    const finalQuantity =
+      parsedQuantity !== undefined && Number.isFinite(parsedQuantity) && parsedQuantity > 0
+        ? parsedQuantity
+        : 1;
+
+    const sttTotalPrice = toOptionalNumber(item.totalPrice) !== undefined ? Math.max(0, toOptionalNumber(item.totalPrice)!) : undefined;
+    const sttTotal = toOptionalNumber(item.total) !== undefined ? Math.max(0, toOptionalNumber(item.total)!) : undefined;
+    const sttPrice = toOptionalNumber(item.price) !== undefined ? Math.max(0, toOptionalNumber(item.price)!) : undefined;
+    const hasValidQuantity = parsedQuantity !== undefined && Number.isFinite(parsedQuantity) && parsedQuantity > 0;
+
+    let totalPrice = 0;
+    let unitPrice: number | undefined = undefined;
+
+    if (sttTotalPrice !== undefined) {
+      totalPrice = sttTotalPrice;
+      unitPrice = sttPrice !== undefined ? sttPrice : Math.round(totalPrice / finalQuantity);
+    } else if (sttTotal !== undefined) {
+      totalPrice = sttTotal;
+      unitPrice = sttPrice !== undefined ? sttPrice : Math.round(totalPrice / finalQuantity);
+    } else if (sttPrice !== undefined) {
+      const unit = sttPrice;
+      if (hasValidQuantity) {
+        totalPrice = unit * finalQuantity;
+        unitPrice = unit;
+      } else {
+        totalPrice = unit;
+        unitPrice = unit;
+      }
+    }
+
+    const rawDiscountAmount = Math.max(0, toNumber(item.discountAmount ?? item.discount, 0));
+    const discountAmount = Math.min(rawDiscountAmount, totalPrice);
+    totalPrice = Math.max(0, totalPrice - discountAmount);
+
+    if (unitPrice !== undefined) {
+      unitPrice = Math.max(0, unitPrice);
+    }
+
+    return {
+      itemName,
+      itemNameTranslated,
+      quantity: finalQuantity,
+      unitPrice,
+      totalPrice,
+      discountAmount,
+    };
+  }
 
   // AI price is the item's gross total before item-level discount.
   const fallbackTotal = toNumber(item.unitPrice, 0) * quantity;
@@ -514,6 +572,7 @@ function mapRawItemToDraftItem(
 
   return {
     itemName,
+    itemNameTranslated,
     quantity: quantity > 0 ? quantity : 1,
     unitPrice,
     totalPrice,
@@ -521,16 +580,59 @@ function mapRawItemToDraftItem(
   };
 }
 
-export function mapOcrEventToReceiptDraft(
-  event: OcrSseEvent,
+function mapAiRawTextToReceiptDraft(
+  jobId: string,
+  rawText: string,
+  sourceType: "OCR" | "STT",
+  category?: ExpenseCategory | null,
   receiptUrl?: string,
-): ReceiptOcrDraft {
-  if (!event.rawText) {
-    throw new Error("OCR rawText가 없습니다.");
+): {
+  merchantName?: string;
+  expenseDate?: string;
+  totalAmount?: number;
+  totalDiscountAmount?: number;
+  receiptUrl?: string;
+  category?: ExpenseCategory;
+  items: ReceiptOcrItemDraft[];
+  raw: RawOcrPayload;
+  warning?: string;
+  requireRecheck?: boolean;
+  businessNumber?: string;
+  currency?: ExpenseCurrency | string;
+} {
+  let parsed: unknown;
+  let parseFailed = false;
+
+  try {
+    parsed = JSON.parse(rawText);
+  } catch (error) {
+    if (sourceType === "OCR") {
+      throw error;
+    }
+    logger.error("STT rawText JSON 파싱 실패", error, { jobId });
+    parseFailed = true;
   }
 
-  const parsed = JSON.parse(event.rawText) as unknown;
-  const raw = unwrapRawOcrPayload(parsed);
+  if (sourceType === "STT" && (parseFailed || !isRecord(parsed))) {
+    return {
+      merchantName: undefined,
+      expenseDate: undefined,
+      totalAmount: undefined,
+      totalDiscountAmount: undefined,
+      receiptUrl,
+      category: category ?? undefined,
+      items: [],
+      raw: {},
+      requireRecheck: true,
+      warning: "분석 텍스트를 파싱하는 도중 오류가 발생했습니다.",
+    };
+  }
+
+  if (sourceType === "OCR" && !isRecord(parsed)) {
+    throw new Error("OCR 결과 형식이 올바르지 않습니다.");
+  }
+
+  const raw = unwrapAiPayload(parsed!);
   const merchantName = pickFirstNonEmptyString(
     raw.merchant_name,
     raw.merchantName,
@@ -538,12 +640,11 @@ export function mapOcrEventToReceiptDraft(
     raw.storeName,
     raw.shop_name,
     raw.vendorName,
-  ) ?? "미확인 장소";
+  );
 
   const items = (Array.isArray(raw.items) ? raw.items : [])
-    .map((item, index) => mapRawItemToDraftItem(item, index));
+    .map((item, index) => mapRawItemToDraftItem(item, index, sourceType));
 
-  // total_discount는 품목 할인 합계가 아니라 영수증 하단의 총액 차감 할인입니다.
   const totalDiscountAmount = toNumber(
     raw.total_discount ?? raw.totalDiscountAmount ?? raw.discountAmount,
     0,
@@ -565,29 +666,102 @@ export function mapOcrEventToReceiptDraft(
     toOptionalBoolean(raw.requireRecheck) ??
     toOptionalBoolean(raw.require_recheck) ??
     false;
-  const ocrConfidence =
-    toOptionalNumber(raw.ocrConfidence) ??
-    toOptionalNumber(raw.ocr_confidence) ??
-    (typeof event.ocrConfidence === "number" ? event.ocrConfidence : undefined);
   const businessNumber = toOptionalString(raw.businessNumber ?? raw.business_number);
   const currency = toOptionalString(raw.currency);
 
+  const expenseDate = normalizeDateTime(raw);
+
+  if (sourceType === "OCR") {
+    return {
+      merchantName: merchantName ?? "미확인 장소",
+      expenseDate,
+      totalAmount,
+      totalDiscountAmount,
+      receiptUrl,
+      category: category ?? undefined,
+      items,
+      raw,
+      warning,
+      requireRecheck,
+      businessNumber,
+      currency,
+    };
+  }
+
   return {
-    ocrJobId: event.jobId,
-    merchantName,
-    expenseDate: normalizeDateTime(raw),
-    totalAmount,
-    totalDiscountAmount,
+    merchantName: merchantName ?? undefined,
+    expenseDate: expenseDate === getTodayAtMidnightForDatetimeLocal() ? undefined : expenseDate,
+    totalAmount: Number.isNaN(totalAmountFromRaw) ? undefined : totalAmount,
+    totalDiscountAmount: totalDiscountAmount === 0 && Number.isNaN(totalAmountFromRaw) ? undefined : totalDiscountAmount,
     receiptUrl,
-    category: event.category ?? undefined,
+    category: category ?? undefined,
     items,
     raw,
     warning,
     requireRecheck,
-    ocrConfidence,
     businessNumber,
     currency,
   };
+}
+
+export function mapOcrEventToReceiptDraft(
+  event: OcrSseEvent,
+  receiptUrl?: string,
+): ReceiptOcrDraft {
+  if (!event.rawText) {
+    throw new Error("OCR rawText가 없습니다.");
+  }
+
+  const baseDraft = mapAiRawTextToReceiptDraft(
+    event.jobId,
+    event.rawText,
+    "OCR",
+    event.category,
+    receiptUrl,
+  ) as Omit<ReceiptOcrDraft, "ocrJobId" | "ocrConfidence">;
+
+  const ocrConfidence =
+    toOptionalNumber(baseDraft.raw.ocrConfidence) ??
+    toOptionalNumber(baseDraft.raw.ocr_confidence) ??
+    (typeof event.ocrConfidence === "number" ? event.ocrConfidence : undefined);
+
+  return {
+    ...baseDraft,
+    ocrJobId: event.jobId,
+    sourceType: "OCR",
+    ocrConfidence,
+  } as ReceiptOcrDraft;
+}
+
+export function mapSttEventToReceiptDraft(
+  event: SttSseEvent | SttResultResponse,
+): ReceiptDraft {
+  if (event.success === false || event.status === "FAILED") {
+    throw new Error(event.message || "STT 분석에 실패했습니다.");
+  }
+
+  if (!event.rawText) {
+    throw new Error("STT rawText가 없습니다.");
+  }
+
+  const baseDraft = mapAiRawTextToReceiptDraft(
+    event.jobId,
+    event.rawText,
+    "STT",
+    event.category,
+  ) as Omit<ReceiptSttDraft, "sttJobId" | "sourceType" | "sttConfidence">;
+
+  const sttConfidence =
+    toOptionalNumber(baseDraft.raw.sttConfidence) ??
+    toOptionalNumber(baseDraft.raw.stt_confidence) ??
+    (typeof event.sttConfidence === "number" ? event.sttConfidence : undefined);
+
+  return {
+    ...baseDraft,
+    sttJobId: event.jobId,
+    sourceType: "STT",
+    sttConfidence,
+  } as ReceiptSttDraft;
 }
 
 /**

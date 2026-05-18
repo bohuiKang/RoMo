@@ -13,7 +13,7 @@ import {
 import { budgetApi } from "@/api/budgetapi";
 import { getPlanBudget, getPlanDetail, getPlanMembers } from "@/api/planapi";
 import type { PlanDetailResponse, PlanBudgetResponse } from "@/types/plan";
-import { mapOcrEventToReceiptDraft, toExpenseCreateRequest } from "@/api/expense.mapper";
+import { mapOcrEventToReceiptDraft, mapSttEventToReceiptDraft, toExpenseCreateRequest } from "@/api/expense.mapper";
 import {
   CategorySelector,
   type ExpenseCategoryUiValue,
@@ -30,6 +30,7 @@ import ReceiptPhotoPreviewDialog, {
   type ReceiptAnalyzeStep,
 } from "@/components/receipt/ReceiptPhotoPreviewDialog";
 import { ReceiptOcrReviewDialog } from "@/components/receipt/ReceiptOcrReviewDialog";
+import { ReceiptSttReviewDialog } from "@/components/receipt/ReceiptSttReviewDialog";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { trackEvent } from "@/lib/analytics";
@@ -49,8 +50,10 @@ import type {
   ExpensePayerDto,
   OcrSseEvent,
   ReceiptOcrDraft,
+  ReceiptSttDraft,
   ReceiptUploadResponse,
   SttResultResponse,
+  SttSseEvent,
 } from "@/types/expense";
 import { resolveOcrJobId, SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
 import {
@@ -250,17 +253,14 @@ export function ExpenseCreateView() {
   const [sttAnalyzeStep, setSttAnalyzeStep] = useState<SttAnalyzeStep>("idle");
   const [sttErrorMessage, setSttErrorMessage] = useState<string | null>(null);
   const [currentSttJobId, setCurrentSttJobId] = useState<string | null>(null);
-  const [currentAudioS3Key, setCurrentAudioS3Key] = useState<string | null>(null);
-  const [sttResult, setSttResult] = useState<SttResultResponse | null>(null);
   const [useSttPollingFallback, setUseSttPollingFallback] = useState(false);
   const sttAnalyzeInFlightRef = useRef(false);
   const sttEventSubscriptionRef = useRef<{ close: () => void } | null>(null);
   const sttPollingTimerRef = useRef<number | null>(null);
   const sttRecoverInFlightRef = useRef(false);
-  const [recordedAudioBlob, setRecordedAudioBlob] = useState<Blob | null>(null);
-  const [recordedAudioContentType, setRecordedAudioContentType] = useState<string | null>(null);
-  const [recordedAudioDurationSec, setRecordedAudioDurationSec] = useState<number>(0);
-  const [isSttResultApplied, setIsSttResultApplied] = useState(false);
+  const isSttResultApplied = Boolean(form.sttJobId);
+  const [sttDraft, setSttDraft] = useState<ReceiptSttDraft | null>(() => null);
+  const [isSttReviewOpen, setIsSttReviewOpen] = useState(false);
 
   // OCR/STT 상호배타 및 시작 가능 여부 Guard Helpers
   const isOcrBusy = useMemo(() => 
@@ -288,15 +288,8 @@ export function ExpenseCreateView() {
     setSttAnalyzeStep("idle");
     setSttErrorMessage(null);
     setCurrentSttJobId(null);
-    setCurrentAudioS3Key(null);
-    setSttResult(null);
     setUseSttPollingFallback(false);
-    setRecordedAudioBlob(null);
-    setRecordedAudioContentType(null);
-    setRecordedAudioDurationSec(0);
-    setIsSttResultApplied(false);
     sttAnalyzeInFlightRef.current = false;
-    setForm((prev) => ({ ...prev, sttJobId: undefined }));
 
     // 명시적 cleanup
     sttEventSubscriptionRef.current?.close();
@@ -310,14 +303,8 @@ export function ExpenseCreateView() {
 
   const [isSttDialogOpen, setIsSttDialogOpen] = useState(false);
 
-  const handleRecordingReady = useCallback((payload: {
-    audioBlob: Blob;
-    contentType: string;
-    durationSec: number;
-  }) => {
-    setRecordedAudioBlob(payload.audioBlob);
-    setRecordedAudioContentType(payload.contentType);
-    setRecordedAudioDurationSec(payload.durationSec);
+  const handleRecordingReady = useCallback(() => {
+    // No-op
   }, []);
 
   const handleStartSttAnalyze = useCallback(async (payload: {
@@ -326,10 +313,6 @@ export function ExpenseCreateView() {
     durationSec: number;
   }) => {
     // 1. 상태 동기화 및 시작 전 검증
-    setRecordedAudioBlob(payload.audioBlob);
-    setRecordedAudioContentType(payload.contentType);
-    setRecordedAudioDurationSec(payload.durationSec);
-
     const audioBlob = payload.audioBlob;
     const contentType = payload.contentType;
 
@@ -407,7 +390,6 @@ export function ExpenseCreateView() {
       failedStep = "none";
 
       // 4. 완료 상태 갱신
-      setCurrentAudioS3Key(audioS3Key);
       setCurrentSttJobId(analyzeResponse.jobId);
       setSttAnalyzeStep("waiting-result");
 
@@ -439,93 +421,151 @@ export function ExpenseCreateView() {
   }, [canStartStt, planId, currentSttJobId, sttAnalyzeStep]);
 
   // STT 결과 회수 및 조회 Helper
-  const recoverSttResult = useCallback(async (jobId: string) => {
+  const recoverSttResult = useCallback(async (eventOrJobId: SttSseEvent | SttResultResponse | string) => {
     if (sttRecoverInFlightRef.current) {
       return;
     }
 
     sttRecoverInFlightRef.current = true;
+    const jobId = typeof eventOrJobId === "string" ? eventOrJobId : eventOrJobId.jobId;
 
     try {
+      // 1. SSE payload 직접 변환 조건 확인
+      if (typeof eventOrJobId !== "string") {
+        const event = eventOrJobId;
+        if (event.success === false || event.status === "FAILED") {
+          throw new Error("음성 분석에 실패했습니다.");
+        }
+
+        if (event.rawText) {
+          try {
+            const draft = mapSttEventToReceiptDraft(event) as ReceiptSttDraft;
+            const hasKeyFields = draft.merchantName !== undefined || draft.totalAmount !== undefined;
+            if (draft.requireRecheck || !hasKeyFields) {
+              throw new Error("주요 필드가 부족하여 상세 결과 fallback 조회가 필요합니다.");
+            }
+
+            setSttDraft(draft);
+            setSttAnalyzeStep("completed");
+            setSttErrorMessage(null);
+            setIsSttReviewOpen(true);
+            
+            // Cleanup SSE/polling
+            sttEventSubscriptionRef.current?.close();
+            sttEventSubscriptionRef.current = null;
+            if (sttPollingTimerRef.current) {
+              window.clearTimeout(sttPollingTimerRef.current);
+              sttPollingTimerRef.current = null;
+            }
+            setIsSttDialogOpen(false);
+            return;
+          } catch {
+            logger.warn("STT SSE payload 직접 매핑 불가 또는 주요 필드 부족, getSttResult fallback 조회 시작", undefined, { planId });
+          }
+        }
+      }
+
+      // 2. fallback API 호출
       const result = await getSttResult(jobId);
       
       if (!result.success || result.status === "FAILED") {
         setSttAnalyzeStep("error");
         setSttErrorMessage("음성 인식 분석에 실패했습니다. 다른 음성으로 다시 시도하거나 직접 입력해 주세요.");
         setUseSttPollingFallback(false);
+        setCurrentSttJobId(null);
 
-        // 명시적 polling/SSE cleanup
         sttEventSubscriptionRef.current?.close();
         sttEventSubscriptionRef.current = null;
         if (sttPollingTimerRef.current) {
           window.clearTimeout(sttPollingTimerRef.current);
           sttPollingTimerRef.current = null;
         }
+        setIsSttDialogOpen(false);
         return;
       }
 
       if (result.status === "DONE") {
-        setSttResult(result);
+        const draft = mapSttEventToReceiptDraft(result) as ReceiptSttDraft;
+        setSttDraft(draft);
         setSttAnalyzeStep("completed");
         setSttErrorMessage(null);
         setUseSttPollingFallback(false);
+        setIsSttReviewOpen(true);
 
-        // 명시적 polling/SSE cleanup
         sttEventSubscriptionRef.current?.close();
         sttEventSubscriptionRef.current = null;
         if (sttPollingTimerRef.current) {
           window.clearTimeout(sttPollingTimerRef.current);
           sttPollingTimerRef.current = null;
         }
+        setIsSttDialogOpen(false);
       }
     } catch (error) {
-      logger.error("STT 결과 조회 실패", error);
+      logger.error("STT 결과 처리 실패", error);
       setSttAnalyzeStep("error");
-      setSttErrorMessage("서버로부터 분석 결과를 불러오지 못했습니다. 네트워크 연결 상태를 확인하고 '다시 시도' 버튼을 눌러주세요.");
+      setSttErrorMessage("음성 분석에 실패했습니다.");
       setUseSttPollingFallback(false);
+      setCurrentSttJobId(null);
 
-      // 명시적 polling/SSE cleanup
       sttEventSubscriptionRef.current?.close();
       sttEventSubscriptionRef.current = null;
       if (sttPollingTimerRef.current) {
         window.clearTimeout(sttPollingTimerRef.current);
         sttPollingTimerRef.current = null;
       }
+      setIsSttDialogOpen(false);
     } finally {
       sttRecoverInFlightRef.current = false;
     }
-  }, []);
+  }, [planId]);
 
-  const handleConfirmSttResult = useCallback(() => {
-    if (sttResult) {
-      // 1. 카테고리 반영 및 sttJobId/ocrJobId 갱신
-      setForm((prev) => {
-        const nextForm = {
-          ...prev,
-          sttJobId: currentSttJobId || undefined,
-          ocrJobId: undefined,
-        };
-        if ((selectedCategoryUi === "" || selectedCategoryUi === "OTHER") && sttResult.category) {
-          if (isExpenseCategory(sttResult.category)) {
-            setSelectedCategoryUi(sttResult.category);
-            nextForm.category = sttResult.category;
-          }
-        }
-        return nextForm;
-      });
-      
-      // 2. 메모 반영 (비어 있는 경우에만)
-      if (!memo.trim() && sttResult.rawText) {
-        setMemo(sttResult.rawText);
-      }
+  const handleConfirmSttDraft = useCallback((draft: ReceiptSttDraft) => {
+    const nextTotalAmount = draft.totalAmount !== undefined ? String(draft.totalAmount) : form.totalAmount;
+    const nextAmountValue = parseAmountInput(nextTotalAmount);
 
-      // 3. 상태 표시
-      setIsSttResultApplied(true);
-    }
-    
-    // 4. 모달 닫기
-    setIsSttDialogOpen(false);
-  }, [sttResult, selectedCategoryUi, memo, currentSttJobId]);
+    const nextPayers: ExpensePayerDto[] =
+      selectedPayerIds.length > 0 ? splitAmount(nextAmountValue, selectedPayerIds, ownerId) : form.payers;
+    const nextParticipants: ExpenseParticipantDto[] =
+      selectedParticipantIds.length > 0
+        ? splitAmount(nextAmountValue, selectedParticipantIds, ownerId)
+        : form.participants;
+
+    setForm((prev) => ({
+      ...prev,
+      title: prev.title.trim() ? prev.title : (draft.merchantName ?? prev.title),
+      locationName: draft.merchantName || prev.locationName,
+      expenseDate: draft.expenseDate ?? prev.expenseDate,
+      totalAmount: nextTotalAmount,
+      totalDiscountAmount: draft.totalDiscountAmount !== undefined ? draft.totalDiscountAmount : prev.totalDiscountAmount,
+      sttJobId: draft.sttJobId,
+      ocrJobId: undefined, // STT 적용 시 ocrJobId 제거
+      items: draft.items && draft.items.length > 0
+        ? draft.items.map((item) => ({
+            itemName: item.itemName,
+            totalPrice: String(item.totalPrice),
+            quantity: item.quantity ?? 1,
+            discountAmount: item.discountAmount,
+            unitPrice: item.unitPrice,
+            participantMemberIds: selectedParticipantIds,
+            participantAmounts: {},
+            isParticipantAmountOpen: false,
+            isEditingMeta: false,
+          }))
+        : prev.items,
+      payers: nextPayers,
+      participants: nextParticipants,
+      category: (draft.category ?? prev.category) || "OTHER",
+    }));
+
+    trackEvent("confirm_receipt_stt", {
+      item_count: draft.items?.length ?? 0,
+      has_discount: draft.totalDiscountAmount !== undefined && draft.totalDiscountAmount > 0,
+      has_category: Boolean(draft.category),
+    });
+
+    setSttDraft(null);
+    setIsSttReviewOpen(false);
+  }, [form.totalAmount, selectedPayerIds, selectedParticipantIds, ownerId, form.payers, form.participants]);
 
   // 1. SSE 구독 연결 및 Timer 제어 이펙트
   useEffect(() => {
@@ -543,12 +583,12 @@ export function ExpenseCreateView() {
       logContext: { planId },
       onCompleted: (event) => {
         if (event.jobId === currentSttJobId) {
-          void recoverSttResult(event.jobId);
+          void recoverSttResult(event);
         }
       },
       onFailed: (event) => {
         if (event.jobId === currentSttJobId) {
-          void recoverSttResult(event.jobId);
+          void recoverSttResult(event);
         }
       },
       onError: (error) => {
@@ -597,21 +637,11 @@ export function ExpenseCreateView() {
 
       try {
         const result = await getSttResult(currentSttJobId);
-        if (result.status === "DONE") {
-          setSttResult(result);
-          setSttAnalyzeStep("completed");
-          setSttErrorMessage(null);
-          setUseSttPollingFallback(false);
+        if (result.status === "DONE" || result.status === "FAILED" || result.success === false) {
           if (intervalId) {
             window.clearInterval(intervalId);
           }
-        } else if (result.status === "FAILED" || !result.success) {
-          setSttAnalyzeStep("error");
-          setSttErrorMessage("음성 분석에 실패했습니다.");
-          setUseSttPollingFallback(false);
-          if (intervalId) {
-            window.clearInterval(intervalId);
-          }
+          void recoverSttResult(result);
         }
       } catch (error) {
         logger.error("STT Polling 에러", error);
@@ -629,7 +659,7 @@ export function ExpenseCreateView() {
         window.clearInterval(intervalId);
       }
     };
-  }, [useSttPollingFallback, sttAnalyzeStep, currentSttJobId]);
+  }, [useSttPollingFallback, sttAnalyzeStep, currentSttJobId, recoverSttResult]);
   const [fieldErrors, setFieldErrors] = useState<{ title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean; items?: boolean }>({});
 
   useEffect(() => {
@@ -917,6 +947,7 @@ export function ExpenseCreateView() {
       isPayerAmountOpen,
       isManualPayerSplit,
       payerAmounts,
+      ownerId,
     ],
   );
 
@@ -1108,13 +1139,15 @@ export function ExpenseCreateView() {
   }, [plan]);
 
 
-  // ─── 환율 자동 조회 로직 (통화 또는 날짜 변경 시) ────────────────────────
+  useEffect(() => {
+    if (form.currency === "KRW" && form.exchangeRate !== 1) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 통화가 원화로 바뀌면 환율 상태도 즉시 1로 동기화해야 한다.
+      setForm((prev) => ({ ...prev, exchangeRate: 1 }));
+    }
+  }, [form.currency, form.exchangeRate]);
+
   useEffect(() => {
     if (!safePlanId || !form.currency || form.currency === "KRW") {
-      if (form.currency === "KRW" && form.exchangeRate !== 1) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- 통화가 원화로 바뀌면 환율 상태도 즉시 1로 동기화해야 한다.
-        setForm((prev) => ({ ...prev, exchangeRate: 1 }));
-      }
       return;
     }
 
@@ -1122,7 +1155,10 @@ export function ExpenseCreateView() {
       try {
         const dateParam = form.expenseDate ? form.expenseDate.split("T")[0] : undefined;
         const rate = await budgetApi.getExchangeRate(safePlanId, form.currency, dateParam);
-        setForm((prev) => ({ ...prev, exchangeRate: rate }));
+        setForm((prev) => {
+          if (prev.exchangeRate === rate) return prev;
+          return { ...prev, exchangeRate: rate };
+        });
       } catch (error) {
         console.error("Failed to fetch exchange rate", error);
       }
@@ -1221,6 +1257,9 @@ export function ExpenseCreateView() {
       payers: nextPayers,
       participants: nextParticipants,
       category: (draft.category ?? prev.category) || "OTHER",
+      currency: draft.currency && CURRENCY_OPTIONS.some(c => c.value === draft.currency?.toUpperCase())
+        ? (draft.currency?.toUpperCase() as CurrencyCode)
+        : prev.currency,
     }));
 
     // 사용자가 OCR 결과를 실제 폼에 반영한 시점만 기록합니다.
@@ -1230,7 +1269,6 @@ export function ExpenseCreateView() {
       has_category: Boolean(draft.category),
     });
 
-    setIsSttResultApplied(false); // 3-1: OCR 적용 시 STT 적용 플래그 초기화
     setOcrDraft(null);
     setIsOcrReviewOpen(false);
     setCurrentOcrJobId(null);
@@ -2108,11 +2146,8 @@ export function ExpenseCreateView() {
             {hasUploadedReceipt && !isSttResultApplied ? (
               <p className="px-1 text-xs text-muted-foreground">영수증 업로드 및 OCR 분석 요청이 완료되었습니다.</p>
             ) : null}
-            {!hasUploadedReceipt && !recordedAudioBlob && !isSttResultApplied ? (
+            {!hasUploadedReceipt && !isSttResultApplied ? (
               <p className="px-1 text-xs text-muted-foreground">영수증을 찍거나 목소리로 지출을 채워보세요.</p>
-            ) : null}
-            {recordedAudioBlob && !isSttResultApplied ? (
-              <p className="px-1 text-xs text-muted-foreground">음성 기록 준비 완료 (길이: {recordedAudioDurationSec}초). 자동 입력을 시작해 주세요.</p>
             ) : null}
             {isSttResultApplied ? (
               <p className="px-1 text-xs text-muted-foreground">음성 인식 결과가 폼에 반영되었습니다.</p>
@@ -2656,8 +2691,8 @@ export function ExpenseCreateView() {
         sttAnalyzeStep={sttAnalyzeStep}
         sttErrorMessage={sttErrorMessage}
         resetSttState={resetSttState}
-        sttResult={sttResult}
-        onConfirmSttResult={handleConfirmSttResult}
+        sttResult={null}
+        onConfirmSttResult={() => setIsSttDialogOpen(false)}
         onRecordingStateChange={setIsSttRecording}
       />
 
@@ -2675,6 +2710,17 @@ export function ExpenseCreateView() {
         categoryValue={selectedCategoryUi}
         onClose={() => setIsOcrReviewOpen(false)}
         onConfirm={handleConfirmOcrDraft}
+        onChangeCategory={handleCategoryChange}
+      />
+
+      <ReceiptSttReviewDialog
+        key={sttDraft?.sttJobId ?? "empty-stt-draft"}
+        open={isSttReviewOpen}
+        draft={sttDraft}
+        categoryLabel={selectedCategoryLabel}
+        categoryValue={selectedCategoryUi}
+        onClose={() => setIsSttReviewOpen(false)}
+        onConfirm={handleConfirmSttDraft}
         onChangeCategory={handleCategoryChange}
       />
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { Mic, X, AlertTriangle, RotateCcw, Sparkles } from "lucide-react";
+import { Mic, X, AlertTriangle, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { useSttRecorder } from "@/hooks/useSttRecorder";
 import type { SttResultResponse } from "@/types/expense";
@@ -103,7 +103,7 @@ export function SttRecorderDialog({
 
   const handleConfirmReady = () => {
     if (!audioBlob) return;
-    
+
     // 부모 컴포넌트에 파일 저장
     onRecordingReady({
       audioBlob,
@@ -130,10 +130,6 @@ export function SttRecorderDialog({
     onClose();
   };
 
-  const handleRetry = () => {
-    resetRecording();
-    resetSttState();
-  };
 
   const handleStartAnalyzeRetry = () => {
     if (!audioBlob) return;
@@ -148,11 +144,11 @@ export function SttRecorderDialog({
 
   return (
     <>
-      {/* 딤 오버레이 */}
+      {/* 배경 딤 처리 */}
       <div
         className={cn(
-          "fixed inset-0 z-60 bg-black/50 transition-opacity duration-200",
-          open ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none",
+          "fixed inset-0 z-50 bg-black/60 backdrop-blur-sm transition-opacity duration-300",
+          open ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
         )}
         onClick={() => {
           if (!isRecording && status !== "stopping" && !isProcessing) {
@@ -166,341 +162,339 @@ export function SttRecorderDialog({
         aria-hidden="true"
       />
 
-      {/* 모달 카드 */}
-      <div
+      {/* 바텀 시트 본체 */}
+      <section
         role="dialog"
         aria-modal="true"
-        aria-labelledby="stt-dialog-title"
+        aria-labelledby="stt-recorder-dialog-title"
         className={cn(
-          "fixed left-1/2 top-1/2 z-[61]",
-          "w-[calc(100%-48px)] max-w-[320px]",
-          "-translate-x-1/2 -translate-y-1/2",
-          "rounded-[24px] bg-white p-6 shadow-[0_12px_48px_rgba(0,0,0,0.18)]",
-          "transition-all duration-200 ease-out",
-          open
-            ? "opacity-100 scale-100 pointer-events-auto"
-            : "opacity-0 scale-95 pointer-events-none",
+          "fixed bottom-0 left-0 right-0 z-[60] mx-auto w-full max-w-[var(--app-max-width)] transform rounded-t-[40px] bg-white px-6 pb-10 pt-4 shadow-[0_-10px_40px_rgba(0,0,0,0.15)] transition-transform duration-500 ease-out",
+          open ? "translate-y-0" : "translate-y-full"
         )}
       >
-        {isCompleted ? (
-          <>
-            {/* 상단 헤더 */}
-            <div className="flex items-center justify-between border-b border-[#f3f4f6] pb-3">
-              <h3
-                id="stt-dialog-title"
-                className="text-[17px] font-bold leading-6 text-[#101828]"
-              >
-                음성 인식
-              </h3>
-              <button
-                type="button"
-                onClick={handleModifyClose}
-                aria-label="닫기"
-                className="flex size-7 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282] transition hover:bg-[#e5e7eb]"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
+        {/* 드래그 핸들 바 */}
+        <div className="mx-auto mb-6 h-1.5 w-12 rounded-full bg-[#e5e7eb]" />
 
-            {/* 중앙 결과 확인 영역 */}
-            <div className="my-5 flex flex-col items-center justify-center">
-              {/* 아이콘 */}
-              <div className="mb-4 flex size-16 items-center justify-center rounded-full bg-[#55d2c3]/10 text-[#55d2c3]">
-                <Sparkles className="size-8" />
-              </div>
-
-              <p className="mb-4 text-sm font-bold text-[#101828]">음성 인식이 완료되었습니다.</p>
-
-              {/* 인식 정보 요약 카드 */}
-              <div className="w-full rounded-2xl bg-[#f9fafb] p-3 text-left text-xs leading-relaxed text-[#364153]">
-                <div className="mb-2.5 flex items-center gap-2">
-                  <span className="font-semibold text-[#6a7282] min-w-[50px]">카테고리</span>
-                  <span className="rounded-lg bg-[#55d2c3]/10 px-2 py-0.5 font-bold text-[#55d2c3]">
-                    {sttResult?.category ? (CATEGORY_LABEL[sttResult.category] || sttResult.category) : "미지정"}
-                  </span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="font-semibold text-[#6a7282]">인식 내용</span>
-                  <p className="max-h-24 overflow-y-auto rounded-lg border border-[#f3f4f6] bg-white p-2 text-[11px] leading-5 text-[#364153] break-all whitespace-pre-wrap">
-                    {sttResult?.rawText || "인식된 내용이 없습니다."}
-                  </p>
-                </div>
-              </div>
-
-              <div className="w-full border-t border-[#f3f4f6] my-4" />
-
-              {/* 상세 정보 메타 */}
-              <div className="w-full flex justify-between text-[10px] text-[#9aa1ae] px-1">
-                <span>신뢰도: <strong className="text-[#6a7282]">{sttResult?.sttConfidence ? `${(sttResult.sttConfidence * 100).toFixed(0)}%` : "-"}</strong></span>
-                <span>모델: <strong className="text-[#6a7282]">{sttResult?.modelUsed || "-"}</strong></span>
-                <span>시간: <strong className="text-[#6a7282]">{sttResult?.elapsedSec ? `${sttResult.elapsedSec.toFixed(1)}초` : "-"}</strong></span>
-              </div>
-            </div>
-
-            {/* 하단 구분선 */}
-            <div className="border-t border-[#f3f4f6] pt-4" />
-
-            {/* 하단 버튼 */}
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={handleModifyClose}
-                className="flex h-11 flex-1 items-center justify-center rounded-[12px] border border-[#d0d5dd] bg-white text-[14px] font-medium text-[#364153] transition hover:bg-[#f9fafb]"
-              >
-                수정하기
-              </button>
-              <button
-                type="button"
-                onClick={onConfirmSttResult}
-                className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95"
-              >
-                확인
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            {/* 상단 헤더 */}
-            <div className="flex items-center justify-between border-b border-[#f3f4f6] pb-3">
-              <h3
-                id="stt-dialog-title"
-                className="text-[17px] font-bold leading-6 text-[#101828]"
-              >
-                음성 기록
-              </h3>
-              <button
-                type="button"
-                disabled={isRecording || status === "stopping" || isProcessing}
-                onClick={handleClose}
-                aria-label="닫기"
-                className="flex size-7 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282] transition hover:bg-[#e5e7eb] disabled:opacity-50"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-
-            {/* 중앙 인터랙티브 콘텐츠 영역 */}
-            <div className="my-6 flex flex-col items-center justify-center">
-              {/* 아이콘 프레임 */}
-              <div className="relative mb-5 flex size-20 items-center justify-center rounded-full bg-[#f3f4f6]">
-                {(isRecording || isProcessing) && (
-                  <span className="absolute inset-0 animate-ping rounded-full bg-[#fb2c36]/20 duration-1000" />
-                )}
-                
-                {status === "error" || isSttError ? (
-                  <AlertTriangle className="size-10 text-[#da4346]" />
-                ) : isRecording || isProcessing ? (
-                  <Mic className="size-10 text-[#fb2c36]" />
-                ) : isReady ? (
-                  <Sparkles className="size-10 text-[#55d2c3]" />
-                ) : (
-                  <Mic className="size-10 text-[#b8bec8]" />
-                )}
-              </div>
-
-              {/* 타이머 */}
-              <div className={cn(
-                "mb-4 text-center text-sm font-bold tracking-wider font-mono px-3 py-1 rounded-full border shadow-sm transition-all",
-                isRecording
-                  ? "text-[#fb2c36] bg-[#fb2c36]/5 border-[#fb2c36]/10 animate-pulse text-base"
-                  : "text-[#364153] bg-gray-50 border-gray-100"
-              )}>
-                {formatTime(durationSec)} <span className={cn("font-normal text-xs", isRecording ? "text-[#fb2c36]/70" : "text-[#9aa1ae]")}>/ 01:00</span>
-              </div>
-
-              {/* 상태 설명 / 가이드라인 */}
-              <div className="w-full text-center">
-                {isProcessing ? (
-                  <p className="text-[13px] leading-5 text-[#364153] font-medium animate-pulse">
-                    {sttAnalyzeStep === "uploading" && "음성 파일을 업로드 중입니다..."}
-                    {sttAnalyzeStep === "requesting-stt" && "음성 분석을 요청 중입니다..."}
-                    {sttAnalyzeStep === "waiting-result" && "음성을 분석 중입니다..."}
-                  </p>
-                ) : isSttError ? (
-                  <p className="px-2 text-[12px] leading-5 text-[#da4346] font-medium break-keep">
-                    {sttErrorMessage || "분석 요청에 실패했습니다."}
-                  </p>
-                ) : status === "idle" && (
-                  <div className="rounded-2xl bg-[#f9fafb] p-3 text-xs leading-5 text-[#6a7282]">
-                    <p className="font-semibold text-[#364153] mb-1">💡 이렇게 말씀해보세요</p>
-                    <p>날짜와 시간은..</p>
-                    <p>가게명 총 금액</p>
-                    <p className="text-[10px] text-[#b8bec8] my-0.5">또는</p>
-                    <p>제품, 제품 개수, 개별 금액</p>
-                  </div>
-                )}
-
-                {!isProcessing && !isSttError && (status === "requesting-permission" || status === "recording") && (
-                  <p className="text-[13px] leading-5 text-[#364153] font-medium animate-pulse">
-                    음성을 듣고 있어요.<br />자유롭게 말씀해 주세요.
-                  </p>
-                )}
-
-                {!isProcessing && !isSttError && status === "stopping" && (
-                  <p className="text-[13px] leading-5 text-[#364153] font-medium">
-                    녹음을 저장하고 있습니다...
-                  </p>
-                )}
-
-                {!isProcessing && !isSttError && status === "ready" && (
-                  <div className="text-center">
-                    <p className="text-[13px] leading-5 text-[#55d2c3] font-semibold">
-                      녹음이 완료되었습니다.<br />자동 입력을 시작해 보세요!
-                    </p>
-                    {durationSec >= 60 && (
-                      <p className="mt-1.5 text-[10px] text-[#fb2c36] font-medium animate-pulse">
-                        ⚠️ 최대 녹음 시간(60초)에 도달하여 녹음이 자동 종료되었습니다.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {!isProcessing && !isSttError && status === "error" && (
-                  <div className="px-2 text-center">
-                    <p className="text-[12px] leading-5 text-[#da4346] font-semibold break-keep">
-                      {errorMessage || "녹음 중 문제가 발생했습니다."}
-                    </p>
-                    {errorMessage?.includes("권한") && (
-                      <p className="mt-2 rounded-xl bg-gray-50 p-2.5 text-[10px] leading-4 text-[#6a7282] border border-gray-100 break-keep">
-                        주소창 옆 마이크/자물쇠 아이콘을 누르고 마이크 권한을 활성화해 주시면 음성 인식을 사용할 수 있습니다.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* 하단 구분선 */}
-            <div className="border-t border-[#f3f4f6] pt-4" />
-
-            {/* 버튼 영역 제어 */}
-            <div className="flex w-full gap-2">
-              {isProcessing && (
+        <div className="flex flex-col gap-6">
+          {isCompleted ? (
+            <>
+              {/* 상단 헤더 */}
+              <div className="flex items-center justify-between">
+                <h2 id="stt-recorder-dialog-title" className="text-xl font-bold text-[#101828]">음성 기록</h2>
                 <button
                   type="button"
-                  disabled
-                  className="flex h-11 w-full items-center justify-center rounded-[12px] bg-[#f3f4f6] text-[14px] font-medium text-[#b8bec8]"
+                  onClick={handleModifyClose}
+                  aria-label="닫기"
+                  className="flex size-10 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282] hover:bg-[#e5e7eb] transition-colors"
                 >
-                  처리 중...
+                  <X className="size-5" />
                 </button>
-              )}
+              </div>
 
-              {isSttError && (
-                <div className="flex flex-col gap-2 w-full">
-                  <div className="flex gap-2 w-full">
+              {/* 중앙 결과 확인 영역 */}
+              <div className="flex flex-col items-center justify-center">
+                {/* 아이콘 */}
+                <div className="mb-4 flex size-16 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282]">
+                  <Mic className="size-8" />
+                </div>
+
+                <p className="mb-4 text-sm font-bold text-[#101828]">음성 인식이 완료되었습니다.</p>
+
+                {/* 인식 정보 요약 카드 */}
+                <div className="w-full rounded-2xl bg-[#f9fafb] p-3 text-left text-xs leading-relaxed text-[#364153]">
+                  <div className="mb-2.5 flex items-center gap-2">
+                    <span className="font-semibold text-[#6a7282] min-w-[50px]">카테고리</span>
+                    <span className="rounded-lg bg-[#f3f4f6] px-2 py-0.5 font-semibold text-[#364153]">
+                      {sttResult?.category ? (CATEGORY_LABEL[sttResult.category] || sttResult.category) : "미지정"}
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="font-semibold text-[#6a7282]">인식 내용</span>
+                    <p className="max-h-24 overflow-y-auto rounded-lg border border-[#f3f4f6] bg-white p-2 text-[11px] leading-5 text-[#364153] break-all whitespace-pre-wrap">
+                      {sttResult?.rawText || "인식된 내용이 없습니다."}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="w-full border-t border-[#f3f4f6] my-4" />
+
+                {/* 상세 정보 메타 */}
+                <div className="w-full flex justify-between text-[10px] text-[#9aa1ae] px-1">
+                  <span>신뢰도: <strong className="text-[#6a7282]">{sttResult?.sttConfidence ? `${(sttResult.sttConfidence * 100).toFixed(0)}%` : "-"}</strong></span>
+                  <span>모델: <strong className="text-[#6a7282]">{sttResult?.modelUsed || "-"}</strong></span>
+                  <span>시간: <strong className="text-[#6a7282]">{sttResult?.elapsedSec ? `${sttResult.elapsedSec.toFixed(1)}초` : "-"}</strong></span>
+                </div>
+              </div>
+
+              {/* 하단 구분선 */}
+              <div className="border-t border-[#f3f4f6] pt-2" />
+
+              {/* 하단 버튼 */}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleModifyClose}
+                  className="flex h-11 flex-1 items-center justify-center rounded-[12px] border border-[#d0d5dd] bg-white text-[14px] font-medium text-[#364153] transition hover:bg-[#f9fafb]"
+                >
+                  수정하기
+                </button>
+                <button
+                  type="button"
+                  onClick={onConfirmSttResult}
+                  className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95"
+                >
+                  확인
+                </button>
+              </div>
+            </>
+          ) : isProcessing ? (
+            <>
+              {/* 상단 헤더 */}
+              <div className="flex items-center justify-between">
+                <h2 id="stt-recorder-dialog-title" className="text-xl font-bold text-[#101828]">음성 기록</h2>
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  aria-label="닫기"
+                  className="flex size-10 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282] hover:bg-[#e5e7eb] transition-colors"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+
+              {/* 로딩/진행 영역 (OCR 톤앤매너 매치) */}
+              <div className="flex flex-col items-center justify-center py-10 gap-6">
+                {/* 로딩 스피너 (OCR과 동일한 구조 및 크기) */}
+                <div className="relative flex items-center justify-center">
+                  <div className="size-16 rounded-full border-4 border-[#f3f4f6] border-t-[#101828] animate-spin" />
+                </div>
+                <div className="text-center">
+                  <p className="text-lg font-bold text-[#101828]">
+                    {sttAnalyzeStep === "uploading" && "녹음 업로드 중"}
+                    {sttAnalyzeStep === "requesting-stt" && "음성 분석 요청 중"}
+                    {sttAnalyzeStep === "waiting-result" && "음성 분석 중"}
+                  </p>
+                  <p className="mt-1.5 text-sm text-[#6a7282] px-4 leading-relaxed">
+                    {sttAnalyzeStep === "uploading" && "녹음 파일을 안전하게 업로드하고 있어요."}
+                    {sttAnalyzeStep === "requesting-stt" && "음성 분석을 요청하고 있어요."}
+                    {sttAnalyzeStep === "waiting-result" && "음성 내용을 지출 정보로 변환하고 있어요."}
+                  </p>
+                  <p className="mt-2 text-xs text-[#9aa1ae] opacity-80">잠시만 기다려 주세요.</p>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              {/* 상단 헤더 */}
+              <div className="flex items-center justify-between">
+                <h2 id="stt-recorder-dialog-title" className="text-xl font-bold text-[#101828]">음성 기록</h2>
+                <button
+                  type="button"
+                  disabled={isRecording || status === "stopping"}
+                  onClick={handleClose}
+                  aria-label="닫기"
+                  className="flex size-10 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282] hover:bg-[#e5e7eb] transition-colors disabled:opacity-50"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+
+              <div className="flex flex-col items-center justify-center">
+                {/* 아이콘 프레임 */}
+                <div className="relative mb-5 flex size-20 items-center justify-center rounded-full bg-[#f3f4f6]">
+                  {status === "error" || isSttError ? (
+                    <AlertTriangle className="size-10 text-[#da4346]" />
+                  ) : isRecording ? (
+                    <Mic className="size-10 text-[#fb2c36]" />
+                  ) : isReady ? (
+                    <Mic className="size-10 text-[#6a7282]" />
+                  ) : (
+                    <Mic className="size-10 text-[#b8bec8]" />
+                  )}
+                </div>
+
+                {/* 타이머 */}
+                <div className={cn(
+                  "mb-4 text-center text-sm font-bold tracking-wider font-mono px-3 py-1 rounded-full border shadow-sm transition-all",
+                  isRecording
+                    ? "text-[#fb2c36] bg-[#fb2c36]/5 border-[#fb2c36]/10"
+                    : "text-[#364153] bg-gray-50 border-gray-100"
+                )}>
+                  {formatTime(durationSec)} <span className={cn("font-normal text-xs", isRecording ? "text-[#fb2c36]/70" : "text-[#9aa1ae]")}>/ 01:00</span>
+                </div>
+
+                {/* 상태 설명 / 가이드라인 */}
+                <div className="w-full text-center">
+                  {isSttError ? (
+                    <p className="px-2 text-[12px] leading-5 text-[#da4346] font-medium break-keep">
+                      {sttErrorMessage || "분석 요청에 실패했습니다."}
+                    </p>
+                  ) : status === "idle" && (
+                    <div className="rounded-2xl bg-[#f9fafb] p-3 text-xs leading-5 text-[#6a7282]">
+                      <p className="font-semibold text-[#364153] mb-1">이렇게 말씀해보세요</p>
+                      <p>제품, 제품 개수, 제품 총 금액</p>
+                    </div>
+                  )}
+
+                  {!isSttError && (status === "requesting-permission" || status === "recording") && (
+                    <>
+                      <p className="text-[13px] leading-5 text-[#364153] font-medium mb-3">
+                        음성을 듣고 있어요.<br />자유롭게 말씀해 주세요.
+                      </p>
+                      <div className="rounded-2xl bg-[#f9fafb] p-3 text-xs leading-5 text-[#6a7282]">
+                        <p className="font-semibold text-[#364153] mb-1">예시</p>
+                        <p>제품, 제품 개수, 제품 총 금액</p>
+                      </div>
+                    </>
+                  )}
+
+                  {!isSttError && status === "stopping" && (
+                    <p className="text-[13px] leading-5 text-[#364153] font-medium">
+                      녹음을 저장하고 있습니다...
+                    </p>
+                  )}
+
+                  {!isSttError && status === "ready" && (
+                    <div className="text-center">
+                      <p className="text-[13px] leading-5 text-[#364153] font-semibold">
+                        녹음이 완료되었습니다.<br />자동 입력을 시작해 보세요!
+                      </p>
+                      {durationSec >= 60 && (
+                        <p className="mt-1.5 text-[10px] text-[#fb2c36] font-medium">
+                          ⚠️ 최대 녹음 시간(60초)에 도달하여 녹음이 자동 종료되었습니다.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {!isSttError && status === "error" && (
+                    <div className="px-2 text-center">
+                      <p className="text-[12px] leading-5 text-[#da4346] font-semibold break-keep">
+                        {errorMessage || "녹음 중 문제가 발생했습니다."}
+                      </p>
+                      {errorMessage?.includes("권한") && (
+                        <p className="mt-2 rounded-xl bg-gray-50 p-2.5 text-[10px] leading-4 text-[#6a7282] border border-gray-100 break-keep">
+                          주소창 옆 마이크/자물쇠 아이콘을 누르고 마이크 권한을 활성화해 주시면 음성 인식을 사용할 수 있습니다.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 하단 구분선 */}
+              <div className="border-t border-[#f3f4f6] pt-2" />
+
+              {/* 버튼 영역 제어 */}
+              <div className="flex w-full gap-2">
+                {isSttError && (
+                  <>
                     <button
                       type="button"
-                      onClick={handleRetry}
-                      className="flex h-11 flex-1 items-center justify-center rounded-[12px] border border-[#d0d5dd] bg-white text-[13px] font-medium text-[#364153] transition hover:bg-[#f9fafb]"
+                      onClick={handleClose}
+                      className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#f3f4f6] text-[14px] font-medium text-[#364153] transition hover:bg-[#e5e7eb]"
                     >
-                      다시 녹음
+                      취소
                     </button>
                     <button
                       type="button"
                       onClick={handleStartAnalyzeRetry}
-                      className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[13px] font-semibold text-white transition hover:brightness-95"
+                      className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95"
                     >
                       다시 시도
                     </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="flex h-9 w-full items-center justify-center rounded-[10px] text-[13px] font-medium text-[#6a7282] transition hover:bg-[#f3f4f6]"
-                  >
-                    취소
-                  </button>
-                </div>
-              )}
+                  </>
+                )}
 
-              {!isProcessing && !isSttError && status === "idle" && (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#f3f4f6] text-[14px] font-medium text-[#364153] transition hover:bg-[#e5e7eb]"
-                  >
-                    취소
-                  </button>
-                  <button
-                    type="button"
-                    onClick={startRecording}
-                    disabled={disabled}
-                    className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95 disabled:opacity-50"
-                  >
-                    시작
-                  </button>
-                </>
-              )}
+                {!isSttError && status === "idle" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleClose}
+                      className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#f3f4f6] text-[14px] font-medium text-[#364153] transition hover:bg-[#e5e7eb]"
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="button"
+                      onClick={startRecording}
+                      disabled={disabled}
+                      className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95 disabled:opacity-50"
+                    >
+                      시작
+                    </button>
+                  </>
+                )}
 
-              {!isProcessing && !isSttError && isRecording && (
-                <button
-                  type="button"
-                  onClick={stopRecording}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-[#fb2c36] text-[14px] font-semibold text-white transition hover:brightness-95"
-                >
-                  <span className="size-2 rounded-sm bg-white" />
-                  멈춤
-                </button>
-              )}
+                {!isSttError && isRecording && (
+                  <button
+                    type="button"
+                    onClick={stopRecording}
+                    className="flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-[#fb2c36] text-[14px] font-semibold text-white transition hover:brightness-95"
+                  >
+                    <span className="size-2 rounded-sm bg-white" />
+                    멈춤
+                  </button>
+                )}
 
-              {!isProcessing && !isSttError && status === "stopping" && (
-                <button
-                  type="button"
-                  disabled
-                  className="flex h-11 w-full items-center justify-center rounded-[12px] bg-[#f3f4f6] text-[14px] font-medium text-[#b8bec8]"
-                >
-                  처리 중...
-                </button>
-              )}
+                {!isSttError && status === "stopping" && (
+                  <button
+                    type="button"
+                    disabled
+                    className="flex h-11 w-full items-center justify-center rounded-[12px] bg-[#f3f4f6] text-[14px] font-medium text-[#b8bec8]"
+                  >
+                    처리 중...
+                  </button>
+                )}
 
-              {!isProcessing && !isSttError && status === "ready" && (
-                <>
-                  <button
-                    type="button"
-                    onClick={resetRecording}
-                    className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-[12px] border border-[#d0d5dd] bg-white text-[14px] font-medium text-[#364153] transition hover:bg-[#f9fafb]"
-                  >
-                    <RotateCcw className="size-3.5" />
-                    다시 녹음
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleConfirmReady}
-                    className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95"
-                  >
-                    자동 입력 시작
-                  </button>
-                </>
-              )}
+                {!isSttError && status === "ready" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={resetRecording}
+                      className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-[12px] border border-[#d0d5dd] bg-white text-[14px] font-medium text-[#364153] transition hover:bg-[#f9fafb]"
+                    >
+                      <RotateCcw className="size-3.5" />
+                      다시 녹음
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleConfirmReady}
+                      className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95"
+                    >
+                      자동 입력 시작
+                    </button>
+                  </>
+                )}
 
-              {!isProcessing && !isSttError && status === "error" && (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#f3f4f6] text-[14px] font-medium text-[#364153] transition hover:bg-[#e5e7eb]"
-                  >
-                    취소
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetRecording();
-                      setTimeout(() => {
-                        void startRecording();
-                      }, 50);
-                    }}
-                    className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95"
-                  >
-                    다시 시도
-                  </button>
-                </>
-              )}
-            </div>
-          </>
-        )}
-      </div>
+                {!isSttError && status === "error" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleClose}
+                      className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#f3f4f6] text-[14px] font-medium text-[#364153] transition hover:bg-[#e5e7eb]"
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetRecording();
+                        setTimeout(() => {
+                          void startRecording();
+                        }, 50);
+                      }}
+                      className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95"
+                    >
+                      다시 시도
+                    </button>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </section>
     </>
   );
 }

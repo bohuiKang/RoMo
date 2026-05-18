@@ -1,5 +1,7 @@
 package com.romo.expense.dto;
 
+import com.romo.expense.entity.Expense;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -10,6 +12,25 @@ import lombok.Getter;
 @Builder
 public class SttResultEvent {
     private String jobId;
+    private Boolean success;
     private String status;
-    private boolean success;
+    private String rawText;
+    private Expense.ExpenseCategory category;
+    private Double sttConfidence;
+    @Schema(description = "OCR-compatible 신뢰도 alias. STT에서는 sttConfidence와 동일한 값", example = "0.92")
+    private Double ocrConfidence;
+    private String modelUsed;
+    private Double elapsedSec;
+    private String message;
+
+    @Builder.Default
+    private String taskType = "STT";
+
+    public boolean isSuccess() {
+        return Boolean.TRUE.equals(success);
+    }
+
+    public String getTaskType() {
+        return taskType != null ? taskType : "STT";
+    }
 }

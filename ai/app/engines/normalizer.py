@@ -141,7 +141,7 @@ def _normalize_large_numeric_units(text: str) -> str:
 
         # '3만 5천원', '만오천원'처럼 뒤에 하위 단위가 이어지는 표현은 기존 로직에 맡긴다.
         tail = m.string[m.end():]
-        if currency is None and re.match(r"\s*[0-9,일 이삼사오육칠팔구십백천]", tail):
+        if currency is None and re.match(r"\s*[0-9,일이삼사오육칠팔구십백천]", tail):
             return m.group(0)
 
         amount = _parse_korean_amount_expr(expr)      
@@ -154,7 +154,7 @@ def _normalize_large_numeric_units(text: str) -> str:
 
 # 스텝 1: "만오천 사백팔십오원" 처럼 공백으로 쪼개진  숫자를 먼저 붙임
 _MERGE_SPLIT_RE = re.compile(
-    rf'([일이삼사오육칠팔구십백천만]+)\s+([일이삼사오 육칠팔구십백천만]+\s*{_CURRENCY_SUFFIX})'
+    rf'([일이삼사오육칠팔구십백천만]+)\s+([일이삼사오육칠팔구십백천만]+\s*{_CURRENCY_SUFFIX})'
 )
 
 def _merge_split_amounts(text: str) -> str:
@@ -167,7 +167,7 @@ def _merge_split_amounts(text: str) -> str:
 
 
 # 스텝 2: 한자어+통화 패턴을 아라비아 숫자로 치환     
-_SINO_AMOUNT_RE = re.compile(rf'[일이삼사오육칠팔구십 백천만]+\s*{_CURRENCY_SUFFIX}')
+_SINO_AMOUNT_RE = re.compile(rf'[일이삼사오육칠팔구십백천만]+\s*{_CURRENCY_SUFFIX}')
 
 def _normalize_amounts(text: str) -> str:
     """'삼만이천원' → '32000원', '백십오 달러' → '115 달러'"""

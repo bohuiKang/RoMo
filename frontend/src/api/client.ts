@@ -60,17 +60,285 @@ function getSafeApiErrorMessage(status: number): string {
   return "요청을 처리하지 못했습니다.";
 }
 
+function isPostRequest(method: string | undefined) {
+  return (method ?? "GET").toUpperCase() === "POST";
+}
+
+// 백엔드 메시지를 그대로 보여주지 않고, 회원가입 중복 이메일 여부를 판별하는 용도로만 사용합니다.
+function isDuplicateEmailMessage(message: string) {
+  return (
+    message.includes("이미 가입된 이메일") ||
+    message.includes("이미 가입된 메일") ||
+    (/email/i.test(message) && /already|duplicate|exists|registered/i.test(message))
+  );
+}
+
+function normalizeKeywordText(value: string) {
+  return value.toLowerCase();
+}
+
+function includesAny(message: string, keywords: string[]) {
+  const normalizedMessage = normalizeKeywordText(message);
+  return keywords.some((keyword) =>
+    normalizedMessage.includes(normalizeKeywordText(keyword)),
+  );
+}
+
+// 초대 미리보기/overview/참여 API만 초대 전용 문구 후보로 봅니다.
+function isInvitePath(path: string) {
+  return (
+    /^\/api\/plans\/invites\/[^/]+(?:\/overview)?$/.test(path) ||
+    path === "/api/plans/join"
+  );
+}
+
+// /api/plans 하위라도 초대 API는 별도 helper에서 처리하므로 제외합니다.
+function isPlanPath(path: string) {
+  return /^\/api\/plans(?:\/|$)/.test(path) && !isInvitePath(path);
+}
+
+// 지출 API 전체를 식별하되, 정산 API는 더 구체적인 helper가 우선 처리합니다.
+function isExpensePath(path: string) {
+  return /^\/api\/expense(?:\/|$)/.test(path);
+}
+
+// 정산 API는 /api/expense 하위에 있으므로 지출 일반 오류보다 먼저 분리합니다.
+function isSettlementPath(path: string) {
+  return /^\/api\/expense\/plan\/[^/]+\/settlement(?:\/|$)/.test(path);
+}
+
+// OCR/STT 및 영수증 임시 업로드처럼 분석/파일 처리와 직접 관련된 API만 묶습니다.
+function isAiAnalysisPath(path: string) {
+  return (
+    /^\/api\/v1\/ocr(?:\/|$)/.test(path) ||
+    /^\/api\/v1\/stt(?:\/|$)/.test(path) ||
+    path === "/api/expense/receipt/temp"
+  );
+}
+
+// 인증 API는 같은 status라도 사용자에게 보여줄 문구가 보호 API와 다르므로 endpoint 단위로 예외 처리합니다.
+function getAuthErrorMessage(
+  normalizedPath: string,
+  method: string | undefined,
+  status: number,
+  payload: ApiResponse<unknown> | null,
+): string | null {
+  // 로그인 실패 401은 보호 API의 인증 필요 401과 구분해 통합 로그인 실패 문구를 보여줍니다.
+  if (normalizedPath === "/api/auth/login" && isPostRequest(method) && status === 401) {
+    return "가입되지 않은 메일이거나 비밀번호가 맞지 않습니다.";
+  }
+
+  // 회원가입 중복 이메일은 사용자가 바로 수정할 수 있는 입력 오류이므로 안전한 고정 문구로 안내합니다.
+  if (normalizedPath === "/api/auth/signup" && isPostRequest(method) && status === 400) {
+    const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
+    if (isDuplicateEmailMessage(payloadMessage)) {
+      return "이미 가입된 메일입니다.";
+    }
+  }
+
+  return null;
+}
+
+function getInviteErrorMessage(
+  path: string,
+  status: number,
+  payload: ApiResponse<unknown> | null,
+): string | null {
+  if (!isInvitePath(path)) return null;
+
+  const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
+
+  // 초대 404 전체가 아니라, 백엔드 메시지도 초대/링크 계열일 때만 초대 링크 문구로 고정합니다.
+  if (status === 404 && includesAny(payloadMessage, ["초대", "링크", "invite"])) {
+    return "유효하지 않은 초대 링크입니다.";
+  }
+
+  // 참여 API의 400 중 이미 참여한 상황으로 판별 가능한 경우에만 구체 문구를 사용합니다.
+  if (status === 400 && includesAny(payloadMessage, ["이미 참여", "already"])) {
+    return "이미 참여 중인 플랜입니다.";
+  }
+
+  // CLOSED 플랜 참여 시도처럼 상태가 명확한 경우에만 참여 불가 문구로 바꿉니다.
+  if (status === 400 && includesAny(payloadMessage, ["종료", "완료", "closed"])) {
+    return "정산이 완료된 플랜에는 참여할 수 없습니다.";
+  }
+
+  return null;
+}
+
+function getPlanErrorMessage(
+  path: string,
+  status: number,
+  payload: ApiResponse<unknown> | null,
+): string | null {
+  if (!isPlanPath(path)) return null;
+
+  const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
+
+  // 플랜 endpoint의 404라도 message가 플랜 계열일 때만 플랜 없음 문구로 매핑합니다.
+  if (status === 404 && includesAny(payloadMessage, ["플랜", "plan"])) {
+    return "존재하지 않거나 삭제된 플랜입니다.";
+  }
+
+  // 권한 403은 플랜/멤버/owner 권한 문제로 판별될 때만 플랜 접근 권한 문구를 사용합니다.
+  if (status === 403 && includesAny(payloadMessage, ["플랜", "멤버", "권한", "owner"])) {
+    return "이 플랜에 접근할 권한이 없습니다.";
+  }
+
+  // 플랜 생성 validation 400과 섞이지 않도록 CLOSED/완료 계열 메시지만 수정 불가 문구로 처리합니다.
+  if (status === 400 && includesAny(payloadMessage, ["종료", "완료", "closed"])) {
+    return "정산이 완료된 플랜은 수정할 수 없습니다.";
+  }
+
+  return null;
+}
+
+function getSettlementErrorMessage(
+  path: string,
+  status: number,
+  payload: ApiResponse<unknown> | null,
+): string | null {
+  if (!isSettlementPath(path)) return null;
+
+  const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
+
+  // 정산 API 권한 오류는 일반 접근 권한 문구보다 정산 처리 권한 문구가 더 정확합니다.
+  if (status === 403 && includesAny(payloadMessage, ["권한", "멤버", "owner"])) {
+    return "정산을 처리할 권한이 없습니다.";
+  }
+
+  // 정산 내역 없음은 더 넓은 "취소" 계열 키워드보다 먼저 검사해야 의도한 문구로 매핑됩니다.
+  if (status === 400 && includesAny(payloadMessage, ["취소할 정산 내역", "정산 내역이 없습니다"])) {
+    return "정산할 지출 내역이 없습니다.";
+  }
+
+  // 이미 완료/종료된 상태임을 알 수 있을 때만 완료된 플랜 문구로 매핑합니다.
+  if (status === 400 && includesAny(payloadMessage, ["종료", "완료", "closed"])) {
+    return "이미 정산이 완료된 플랜입니다.";
+  }
+
+  // 정산 취소 계열 오류만 취소 불가 문구로 고정하고, "취소" 단독 키워드는 과매칭을 막기 위해 제외합니다.
+  if (status === 400 && includesAny(payloadMessage, ["취소할 수 없습니다", "취소 불가", "cancel"])) {
+    return "현재 상태에서는 정산을 취소할 수 없습니다.";
+  }
+
+  return null;
+}
+
+function getExpenseErrorMessage(
+  path: string,
+  status: number,
+  payload: ApiResponse<unknown> | null,
+): string | null {
+  if (!isExpensePath(path) || isSettlementPath(path)) return null;
+
+  const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
+
+  // 지출 endpoint의 404 중 지출 리소스 문제로 확인되는 경우만 지출 없음 문구를 사용합니다.
+  if (status === 404 && includesAny(payloadMessage, ["지출", "expense"])) {
+    return "존재하지 않거나 삭제된 지출입니다.";
+  }
+
+  // 지출 권한 오류로 판별되는 403만 지출 접근 권한 문구로 좁게 매핑합니다.
+  if (status === 403 && includesAny(payloadMessage, ["권한", "접근", "access"])) {
+    return "이 지출에 접근할 권한이 없습니다.";
+  }
+
+  // 현재 지출 API의 409는 동시 수정 충돌로 사용되므로 사용자에게 새로고침 후 재시도를 안내합니다.
+  if (status === 409) {
+    return "다른 사용자가 먼저 수정했습니다. 새로고침 후 다시 시도해주세요.";
+  }
+
+  // 정산 완료 지출 수정/삭제처럼 사용자가 상태를 이해해야 하는 400만 구체화합니다.
+  if (status === 400 && includesAny(payloadMessage, ["정산 완료", "수정하거나 삭제", "settled"])) {
+    return "정산이 완료된 지출은 수정하거나 삭제할 수 없습니다.";
+  }
+
+  // CLOSED 플랜의 지출 변경은 일반 입력 오류와 구분해 플랜 상태 문구로 안내합니다.
+  if (status === 400 && includesAny(payloadMessage, ["종료", "완료된 플랜", "closed"])) {
+    return "정산이 완료된 플랜의 지출은 수정할 수 없습니다.";
+  }
+
+  return null;
+}
+
+function getAiAnalysisErrorMessage(
+  path: string,
+  status: number,
+  payload: ApiResponse<unknown> | null,
+): string | null {
+  if (!isAiAnalysisPath(path)) return null;
+
+  const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
+  const isSttPath = path.startsWith("/api/v1/stt");
+  const isOcrPath = path.startsWith("/api/v1/ocr") || path === "/api/expense/receipt/temp";
+
+  // 파일 크기/용량 오류는 OCR/STT 공통으로 재시도 가능한 안내 문구를 사용합니다.
+  if (status === 413 || includesAny(payloadMessage, ["용량", "크기", "too large"])) {
+    return "파일 용량이 너무 큽니다. 더 작은 파일을 선택해주세요.";
+  }
+
+  // 파일 형식/타입 오류는 백엔드 원문 대신 고정된 형식 안내 문구로 표시합니다.
+  if (status === 400 && includesAny(payloadMessage, ["형식", "파일명", "Content-Type", "지원", "type"])) {
+    return "지원하지 않는 파일 형식입니다.";
+  }
+
+  // OCR 권한/S3 key/큐 오류는 내부 사유를 숨기고 영수증 분석 요청 실패로 안내합니다.
+  if (status === 403 && isOcrPath) {
+    return "영수증 분석 요청에 실패했습니다. 다시 시도해주세요.";
+  }
+
+  // STT 권한/S3 key 오류는 내부 사유를 숨기고 음성 분석 요청 실패로 안내합니다.
+  if (status === 403 && isSttPath) {
+    return "음성 분석 요청에 실패했습니다. 다시 시도해주세요.";
+  }
+
+  // 분석 큐 사용 불가 같은 일시 장애는 내부 상태를 숨기고 재시도 문구로 안내합니다.
+  if (status === 503 && isOcrPath) {
+    return "영수증 분석 요청에 실패했습니다. 다시 시도해주세요.";
+  }
+
+  if (status === 503 && isSttPath) {
+    return "음성 분석 요청에 실패했습니다. 다시 시도해주세요.";
+  }
+
+  return null;
+}
+
+// 향후 초대/플랜/지출/OCR/STT 등 도메인별 예외 매핑을 이 함수 아래로 확장할 수 있습니다.
+function getEndpointSpecificErrorMessage(
+  path: string,
+  method: string | undefined,
+  status: number,
+  payload: ApiResponse<unknown> | null,
+): string | null {
+  const normalizedPath = normalizePathname(path);
+  return (
+    getAuthErrorMessage(normalizedPath, method, status, payload) ??
+    getInviteErrorMessage(normalizedPath, status, payload) ??
+    getPlanErrorMessage(normalizedPath, status, payload) ??
+    getSettlementErrorMessage(normalizedPath, status, payload) ??
+    getExpenseErrorMessage(normalizedPath, status, payload) ??
+    getAiAnalysisErrorMessage(normalizedPath, status, payload)
+  );
+}
+
 function normalizePathname(path: string): string {
   try {
     // 절대 URL/상대 경로/쿼리 포함 경로를 모두 pathname 기준으로 통일합니다.
     const resolved = path.startsWith("http")
       ? new URL(path)
       : new URL(path, "http://localhost");
-    return resolved.pathname;
+    return stripTrailingSlash(resolved.pathname);
   } catch {
     // URL 파싱에 실패하면 최소한 쿼리 문자열만 제거해서 비교합니다.
-    return path.split("?")[0];
+    return stripTrailingSlash(path.split("?")[0]);
   }
+}
+
+function stripTrailingSlash(pathname: string) {
+  if (pathname === "/") return pathname;
+  return pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
 }
 
 /**
@@ -223,7 +491,8 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     throw new ApiError(
-      getSafeApiErrorMessage(response.status),
+      getEndpointSpecificErrorMessage(path, rest.method, response.status, payload) ??
+        getSafeApiErrorMessage(response.status),
       response.status,
     );
   }

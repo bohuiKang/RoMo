@@ -1,4 +1,5 @@
 import { getSafeDisplayErrorMessage } from "@/api/client";
+import { mapBudgetValidationMessage } from "@/lib/validators/budget";
 
 export type PlanType = "travel" | "daily" | "club" | "other";
 
@@ -88,7 +89,9 @@ export function mapPlanCreateError(error: unknown) {
     (error as { status?: unknown }).status === 400;
 
   if (isApi400) {
-    return "입력값을 다시 확인해 주세요.";
+    const message = String((error as { message?: unknown }).message ?? "");
+    // 플랜 생성 payload의 budgetAmount/ownerAmount/members[n].amount 오류는 화면용 문구로 치환합니다.
+    return mapBudgetValidationMessage(message, "입력값을 다시 확인해 주세요.");
   }
 
   return getSafeDisplayErrorMessage(error, "플랜 생성 중 오류가 발생했습니다.");

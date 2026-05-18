@@ -736,7 +736,7 @@ export function mapOcrEventToReceiptDraft(
 export function mapSttEventToReceiptDraft(
   event: SttSseEvent | SttResultResponse,
 ): ReceiptDraft {
-  if (!event.success || event.status === "FAILED") {
+  if (event.success === false || event.status === "FAILED") {
     throw new Error(event.message || "STT 분석에 실패했습니다.");
   }
 

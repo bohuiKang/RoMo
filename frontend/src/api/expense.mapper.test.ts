@@ -61,6 +61,27 @@ describe("Expense Mapper tests", () => {
       }, /음질이 너무 불량하여 변환에 실패했습니다\.|STT 분석에 실패했습니다\./);
     });
 
+    it("does not throw an error and maps successfully when success is null but status is not FAILED (e.g. DONE or processing)", () => {
+      const event: SttResultResponse = {
+        jobId: "stt_job_success_null",
+        status: "DONE",
+        success: null,
+        rawText: JSON.stringify({
+          merchant_name: "메가커피",
+          total_amount: 3000,
+        }),
+        category: "FOOD",
+        sttConfidence: 0.95,
+        modelUsed: "whisper-large-v3",
+        elapsedSec: 2,
+      };
+
+      const draft = mapSttEventToReceiptDraft(event);
+      assert.equal(draft.merchantName, "메가커피");
+      assert.equal(draft.totalAmount, 3000);
+      assert.equal(draft.sttJobId, "stt_job_success_null");
+    });
+
     it("safely handles rawText JSON parsing failure by returning a recheck draft with undefined values instead of crashing", () => {
       const invalidJsonEvent: SttResultResponse = {
         jobId: "stt_job_invalid",

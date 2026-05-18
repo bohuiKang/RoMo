@@ -44,6 +44,37 @@ describe("ReceiptSttReviewDialog helpers tests", () => {
       const editable = toEditableDraft(draftWithMissingQty);
       assert.equal(editable.items[0].quantity, "");
     });
+
+    it("preserves foreign currency decimal amounts when currency is USD", () => {
+      const usdDraft: ReceiptSttDraft = {
+        ...baseDraft,
+        currency: "USD",
+        totalAmount: 12.34,
+        items: [
+          { itemName: "Coffee", quantity: 1, totalPrice: 3.25, unitPrice: 3.25, discountAmount: 0.5 },
+        ],
+      };
+
+      const editable = toEditableDraft(usdDraft, "USD");
+
+      assert.equal(editable.totalAmount, "12.34");
+      assert.equal(editable.items[0].totalPrice, "3.25");
+    });
+
+    it("uses KRW integer policy by default", () => {
+      const krwDraft: ReceiptSttDraft = {
+        ...baseDraft,
+        totalAmount: 1234.56,
+        items: [
+          { itemName: "Coffee", quantity: 1, totalPrice: 1234.56 },
+        ],
+      };
+
+      const editable = toEditableDraft(krwDraft);
+
+      assert.equal(editable.totalAmount, "1234");
+      assert.equal(editable.items[0].totalPrice, "1234");
+    });
   });
 
   describe("toReceiptSttDraft", () => {
@@ -88,6 +119,41 @@ describe("ReceiptSttReviewDialog helpers tests", () => {
 
       const finalDraft = toReceiptSttDraft(baseDraft, editable);
       assert.equal(finalDraft.merchantName, "ROMO Cafe New");
+    });
+
+    it("parses USD decimal amounts without converting 12.34 to 1234", () => {
+      const usdDraft: ReceiptSttDraft = {
+        ...baseDraft,
+        currency: "USD",
+        totalAmount: 12.34,
+        items: [
+          { itemName: "Coffee", quantity: 1, totalPrice: 3.25, unitPrice: 3.25, discountAmount: 0.5 },
+        ],
+      };
+      const editable = toEditableDraft(usdDraft, "USD");
+
+      const finalDraft = toReceiptSttDraft(usdDraft, editable, "USD");
+
+      assert.equal(finalDraft.totalAmount, 12.34);
+      assert.equal(finalDraft.items[0].totalPrice, 3.25);
+      assert.notEqual(finalDraft.totalAmount, 1234);
+      assert.notEqual(finalDraft.items[0].totalPrice, 325);
+    });
+
+    it("keeps default KRW parsing as integer amount", () => {
+      const krwDraft: ReceiptSttDraft = {
+        ...baseDraft,
+        totalAmount: 1234.56,
+        items: [
+          { itemName: "Coffee", quantity: 1, totalPrice: 1234.56 },
+        ],
+      };
+      const editable = toEditableDraft(krwDraft);
+
+      const finalDraft = toReceiptSttDraft(krwDraft, editable);
+
+      assert.equal(finalDraft.totalAmount, 1234);
+      assert.equal(finalDraft.items[0].totalPrice, 1234);
     });
   });
 });

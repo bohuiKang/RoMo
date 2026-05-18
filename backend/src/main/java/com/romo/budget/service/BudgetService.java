@@ -119,11 +119,9 @@ public class BudgetService {
             Member member = memberMap.get(req.memberId());
             if (member == null) throw new CustomException(ErrorCode.MEMBER_NOT_FOUND);
 
-            String currency = resolveCurrency(req.currency() != null ? req.currency() : planBudget.getCurrency());
-            BigDecimal currencyRate = req.exchangeRate() != null
-                    ? req.exchangeRate()
-                    : resolveExchangeRate(currency, planBudget.getExchangeRate());
-            BigDecimal amountInKrw = req.amount().multiply(currencyRate != null ? currencyRate : BigDecimal.ONE);
+            String currency = resolveCurrency(planBudget.getCurrency());
+            BigDecimal currencyRate = resolveExchangeRate(currency, planBudget.getExchangeRate());
+            BigDecimal amountInKrw = CurrencyAmountValidator.calculateAmountInKrw(currency, req.amount(), currencyRate);
 
             if (currentMap.containsKey(req.memberId())) {
                 // [기존 항목] 업데이트 (Dirty Checking)
@@ -165,9 +163,14 @@ public class BudgetService {
         for (int i = 0; i < count; i++) {
             Member m = members.get(i);
             BigDecimal amount = (i == count - 1) ? evenAmount.add(remainder) : evenAmount;
+            BigDecimal amountInKrw = CurrencyAmountValidator.calculateAmountInKrw(
+                    planBudget.getCurrency(),
+                    amount,
+                    planBudget.getExchangeRate()
+            );
 
             if (currentMap.containsKey(m.getId())) {
-                currentMap.get(m.getId()).updateAmount(amount, planBudget.getCurrency(), planBudget.getExchangeRate(), amount.multiply(planBudget.getExchangeRate() != null ? planBudget.getExchangeRate() : BigDecimal.ONE));
+                currentMap.get(m.getId()).updateAmount(amount, planBudget.getCurrency(), planBudget.getExchangeRate(), amountInKrw);
                 currentMap.remove(m.getId());
             } else {
                 budgetContributionRepository.save(BudgetContribution.builder()
@@ -176,7 +179,7 @@ public class BudgetService {
                         .contributionAmount(amount)
                         .currency(planBudget.getCurrency())
                         .exchangeRate(planBudget.getExchangeRate())
-                        .amountInKrw(amount.multiply(planBudget.getExchangeRate() != null ? planBudget.getExchangeRate() : BigDecimal.ONE))
+                        .amountInKrw(amountInKrw)
                         .build());
             }
         }
@@ -189,9 +192,6 @@ public class BudgetService {
      */
     @Transactional
     public void updateBudget(Long userId, Long planId, BudgetUpdateRequest request) {
-        // 수정 요청도 생성과 동일하게 원통화 예산과 멤버별 기여 금액을 검증한다.
-        validateBudgetAmountPolicy(request.budgetAmount(), request.currency(), request.exchangeRate());
-        validateContributionAmountPolicy(request.currency(), request.exchangeRate(), request.contributions());
         validateBudgetAmountLimit(request.budgetAmount());
 
         // 1. 플랜 조회 및 Owner 권한 검증
@@ -200,21 +200,39 @@ public class BudgetService {
         // 2. 상태 검증 (CLOSED 상태 방어)
         validatePlanStatusForUpdate(plan);
 
+        // 3. 기존 예산 레코드 조회
+        PlanBudget planBudget = planBudgetRepository.findByPlanId(planId)
+                .orElseThrow(() -> new CustomException(ErrorCode.BUDGET_NOT_FOUND_FOR_UPDATE));
+
+        String resolvedCurrency = resolveCurrency(request.currency() != null ? request.currency() : planBudget.getCurrency());
+        BigDecimal resolvedExchangeRate = request.exchangeRate() != null
+                ? request.exchangeRate()
+                : resolveExchangeRate(resolvedCurrency, planBudget.getExchangeRate());
+
+        // 수정 요청도 생성과 동일하게 원통화 예산과 멤버별 기여 금액을 검증한다.
+        // currency/exchangeRate가 누락된 수정 요청은 기존 예산 설정을 이어받아 환산 기준을 보존한다.
+        validateBudgetAmountPolicy(request.budgetAmount(), resolvedCurrency, resolvedExchangeRate);
+        validateContributionAmountPolicy(resolvedCurrency, resolvedExchangeRate, request.contributions());
+
         // 이미 사용한 공금보다 적게 수정하는 것은 방어
-        BigDecimal usedPublicFunds = expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(
+        // 기존 공금 사용액은 지출별 환율이 반영된 KRW 합계로 비교해야 외화 예산 수정이 안전하다.
+        BigDecimal usedPublicFunds = expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(
                 planId, -1L, null); // -1L은 공금을 의미
 
         if (usedPublicFunds == null) {
             usedPublicFunds = BigDecimal.ZERO;
         }
 
-        if (request.budgetAmount().compareTo(usedPublicFunds) < 0) {
+        // 새 예산도 원통화 금액이 아니라 KRW 환산 예산으로 기존 사용액과 비교한다.
+        BigDecimal newBudgetAmountInKrw = CurrencyAmountValidator.calculateAmountInKrw(
+                resolvedCurrency,
+                request.budgetAmount(),
+                resolvedExchangeRate
+        );
+
+        if (newBudgetAmountInKrw.compareTo(usedPublicFunds) < 0) {
             throw new CustomException(ErrorCode.PUBLIC_FUNDS_BUDGET_EXCEEDED);
         }
-
-        // 3. 기존 예산 레코드 조회
-        PlanBudget planBudget = planBudgetRepository.findByPlanId(planId)
-                .orElseThrow(() -> new CustomException(ErrorCode.BUDGET_NOT_FOUND_FOR_UPDATE));
 
         // 4. 예산 정보 업데이트 (Overwrite)
         planBudget.updateAmount(request.budgetAmount());
@@ -310,6 +328,13 @@ public class BudgetService {
             BigDecimal contributionExchangeRate = contribution.exchangeRate() != null
                     ? contribution.exchangeRate()
                     : resolvedBudgetExchangeRate;
+
+            // MVP에서는 contribution별 환율을 따로 운영하지 않으므로 명시값도 예산 환율과 같아야 한다.
+            if (contribution.exchangeRate() != null
+                    && resolvedBudgetExchangeRate != null
+                    && contribution.exchangeRate().compareTo(resolvedBudgetExchangeRate) != 0) {
+                throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
+            }
 
             // contribution은 예산과 같은 통화만 허용하므로 예산 환율을 fallback으로 사용해 KRW 환산 저장 가능 여부를 본다.
             CurrencyAmountValidator.validateCurrencyAmount(contributionCurrency, contribution.amount(), "contributionAmount");

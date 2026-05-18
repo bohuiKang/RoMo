@@ -1,5 +1,6 @@
 package com.romo.budget.dto;
 
+import com.romo.common.util.CurrencyAmountValidator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Getter;
@@ -133,8 +134,8 @@ public class BudgetResponse {
             return null;
         }
         if ("KRW".equalsIgnoreCase(currency)) {
-            return budgetAmount;
+            return CurrencyAmountValidator.calculateAmountInKrw(currency, budgetAmount, BigDecimal.ONE);
         }
-        return budgetAmount.multiply(exchangeRate != null ? exchangeRate : BigDecimal.ONE);
+        return CurrencyAmountValidator.calculateAmountInKrw(currency, budgetAmount, exchangeRate);
     }
 }

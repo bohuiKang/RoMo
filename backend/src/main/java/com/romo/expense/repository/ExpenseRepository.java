@@ -65,8 +65,12 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
 
     long countByPlanIdAndDeletedAtIsNull(Long planId);
 
+    /**
+     * 공금 잔액 검증용 합계.
+     * payer.amount는 지출 원통화 금액이므로 반드시 지출 환율을 곱한 KRW 기준으로 합산한다.
+     */
     @Query("""
-            SELECT COALESCE(SUM(p.amount), 0)
+            SELECT COALESCE(SUM(p.amount * e.exchangeRate), 0)
             FROM Expense e
             JOIN e.payers p
             WHERE e.plan.id = :planId
@@ -74,7 +78,7 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
               AND p.memberId = :memberId
               AND (:excludedExpenseId IS NULL OR e.id <> :excludedExpenseId)
             """)
-    BigDecimal sumPayerAmountByPlanIdAndMemberIdExcludingExpense(
+    BigDecimal sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(
             @Param("planId") Long planId,
             @Param("memberId") Long memberId,
             @Param("excludedExpenseId") Long excludedExpenseId);

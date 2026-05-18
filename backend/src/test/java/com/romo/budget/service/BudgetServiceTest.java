@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -242,6 +243,46 @@ class BudgetServiceTest {
 
             verify(planRepository, never()).findById(any());
         }
+
+        @Test
+        @DisplayName("성공: 외화 예산 KRW 환산값은 scale 2로 반올림해 저장된다.")
+        void createBudget_Success_RoundsConvertedKrwAmountToScaleTwo() {
+            Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
+            BudgetCreateRequest request = new BudgetCreateRequest(
+                    new BigDecimal("12.34"),
+                    "USD",
+                    new BigDecimal("1300.123456"),
+                    null
+            );
+
+            given(planRepository.findById(planId)).willReturn(Optional.of(plan));
+            given(planBudgetRepository.existsByPlanId(planId)).willReturn(false);
+            given(memberRepository.findAllByPlanIdAndStatus(eq(planId), eq(MemberStatus.ACTIVE)))
+                    .willReturn(List.of(Member.builder().planId(planId).userId(ownerId).build()));
+
+            budgetService.createBudget(ownerId, planId, request);
+
+            ArgumentCaptor<PlanBudget> captor = ArgumentCaptor.forClass(PlanBudget.class);
+            verify(planBudgetRepository).save(captor.capture());
+            assertThat(captor.getValue().getAmountInKrw()).isEqualByComparingTo("16043.52");
+        }
+
+        @Test
+        @DisplayName("실패: contribution 환율이 예산 환율과 다르면 생성이 차단된다.")
+        void createBudget_Fail_ContributionExchangeRateMismatch() {
+            BudgetCreateRequest request = new BudgetCreateRequest(
+                    new BigDecimal("100"),
+                    "USD",
+                    new BigDecimal("1300"),
+                    List.of(new ContributionRequest(memberId, new BigDecimal("100"), "USD", new BigDecimal("1400")))
+            );
+
+            assertThatThrownBy(() -> budgetService.createBudget(ownerId, planId, request))
+                    .isInstanceOf(CustomException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+
+            verify(planRepository, never()).findById(any());
+        }
     }
 
     @Nested
@@ -293,7 +334,7 @@ class BudgetServiceTest {
             BudgetUpdateRequest request = new BudgetUpdateRequest(new BigDecimal("150000"), null);
 
             given(planRepository.findById(planId)).willReturn(Optional.of(plan));
-            given(expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(planId, -1L, null))
+            given(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(planId, -1L, null))
                     .willReturn(new BigDecimal("70000"));
             given(planBudgetRepository.findByPlanId(planId)).willReturn(Optional.of(planBudget));
             given(memberRepository.findAllByPlanIdAndStatus(eq(planId), eq(MemberStatus.ACTIVE)))
@@ -310,17 +351,86 @@ class BudgetServiceTest {
         @DisplayName("실패: 이미 사용한 공금보다 낮게 예산을 줄일 수 없다.")
         void updateBudget_Fail_PublicFundsBudgetExceeded() {
             Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
+            PlanBudget planBudget = PlanBudget.create(plan, new BigDecimal("100000"));
             BudgetUpdateRequest request = new BudgetUpdateRequest(new BigDecimal("50000"), null);
 
             given(planRepository.findById(planId)).willReturn(Optional.of(plan));
-            given(expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(planId, -1L, null))
+            given(planBudgetRepository.findByPlanId(planId)).willReturn(Optional.of(planBudget));
+            given(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(planId, -1L, null))
                     .willReturn(new BigDecimal("70000"));
 
             assertThatThrownBy(() -> budgetService.updateBudget(ownerId, planId, request))
                     .isInstanceOf(CustomException.class)
                     .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PUBLIC_FUNDS_BUDGET_EXCEEDED);
 
-            verify(planBudgetRepository, never()).findByPlanId(any());
+            verify(memberRepository, never()).findAllByPlanIdAndStatus(any(), any());
+        }
+
+        @Test
+        @DisplayName("성공: 외화 예산 수정은 KRW 환산 예산이 기존 사용액 이상이면 허용된다.")
+        void updateBudget_Success_ForeignBudgetComparesUsedPublicFundsInKrw() {
+            Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
+            PlanBudget planBudget = PlanBudget.create(plan, new BigDecimal("50"), "USD", new BigDecimal("1300"));
+            ReflectionTestUtils.setField(planBudget, "id", 1L);
+            BudgetUpdateRequest request = new BudgetUpdateRequest(new BigDecimal("100"), "USD", new BigDecimal("1300"), null);
+
+            given(planRepository.findById(planId)).willReturn(Optional.of(plan));
+            given(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(planId, -1L, null))
+                    .willReturn(new BigDecimal("65000"));
+            given(planBudgetRepository.findByPlanId(planId)).willReturn(Optional.of(planBudget));
+            given(memberRepository.findAllByPlanIdAndStatus(eq(planId), eq(MemberStatus.ACTIVE)))
+                    .willReturn(List.of(Member.builder().planId(planId).userId(ownerId).build()));
+            given(budgetContributionRepository.findByPlanBudgetIdWithMember(any()))
+                    .willReturn(Collections.emptyList());
+
+            budgetService.updateBudget(ownerId, planId, request);
+
+            assertThat(planBudget.getBudgetAmount()).isEqualByComparingTo("100");
+            assertThat(planBudget.getAmountInKrw()).isEqualByComparingTo("130000");
+        }
+
+        @Test
+        @DisplayName("성공: 외화 예산 금액만 수정하면 기존 통화와 환율로 KRW 환산 사용액을 비교한다.")
+        void updateBudget_Success_ForeignBudgetFallbacksExistingCurrencyAndExchangeRate() {
+            Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
+            PlanBudget planBudget = PlanBudget.create(plan, new BigDecimal("50"), "USD", new BigDecimal("1300"));
+            ReflectionTestUtils.setField(planBudget, "id", 1L);
+            BudgetUpdateRequest request = new BudgetUpdateRequest(new BigDecimal("100"), null, null, null);
+
+            given(planRepository.findById(planId)).willReturn(Optional.of(plan));
+            given(planBudgetRepository.findByPlanId(planId)).willReturn(Optional.of(planBudget));
+            given(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(planId, -1L, null))
+                    .willReturn(new BigDecimal("65000"));
+            given(memberRepository.findAllByPlanIdAndStatus(eq(planId), eq(MemberStatus.ACTIVE)))
+                    .willReturn(List.of(Member.builder().planId(planId).userId(ownerId).build()));
+            given(budgetContributionRepository.findByPlanBudgetIdWithMember(any()))
+                    .willReturn(Collections.emptyList());
+
+            budgetService.updateBudget(ownerId, planId, request);
+
+            assertThat(planBudget.getCurrency()).isEqualTo("USD");
+            assertThat(planBudget.getExchangeRate()).isEqualByComparingTo("1300");
+            assertThat(planBudget.getBudgetAmount()).isEqualByComparingTo("100");
+            assertThat(planBudget.getAmountInKrw()).isEqualByComparingTo("130000");
+        }
+
+        @Test
+        @DisplayName("실패: 외화 예산 수정은 KRW 환산 예산이 기존 사용액보다 작으면 차단된다.")
+        void updateBudget_Fail_ForeignBudgetUnderUsedPublicFundsInKrw() {
+            Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
+            PlanBudget planBudget = PlanBudget.create(plan, new BigDecimal("100"), "USD", new BigDecimal("1300"));
+            BudgetUpdateRequest request = new BudgetUpdateRequest(new BigDecimal("40"), "USD", new BigDecimal("1300"), null);
+
+            given(planRepository.findById(planId)).willReturn(Optional.of(plan));
+            given(planBudgetRepository.findByPlanId(planId)).willReturn(Optional.of(planBudget));
+            given(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(planId, -1L, null))
+                    .willReturn(new BigDecimal("65000"));
+
+            assertThatThrownBy(() -> budgetService.updateBudget(ownerId, planId, request))
+                    .isInstanceOf(CustomException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PUBLIC_FUNDS_BUDGET_EXCEEDED);
+
+            verify(memberRepository, never()).findAllByPlanIdAndStatus(any(), any());
         }
 
         @Test
@@ -338,18 +448,25 @@ class BudgetServiceTest {
         @Test
         @DisplayName("실패: JPY 예산 금액에는 소수점 금액을 사용할 수 없다.")
         void updateBudget_Fail_JpyFractionAmount() {
+            Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
+            PlanBudget planBudget = PlanBudget.create(plan, new BigDecimal("100000"));
             BudgetUpdateRequest request = new BudgetUpdateRequest(new BigDecimal("1000.5"), "JPY", BigDecimal.ONE, null);
+
+            given(planRepository.findById(planId)).willReturn(Optional.of(plan));
+            given(planBudgetRepository.findByPlanId(planId)).willReturn(Optional.of(planBudget));
 
             assertThatThrownBy(() -> budgetService.updateBudget(ownerId, planId, request))
                     .isInstanceOf(CustomException.class)
                     .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
 
-            verify(planRepository, never()).findById(any());
+            verify(expenseRepository, never()).sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(any(), any(), any());
         }
 
         @Test
         @DisplayName("실패: 외화 예산 수정 시 KRW 환산값이 1억원을 초과하면 차단된다.")
         void updateBudget_Fail_ConvertedKrwAmountOverMax() {
+            Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
+            PlanBudget planBudget = PlanBudget.create(plan, new BigDecimal("100"), "USD", new BigDecimal("1300"));
             BudgetUpdateRequest request = new BudgetUpdateRequest(
                     new BigDecimal("100000"),
                     "USD",
@@ -357,11 +474,14 @@ class BudgetServiceTest {
                     null
             );
 
+            given(planRepository.findById(planId)).willReturn(Optional.of(plan));
+            given(planBudgetRepository.findByPlanId(planId)).willReturn(Optional.of(planBudget));
+
             assertThatThrownBy(() -> budgetService.updateBudget(ownerId, planId, request))
                     .isInstanceOf(CustomException.class)
                     .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
 
-            verify(planRepository, never()).findById(any());
+            verify(expenseRepository, never()).sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(any(), any(), any());
         }
     }
 

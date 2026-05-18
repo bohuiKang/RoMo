@@ -124,26 +124,24 @@ class ExpenseServiceTest {
     );
 
     @Test
-    void validatePublicFundsCurrencyRejectsDifferentExpenseCurrency() {
-        ReflectionTestUtils.setField(expenseService, "planBudgetRepository", planBudgetRepository);
-        Plan plan = Plan.builder()
-                .title("trip")
-                .ownerId(1L)
-                .type(PlanType.TRAVEL)
-                .build();
-        PlanBudget planBudget = PlanBudget.create(plan, BigDecimal.valueOf(100000), "KRW", BigDecimal.ONE);
+    void validatePublicFundsPaymentWithinBudgetAllowsDifferentExpenseCurrencyByKrwConversion() {
+        ReflectionTestUtils.setField(expenseService, "budgetContributionRepository", budgetContributionRepository);
+        ReflectionTestUtils.setField(expenseService, "expenseRepository", expenseRepository);
 
-        when(planBudgetRepository.findByPlanId(1L)).thenReturn(Optional.of(planBudget));
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
+                .thenReturn(List.of(contribution(member(1L, 10L), 130000)));
+        when(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(1L, -1L, null))
+                .thenReturn(BigDecimal.ZERO);
 
-        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+        assertThatCode(() -> ReflectionTestUtils.invokeMethod(
                 expenseService,
-                "validatePublicFundsCurrency",
+                "validatePublicFundsPaymentWithinBudget",
                 1L,
-                List.of(payerDto(-1L, 10000)),
-                Expense.Currency.USD
-        ))
-                .isInstanceOf(CustomException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+                List.of(payerDto(-1L, new BigDecimal("50"))),
+                null,
+                Expense.Currency.USD,
+                new BigDecimal("1300")
+        )).doesNotThrowAnyException();
     }
 
     @Test
@@ -169,6 +167,37 @@ class ExpenseServiceTest {
                 List.of(participantDto(1L, new BigDecimal("12.34"))),
                 List.of(participantDiscountDto(1L, BigDecimal.ZERO))
         )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void validateExpenseAmountPolicyAllowsConvertedKrwAmountWithLongExchangeRateScale() {
+        assertThatCode(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                new BigDecimal("1300.123456"),
+                new BigDecimal("12.34"),
+                BigDecimal.ZERO,
+                List.of(),
+                List.of(payerDto(1L, new BigDecimal("12.34"))),
+                List.of(participantDto(1L, new BigDecimal("12.34"))),
+                List.of()
+        )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void calculateKrwAmountRoundsToScaleTwo() {
+        Expense expense = Expense.builder()
+                .title("coffee")
+                .totalAmount(new BigDecimal("12.34"))
+                .currency(Expense.Currency.USD)
+                .exchangeRate(new BigDecimal("1300.123456"))
+                .expenseType(Expense.ExpenseType.SHARED)
+                .expenseDate(LocalDateTime.now())
+                .sourceType(Expense.SourceType.MANUAL)
+                .locationSource(Expense.LocationSource.NONE)
+                .creatorId(1L)
+                .build();
+
+        assertThat(expense.calculateKrwAmount()).isEqualByComparingTo("16043.52");
     }
 
     @Test
@@ -806,7 +835,7 @@ class ExpenseServiceTest {
 
         when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
                 .thenReturn(List.of(contribution(member(1L, 10L), 50000), contribution(member(2L, 20L), 50000)));
-        when(expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(1L, -1L, null))
+        when(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(1L, -1L, null))
                 .thenReturn(BigDecimal.valueOf(80000));
 
         assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
@@ -814,7 +843,9 @@ class ExpenseServiceTest {
                 "validatePublicFundsPaymentWithinBudget",
                 1L,
                 List.of(payerDto(-1L, 30000)),
-                null
+                null,
+                Expense.Currency.KRW,
+                BigDecimal.ONE
         ))
                 .isInstanceOf(CustomException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PUBLIC_FUNDS_BUDGET_EXCEEDED);
@@ -838,7 +869,7 @@ class ExpenseServiceTest {
 
         when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
                 .thenReturn(List.of(contribution(member(1L, 10L), 50000), contribution(member(2L, 20L), 50000)));
-        when(expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(1L, -1L, 99L))
+        when(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(1L, -1L, 99L))
                 .thenReturn(BigDecimal.valueOf(70000));
 
         assertThatCode(() -> ReflectionTestUtils.invokeMethod(
@@ -846,8 +877,44 @@ class ExpenseServiceTest {
                 "validatePublicFundsPaymentWithinBudget",
                 1L,
                 List.of(payerDto(-1L, 30000)),
-                99L
+                99L,
+                Expense.Currency.KRW,
+                BigDecimal.ONE
         )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void validatePublicFundsPaymentWithinBudgetRejectsForeignExpenseByKrwAmount() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                budgetContributionRepository,
+                null
+        );
+
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
+                .thenReturn(List.of(contribution(member(1L, 10L), 65000)));
+        when(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(1L, -1L, null))
+                .thenReturn(BigDecimal.ZERO);
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                service,
+                "validatePublicFundsPaymentWithinBudget",
+                1L,
+                List.of(payerDto(-1L, new BigDecimal("100"))),
+                null,
+                Expense.Currency.USD,
+                new BigDecimal("1300")
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PUBLIC_FUNDS_BUDGET_EXCEEDED);
     }
 
     @Test

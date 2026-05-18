@@ -4,6 +4,7 @@ import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Locale;
 
 public final class CurrencyAmountValidator {
@@ -44,7 +45,8 @@ public final class CurrencyAmountValidator {
         if (resolvedRate == null) {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
-        return amount.multiply(resolvedRate);
+        // amountInKrw 저장 컬럼은 DECIMAL(15,2)이므로 환산 직후 HALF_UP으로 scale을 고정한다.
+        return amount.multiply(resolvedRate).setScale(DECIMAL_SCALE, RoundingMode.HALF_UP);
     }
 
     public static void validateExchangeRate(String currency, BigDecimal exchangeRate, String fieldName) {

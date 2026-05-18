@@ -377,7 +377,13 @@ public class ExpenseService {
         }
     }
 
-    private void validatePublicFundsPaymentWithinBudget(Long planId, List<ExpensePayerDto> payers, Long excludedExpenseId) {
+    private void validatePublicFundsPaymentWithinBudget(
+            Long planId,
+            List<ExpensePayerDto> payers,
+            Long excludedExpenseId,
+            Expense.Currency expenseCurrency,
+            BigDecimal expenseExchangeRate
+    ) {
         BigDecimal requestedPublicFundsAmount = payers.stream()
                 .filter(payer -> PUBLIC_FUNDS_ID.equals(payer.getMemberId()))
                 .map(payer -> payer.getAmount() != null ? payer.getAmount() : BigDecimal.ZERO)
@@ -387,39 +393,58 @@ public class ExpenseService {
             return;
         }
 
-        BigDecimal totalBudget = budgetContributionRepository.findAllByPlanIdWithMember(planId).stream()
-                .map(BudgetContribution::getContributionAmount)
+        PlanBudget planBudget = planBudgetRepository != null
+                ? planBudgetRepository.findByPlanId(planId).orElse(null)
+                : null;
+
+        // 공금 결제 요청액은 지출 통화 기준이므로, 잔액 비교 전에 지출 환율로 KRW 환산한다.
+        BigDecimal requestedPublicFundsAmountInKrw = CurrencyAmountValidator.calculateAmountInKrw(
+                expenseCurrency != null ? expenseCurrency.name() : Expense.Currency.KRW.name(),
+                requestedPublicFundsAmount,
+                expenseExchangeRate
+        );
+        List<BudgetContribution> contributions = budgetContributionRepository.findAllByPlanIdWithMember(planId);
+        // contribution은 amountInKrw를 우선 사용하고, 기존 데이터는 contributionAmount와 예산 환율로 보정한다.
+        BigDecimal totalBudgetInKrw = contributions.stream()
+                .map(contribution -> resolveContributionAmountInKrw(contribution, planBudget))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal usedPublicFundsAmount = expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(
+        if (contributions.isEmpty() && planBudget != null && planBudget.getAmountInKrw() != null) {
+            totalBudgetInKrw = planBudget.getAmountInKrw();
+        }
+        // 기존 공금 사용액도 지출별 환율을 반영한 KRW 합계로 가져온다.
+        BigDecimal usedPublicFundsAmountInKrw = expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(
                 planId,
                 PUBLIC_FUNDS_ID,
                 excludedExpenseId
         );
-        BigDecimal remainingBudget = totalBudget.subtract(usedPublicFundsAmount);
+        if (usedPublicFundsAmountInKrw == null) {
+            usedPublicFundsAmountInKrw = BigDecimal.ZERO;
+        }
+        BigDecimal remainingBudgetInKrw = totalBudgetInKrw.subtract(usedPublicFundsAmountInKrw);
 
-        if (requestedPublicFundsAmount.compareTo(remainingBudget) > 0) {
+        if (requestedPublicFundsAmountInKrw.compareTo(remainingBudgetInKrw) > 0) {
             throw new CustomException(ErrorCode.PUBLIC_FUNDS_BUDGET_EXCEEDED);
         }
     }
 
-    private void validatePublicFundsCurrency(Long planId, List<ExpensePayerDto> payers, Expense.Currency expenseCurrency) {
-        boolean usesPublicFunds = payers.stream()
-                .anyMatch(payer -> PUBLIC_FUNDS_ID.equals(payer.getMemberId())
-                        && payer.getAmount() != null
-                        && payer.getAmount().compareTo(BigDecimal.ZERO) > 0);
-
-        if (!usesPublicFunds || planBudgetRepository == null) {
-            return;
+    private BigDecimal resolveContributionAmountInKrw(BudgetContribution contribution, PlanBudget planBudget) {
+        if (contribution.getAmountInKrw() != null) {
+            return contribution.getAmountInKrw();
         }
 
-        String budgetCurrency = planBudgetRepository.findByPlanId(planId)
-                .map(PlanBudget::getCurrency)
-                .filter(currency -> currency != null && !currency.isBlank())
-                .orElse(Expense.Currency.KRW.name());
+        // amountInKrw가 없는 기존 contribution 데이터는 contribution 자체 값과 예산 fallback 값으로 환산한다.
+        String currency = contribution.getCurrency() != null
+                ? contribution.getCurrency()
+                : (planBudget != null ? planBudget.getCurrency() : Expense.Currency.KRW.name());
+        BigDecimal exchangeRate = contribution.getExchangeRate() != null
+                ? contribution.getExchangeRate()
+                : (planBudget != null ? planBudget.getExchangeRate() : BigDecimal.ONE);
 
-        if (!budgetCurrency.equalsIgnoreCase(expenseCurrency.name())) {
-            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
-        }
+        return CurrencyAmountValidator.calculateAmountInKrw(
+                currency,
+                contribution.getContributionAmount(),
+                exchangeRate
+        );
     }
 
     /**
@@ -480,13 +505,11 @@ public class ExpenseService {
                 request.getPayers(),
                 request.getParticipants()
         );
-        validatePublicFundsPaymentWithinBudget(plan.getId(), request.getPayers(), null);
+        validatePublicFundsPaymentWithinBudget(plan.getId(), request.getPayers(), null, currency, exchangeRate);
         validateOcrAndSttJobConflict(request.getOcrJobId(), request.getSttJobId());
 
         ExpenseOcr ocr = resolveAndValidateOcrJob(request.getOcrJobId(), userId);
         ExpenseOcr stt = resolveAndValidateSttJob(request.getSttJobId(), userId);
-
-        validatePublicFundsCurrency(plan.getId(), request.getPayers(), currency);
 
         Expense expense = Expense.builder()
                 .plan(plan)
@@ -666,9 +689,7 @@ public class ExpenseService {
                 request.getPayers(),
                 request.getParticipants()
         );
-        validatePublicFundsPaymentWithinBudget(expense.getPlan().getId(), request.getPayers(), expense.getId());
-
-        validatePublicFundsCurrency(expense.getPlan().getId(), request.getPayers(), currency);
+        validatePublicFundsPaymentWithinBudget(expense.getPlan().getId(), request.getPayers(), expense.getId(), currency, exchangeRate);
 
         // presigned URL의 쿼리스트링을 제거하고 순수 object URL만 저장합니다.
         String receiptUrl = request.getReceiptUrl();

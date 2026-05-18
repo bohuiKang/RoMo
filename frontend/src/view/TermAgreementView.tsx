@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { getTerms } from "@/api/termsapi";
 import { cn } from "@/lib/utils/cn";
 import { findTermDocument, termDocumentConfig, termDocumentKinds } from "@/lib/term";
@@ -45,9 +46,7 @@ export function TermAgreementView({ open, onClose }: TermAgreementViewProps) {
       } catch (error) {
         if (!ignore) {
           setErrorMessage(
-            error instanceof Error
-              ? error.message
-              : "약관 정보를 불러오는 중 오류가 발생했습니다.",
+            getSafeDisplayErrorMessage(error, "약관 정보를 불러오는 중 오류가 발생했습니다."),
           );
         }
       } finally {

@@ -213,10 +213,12 @@ export function PlanShareSheet({
         force_reissue: Boolean(forceReissue),
       });
     } catch (error) {
-      setErrorState({ planId, message:
-        error instanceof Error
-          ? error.message
-          : "초대 링크를 가져오지 못했습니다.",
+      setErrorState({
+        planId,
+        message: getSafeDisplayErrorMessage(
+          error,
+          "초대 링크를 가져오지 못했습니다.",
+        ),
       });
     }
   }

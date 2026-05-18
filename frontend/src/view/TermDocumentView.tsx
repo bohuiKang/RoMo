@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { getTerms } from "@/api/termsapi";
 import { cn } from "@/lib/utils/cn";
 import { findTermDocument, termDocumentConfig, type TermDocumentKind } from "@/lib/term";
@@ -35,9 +36,7 @@ export function TermDocumentView({ kind: initialKind }: TermDocumentViewProps) {
       } catch (error) {
         if (!ignore) {
           setErrorMessage(
-            error instanceof Error
-              ? error.message
-              : "약관 정보를 불러오는 중 오류가 발생했습니다.",
+            getSafeDisplayErrorMessage(error, "약관 정보를 불러오는 중 오류가 발생했습니다."),
           );
         }
       } finally {

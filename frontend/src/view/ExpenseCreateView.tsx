@@ -2596,13 +2596,13 @@ export function ExpenseCreateView() {
             <div className="flex items-center justify-between">
               <div className="flex flex-col">
                 <div className="flex items-center gap-1">
-                  <p className="text-sm font-medium text-[#364153]">개인 지출액으로 포함</p>
+                  <p className="text-sm font-medium text-[#364153]">지출 비공개로 포함</p>
                   <div className="relative flex items-center">
                     <button
                       type="button"
                       onClick={() => setShowPrivateTooltip(!showPrivateTooltip)}
                       className="flex items-center text-[#9aa1ae]"
-                      aria-label="개인 지출액 안내"
+                      aria-label="지출 비공개 안내"
                     >
                       <Info className="size-3.5" />
                     </button>
@@ -2621,7 +2621,7 @@ export function ExpenseCreateView() {
                 type="button"
                 onClick={togglePrivateView}
                 className={`flex h-7 w-12 items-center rounded-full p-1 transition ${isPrivateView ? "bg-[#55d2c3]" : "bg-[#d1d5db]"}`}
-                aria-label="개인 지출액으로 포함"
+                aria-label="지출 비공개로 포함"
               >
                 <span className={`size-5 rounded-full bg-white transition ${isPrivateView ? "translate-x-5" : "translate-x-0"}`} />
               </button>

@@ -1826,7 +1826,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
             <div className="flex items-center justify-between">
               <div className="flex flex-col">
                 <div className="flex items-center gap-1">
-                  <p className="text-sm font-medium text-[#364153]">개인 지출액으로 포함</p>
+                  <p className="text-sm font-medium text-[#364153]">지출 비공개로 포함</p>
                   <div className="relative flex items-center">
                     <button
                       type="button"

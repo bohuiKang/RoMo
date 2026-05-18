@@ -4,7 +4,6 @@ const STATIC_CACHE_NAME = "romo-static-v1";
 const STATIC_PATH_PREFIXES = [
   "/_next/static/",
   "/icons/",
-  "/images/",
 ];
 
 const STATIC_PATHS = new Set([

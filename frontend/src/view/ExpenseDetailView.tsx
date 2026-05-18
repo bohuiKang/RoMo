@@ -905,10 +905,10 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
   const expenseTransfers = useMemo(() => {
     const creditors = settlementSummary
-      .filter((item) => item.balance > 0)
+      .filter((item) => item.balance > 0 && item.memberId !== SHARED_BUDGET_MEMBER_ID)
       .map((item) => ({ ...item, remaining: item.balance }));
     const debtors = settlementSummary
-      .filter((item) => item.balance < 0)
+      .filter((item) => item.balance < 0 && item.memberId !== SHARED_BUDGET_MEMBER_ID)
       .map((item) => ({ ...item, remaining: Math.abs(item.balance) }));
     const transfers: Array<{
       fromMemberId: number;
@@ -1826,7 +1826,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
             <div className="flex items-center justify-between">
               <div className="flex flex-col">
                 <div className="flex items-center gap-1">
-                  <p className="text-sm font-medium text-[#364153]">개인 지출액으로 포함</p>
+                  <p className="text-sm font-medium text-[#364153]">지출 비공개로 포함</p>
                   <div className="relative flex items-center">
                     <button
                       type="button"
@@ -1853,7 +1853,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 disabled={readOnly}
                 onClick={togglePrivateView}
                 className={`flex h-7 w-12 items-center rounded-full p-1 transition disabled:opacity-30 ${isPrivateView ? "bg-[#55d2c3]" : "bg-[#d1d5db]"}`}
-                aria-label="개인 지출액으로 포함"
+                aria-label="지출 비공개"
               >
                 <span className={`size-5 rounded-full bg-white transition ${isPrivateView ? "translate-x-5" : "translate-x-0"}`} />
               </button>

@@ -9,4 +9,5 @@ import java.util.Optional;
 @Repository
 public interface PersonalBudgetRepository extends JpaRepository<PersonalBudget, Long> {
     Optional<PersonalBudget> findByPlanIdAndMemberId(Long planId, Long memberId);
+    void deleteByPlanId(Long planId);
 }

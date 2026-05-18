@@ -46,7 +46,7 @@ public class ExchangeRateService {
         String keximTargetCode = "CNY".equals(targetCode) ? "CNH" : targetCode;
 
         Optional<BigDecimal> rateOpt = rates.stream()
-                .filter(r -> r.getCurUnit().startsWith(keximTargetCode))
+                .filter(r -> r.getCurUnit() != null && r.getCurUnit().startsWith(keximTargetCode))
                 .findFirst()
                 .map(this::parseRate);
 

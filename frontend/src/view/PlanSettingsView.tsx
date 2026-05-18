@@ -212,7 +212,25 @@ export function PlanSettingsView() {
                 endDateError={endDateError}
               />
 
-              <div className="mt-auto flex gap-3 pt-4">
+              <section className="mt-2 border-t border-[#f3f4f6] pt-5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-[14px] font-semibold text-[#101828]">방 삭제</h2>
+                    <p className="mt-1 text-[12px] leading-[18px] text-[#8e95a3]">
+                      모든 데이터가 삭제되며 복구 불가합니다.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteConfirmOpen(true)}
+                    className="flex h-[32px] items-center justify-center rounded-[8px] bg-[#fff1f1] px-3 text-[13px] font-medium text-[#da4346] transition hover:bg-[#ffe4e4]"
+                  >
+                    삭제
+                  </button>
+                </div>
+              </section>
+
+              <div className="mt-auto flex gap-3 pt-6">
                 <button
                   type="button"
                   onClick={handleBackToPlanDetail}
@@ -226,23 +244,9 @@ export function PlanSettingsView() {
                   disabled={!name.trim() || saving || hasDateError}
                   className="flex h-[52px] flex-1 items-center justify-center rounded-[14px] bg-[#55d2c3] text-[16px] font-medium text-white transition hover:brightness-95 disabled:opacity-50"
                 >
-                  {saving ? "저장 중..." : "저장"}
+                  {saving ? "저장 중..." : "확인"}
                 </button>
               </div>
-
-              <section className="border-t border-[#f3f4f6] pt-5">
-                <h2 className="text-[15px] font-semibold text-[#101828]">방 관리</h2>
-                <p className="mt-1 text-[13px] leading-[20px] text-[#6a7282]">
-                  방을 삭제하면 멤버, 지출, 예산 기록이 모두 삭제되며 복구할 수 없습니다.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setDeleteConfirmOpen(true)}
-                  className="mt-3 flex h-[48px] w-full items-center justify-center rounded-[14px] border border-[#da4346] text-[15px] font-medium text-[#da4346] transition hover:bg-[#fff1f1]"
-                >
-                  방 삭제
-                </button>
-              </section>
             </div>
           )}
         </main>

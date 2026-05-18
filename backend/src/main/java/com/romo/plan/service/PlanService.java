@@ -17,6 +17,7 @@ import com.romo.plan.entity.Plan;
 import com.romo.plan.entity.PlanStatus;
 import com.romo.plan.entity.PlanType;
 import com.romo.plan.repository.PlanRepository;
+import com.romo.budget.repository.PersonalBudgetRepository;
 import com.romo.budget.repository.PlanBudgetRepository;
 import com.romo.budget.entity.PlanBudget;
 import com.romo.expense.repository.ExpenseRepository;
@@ -53,6 +54,7 @@ public class PlanService {
     private final BudgetService budgetService;
     private final PlanThumbnailService planThumbnailService;
     private final PlanBudgetRepository planBudgetRepository;
+    private final PersonalBudgetRepository personalBudgetRepository;
     private final ExpenseRepository expenseRepository;
     private final SettlementHistoryRepository settlementHistoryRepository;
     private final PlanIdEncoder planIdEncoder;
@@ -313,7 +315,10 @@ public class PlanService {
         // 지출 내역 삭제 (내부적으로 결제자/참여자/품목 연쇄 삭제)
         expenseRepository.deleteAll(expenseRepository.findByPlanIdOrderByDisplayOrderAscExpenseDateDesc(planId));
         
-        // 예산 정보 삭제
+        // 개인 예산 삭제
+        personalBudgetRepository.deleteByPlanId(planId);
+        
+        // 공통 예산 삭제
         planBudgetRepository.findByPlanId(planId).ifPresent(planBudgetRepository::delete);
     }
 

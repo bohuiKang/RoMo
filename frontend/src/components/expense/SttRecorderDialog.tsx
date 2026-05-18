@@ -122,11 +122,13 @@ export function SttRecorderDialog({
   };
 
   const handleClose = () => {
+    if (isProcessing) return;
     onClose();
     resetSttState();
   };
 
   const handleModifyClose = () => {
+    if (isProcessing) return;
     onClose();
   };
 
@@ -252,14 +254,6 @@ export function SttRecorderDialog({
               {/* 상단 헤더 */}
               <div className="flex items-center justify-between">
                 <h2 id="stt-recorder-dialog-title" className="text-xl font-bold text-[#101828]">음성 기록</h2>
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  aria-label="닫기"
-                  className="flex size-10 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282] hover:bg-[#e5e7eb] transition-colors"
-                >
-                  <X className="size-5" />
-                </button>
               </div>
 
               {/* 로딩/진행 영역 (OCR 톤앤매너 매치) */}

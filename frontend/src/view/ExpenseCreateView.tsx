@@ -455,6 +455,7 @@ export function ExpenseCreateView() {
         setSttAnalyzeStep("error");
         setSttErrorMessage("음성 인식 분석에 실패했습니다. 다른 음성으로 다시 시도하거나 직접 입력해 주세요.");
         setUseSttPollingFallback(false);
+        setCurrentSttJobId(null);
 
         sttEventSubscriptionRef.current?.close();
         sttEventSubscriptionRef.current = null;
@@ -487,6 +488,7 @@ export function ExpenseCreateView() {
       setSttAnalyzeStep("error");
       setSttErrorMessage("음성 분석에 실패했습니다.");
       setUseSttPollingFallback(false);
+      setCurrentSttJobId(null);
 
       sttEventSubscriptionRef.current?.close();
       sttEventSubscriptionRef.current = null;

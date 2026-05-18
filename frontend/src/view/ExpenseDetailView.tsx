@@ -132,6 +132,40 @@ function toPayerAmountMap(payers: ExpenseFormState["payers"]) {
 }
 
 // 저장된 금액이 기본 1/N과 다른지 비교해 사용자가 직접 세부 금액을 설정했는지 판단합니다.
+// 공금 잔액은 1단계 응답 기준에 맞춰 KRW 환산 잔액을 우선 사용합니다.
+function getBudgetRemainingInKrw(budgetInfo: PlanBudgetResponse | null) {
+  const remaining = budgetInfo?.remainingBudgetInKrw ?? budgetInfo?.remainingBudget;
+  return typeof remaining === "number" && Number.isFinite(remaining) ? remaining : null;
+}
+
+function getExpenseExchangeRate(currency: string | undefined, exchangeRate: number | undefined) {
+  if (currency === "KRW") return 1;
+  return typeof exchangeRate === "number" && Number.isFinite(exchangeRate) && exchangeRate > 0
+    ? exchangeRate
+    : null;
+}
+
+// 지출 입력 금액은 원통화 기준이므로 공금 잔액 비교 전 KRW로 환산합니다.
+function toKrwAmount(amount: number, currency: string | undefined, exchangeRate: number | undefined) {
+  const rate = getExpenseExchangeRate(currency, exchangeRate);
+  return rate == null ? null : amount * rate;
+}
+
+// 공금 결제 금액이 KRW 기준 잔액을 넘으면 현재 통화 기준 입력 가능 금액으로 보정합니다.
+function clampAmountByBudgetRemainingInKrw(
+  amount: number,
+  currency: string | undefined,
+  exchangeRate: number | undefined,
+  remainingBudgetInKrw: number | null,
+) {
+  if (remainingBudgetInKrw == null) return amount;
+  const amountInKrw = toKrwAmount(amount, currency, exchangeRate);
+  if (amountInKrw == null || amountInKrw <= remainingBudgetInKrw) return amount;
+
+  const rate = getExpenseExchangeRate(currency, exchangeRate);
+  return Math.floor(remainingBudgetInKrw / (rate ?? 1));
+}
+
 function hasCustomAmountMap(totalAmount: string, memberIds: number[], amounts: Record<number, string>, ownerId?: number) {
   if (memberIds.length === 0 || Object.keys(amounts).length === 0) {
     return false;
@@ -525,6 +559,15 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   );
 
   const totalAmountValue = form ? parseAmountInput(form.totalAmount) : 0;
+  const publicFundRemainingInKrw = getBudgetRemainingInKrw(budgetInfo);
+  const totalAmountInKrwForBudget = form
+    ? toKrwAmount(totalAmountValue, form.currency, form.exchangeRate)
+    : null;
+  const isPublicFundBudgetExceeded =
+    isPublicFundPayer &&
+    publicFundRemainingInKrw != null &&
+    totalAmountInKrwForBudget != null &&
+    totalAmountInKrwForBudget > publicFundRemainingInKrw;
   const payerTotal = form?.payers.reduce((sum, p) => sum + p.amount, 0) ?? 0;
   const participantTotal = form?.participants.reduce((sum, p) => sum + p.amount, 0) ?? 0;
   const participantDiscountTotal = form
@@ -1344,16 +1387,20 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                         let next = stripLeadingZeros(onlyDigits(e.target.value));
                         
                         // 공금 결제 시 잔액 제한 (강제 조절)
-                        if (isPublicFundPayer && budgetInfo?.remainingBudget !== null && budgetInfo?.remainingBudget !== undefined) {
+                        if (isPublicFundPayer) {
                           // 수정 모드에서는 현재 지출의 기존 공금 사용분도 고려해야 할 수 있으나, 
                           // API가 내려주는 remainingBudget이 현재 지출을 제외한 잔액인지 포함한 잔액인지에 따라 다릅니다.
                           // 보통 getPlanBudget은 현재 상태를 내려주므로, 공금 지출 수정 시에는 
                           // '현재 잔액 + 기존에 이 지출에서 썼던 공금액'이 진짜 한도가 됩니다.
                           // 하지만 단순화를 위해 실시간 잔액 기준으로 우선 적용합니다.
-                          const num = parseAmountInput(next);
-                          if (num > budgetInfo.remainingBudget) {
-                            next = String(budgetInfo.remainingBudget);
-                          }
+                          const remainingInKrw = getBudgetRemainingInKrw(budgetInfo);
+                          const clampedAmount = clampAmountByBudgetRemainingInKrw(
+                            parseAmountInput(next),
+                            form.currency,
+                            form.exchangeRate,
+                            remainingInKrw,
+                          );
+                          next = String(clampedAmount || "");
                         }
 
                         if (parseAmountInput(next) > 0) setFieldErrors((prev) => ({ ...prev, totalAmount: undefined }));
@@ -1376,12 +1423,19 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 )}
 
                 {isPublicFundPayer && budgetInfo && (
-                  <div className="mt-[-4px] flex items-center justify-between px-1">
-                    <p className="text-[11px] font-medium text-[#55d2c3]">
-                      공금 잔액: ₩{budgetInfo.remainingBudget?.toLocaleString()}
-                    </p>
-                    {parseAmountInput(form.totalAmount) >= (budgetInfo.remainingBudget ?? 0) && parseAmountInput(form.totalAmount) > 0 && (
-                      <p className="text-[11px] font-medium text-[#fb2c36]">예산 잔액을 초과할 수 없습니다.</p>
+                  <div className="mt-[-4px] flex flex-col gap-1 px-1">
+                    <div className="flex items-center justify-between">
+                      <p className="text-[11px] font-medium text-[#55d2c3]">
+                        공금 잔액: ₩{publicFundRemainingInKrw?.toLocaleString()}
+                      </p>
+                    </div>
+                    {isPublicFundBudgetExceeded && (
+                      <p className="text-[11px] font-medium text-[#fb2c36]">
+                        공금 잔액 {publicFundRemainingInKrw?.toLocaleString()}원을 초과합니다.
+                        {form.currency !== "KRW" && totalAmountInKrwForBudget != null
+                          ? ` 환산 금액 ${totalAmountInKrwForBudget.toLocaleString()}원 기준입니다.`
+                          : ""}
+                      </p>
                     )}
                   </div>
                 )}
@@ -1523,10 +1577,15 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
                   let currentAmount = form.totalAmount;
                   // 공금을 새로 선택했는데 현재 금액이 잔액보다 크면 강제 조정
-                  if (isEnablingPublicFund && budgetInfo?.remainingBudget !== null && budgetInfo?.remainingBudget !== undefined) {
-                    if (parseAmountInput(currentAmount) > budgetInfo.remainingBudget) {
-                      currentAmount = String(budgetInfo.remainingBudget);
-                    }
+                  if (isEnablingPublicFund) {
+                    const remainingInKrw = getBudgetRemainingInKrw(budgetInfo);
+                    const clampedAmount = clampAmountByBudgetRemainingInKrw(
+                      parseAmountInput(currentAmount),
+                      form.currency,
+                      form.exchangeRate,
+                      remainingInKrw,
+                    );
+                    currentAmount = String(clampedAmount || "");
                   }
 
                   let nextIsPayerAmountOpen = isPayerAmountOpen;

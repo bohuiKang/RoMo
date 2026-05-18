@@ -127,6 +127,40 @@ function toNumberAmount(totalAmount: ExpenseFormState["totalAmount"]) {
   return parseAmountInput(totalAmount);
 }
 
+// 공금 잔액은 1단계 응답 기준에 맞춰 KRW 환산 잔액을 우선 사용합니다.
+function getBudgetRemainingInKrw(budgetInfo: PlanBudgetResponse | null) {
+  const remaining = budgetInfo?.remainingBudgetInKrw ?? budgetInfo?.remainingBudget;
+  return typeof remaining === "number" && Number.isFinite(remaining) ? remaining : null;
+}
+
+function getExpenseExchangeRate(currency: string | undefined, exchangeRate: number | undefined) {
+  if (currency === "KRW") return 1;
+  return typeof exchangeRate === "number" && Number.isFinite(exchangeRate) && exchangeRate > 0
+    ? exchangeRate
+    : null;
+}
+
+// 지출 입력 금액은 원통화 기준이므로 공금 잔액 비교 전 KRW로 환산합니다.
+function toKrwAmount(amount: number, currency: string | undefined, exchangeRate: number | undefined) {
+  const rate = getExpenseExchangeRate(currency, exchangeRate);
+  return rate == null ? null : amount * rate;
+}
+
+// 공금 결제 금액이 KRW 기준 잔액을 넘으면 현재 통화 기준 입력 가능 금액으로 보정합니다.
+function clampAmountByBudgetRemainingInKrw(
+  amount: number,
+  currency: string | undefined,
+  exchangeRate: number | undefined,
+  remainingBudgetInKrw: number | null,
+) {
+  if (remainingBudgetInKrw == null) return amount;
+  const amountInKrw = toKrwAmount(amount, currency, exchangeRate);
+  if (amountInKrw == null || amountInKrw <= remainingBudgetInKrw) return amount;
+
+  const rate = getExpenseExchangeRate(currency, exchangeRate);
+  return Math.floor(remainingBudgetInKrw / (rate ?? 1));
+}
+
 // 세부 금액 설정을 열 때 보여줄 기본 1/N 금액을 만듭니다.
 function toEvenParticipantAmountMap(totalPrice: string, memberIds: number[], ownerId?: number) {
   const nextAmounts: Record<number, string> = {};
@@ -1342,11 +1376,15 @@ export function ExpenseCreateView() {
     let nextAmount = stripLeadingZeros(onlyDigits(value));
     
     // 공금 결제 시 잔액 제한 (강제 조절)
-    if (isPublicFundPayer && budgetInfo?.remainingBudget !== null && budgetInfo?.remainingBudget !== undefined) {
-      const num = parseAmountInput(nextAmount);
-      if (num > budgetInfo.remainingBudget) {
-        nextAmount = String(budgetInfo.remainingBudget);
-      }
+    if (isPublicFundPayer) {
+      const remainingInKrw = getBudgetRemainingInKrw(budgetInfo);
+      const clampedAmount = clampAmountByBudgetRemainingInKrw(
+        parseAmountInput(nextAmount),
+        form.currency,
+        form.exchangeRate,
+        remainingInKrw,
+      );
+      nextAmount = String(clampedAmount || "");
     }
 
     if (parseAmountInput(nextAmount) > 0) setFieldErrors((prev) => ({ ...prev, totalAmount: undefined }));
@@ -1364,10 +1402,15 @@ export function ExpenseCreateView() {
 
     let currentAmount = form.totalAmount;
     // 공금을 새로 선택했는데 현재 금액이 잔액보다 크면 강제 조정
-    if (isEnablingPublicFund && budgetInfo?.remainingBudget !== null && budgetInfo?.remainingBudget !== undefined) {
-      if (parseAmountInput(currentAmount) > budgetInfo.remainingBudget) {
-        currentAmount = String(budgetInfo.remainingBudget);
-      }
+    if (isEnablingPublicFund) {
+      const remainingInKrw = getBudgetRemainingInKrw(budgetInfo);
+      const clampedAmount = clampAmountByBudgetRemainingInKrw(
+        parseAmountInput(currentAmount),
+        form.currency,
+        form.exchangeRate,
+        remainingInKrw,
+      );
+      currentAmount = String(clampedAmount || "");
     }
 
     let nextIsPayerAmountOpen = isPayerAmountOpen;
@@ -2288,6 +2331,13 @@ export function ExpenseCreateView() {
   };
 
   const totalAmountValue = toNumberAmount(form.totalAmount);
+  const publicFundRemainingInKrw = getBudgetRemainingInKrw(budgetInfo);
+  const totalAmountInKrwForBudget = toKrwAmount(totalAmountValue, form.currency, form.exchangeRate);
+  const isPublicFundBudgetExceeded =
+    isPublicFundPayer &&
+    publicFundRemainingInKrw != null &&
+    totalAmountInKrwForBudget != null &&
+    totalAmountInKrwForBudget > publicFundRemainingInKrw;
   const selectedCategoryLabel = selectedCategoryUi
     ? CATEGORY_LABEL_BY_VALUE[selectedCategoryUi]
     : "미선택";
@@ -2502,10 +2552,15 @@ export function ExpenseCreateView() {
               {isPublicFundPayer && budgetInfo && (
                 <div className="mt-[-4px] flex items-center justify-between px-1">
                   <p className="text-[11px] font-medium text-[#55d2c3]">
-                    공금 잔액: ₩{budgetInfo.remainingBudget?.toLocaleString()}
+                    공금 잔액: ₩{publicFundRemainingInKrw?.toLocaleString()}
                   </p>
-                  {parseAmountInput(form.totalAmount) >= (budgetInfo.remainingBudget ?? 0) && parseAmountInput(form.totalAmount) > 0 && (
-                    <p className="text-[11px] font-medium text-[#fb2c36]">예산 잔액을 초과할 수 없습니다.</p>
+                  {isPublicFundBudgetExceeded && (
+                    <p className="text-[11px] font-medium text-[#fb2c36]">
+                      공금 잔액 {publicFundRemainingInKrw?.toLocaleString()}원을 초과합니다.
+                      {totalAmountInKrwForBudget != null && form.currency !== "KRW"
+                        ? ` 환산 금액 ${Math.round(totalAmountInKrwForBudget).toLocaleString()}원 기준`
+                        : ""}
+                    </p>
                   )}
                 </div>
               )}

@@ -44,6 +44,25 @@ const CATEGORY_OPTIONS: { value: ExpenseCategoryUiValue; label: string }[] = [
   { value: "OTHER", label: "기타" },
 ];
 
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  KRW: "₩",
+  USD: "$",
+  JPY: "¥",
+  EUR: "€",
+  GBP: "£",
+  CNY: "¥",
+  VND: "₫",
+  THB: "฿",
+  PHP: "₱",
+  ETC: "",
+};
+
+function getCurrencySymbol(currency?: string) {
+  const code = currency?.toUpperCase();
+  if (!code) return "₩";
+  return CURRENCY_SYMBOLS[code] ?? code;
+}
+
 export function toEditableDraft(draft: ReceiptSttDraft): EditableSttDraft {
   return {
     merchantName: draft.merchantName ?? "",
@@ -138,6 +157,7 @@ export function ReceiptSttReviewDialog({
   );
   const displayCategoryLabel =
     getCategoryLabel(snapshotCategory) ?? categoryLabel ?? "미선택";
+  const currencySymbol = getCurrencySymbol(draft?.currency);
 
   const handleConfirm = () => {
     if (!draft || !editableDraft || !canConfirm) {
@@ -227,7 +247,7 @@ export function ReceiptSttReviewDialog({
                 <div className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2">
                   <span className="text-[#6a7282]">총 금액</span>
                   <span className="font-medium text-[#101828]">
-                    {editableDraft?.totalAmount ? `${formatAmountInput(editableDraft.totalAmount)}원` : "-"}
+                    {editableDraft?.totalAmount ? `${formatAmountInput(editableDraft.totalAmount)}${currencySymbol}` : "-"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2">
@@ -261,7 +281,7 @@ export function ReceiptSttReviewDialog({
                         {item.quantity && Number(item.quantity) > 0 ? ` · ${item.quantity}개` : ""}
                       </span>
                       <span className="font-medium text-[#101828]">
-                        {formatAmountInput(item.totalPrice)}원
+                        {formatAmountInput(item.totalPrice)}{currencySymbol}
                       </span>
                     </div>
                   ))

@@ -65,6 +65,14 @@ export interface ExpenseSettlementCompleteResponse {
   planClosed: boolean;
 }
 
+export interface ExpenseEditSessionResponse {
+  hasActiveEditor: boolean;
+  editingUserId?: number | null;
+  editingUsername?: string | null;
+  editingStartedAt?: string | null;
+  message?: string | null;
+}
+
 export interface ExpenseSettlementCancelResponse {
   planId: number;
   expenseDates: string[];
@@ -141,6 +149,14 @@ export function updateExpense(
   return apiRequest<ExpenseResponse>(`/api/expense/${expenseId}`, {
     method: "PUT",
     body: request,
+  });
+}
+
+export function startExpenseEditSession(
+  expenseId: number,
+): Promise<ExpenseEditSessionResponse> {
+  return apiRequest<ExpenseEditSessionResponse>(`/api/expense/${expenseId}/edit-session`, {
+    method: "PATCH",
   });
 }
 

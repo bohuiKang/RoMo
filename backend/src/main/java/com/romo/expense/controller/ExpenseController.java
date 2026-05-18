@@ -85,6 +85,20 @@ public class ExpenseController {
     }
 
     @Operation(summary = "지출 순서 일괄 수정", description = "사용자가 정렬한 지출 순서를 일괄 수정합니다.")
+    @PatchMapping("/{id}/edit-session")
+    public ResponseEntity<ApiResponse<ExpenseEditSessionResponse>> startEditSession(
+            Authentication authentication,
+            @PathVariable Long id,
+            jakarta.servlet.http.HttpServletRequest httpRequest,
+            jakarta.servlet.http.HttpServletResponse httpResponse) {
+
+        Long userId = securityUtil.getCurrentUserId(authentication);
+        authSessionValidator.requireActiveRefreshSession(httpRequest, httpResponse);
+        ExpenseEditSessionResponse response = expenseService.startEditSession(id, userId);
+
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), "수정 시작", response));
+    }
+
     @PatchMapping("/order")
     public ResponseEntity<ApiResponse<Void>> updateExpenseOrders(
             Authentication authentication,

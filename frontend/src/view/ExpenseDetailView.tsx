@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Info, Pencil, Receipt, Trash2 } from "lucide-react";
-import { deleteExpense, getExpenseDetail, updateExpense } from "@/api/expenseapi";
-import { DisplayError, getSafeDisplayErrorMessage } from "@/api/client";
+import { deleteExpense, getExpenseDetail, startExpenseEditSession, updateExpense } from "@/api/expenseapi";
+import { ApiError, DisplayError, getSafeDisplayErrorMessage } from "@/api/client";
 import { getPlanBudget, getPlanDetail, getPlanMembers } from "@/api/planapi";
 import { budgetApi } from "@/api/budgetapi";
 import type { PlanDetailResponse, PlanMemberResponse, PlanBudgetResponse } from "@/types/plan";
@@ -491,8 +491,9 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         setOriginalSnapshot(nextSnapshot);
         setErrorMessage(null);
       } catch (error) {
-        logger.error("지출 상세 조회 실패", error, { planId, expenseId });
-        setErrorMessage(getSafeDisplayErrorMessage(error, "지출 상세를 불러오지 못했습니다."));
+        setErrorMessage(error instanceof ApiError && error.status === 409
+          ? "이미 다른 사용자가 수정한 지출입니다. 최신 데이터를 확인한 뒤 다시 시도해주세요."
+          : getSafeDisplayErrorMessage(error, "지출 조회에 실패했습니다."));
       }
     };
     if (Number.isFinite(expenseId) && expenseId > 0) void load();
@@ -1085,7 +1086,6 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       trackEvent("delete_expense");
       handleBackToPlanDetail();
     } catch (error) {
-      logger.error("지출 삭제 실패", error, { planId, expenseId });
       setErrorMessage(getSafeDisplayErrorMessage(error, "지출 삭제에 실패했습니다."));
       setIsDeleteConfirmOpen(false);
     } finally {
@@ -1093,7 +1093,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     }
   };
 
-  const handleStartEditExpense = () => {
+  const enterEditMode = () => {
     if (!form) {
       return;
     }
@@ -1132,6 +1132,29 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       )),
     }));
     setIsEditMode(true);
+  };
+
+  const handleStartEditExpense = () => {
+    void (async () => {
+      if (!form) {
+        return;
+      }
+
+      try {
+        const editSession = await startExpenseEditSession(expenseId);
+        if (editSession.hasActiveEditor) {
+          const proceed = window.confirm(
+            editSession.message || `현재 ${editSession.editingUsername}님이 수정 중입니다.\n그래도 수정하시겠습니까?`
+          );
+          if (!proceed) return;
+        }
+        setErrorMessage(null);
+      } catch (error) {
+        setErrorMessage(getSafeDisplayErrorMessage(error, "수정 중 오류가 발생했습니다."));
+      }
+
+      enterEditMode();
+    })();
   };
 
   return (
@@ -2049,7 +2072,11 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                       setErrorMessage(null);
                     } catch (error) {
                       logger.error("지출 수정 실패", error, { planId, expenseId });
-                      setErrorMessage(getSafeDisplayErrorMessage(error, "지출 수정에 실패했습니다."));
+                      setErrorMessage(
+                        error instanceof ApiError && error.status === 409
+                          ? "이미 다른 사용자가 수정한 지출입니다. 최신 데이터를 확인한 뒤 다시 시도해주세요."
+                          : getSafeDisplayErrorMessage(error, "지출 수정에 실패했습니다.")
+                      );
                     } finally {
                       setIsSubmitting(false);
                     }

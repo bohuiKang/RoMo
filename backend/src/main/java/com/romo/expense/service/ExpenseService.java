@@ -64,6 +64,7 @@ public class ExpenseService {
     private final com.romo.common.util.AesEncryptor aesEncryptor;
 
     private static final Long PUBLIC_FUNDS_ID = -1L;
+    private static final int EDIT_SESSION_ACTIVE_MINUTES = 5;
     private static final String PUBLIC_FUNDS_NAME = "공금";
 
     @Autowired
@@ -420,6 +421,45 @@ public class ExpenseService {
         return convertToResponse(savedExpense);
     }
 
+    @Transactional
+    public ExpenseEditSessionResponse startEditSession(Long id, Long userId) {
+        Expense expense = expenseRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("吏異??뺣낫瑜?李얠쓣 ???놁뒿?덈떎."));
+        validatePlanAccess(expense.getPlan().getId(), userId);
+        validatePlanNotClosed(expense.getPlan());
+        validateExpenseNotSettled(expense);
+
+        LocalDateTime now = LocalDateTime.now();
+        Long previousEditingUserId = expense.getEditingUserId();
+        LocalDateTime previousEditingStartedAt = expense.getEditingStartedAt();
+        boolean hasActiveEditor = previousEditingUserId != null
+                && !Objects.equals(previousEditingUserId, userId)
+                && previousEditingStartedAt != null
+                && previousEditingStartedAt.isAfter(now.minusMinutes(EDIT_SESSION_ACTIVE_MINUTES));
+
+        String editingUsername = null;
+        if (hasActiveEditor) {
+            editingUsername = userRepository.findById(previousEditingUserId)
+                    .map(User::getUsername)
+                    .orElse(null);
+        }
+
+        expenseRepository.updateEditingSession(id, userId, now);
+
+        String message = hasActiveEditor
+                ? String.format("%s님이 이 지출을 수정 중입니다.\n그래도 수정하시겠습니까?",
+                        editingUsername != null && !editingUsername.isBlank() ? editingUsername : "다른 멤버")
+                : null;
+
+        return ExpenseEditSessionResponse.builder()
+                .hasActiveEditor(hasActiveEditor)
+                .editingUserId(hasActiveEditor ? previousEditingUserId : null)
+                .editingUsername(editingUsername)
+                .editingStartedAt(hasActiveEditor ? previousEditingStartedAt : null)
+                .message(message)
+                .build();
+    }
+
     /**
      * [지출 수정]
      */
@@ -431,6 +471,10 @@ public class ExpenseService {
         Long currentMemberId = getRequiredCurrentMemberId(expense.getPlan().getId(), userId);
         validatePlanNotClosed(expense.getPlan());
         validateExpenseNotSettled(expense);
+
+        if (!Objects.equals(expense.getVersion(), request.getVersion())) {
+            throw new CustomException(ErrorCode.EXPENSE_VERSION_CONFLICT);
+        }
 
         validatePublicFundsNotUsedAsParticipant(request.getParticipants(), request.getItems(), request.getParticipantDiscounts());
 
@@ -496,6 +540,9 @@ public class ExpenseService {
                 request.getMemo()
         );
         expense.setDiscountDistributionType(resolveDiscountDistributionType(request.getDiscountDistributionType()));
+        expense.setLastModifiedBy(userId);
+        expense.setEditingUserId(null);
+        expense.setEditingStartedAt(null);
 
         // KRW 환산 금액 자동 계산
         expense.setAmountInKrw(expense.calculateKrwAmount());

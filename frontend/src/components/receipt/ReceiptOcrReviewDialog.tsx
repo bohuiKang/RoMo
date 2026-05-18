@@ -48,6 +48,25 @@ const CATEGORY_OPTIONS: { value: ExpenseCategoryUiValue; label: string }[] = [
   { value: "OTHER", label: "기타" },
 ];
 
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  KRW: "₩",
+  USD: "$",
+  JPY: "¥",
+  EUR: "€",
+  GBP: "£",
+  CNY: "¥",
+  VND: "₫",
+  THB: "฿",
+  PHP: "₱",
+  ETC: "",
+};
+
+function getCurrencySymbol(currency?: string) {
+  const code = currency?.toUpperCase();
+  if (!code) return "₩";
+  return CURRENCY_SYMBOLS[code] ?? code;
+}
+
 function toEditableDraft(draft: ReceiptOcrDraft): EditableOcrDraft {
   return {
     merchantName: draft.merchantName,
@@ -157,6 +176,7 @@ export function ReceiptOcrReviewDialog({
   );
   const displayCategoryLabel =
     getCategoryLabel(snapshotCategory) ?? categoryLabel ?? "미선택";
+  const currencySymbol = getCurrencySymbol(draft?.currency);
 
   const handleConfirm = () => {
     if (!draft || !editableDraft || !canConfirm) {
@@ -261,7 +281,7 @@ export function ReceiptOcrReviewDialog({
                 <div className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2">
                   <span className="text-[#6a7282]">총 금액</span>
                   <span className="font-medium text-[#101828]">
-                    {formatAmountInput(editableDraft?.totalAmount ?? "0")}원
+                    {formatAmountInput(editableDraft?.totalAmount ?? "0")}{currencySymbol}
                   </span>
                 </div>
                 <div className="flex items-center justify-between rounded-xl bg-[#f9fafb] px-3 py-2">
@@ -324,7 +344,7 @@ export function ReceiptOcrReviewDialog({
                         )}
                       </div>
                       <span className="font-medium text-[#101828] mt-0.5 shrink-0">
-                        {formatAmountInput(item.totalPrice)}원
+                        {formatAmountInput(item.totalPrice)}{currencySymbol}
                       </span>
                     </div>
                   ))

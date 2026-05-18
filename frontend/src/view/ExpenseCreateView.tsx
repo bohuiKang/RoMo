@@ -270,6 +270,8 @@ export function ExpenseCreateView() {
   const sttPollingTimerRef = useRef<number | null>(null);
   const sttRecoverInFlightRef = useRef(false);
   const isSttResultApplied = Boolean(confirmedStt);
+  const isOcrConfirmed = Boolean(confirmedOcr);
+  const isSttConfirmed = Boolean(confirmedStt);
   const [sttDraft, setSttDraft] = useState<ReceiptSttDraft | null>(() => null);
   const [isSttReviewOpen, setIsSttReviewOpen] = useState(false);
 
@@ -1974,6 +1976,11 @@ export function ExpenseCreateView() {
     resetSttState();
   };
 
+  const handleRequestSttReRecord = useCallback(() => {
+    setConfirmedStt(null);
+    setForm((prev) => ({ ...prev, sttJobId: undefined }));
+  }, []);
+
   const handleSubmit = async () => {
     if (isSubmitting) return;
 
@@ -2216,6 +2223,7 @@ export function ExpenseCreateView() {
                 hasUploadedReceipt={hasUploadedReceipt}
                 openRequestKey={receiptScanOpenRequestKey}
                 disabled={isSttBusy}
+                isConfirmed={isOcrConfirmed}
                 hideHelperText
               />
               <button
@@ -2228,7 +2236,11 @@ export function ExpenseCreateView() {
                   }
                   setIsSttDialogOpen(true);
                 }}
-                className="flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface text-muted-foreground disabled:opacity-50 disabled:cursor-not-allowed transition hover:bg-surface-subtle"
+                className={`flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 transition ${
+                  isSttConfirmed
+                    ? "border-solid border-[#55d2c3] bg-[#ecfaf8] text-[#34b2a4] hover:bg-[#d7f5f1]"
+                    : "border-dashed border-border bg-surface text-muted-foreground hover:bg-surface-subtle"
+                } disabled:opacity-50 disabled:cursor-not-allowed`}
               >
                 <Mic className="size-8" />
                 <span className="text-sm font-medium">음성 기록</span>
@@ -2792,6 +2804,7 @@ export function ExpenseCreateView() {
           setIsSttDialogOpen(false);
         }}
         onRecordingStateChange={setIsSttRecording}
+        onRequestSttReRecord={handleRequestSttReRecord}
       />
 
       <ReceiptOcrReviewDialog

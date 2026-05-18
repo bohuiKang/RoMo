@@ -36,6 +36,7 @@ export interface SttRecorderDialogProps {
   sttResult: ReceiptSttDraft | null;
   onConfirmSttResult: () => void;
   onRecordingStateChange?: (isRecording: boolean) => void;
+  onRequestSttReRecord?: () => void;
 }
 
 // 초 단위를 MM:SS 형식으로 변환
@@ -66,6 +67,7 @@ export function SttRecorderDialog({
   sttResult,
   onConfirmSttResult,
   onRecordingStateChange,
+  onRequestSttReRecord,
 }: SttRecorderDialogProps) {
   const {
     status,
@@ -117,6 +119,30 @@ export function SttRecorderDialog({
       onRecordingStateChange(isRecording);
     }
   }, [isRecording, onRecordingStateChange]);
+
+  const handleStartRecording = () => {
+    if (onRequestSttReRecord) {
+      onRequestSttReRecord();
+    }
+    startRecording();
+  };
+
+  const handleReRecord = () => {
+    if (onRequestSttReRecord) {
+      onRequestSttReRecord();
+    }
+    resetRecording();
+  };
+
+  const handleErrorRetry = () => {
+    if (onRequestSttReRecord) {
+      onRequestSttReRecord();
+    }
+    resetRecording();
+    setTimeout(() => {
+      void startRecording();
+    }, 50);
+  };
 
   const handleConfirmReady = () => {
     if (!audioBlob) return;
@@ -451,7 +477,7 @@ export function SttRecorderDialog({
                     </button>
                     <button
                       type="button"
-                      onClick={startRecording}
+                      onClick={handleStartRecording}
                       disabled={disabled}
                       className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95 disabled:opacity-50"
                     >
@@ -485,7 +511,7 @@ export function SttRecorderDialog({
                   <>
                     <button
                       type="button"
-                      onClick={resetRecording}
+                      onClick={handleReRecord}
                       className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-[12px] border border-[#d0d5dd] bg-white text-[14px] font-medium text-[#364153] transition hover:bg-[#f9fafb]"
                     >
                       <RotateCcw className="size-3.5" />
@@ -512,12 +538,7 @@ export function SttRecorderDialog({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        resetRecording();
-                        setTimeout(() => {
-                          void startRecording();
-                        }, 50);
-                      }}
+                      onClick={handleErrorRetry}
                       className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95"
                     >
                       다시 시도

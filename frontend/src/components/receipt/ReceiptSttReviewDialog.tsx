@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { X, Mic } from "lucide-react";
+import { X } from "lucide-react";
 import type { ExpenseCategoryUiValue } from "@/components/expense/CategorySelector";
 import { Button } from "@/components/ui/Button";
 import { formatAmountInput, onlyDigits, parseAmountInput } from "@/lib/numberFormat";
@@ -18,13 +18,13 @@ type ReceiptSttReviewDialogProps = {
   onChangeCategory?: (nextCategory: ExpenseCategoryUiValue) => void;
 };
 
-type EditableSttItem = {
+export type EditableSttItem = {
   itemName: string;
   quantity: string;
   totalPrice: string;
 };
 
-type EditableSttDraft = {
+export type EditableSttDraft = {
   merchantName: string;
   expenseDate: string;
   totalAmount: string;
@@ -44,7 +44,7 @@ const CATEGORY_OPTIONS: { value: ExpenseCategoryUiValue; label: string }[] = [
   { value: "OTHER", label: "기타" },
 ];
 
-function toEditableDraft(draft: ReceiptSttDraft): EditableSttDraft {
+export function toEditableDraft(draft: ReceiptSttDraft): EditableSttDraft {
   return {
     merchantName: draft.merchantName ?? "",
     expenseDate: draft.expenseDate ?? "",
@@ -54,13 +54,13 @@ function toEditableDraft(draft: ReceiptSttDraft): EditableSttDraft {
     requireRecheck: draft.requireRecheck,
     items: (draft.items ?? []).map((item) => ({
       itemName: item.itemName,
-      quantity: item.quantity ? String(item.quantity) : "",
+      quantity: typeof item.quantity === "number" ? String(item.quantity) : "",
       totalPrice: String(item.totalPrice),
     })),
   };
 }
 
-function toReceiptSttDraft(base: ReceiptSttDraft, editable: EditableSttDraft): ReceiptSttDraft {
+export function toReceiptSttDraft(base: ReceiptSttDraft, editable: EditableSttDraft): ReceiptSttDraft {
   const nextItems = editable.items.map((item, index) => ({
     ...(base.items?.[index] ?? {}),
     itemName: item.itemName.trim() || `품목 ${index + 1}`,

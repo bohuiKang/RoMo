@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { Mic, X, AlertTriangle, RotateCcw, Sparkles } from "lucide-react";
+import { Mic, X, AlertTriangle, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { useSttRecorder } from "@/hooks/useSttRecorder";
 import type { SttResultResponse } from "@/types/expense";
@@ -202,11 +202,11 @@ export function SttRecorderDialog({
               </button>
             </div>
 
-            {/* 중앙 결과 확인 영역 */}
+             {/* 중앙 결과 확인 영역 */}
             <div className="my-5 flex flex-col items-center justify-center">
               {/* 아이콘 */}
-              <div className="mb-4 flex size-16 items-center justify-center rounded-full bg-[#55d2c3]/10 text-[#55d2c3]">
-                <Sparkles className="size-8" />
+              <div className="mb-4 flex size-16 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282]">
+                <Mic className="size-8" />
               </div>
 
               <p className="mb-4 text-sm font-bold text-[#101828]">음성 인식이 완료되었습니다.</p>
@@ -215,7 +215,7 @@ export function SttRecorderDialog({
               <div className="w-full rounded-2xl bg-[#f9fafb] p-3 text-left text-xs leading-relaxed text-[#364153]">
                 <div className="mb-2.5 flex items-center gap-2">
                   <span className="font-semibold text-[#6a7282] min-w-[50px]">카테고리</span>
-                  <span className="rounded-lg bg-[#55d2c3]/10 px-2 py-0.5 font-bold text-[#55d2c3]">
+                  <span className="rounded-lg bg-[#f3f4f6] px-2 py-0.5 font-semibold text-[#364153]">
                     {sttResult?.category ? (CATEGORY_LABEL[sttResult.category] || sttResult.category) : "미지정"}
                   </span>
                 </div>
@@ -279,20 +279,17 @@ export function SttRecorderDialog({
               </button>
             </div>
 
-            {/* 중앙 인터랙티브 콘텐츠 영역 */}
             <div className="my-6 flex flex-col items-center justify-center">
               {/* 아이콘 프레임 */}
               <div className="relative mb-5 flex size-20 items-center justify-center rounded-full bg-[#f3f4f6]">
-                {(isRecording || isProcessing) && (
-                  <span className="absolute inset-0 animate-ping rounded-full bg-[#fb2c36]/20 duration-1000" />
-                )}
-                
                 {status === "error" || isSttError ? (
                   <AlertTriangle className="size-10 text-[#da4346]" />
-                ) : isRecording || isProcessing ? (
+                ) : isRecording ? (
                   <Mic className="size-10 text-[#fb2c36]" />
+                ) : isProcessing ? (
+                  <Mic className="size-10 text-[#6a7282]" />
                 ) : isReady ? (
-                  <Sparkles className="size-10 text-[#55d2c3]" />
+                  <Mic className="size-10 text-[#6a7282]" />
                 ) : (
                   <Mic className="size-10 text-[#b8bec8]" />
                 )}
@@ -302,7 +299,7 @@ export function SttRecorderDialog({
               <div className={cn(
                 "mb-4 text-center text-sm font-bold tracking-wider font-mono px-3 py-1 rounded-full border shadow-sm transition-all",
                 isRecording
-                  ? "text-[#fb2c36] bg-[#fb2c36]/5 border-[#fb2c36]/10 animate-pulse text-base"
+                  ? "text-[#fb2c36] bg-[#fb2c36]/5 border-[#fb2c36]/10"
                   : "text-[#364153] bg-gray-50 border-gray-100"
               )}>
                 {formatTime(durationSec)} <span className={cn("font-normal text-xs", isRecording ? "text-[#fb2c36]/70" : "text-[#9aa1ae]")}>/ 01:00</span>
@@ -311,7 +308,7 @@ export function SttRecorderDialog({
               {/* 상태 설명 / 가이드라인 */}
               <div className="w-full text-center">
                 {isProcessing ? (
-                  <p className="text-[13px] leading-5 text-[#364153] font-medium animate-pulse">
+                  <p className="text-[13px] leading-5 text-[#364153] font-medium">
                     {sttAnalyzeStep === "uploading" && "음성 파일을 업로드 중입니다..."}
                     {sttAnalyzeStep === "requesting-stt" && "음성 분석을 요청 중입니다..."}
                     {sttAnalyzeStep === "waiting-result" && "음성을 분석 중입니다..."}
@@ -331,7 +328,7 @@ export function SttRecorderDialog({
                 )}
 
                 {!isProcessing && !isSttError && (status === "requesting-permission" || status === "recording") && (
-                  <p className="text-[13px] leading-5 text-[#364153] font-medium animate-pulse">
+                  <p className="text-[13px] leading-5 text-[#364153] font-medium">
                     음성을 듣고 있어요.<br />자유롭게 말씀해 주세요.
                   </p>
                 )}
@@ -344,11 +341,11 @@ export function SttRecorderDialog({
 
                 {!isProcessing && !isSttError && status === "ready" && (
                   <div className="text-center">
-                    <p className="text-[13px] leading-5 text-[#55d2c3] font-semibold">
+                    <p className="text-[13px] leading-5 text-[#364153] font-semibold">
                       녹음이 완료되었습니다.<br />자동 입력을 시작해 보세요!
                     </p>
                     {durationSec >= 60 && (
-                      <p className="mt-1.5 text-[10px] text-[#fb2c36] font-medium animate-pulse">
+                      <p className="mt-1.5 text-[10px] text-[#fb2c36] font-medium">
                         ⚠️ 최대 녹음 시간(60초)에 도달하여 녹음이 자동 종료되었습니다.
                       </p>
                     )}

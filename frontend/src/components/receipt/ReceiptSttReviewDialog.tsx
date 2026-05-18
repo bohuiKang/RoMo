@@ -131,6 +131,8 @@ export function ReceiptSttReviewDialog({
   }, [open, draft, categoryValue]);
 
   const normalizedItems = useMemo(() => editableDraft?.items ?? [], [editableDraft?.items]);
+  const parsedTotalAmount = parseAmountInput(editableDraft?.totalAmount ?? "");
+  const canConfirm = Boolean(draft && editableDraft) && parsedTotalAmount > 0;
   const shouldShowRecheckNotice = Boolean(
     editableDraft?.requireRecheck || editableDraft?.warning,
   );
@@ -138,7 +140,7 @@ export function ReceiptSttReviewDialog({
     getCategoryLabel(snapshotCategory) ?? categoryLabel ?? "미선택";
 
   const handleConfirm = () => {
-    if (!draft || !editableDraft) {
+    if (!draft || !editableDraft || !canConfirm) {
       return;
     }
     onConfirm(toReceiptSttDraft(draft, editableDraft));
@@ -405,6 +407,7 @@ export function ReceiptSttReviewDialog({
               <Button
                 type="button"
                 className="h-12 rounded-[16px]"
+                disabled={!canConfirm}
                 onClick={handleConfirm}
               >
                 확인

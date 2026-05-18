@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Info, Mic } from "lucide-react";
 import { getOcrResult, subscribeOcrResult } from "@/api/ocrapi";
-import { ApiError, ensureAuthenticated } from "@/api/client";
+import { ApiError, ensureAuthenticated, getSafeDisplayErrorMessage } from "@/api/client";
 import {
   createExpense,
   requestReceiptOcrScan,
@@ -1989,7 +1989,7 @@ export function ExpenseCreateView() {
       router.refresh();
     } catch (error) {
       logger.error("지출 저장 실패", error, { planId: safePlanId });
-      setFormError(error instanceof Error ? error.message : "지출 저장에 실패했습니다.");
+      setFormError(getSafeDisplayErrorMessage(error, "지출 저장에 실패했습니다."));
     } finally {
       setIsSubmitting(false);
     }

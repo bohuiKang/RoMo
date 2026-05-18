@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Info, Pencil, Receipt, Trash2 } from "lucide-react";
 import { deleteExpense, getExpenseDetail, updateExpense } from "@/api/expenseapi";
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { getPlanBudget, getPlanDetail, getPlanMembers } from "@/api/planapi";
 import { budgetApi } from "@/api/budgetapi";
 import type { PlanDetailResponse, PlanMemberResponse, PlanBudgetResponse } from "@/types/plan";
@@ -487,7 +488,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         setErrorMessage(null);
       } catch (error) {
         logger.error("지출 상세 조회 실패", error, { planId, expenseId });
-        setErrorMessage(error instanceof Error ? error.message : "지출 상세를 불러오지 못했습니다.");
+        setErrorMessage(getSafeDisplayErrorMessage(error, "지출 상세를 불러오지 못했습니다."));
       }
     };
     if (Number.isFinite(expenseId) && expenseId > 0) void load();
@@ -1081,7 +1082,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       handleBackToPlanDetail();
     } catch (error) {
       logger.error("지출 삭제 실패", error, { planId, expenseId });
-      setErrorMessage(error instanceof Error ? error.message : "지출 삭제에 실패했습니다.");
+      setErrorMessage(getSafeDisplayErrorMessage(error, "지출 삭제에 실패했습니다."));
       setIsDeleteConfirmOpen(false);
     } finally {
       setIsDeleting(false);
@@ -2044,7 +2045,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                       setErrorMessage(null);
                     } catch (error) {
                       logger.error("지출 수정 실패", error, { planId, expenseId });
-                      setErrorMessage(error instanceof Error ? error.message : "지출 수정에 실패했습니다.");
+                      setErrorMessage(getSafeDisplayErrorMessage(error, "지출 수정에 실패했습니다."));
                     } finally {
                       setIsSubmitting(false);
                     }

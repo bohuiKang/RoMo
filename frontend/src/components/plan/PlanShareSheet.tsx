@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { createInviteLink, reissueInviteLink } from "@/api/memberapi";
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils/cn";
 
@@ -99,7 +100,7 @@ export function PlanShareSheet({
           .then((response) => { if (!cancelled) setInvite({ planId, inviteUrl: response.inviteUrl }); })
           .catch((error) => {
             if (!cancelled) setErrorState({ planId, message:
-              error instanceof Error ? error.message : "초대 링크를 가져오지 못했습니다.",
+              getSafeDisplayErrorMessage(error, "초대 링크를 가져오지 못했습니다."),
             });
           }),
       )
@@ -243,7 +244,7 @@ export function PlanShareSheet({
       await markCopied("invite");
     } catch (error) {
       setErrorState({ planId, message:
-        error instanceof Error ? error.message : "초대 링크를 가져오지 못했습니다.",
+        getSafeDisplayErrorMessage(error, "초대 링크를 가져오지 못했습니다."),
       });
     }
   }

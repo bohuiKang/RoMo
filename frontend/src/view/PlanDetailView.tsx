@@ -14,6 +14,7 @@ import {
   updateTempMember,
   deleteTempMember,
 } from "@/api/planapi";
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { MemberAddSheet } from "@/components/plan/MemberAddSheet";
@@ -94,7 +95,7 @@ type ViewState = {
 type TabType = "expense" | "stats";
 
 function getErrorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
+  return getSafeDisplayErrorMessage(error, fallback);
 }
 
 // ─── 상수 ─────────────────────────────────────────────────────────────────────

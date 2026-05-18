@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera } from "lucide-react";
 import { getMyProfile, onboardUser, uploadProfileImage } from "@/api/userapi";
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { useAuthStore } from "@/stores/auth.store";
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthInput } from "@/components/auth/AuthInput";
@@ -111,7 +112,7 @@ export function ProfileSetupForm() {
         setPreviewUrl(nextProfile.profileImageUrl ?? null);
       } catch (error) {
         if (isMounted) {
-          setErrorMessage(error instanceof Error ? error.message : "프로필을 불러오지 못했습니다.");
+          setErrorMessage(getSafeDisplayErrorMessage(error, "프로필을 불러오지 못했습니다."));
         }
       } finally {
         if (isMounted) {
@@ -165,7 +166,7 @@ export function ProfileSetupForm() {
       sessionStorage.removeItem("profile_setup_form_state");
       router.replace("/plans");
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "프로필 저장에 실패했습니다.");
+      setErrorMessage(getSafeDisplayErrorMessage(error, "프로필 저장에 실패했습니다."));
     } finally {
       setIsSubmitting(false);
     }
@@ -204,7 +205,7 @@ export function ProfileSetupForm() {
       // 업로드 실패 시 새로 만든 blob URL 해제 후 이전 미리보기로 복구
       URL.revokeObjectURL(localUrl);
       blobUrlRef.current = previousBlobUrl;
-      setErrorMessage(error instanceof Error ? error.message : "이미지 업로드에 실패했습니다.");
+      setErrorMessage(getSafeDisplayErrorMessage(error, "이미지 업로드에 실패했습니다."));
       setPreviewUrl(previousPreviewUrl);
       logger.error("프로필 이미지 업로드 실패", error);
     } finally {

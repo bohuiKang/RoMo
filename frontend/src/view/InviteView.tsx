@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Check, UserPlus } from "lucide-react";
 import { getInvitePreview, joinPlanByInvite } from "@/api/memberapi";
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { useAuthStore } from "@/stores/auth.store";
 import type { InvitePreviewResponse } from "@/types/member";
 import { Card } from "@/components/ui/Card";
@@ -70,7 +71,7 @@ export function InviteView() {
         if (!cancelled) {
           setViewState({
             status: "error",
-            message: error instanceof Error ? error.message : "초대 정보를 불러오지 못했습니다.",
+            message: getSafeDisplayErrorMessage(error, "초대 정보를 불러오지 못했습니다."),
           });
         }
       }
@@ -141,7 +142,7 @@ export function InviteView() {
       router.replace(`/plans/${preview.planId}`);
       router.refresh();
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : "플랜 참여에 실패했습니다.");
+      setActionError(getSafeDisplayErrorMessage(error, "플랜 참여에 실패했습니다."));
       setIsJoining(false);
     }
   };

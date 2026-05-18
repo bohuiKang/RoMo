@@ -14,6 +14,10 @@ export class ApiError extends Error {
   }
 }
 
+export function getSafeDisplayErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof ApiError ? error.message : fallback;
+}
+
 type ApiRequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
   // 앱 최초 진입 시 /me 확인은 로그인 복구용 확인이므로 refresh 실패 이벤트를 숨길 수 있게 한다.

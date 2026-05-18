@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 
 import { getPersonalBudget, updatePersonalBudget } from "@/api/planapi";
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
 import { Input } from "@/components/ui/Input";
@@ -113,7 +114,7 @@ export function PersonalBudgetView() {
       window.dispatchEvent(new CustomEvent("plan-budget-saved", { detail: { planId } }));
     } catch (error) {
       logger.error("개인 예산 저장 실패", error, { planId });
-      const message = error instanceof Error ? error.message : "개인 예산 저장에 실패했습니다.";
+      const message = getSafeDisplayErrorMessage(error, "개인 예산 저장에 실패했습니다.");
       setErrorMessage(message);
     } finally {
       setSaving(false);

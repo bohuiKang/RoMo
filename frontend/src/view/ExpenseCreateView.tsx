@@ -362,23 +362,26 @@ export function ExpenseCreateView() {
       canceledSttJobIds.current.add(currentSttJobId);
     }
 
-    // SSE 구독 즉시 해제
+    // SSE 구독 및 폴링 타이머 즉시 해제
     if (sttEventSubscriptionRef.current) {
       sttEventSubscriptionRef.current.close();
       sttEventSubscriptionRef.current = null;
     }
-
-    // 폴링 타이머 해제
     if (sttPollingTimerRef.current) {
       window.clearTimeout(sttPollingTimerRef.current);
       sttPollingTimerRef.current = null;
     }
 
-    // 진행 플래그 초기화
+    // 분석 진행 플래그 초기화
     sttAnalyzeInFlightRef.current = false;
     sttRecoverInFlightRef.current = false;
 
-    // STT 관련 UI/임시 상태 일괄 정리 (리뷰 모달 재오픈 방지)
+    // ── STT 분석 임시 리소스 정리 ──────────────────────────────────────────
+    // confirmedStt은 건드리지 않습니다(이전에 확정된 음성 분석 결과는 유지).
+    // 이번 분석 세션의 미확정 흔적만 제거합니다.
+    setSttDuration(null);
+
+    // ── STT UI 상태 초기화 (리뷰 모달 재오픈 방지) ───────────────────────────
     setCurrentSttJobId(null);
     setSttDraft(null);
     setIsSttReviewOpen(false);
@@ -386,7 +389,13 @@ export function ExpenseCreateView() {
     setSttAnalyzeStep("idle");
     setSttErrorMessage(null);
 
-    // 모달 닫기
+    // ── form의 STT 연계 필드 초기화 ──────────────────────────────────────────
+    setForm((prev) => ({
+      ...prev,
+      sttJobId: undefined,
+    }));
+
+    // 모달 닫힘에 의해 STT 녹음기 리셋 (SttRecorderDialog의 useEffect가 resetRecording 호출)
     setIsSttDialogOpen(false);
 
     logger.warn("STT 분석 취소됨", undefined, { planId: safePlanId });

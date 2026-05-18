@@ -12,10 +12,8 @@ type ReceiptOcrReviewDialogProps = {
   draft: ReceiptOcrDraft | null;
   receiptImageUrl?: string;
   categoryLabel?: string;
-  categoryValue?: ExpenseCategoryUiValue | "";
   onClose: () => void;
-  onConfirm: (draft: ReceiptOcrDraft) => void;
-  onChangeCategory?: (nextCategory: ExpenseCategoryUiValue) => void;
+  onConfirm: (draft: ReceiptOcrDraft, category?: ExpenseCategoryUiValue) => void;
 };
 
 type EditableOcrItem = {
@@ -124,10 +122,8 @@ export function ReceiptOcrReviewDialog({
   draft,
   receiptImageUrl,
   categoryLabel,
-  categoryValue,
   onClose,
   onConfirm,
-  onChangeCategory,
 }: ReceiptOcrReviewDialogProps) {
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [editableDraft, setEditableDraft] = useState<EditableOcrDraft | null>(() =>
@@ -137,10 +133,10 @@ export function ReceiptOcrReviewDialog({
     draft ? toEditableDraft(draft) : null,
   );
   const [editableCategory, setEditableCategory] = useState<ExpenseCategoryUiValue | "">(
-    categoryValue ?? "",
+    draft?.category ?? "",
   );
   const [snapshotCategory, setSnapshotCategory] = useState<ExpenseCategoryUiValue | "">(
-    categoryValue ?? "",
+    draft?.category ?? "",
   );
   const [showTranslation, setShowTranslation] = useState(false);
 
@@ -157,15 +153,14 @@ export function ReceiptOcrReviewDialog({
       setMode("view");
       setEditableDraft(nextEditable);
       setSnapshotDraft(nextEditable);
-      // 모달을 새로 열 때 외부 지출 폼의 현재 카테고리를 수정용 임시 상태로 동기화합니다.
-      setEditableCategory(categoryValue ?? "");
-      setSnapshotCategory(categoryValue ?? "");
+      setEditableCategory(draft?.category ?? "");
+      setSnapshotCategory(draft?.category ?? "");
     }, 0);
 
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [open, draft, categoryValue]);
+  }, [open, draft]);
 
   const normalizedItems = useMemo(() => editableDraft?.items ?? [], [editableDraft?.items]);
   const parsedTotalAmount = parseAmountInput(editableDraft?.totalAmount ?? "");
@@ -181,16 +176,12 @@ export function ReceiptOcrReviewDialog({
     if (!draft || !editableDraft || !canConfirm) {
       return;
     }
-    onConfirm(toReceiptOcrDraft(draft, editableDraft));
+    onConfirm(toReceiptOcrDraft(draft, editableDraft), snapshotCategory || undefined);
   };
 
   const handleSaveEdit = () => {
     setSnapshotDraft(editableDraft);
     setSnapshotCategory(editableCategory);
-    // 수정 모드에서 저장한 카테고리만 지출 추가 폼의 실제 카테고리 상태에 반영합니다.
-    if (editableCategory) {
-      onChangeCategory?.(editableCategory);
-    }
     setMode("view");
   };
 

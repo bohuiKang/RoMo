@@ -160,4 +160,90 @@ public class RawTextTotalAmountNormalizer {
             return 0.0;
         }
     }
+
+    /**
+     * AI 분석 결과 rawText JSON 문자열에서 totalAmount를 추출합니다.
+     *
+     * @param rawText 정규화된 JSON 문자열
+     * @return 추출된 총액 (파싱 실패 또는 조건 불충족 시 null 반환)
+     */
+    public static Double extractTotalAmount(String rawText) {
+        if (!StringUtils.hasText(rawText)) {
+            return null;
+        }
+        try {
+            JsonNode root = OBJECT_MAPPER.readTree(rawText.trim());
+            if (!root.isObject()) {
+                return null;
+            }
+
+            // totalAmount, total_amount 를 각각 독립 검사해 첫 번째 유효값을 반환합니다.
+            // 첫 번째 필드가 존재해도 비유효(NaN, "", {} 등)하면 두 번째 필드를 반드시 확인합니다.
+            Double resolvedTotal = resolveFirstValidTotalField(root, "totalAmount", "total_amount");
+            if (resolvedTotal != null) {
+                return resolvedTotal;
+            }
+
+            // 누락되었거나 비유효한 경우 items 합산 반환
+            JsonNode itemsNode = root.get("items");
+            if (itemsNode == null || !itemsNode.isArray() || itemsNode.isEmpty()) {
+                return null;
+            }
+
+            double sum = 0.0;
+            boolean hasAtLeastOnePrice = false;
+
+            for (JsonNode item : itemsNode) {
+                if (item.isObject() && item.has("price")) {
+                    JsonNode priceNode = item.get("price");
+                    if (priceNode != null && !priceNode.isNull()) {
+                        double price = 0.0;
+                        if (priceNode.isNumber()) {
+                            double rawPrice = priceNode.asDouble();
+                            price = rawPrice < 0.0 ? 0.0 : rawPrice;
+                            hasAtLeastOnePrice = true;
+                        } else if (priceNode.isTextual()) {
+                            price = parsePrice(priceNode.asText());
+                            hasAtLeastOnePrice = true;
+                        }
+                        sum += price;
+                    }
+                }
+            }
+
+            if (hasAtLeastOnePrice) {
+                return sum < 0.0 ? 0.0 : sum;
+            }
+        } catch (Exception e) {
+            log.warn("[RAW-TEXT-NORMALIZER] Failed to extract totalAmount from rawText. Reason={}", e.getMessage());
+        }
+        return null;
+    }
+
+    /**
+     * JSON 루트 노드에서 지정된 필드명 순서대로 독립적으로 유효값을 탐색합니다.
+     * 첫 번째 필드가 존재하더라도 비유효(NaN, 빈 문자열, null, 객체, 배열 등)하면
+     * 다음 필드의 유효값을 반드시 확인합니다.
+     *
+     * @param root       파싱된 JSON 객체
+     * @param fieldNames 우선순위 순서의 필드명 목록
+     * @return 첫 번째로 발견한 유효 숫자값, 없으면 null
+     */
+    private static Double resolveFirstValidTotalField(JsonNode root, String... fieldNames) {
+        for (String fieldName : fieldNames) {
+            if (!root.has(fieldName)) {
+                continue;
+            }
+            JsonNode node = root.get(fieldName);
+            if (!isValidTotalNode(node)) {
+                continue;
+            }
+            if (node.isNumber()) {
+                return node.asDouble();
+            } else if (node.isTextual()) {
+                return parsePrice(node.asText());
+            }
+        }
+        return null;
+    }
 }

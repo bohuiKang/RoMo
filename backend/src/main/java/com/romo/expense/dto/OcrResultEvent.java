@@ -11,6 +11,7 @@ public class OcrResultEvent {
     private boolean success;
     private String status;
     private String rawText;
+    private Double totalAmount;
     private Expense.ExpenseCategory category;
     private String ocrEngine;
     private Double ocrConfidence;

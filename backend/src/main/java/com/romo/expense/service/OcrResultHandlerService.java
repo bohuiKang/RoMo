@@ -50,11 +50,14 @@ public class OcrResultHandlerService {
                 request.getTaskType()
         );
 
+        Double totalAmount = RawTextTotalAmountNormalizer.extractTotalAmount(normalizedRawText);
+
         OcrResultEvent event = OcrResultEvent.builder()
                 .jobId(request.getJobId())
                 .success(success)
                 .status(success ? "DONE" : "FAILED")
                 .rawText(normalizedRawText)
+                .totalAmount(totalAmount)
                 .category(category)
                 .ocrEngine(request.getOcrEngine())
                 .ocrConfidence(request.getOcrConfidence())

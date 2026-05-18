@@ -124,12 +124,15 @@ public class SttService {
         log.info("[STT-RESULT] STT result updated. jobId={}, success={}, category={}",
                 message.getJobId(), success, category);
 
+        Double totalAmount = RawTextTotalAmountNormalizer.extractTotalAmount(normalizedRawText);
+
         // SSE 이벤트 발행 (비동기 리스너에서 처리)
         com.romo.expense.dto.SttResultEvent ssePayload = com.romo.expense.dto.SttResultEvent.builder()
                 .jobId(stt.getJobId())
                 .success(success)
                 .status(success ? "DONE" : "FAILED")
                 .rawText(stt.getRawText())
+                .totalAmount(totalAmount)
                 .category(category)
                 .sttConfidence(stt.getOcrConfidence())
                 .ocrConfidence(stt.getOcrConfidence())

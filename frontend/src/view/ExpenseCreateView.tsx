@@ -554,7 +554,7 @@ export function ExpenseCreateView() {
     }
   }, [planId]);
 
-  const handleConfirmSttDraft = useCallback((draft: ReceiptSttDraft) => {
+  const handleConfirmSttDraft = useCallback((draft: ReceiptSttDraft, category?: ExpenseCategoryUiValue) => {
     const nextTotalAmount = draft.totalAmount !== undefined ? String(draft.totalAmount) : form.totalAmount;
     const nextAmountValue = parseAmountInput(nextTotalAmount);
 
@@ -570,6 +570,9 @@ export function ExpenseCreateView() {
       durationSec: sttDuration ?? undefined,
     });
     setConfirmedOcr(null);
+
+    const finalCategory = category || draft.category || form.category || "OTHER";
+    setSelectedCategoryUi(finalCategory);
 
     setForm((prev) => ({
       ...prev,
@@ -596,7 +599,7 @@ export function ExpenseCreateView() {
         : prev.items,
       payers: nextPayers,
       participants: nextParticipants,
-      category: (draft.category ?? prev.category) || "OTHER",
+      category: finalCategory,
       currency: draft.currency && CURRENCY_OPTIONS.some(c => c.value === draft.currency?.toUpperCase())
         ? (draft.currency?.toUpperCase() as CurrencyCode)
         : prev.currency,
@@ -611,7 +614,7 @@ export function ExpenseCreateView() {
     setSttDraft(null);
     setIsSttReviewOpen(false);
     resetSttState();
-  }, [form.totalAmount, selectedPayerIds, selectedParticipantIds, ownerId, form.payers, form.participants, resetSttState, sttDuration]);
+  }, [form.totalAmount, selectedPayerIds, selectedParticipantIds, ownerId, form.payers, form.participants, resetSttState, sttDuration, form.category]);
 
   // 1. SSE 구독 연결 및 Timer 제어 이펙트
   useEffect(() => {
@@ -1008,9 +1011,6 @@ export function ExpenseCreateView() {
         has_category: Boolean(draft.category),
       });
       setOcrDraft(draft);
-      if (draft.category) {
-        setSelectedCategoryUi(draft.category);
-      }
       setReceiptAnalyzeStep("review");
       setIsReceiptPreviewOpen(false);
       setIsOcrReviewOpen(true);
@@ -1268,7 +1268,7 @@ export function ExpenseCreateView() {
   }, [onboardingStorageKey]);
 
 
-  const handleConfirmOcrDraft = (draft: ReceiptOcrDraft) => {
+  const handleConfirmOcrDraft = (draft: ReceiptOcrDraft, category?: ExpenseCategoryUiValue) => {
     // OCR 반영 시에도 기존 분담 구조를 유지하고, 선택된 멤버 기준으로만 금액을 재분배합니다.
     const nextPayers: ExpensePayerDto[] =
       selectedPayerIds.length > 0 ? splitAmount(draft.totalAmount, selectedPayerIds, ownerId) : form.payers;
@@ -1284,6 +1284,9 @@ export function ExpenseCreateView() {
       receiptUrl: draft.receiptUrl ?? form.receiptUrl,
     });
     setConfirmedStt(null);
+
+    const finalCategory = category || draft.category || form.category || "OTHER";
+    setSelectedCategoryUi(finalCategory);
 
     setForm((prev) => ({
       ...prev,
@@ -1311,7 +1314,7 @@ export function ExpenseCreateView() {
       })),
       payers: nextPayers,
       participants: nextParticipants,
-      category: (draft.category ?? prev.category) || "OTHER",
+      category: finalCategory,
       currency: draft.currency && CURRENCY_OPTIONS.some(c => c.value === draft.currency?.toUpperCase())
         ? (draft.currency?.toUpperCase() as CurrencyCode)
         : prev.currency,
@@ -2961,10 +2964,8 @@ export function ExpenseCreateView() {
           form.receiptUrl
         }
         categoryLabel={selectedCategoryLabel}
-        categoryValue={selectedCategoryUi}
         onClose={handleCloseOcrReview}
         onConfirm={handleConfirmOcrDraft}
-        onChangeCategory={handleCategoryChange}
       />
 
       <ReceiptSttReviewDialog
@@ -2972,10 +2973,8 @@ export function ExpenseCreateView() {
         open={isSttReviewOpen}
         draft={sttDraft}
         categoryLabel={selectedCategoryLabel}
-        categoryValue={selectedCategoryUi}
         onClose={handleCloseSttReview}
         onConfirm={handleConfirmSttDraft}
-        onChangeCategory={handleCategoryChange}
       />
 
       <ReceiptConfirmedPreviewSheet

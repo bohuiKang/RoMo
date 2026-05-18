@@ -11,10 +11,8 @@ type ReceiptSttReviewDialogProps = {
   open: boolean;
   draft: ReceiptSttDraft | null;
   categoryLabel?: string;
-  categoryValue?: ExpenseCategoryUiValue | "";
   onClose: () => void;
-  onConfirm: (draft: ReceiptSttDraft) => void;
-  onChangeCategory?: (nextCategory: ExpenseCategoryUiValue) => void;
+  onConfirm: (draft: ReceiptSttDraft, category?: ExpenseCategoryUiValue) => void;
 };
 
 export type EditableSttItem = {
@@ -113,10 +111,8 @@ export function ReceiptSttReviewDialog({
   open,
   draft,
   categoryLabel,
-  categoryValue,
   onClose,
   onConfirm,
-  onChangeCategory,
 }: ReceiptSttReviewDialogProps) {
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [editableDraft, setEditableDraft] = useState<EditableSttDraft | null>(() =>
@@ -126,10 +122,10 @@ export function ReceiptSttReviewDialog({
     draft ? toEditableDraft(draft) : null,
   );
   const [editableCategory, setEditableCategory] = useState<ExpenseCategoryUiValue | "">(
-    categoryValue ?? "",
+    draft?.category ?? "",
   );
   const [snapshotCategory, setSnapshotCategory] = useState<ExpenseCategoryUiValue | "">(
-    categoryValue ?? "",
+    draft?.category ?? "",
   );
 
   useEffect(() => {
@@ -139,14 +135,14 @@ export function ReceiptSttReviewDialog({
       setMode("view");
       setEditableDraft(nextEditable);
       setSnapshotDraft(nextEditable);
-      setEditableCategory(categoryValue ?? "");
-      setSnapshotCategory(categoryValue ?? "");
+      setEditableCategory(draft?.category ?? "");
+      setSnapshotCategory(draft?.category ?? "");
     }, 0);
 
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [open, draft, categoryValue]);
+  }, [open, draft]);
 
   const normalizedItems = useMemo(() => editableDraft?.items ?? [], [editableDraft?.items]);
   const parsedTotalAmount = parseAmountInput(editableDraft?.totalAmount ?? "");
@@ -162,15 +158,12 @@ export function ReceiptSttReviewDialog({
     if (!draft || !editableDraft || !canConfirm) {
       return;
     }
-    onConfirm(toReceiptSttDraft(draft, editableDraft));
+    onConfirm(toReceiptSttDraft(draft, editableDraft), snapshotCategory || undefined);
   };
 
   const handleSaveEdit = () => {
     setSnapshotDraft(editableDraft);
     setSnapshotCategory(editableCategory);
-    if (editableCategory) {
-      onChangeCategory?.(editableCategory);
-    }
     setMode("view");
   };
 

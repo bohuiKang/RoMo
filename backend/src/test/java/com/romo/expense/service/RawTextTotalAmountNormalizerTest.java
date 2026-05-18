@@ -216,4 +216,85 @@ class RawTextTotalAmountNormalizerTest {
         assertThat(root.has("total_amount")).isTrue();
         assertThat(root.get("total_amount").asLong()).isEqualTo(15000L);
     }
+
+    @Test
+    @DisplayName("extractTotalAmount 테스트: totalAmount/total_amount 유효한 존재 -> 그대로 사용")
+    void extractTotalAmount_ShouldUseValidTotalAmount() {
+        // totalAmount 존재
+        String json1 = "{\"totalAmount\": 5000, \"items\": [{\"price\": 1000}]}";
+        assertThat(RawTextTotalAmountNormalizer.extractTotalAmount(json1)).isEqualTo(5000.0);
+
+        // total_amount 존재
+        String json2 = "{\"total_amount\": 6500.5, \"items\": [{\"price\": 1000}]}";
+        assertThat(RawTextTotalAmountNormalizer.extractTotalAmount(json2)).isEqualTo(6500.5);
+
+        // 문자열 형태 유효 숫자
+        String json3 = "{\"totalAmount\": \"7,000 \", \"items\": [{\"price\": 1000}]}";
+        assertThat(RawTextTotalAmountNormalizer.extractTotalAmount(json3)).isEqualTo(7000.0);
+    }
+
+    @Test
+    @DisplayName("extractTotalAmount 테스트: totalAmount null 또는 total_amount null -> items[].price 합산 사용")
+    void extractTotalAmount_NullValue_ShouldSumItems() {
+        String json1 = "{\"totalAmount\": null, \"items\": [{\"price\": 1500}, {\"price\": \"2,500\"}]}";
+        assertThat(RawTextTotalAmountNormalizer.extractTotalAmount(json1)).isEqualTo(4000.0);
+
+        String json2 = "{\"total_amount\": null, \"items\": [{\"price\": 3000}, {\"price\": -500}]}"; // 음수는 0 처리
+        assertThat(RawTextTotalAmountNormalizer.extractTotalAmount(json2)).isEqualTo(3000.0);
+    }
+
+    @Test
+    @DisplayName("extractTotalAmount 테스트: totalAmount 비유효 문자열(\"\", \" \", \"NaN\", \"abc\", {}, []) -> items[].price 합산 사용")
+    void extractTotalAmount_InvalidValues_ShouldSumItems() {
+        // 빈 문자열 ""
+        String json1 = "{\"totalAmount\": \"\", \"items\": [{\"price\": 1000}]}";
+        assertThat(RawTextTotalAmountNormalizer.extractTotalAmount(json1)).isEqualTo(1000.0);
+
+        // 공백 " "
+        String json2 = "{\"totalAmount\": \" \", \"items\": [{\"price\": 1000}]}";
+        assertThat(RawTextTotalAmountNormalizer.extractTotalAmount(json2)).isEqualTo(1000.0);
+
+        // "NaN"
+        String json3 = "{\"totalAmount\": \"NaN\", \"items\": [{\"price\": 2000}]}";
+        assertThat(RawTextTotalAmountNormalizer.extractTotalAmount(json3)).isEqualTo(2000.0);
+
+        // "abc"
+        String json4 = "{\"totalAmount\": \"abc\", \"items\": [{\"price\": 3000}]}";
+        assertThat(RawTextTotalAmountNormalizer.extractTotalAmount(json4)).isEqualTo(3000.0);
+
+        // 빈 객체 {}
+        String json5 = "{\"totalAmount\": {}, \"items\": [{\"price\": 4000}]}";
+        assertThat(RawTextTotalAmountNormalizer.extractTotalAmount(json5)).isEqualTo(4000.0);
+
+        // 빈 배열 []
+        String json6 = "{\"totalAmount\": [], \"items\": [{\"price\": 5000}]}";
+        assertThat(RawTextTotalAmountNormalizer.extractTotalAmount(json6)).isEqualTo(5000.0);
+    }
+
+    @Test
+    @DisplayName("extractTotalAmount 테스트: items 없음/파싱 실패 -> null 반환 (예외 미전파)")
+    void extractTotalAmount_NoItemsOrParsingError_ShouldReturnNull() {
+        // items 없음
+        String json1 = "{\"totalAmount\": \"NaN\"}";
+        assertThat(RawTextTotalAmountNormalizer.extractTotalAmount(json1)).isNull();
+
+        // 파싱 실패
+        String invalidJson = "Not a JSON";
+        assertThat(RawTextTotalAmountNormalizer.extractTotalAmount(invalidJson)).isNull();
+    }
+
+    @Test
+    @DisplayName("extractTotalAmount 테스트: totalAmount 비유효('NaN') + total_amount 유효 -> total_amount 값 반환")
+    void extractTotalAmount_InvalidTotalAmount_ValidTotalAmountSnakeCase_ShouldUseTotalAmountSnakeCase() {
+        // totalAmount가 존재하지만 비유효("NaN"), total_amount는 유효 숫자
+        String json = "{\"totalAmount\": \"NaN\", \"total_amount\": 12345, \"items\": [{\"price\": 500}]}";
+        assertThat(RawTextTotalAmountNormalizer.extractTotalAmount(json)).isEqualTo(12345.0);
+    }
+
+    @Test
+    @DisplayName("extractTotalAmount 테스트: totalAmount 빈 문자열('') + total_amount 유효 -> total_amount 값 반환")
+    void extractTotalAmount_EmptyTotalAmount_ValidTotalAmountSnakeCase_ShouldUseTotalAmountSnakeCase() {
+        String json = "{\"totalAmount\": \"\", \"total_amount\": 9900, \"items\": [{\"price\": 200}]}";
+        assertThat(RawTextTotalAmountNormalizer.extractTotalAmount(json)).isEqualTo(9900.0);
+    }
 }

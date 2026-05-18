@@ -312,6 +312,8 @@ export type ReceiptOcrItemDraft = {
 
 export type ReceiptOcrDraft = {
   ocrJobId: string;
+  sttJobId?: undefined;
+  sourceType?: "OCR";
   merchantName: string;
   expenseDate: string;
   totalAmount: number;
@@ -323,9 +325,32 @@ export type ReceiptOcrDraft = {
   warning?: string;
   requireRecheck?: boolean;
   ocrConfidence?: number;
+  sttConfidence?: undefined;
   businessNumber?: string;
   currency?: ExpenseCurrency | string;
 };
+
+export type ReceiptSttDraft = {
+  sttJobId: string;
+  ocrJobId?: undefined;
+  sourceType: "STT";
+  sttConfidence?: number;
+  ocrConfidence?: undefined;
+  merchantName?: string;
+  expenseDate?: string;
+  totalAmount?: number;
+  totalDiscountAmount?: number;
+  receiptUrl?: string;
+  category?: ExpenseCategory;
+  items: ReceiptOcrItemDraft[];
+  raw: RawOcrPayload;
+  warning?: string;
+  requireRecheck?: boolean;
+  businessNumber?: string;
+  currency?: ExpenseCurrency | string;
+};
+
+export type ReceiptDraft = ReceiptOcrDraft | ReceiptSttDraft;
 
 export type PendingOcrJob = {
   planId: number;
@@ -382,8 +407,11 @@ export interface SttResultResponse {
   rawText: string | null;
   category: ExpenseCategory | null;
   sttConfidence: number | null;
+  ocrConfidence?: number | null;
   modelUsed: string | null;
   elapsedSec: number | null;
+  taskType?: string | null;
+  message?: string | null;
 }
 
 /**
@@ -391,8 +419,16 @@ export interface SttResultResponse {
  */
 export interface SttSseEvent {
   jobId: string;
-  status: string;
-  success: boolean;
+  status: "PENDING" | "DONE" | "FAILED" | string;
+  success: boolean | null;
+  rawText?: string | null;
+  category?: ExpenseCategory | null;
+  sttConfidence?: number | null;
+  ocrConfidence?: number | null;
+  modelUsed?: string | null;
+  elapsedSec?: number | null;
+  taskType?: string | null;
+  message?: string | null;
 }
 
 /**

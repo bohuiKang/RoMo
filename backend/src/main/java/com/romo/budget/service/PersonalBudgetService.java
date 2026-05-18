@@ -6,6 +6,7 @@ import com.romo.budget.entity.PersonalBudget;
 import com.romo.budget.repository.PersonalBudgetRepository;
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
+import com.romo.common.util.CurrencyAmountValidator;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseParticipant;
 import com.romo.expense.entity.ExpensePayer;
@@ -114,6 +115,10 @@ public class PersonalBudgetService {
 
     @Transactional
     public PersonalBudgetResponse updatePersonalBudget(Long userId, Long planId, PersonalBudgetUpdateRequest request) {
+        // 개인 예산은 요청 통화가 없으면 현재 UX에 맞춰 KRW 정수 정책을 기본값으로 적용한다.
+        String currency = request.currency() != null && !request.currency().isBlank() ? request.currency() : "KRW";
+        CurrencyAmountValidator.validateCurrencyAmount(currency, request.budgetAmount(), "personalBudgetAmount");
+
         Plan plan = planRepository.findById(planId)
                 .orElseThrow(() -> new CustomException(ErrorCode.PLAN_NOT_FOUND));
 
@@ -133,11 +138,11 @@ public class PersonalBudgetService {
                         .plan(plan)
                         .member(member)
                         .budgetAmount(request.budgetAmount())
-                        .currency(request.currency() != null ? request.currency() : "KRW")
+                        .currency(currency)
                         .build());
 
         personalBudget.updateAmount(request.budgetAmount());
-        personalBudget.updateCurrency(request.currency());
+        personalBudget.updateCurrency(currency);
         personalBudgetRepository.save(personalBudget);
 
         return getPersonalBudgetResponse(userId, planId);

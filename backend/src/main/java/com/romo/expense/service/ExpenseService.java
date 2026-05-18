@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
+import com.romo.common.util.CurrencyAmountValidator;
 import com.romo.expense.dto.*;
 import com.romo.expense.entity.*;
 import com.romo.expense.repository.ExpenseItemRepository;
@@ -98,6 +99,91 @@ public class ExpenseService {
         this.receiptStorageService = receiptStorageService;
         this.objectMapper = objectMapper;
         this.aesEncryptor = aesEncryptor;
+    }
+
+    private Expense.Currency resolveExpenseCurrency(Long planId, Expense.Currency requestedCurrency, Expense.Currency fallbackCurrency) {
+        if (requestedCurrency != null) {
+            return requestedCurrency;
+        }
+
+        // 요청 통화가 비어 있으면 플랜 공금 예산 통화를 우선 사용하고, 없으면 호출부 fallback을 따른다.
+        if (planBudgetRepository != null) {
+            PlanBudget planBudget = planBudgetRepository.findByPlanId(planId).orElse(null);
+            if (planBudget != null && planBudget.getCurrency() != null) {
+                try {
+                    return Expense.Currency.valueOf(planBudget.getCurrency());
+                } catch (IllegalArgumentException e) {
+                    return Expense.Currency.KRW;
+                }
+            }
+        }
+
+        return fallbackCurrency != null ? fallbackCurrency : Expense.Currency.KRW;
+    }
+
+    private BigDecimal resolveExpenseExchangeRate(Long planId, BigDecimal requestedExchangeRate, BigDecimal fallbackExchangeRate) {
+        if (requestedExchangeRate != null) {
+            return requestedExchangeRate;
+        }
+
+        // 요청 환율이 없을 때만 플랜 공금 예산 환율을 fallback으로 사용한다.
+        if (planBudgetRepository != null) {
+            PlanBudget planBudget = planBudgetRepository.findByPlanId(planId).orElse(null);
+            if (planBudget != null && planBudget.getExchangeRate() != null) {
+                return planBudget.getExchangeRate();
+            }
+        }
+
+        return fallbackExchangeRate != null ? fallbackExchangeRate : BigDecimal.ONE;
+    }
+
+    private void validateExpenseAmountPolicy(
+            Expense.Currency currency,
+            BigDecimal totalAmount,
+            BigDecimal totalDiscountAmount,
+            List<ExpenseItemDto> items,
+            List<ExpensePayerDto> payers,
+            List<ExpenseParticipantDto> participants,
+            List<ParticipantDiscountDto> participantDiscounts
+    ) {
+        String currencyName = currency != null ? currency.name() : Expense.Currency.KRW.name();
+        // 지출 한 건 안의 모든 금액은 지출 통화 기준으로 동일한 소수점 정책을 적용한다.
+        CurrencyAmountValidator.validateCurrencyAmount(currencyName, totalAmount, "totalAmount");
+        CurrencyAmountValidator.validateCurrencyAmount(currencyName, totalDiscountAmount, "totalDiscountAmount");
+
+        if (payers != null) {
+            payers.forEach(payer -> CurrencyAmountValidator.validateCurrencyAmount(currencyName, payer.getAmount(), "payerAmount"));
+        }
+
+        if (participants != null) {
+            participants.forEach(participant -> {
+                CurrencyAmountValidator.validateCurrencyAmount(currencyName, participant.getAmount(), "participantAmount");
+                CurrencyAmountValidator.validateCurrencyAmount(currencyName, participant.getDiscountAmount(), "participantDiscountAmount");
+            });
+        }
+
+        if (items != null) {
+            items.forEach(item -> {
+                CurrencyAmountValidator.validateCurrencyAmount(currencyName, item.getTotalPrice(), "itemTotalPrice");
+                CurrencyAmountValidator.validateCurrencyAmount(currencyName, item.getUnitPrice(), "itemUnitPrice");
+                CurrencyAmountValidator.validateCurrencyAmount(currencyName, item.getDiscountAmount(), "itemDiscountAmount");
+                if (item.getParticipants() != null) {
+                    item.getParticipants().forEach(participant -> CurrencyAmountValidator.validateCurrencyAmount(
+                            currencyName,
+                            participant.getAmount(),
+                            "itemParticipantAmount"
+                    ));
+                }
+            });
+        }
+
+        if (participantDiscounts != null) {
+            participantDiscounts.forEach(discount -> CurrencyAmountValidator.validateCurrencyAmount(
+                    currencyName,
+                    discount.getDiscountAmount(),
+                    "participantDiscountAmount"
+            ));
+        }
     }
 
     /**
@@ -297,6 +383,18 @@ public class ExpenseService {
             }
         }
 
+        // 통화가 확정된 뒤 금액 검증을 해야 KRW/JPY 정수 정책과 외화 2자리 정책을 정확히 적용할 수 있다.
+        Expense.Currency currency = resolveExpenseCurrency(plan.getId(), request.getCurrency(), Expense.Currency.KRW);
+        BigDecimal exchangeRate = resolveExpenseExchangeRate(plan.getId(), request.getExchangeRate(), BigDecimal.ONE);
+        validateExpenseAmountPolicy(
+                currency,
+                request.getTotalAmount(),
+                request.getTotalDiscountAmount(),
+                request.getItems(),
+                request.getPayers(),
+                request.getParticipants(),
+                request.getParticipantDiscounts()
+        );
         validateExpenseAmountConsistency(
                 request.getTotalAmount(),
                 request.getTotalDiscountAmount(),
@@ -310,27 +408,6 @@ public class ExpenseService {
         ExpenseOcr ocr = resolveAndValidateOcrJob(request.getOcrJobId(), userId);
         ExpenseOcr stt = resolveAndValidateSttJob(request.getSttJobId(), userId);
 
-        // 환율 및 통화 결정 (PlanBudget 기본값 활용)
-        Expense.Currency currency = request.getCurrency();
-        BigDecimal exchangeRate = request.getExchangeRate();
-
-        if (currency == null || exchangeRate == null) {
-            PlanBudget pb = planBudgetRepository.findByPlanId(plan.getId()).orElse(null);
-            if (pb != null) {
-                if (currency == null && pb.getCurrency() != null) {
-                    try {
-                        currency = Expense.Currency.valueOf(pb.getCurrency());
-                    } catch (IllegalArgumentException e) {
-                        currency = Expense.Currency.KRW;
-                    }
-                }
-                if (exchangeRate == null) {
-                    exchangeRate = pb.getExchangeRate();
-                }
-            }
-        }
-        if (currency == null) currency = Expense.Currency.KRW;
-        if (exchangeRate == null) exchangeRate = BigDecimal.ONE;
         validatePublicFundsCurrency(plan.getId(), request.getPayers(), currency);
 
         Expense expense = Expense.builder()
@@ -491,6 +568,18 @@ public class ExpenseService {
                 .collect(Collectors.toSet()));
         validateItemParticipantMemberIds(expense.getPlan().getId(), request.getItems());
 
+        // 수정 화면에서도 기존 지출 통화를 fallback으로 삼아 생성과 같은 금액 정책을 적용한다.
+        Expense.Currency currency = resolveExpenseCurrency(expense.getPlan().getId(), request.getCurrency(), expense.getCurrency());
+        BigDecimal exchangeRate = resolveExpenseExchangeRate(expense.getPlan().getId(), request.getExchangeRate(), expense.getExchangeRate());
+        validateExpenseAmountPolicy(
+                currency,
+                request.getTotalAmount(),
+                request.getTotalDiscountAmount(),
+                request.getItems(),
+                request.getPayers(),
+                request.getParticipants(),
+                request.getParticipantDiscounts()
+        );
         validateExpenseAmountConsistency(
                 request.getTotalAmount(),
                 request.getTotalDiscountAmount(),
@@ -500,27 +589,6 @@ public class ExpenseService {
         );
         validatePublicFundsPaymentWithinBudget(expense.getPlan().getId(), request.getPayers(), expense.getId());
 
-        // 환율 및 통화 결정 (PlanBudget 기본값 활용)
-        Expense.Currency currency = request.getCurrency();
-        BigDecimal exchangeRate = request.getExchangeRate();
-
-        if (currency == null || exchangeRate == null) {
-            PlanBudget pb = planBudgetRepository.findByPlanId(expense.getPlan().getId()).orElse(null);
-            if (pb != null) {
-                if (currency == null && pb.getCurrency() != null) {
-                    try {
-                        currency = Expense.Currency.valueOf(pb.getCurrency());
-                    } catch (IllegalArgumentException e) {
-                        currency = Expense.Currency.KRW;
-                    }
-                }
-                if (exchangeRate == null) {
-                    exchangeRate = pb.getExchangeRate();
-                }
-            }
-        }
-        if (currency == null) currency = expense.getCurrency(); // 수정 시에는 기존 값 유지 시도
-        if (exchangeRate == null) exchangeRate = expense.getExchangeRate();
         validatePublicFundsCurrency(expense.getPlan().getId(), request.getPayers(), currency);
 
         // presigned URL의 쿼리스트링을 제거하고 순수 object URL만 저장합니다.

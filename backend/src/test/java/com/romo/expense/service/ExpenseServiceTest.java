@@ -147,6 +147,99 @@ class ExpenseServiceTest {
     }
 
     @Test
+    void validateExpenseAmountPolicyAllowsUsdTwoFractionDigits() {
+        ExpenseItemDto item = ExpenseItemDto.builder()
+                .itemName("coffee")
+                .totalPrice(new BigDecimal("12.34"))
+                .unitPrice(new BigDecimal("12.34"))
+                .discountAmount(new BigDecimal("0.00"))
+                .participants(List.of(ItemParticipantDto.builder()
+                        .memberId(1L)
+                        .amount(new BigDecimal("12.34"))
+                        .build()))
+                .build();
+
+        assertThatCode(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                new BigDecimal("12.34"),
+                BigDecimal.ZERO,
+                List.of(item),
+                List.of(payerDto(1L, new BigDecimal("12.34"))),
+                List.of(participantDto(1L, new BigDecimal("12.34"))),
+                List.of(participantDiscountDto(1L, BigDecimal.ZERO))
+        )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void validateExpenseAmountPolicyRejectsKrwFractionAmount() {
+        assertThatThrownBy(() -> validateExpenseAmountPolicy(
+                Expense.Currency.KRW,
+                new BigDecimal("1000.5"),
+                BigDecimal.ZERO,
+                List.of(),
+                List.of(payerDto(1L, new BigDecimal("1000.5"))),
+                List.of(participantDto(1L, new BigDecimal("1000.5"))),
+                List.of()
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void validateExpenseAmountPolicyRejectsUsdFractionOverTwoDigits() {
+        assertThatThrownBy(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                new BigDecimal("12.345"),
+                BigDecimal.ZERO,
+                List.of(),
+                List.of(payerDto(1L, new BigDecimal("12.34"))),
+                List.of(participantDto(1L, new BigDecimal("12.34"))),
+                List.of()
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void validateExpenseAmountPolicyRejectsNestedAmountFractionOverTwoDigits() {
+        ExpenseItemDto item = ExpenseItemDto.builder()
+                .itemName("coffee")
+                .totalPrice(new BigDecimal("12.34"))
+                .participants(List.of(ItemParticipantDto.builder()
+                        .memberId(1L)
+                        .amount(new BigDecimal("12.345"))
+                        .build()))
+                .build();
+
+        assertThatThrownBy(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                new BigDecimal("12.34"),
+                BigDecimal.ZERO,
+                List.of(item),
+                List.of(payerDto(1L, new BigDecimal("12.34"))),
+                List.of(participantDto(1L, new BigDecimal("12.34"))),
+                List.of()
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void validateExpenseAmountPolicyRejectsDecimalPrecisionExceeded() {
+        assertThatThrownBy(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                new BigDecimal("10000000000000"),
+                BigDecimal.ZERO,
+                List.of(),
+                List.of(payerDto(1L, new BigDecimal("10000000000000"))),
+                List.of(participantDto(1L, new BigDecimal("10000000000000"))),
+                List.of()
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
     void buildTransfersExcludesPublicFundsSummary() {
         List<ExpenseSettlementMemberSummaryDto> summaries = List.of(
                 settlementSummary(-1L, "공금", 10000),
@@ -2331,6 +2424,28 @@ class ExpenseServiceTest {
         );
     }
 
+    private void validateExpenseAmountPolicy(
+            Expense.Currency currency,
+            BigDecimal totalAmount,
+            BigDecimal totalDiscountAmount,
+            List<ExpenseItemDto> items,
+            List<ExpensePayerDto> payers,
+            List<ExpenseParticipantDto> participants,
+            List<ParticipantDiscountDto> participantDiscounts
+    ) {
+        ReflectionTestUtils.invokeMethod(
+                expenseService,
+                "validateExpenseAmountPolicy",
+                currency,
+                totalAmount,
+                totalDiscountAmount,
+                items,
+                payers,
+                participants,
+                participantDiscounts
+        );
+    }
+
     private void validatePublicFundsNotUsedAsParticipant(
             List<ExpenseParticipantDto> participants,
             List<ExpenseItemDto> items,
@@ -2359,6 +2474,13 @@ class ExpenseServiceTest {
                 .build();
     }
 
+    private ExpensePayerDto payerDto(Long memberId, BigDecimal amount) {
+        return ExpensePayerDto.builder()
+                .memberId(memberId)
+                .amount(amount)
+                .build();
+    }
+
     private ExpenseSettlementMemberSummaryDto settlementSummary(Long memberId, String nickname, int balanceAmount) {
         BigDecimal balance = BigDecimal.valueOf(balanceAmount);
         return ExpenseSettlementMemberSummaryDto.builder()
@@ -2377,6 +2499,13 @@ class ExpenseServiceTest {
                 .build();
     }
 
+    private ExpenseParticipantDto participantDto(Long memberId, BigDecimal amount) {
+        return ExpenseParticipantDto.builder()
+                .memberId(memberId)
+                .amount(amount)
+                .build();
+    }
+
     private ItemParticipantDto itemParticipantDto(Long memberId, int amount) {
         return ItemParticipantDto.builder()
                 .memberId(memberId)
@@ -2388,6 +2517,13 @@ class ExpenseServiceTest {
         return ParticipantDiscountDto.builder()
                 .memberId(memberId)
                 .discountAmount(BigDecimal.valueOf(amount))
+                .build();
+    }
+
+    private ParticipantDiscountDto participantDiscountDto(Long memberId, BigDecimal amount) {
+        return ParticipantDiscountDto.builder()
+                .memberId(memberId)
+                .discountAmount(amount)
                 .build();
     }
 }

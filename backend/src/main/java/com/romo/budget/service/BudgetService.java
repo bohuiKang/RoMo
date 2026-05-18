@@ -17,6 +17,7 @@ import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
+import com.romo.common.util.CurrencyAmountValidator;
 import com.romo.plan.entity.Plan;
 import com.romo.plan.entity.PlanStatus;
 import com.romo.plan.repository.PlanRepository;
@@ -62,6 +63,9 @@ public class BudgetService {
      */
     @Transactional
     public void createBudget(Long userId, Long planId, BudgetCreateRequest request) {
+        // 공금 예산은 선택 통화 기준으로 소수 자릿수와 DB 저장 가능 범위를 먼저 검증한다.
+        validateBudgetAmountPolicy(request.budgetAmount(), request.currency());
+        validateContributionAmountPolicy(request.currency(), request.contributions());
         validateBudgetAmountLimit(request.budgetAmount());
 
         // 1. 플랜 조회 및 Owner 권한 검증
@@ -182,6 +186,9 @@ public class BudgetService {
      */
     @Transactional
     public void updateBudget(Long userId, Long planId, BudgetUpdateRequest request) {
+        // 수정 요청도 생성과 동일하게 원통화 예산과 멤버별 기여 금액을 검증한다.
+        validateBudgetAmountPolicy(request.budgetAmount(), request.currency());
+        validateContributionAmountPolicy(request.currency(), request.contributions());
         validateBudgetAmountLimit(request.budgetAmount());
 
         // 1. 플랜 조회 및 Owner 권한 검증
@@ -249,6 +256,33 @@ public class BudgetService {
         if (budgetAmount != null && budgetAmount.compareTo(MAX_BUDGET_AMOUNT) > 0) {
             throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
         }
+    }
+
+    private void validateBudgetAmountPolicy(BigDecimal budgetAmount, String currency) {
+        CurrencyAmountValidator.validateCurrencyAmount(resolveCurrency(currency), budgetAmount, "budgetAmount");
+    }
+
+    private void validateContributionAmountPolicy(String budgetCurrency, List<ContributionRequest> contributions) {
+        if (contributions == null || contributions.isEmpty()) {
+            return;
+        }
+
+        String resolvedBudgetCurrency = resolveCurrency(budgetCurrency);
+        for (ContributionRequest contribution : contributions) {
+            // 기여 금액에 개별 통화가 있으면 그 통화를 우선하고, 없으면 공금 예산 통화를 따른다.
+            String contributionCurrency = contribution.currency() != null
+                    ? contribution.currency()
+                    : resolvedBudgetCurrency;
+            CurrencyAmountValidator.validateCurrencyAmount(
+                    contributionCurrency,
+                    contribution.amount(),
+                    "contributionAmount"
+            );
+        }
+    }
+
+    private String resolveCurrency(String currency) {
+        return currency != null && !currency.isBlank() ? currency : "KRW";
     }
 
     /**

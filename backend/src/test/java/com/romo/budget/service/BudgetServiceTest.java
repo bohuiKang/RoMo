@@ -3,6 +3,7 @@ package com.romo.budget.service;
 import com.romo.budget.dto.BudgetCreateRequest;
 import com.romo.budget.dto.BudgetResponse;
 import com.romo.budget.dto.BudgetUpdateRequest;
+import com.romo.budget.dto.ContributionRequest;
 import com.romo.budget.entity.PlanBudget;
 import com.romo.budget.repository.BudgetContributionRepository;
 import com.romo.budget.repository.PlanBudgetRepository;
@@ -127,6 +128,52 @@ class BudgetServiceTest {
 
             verify(planRepository, never()).findById(any());
         }
+
+        @Test
+        @DisplayName("실패: KRW 예산 금액에는 소수점 금액을 사용할 수 없다.")
+        void createBudget_Fail_KrwFractionAmount() {
+            BudgetCreateRequest request = new BudgetCreateRequest(new BigDecimal("1000.5"), "KRW", BigDecimal.ONE, null);
+
+            assertThatThrownBy(() -> budgetService.createBudget(ownerId, planId, request))
+                    .isInstanceOf(CustomException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+
+            verify(planRepository, never()).findById(any());
+        }
+
+        @Test
+        @DisplayName("실패: USD 예산 기여 금액은 소수점 2자리를 초과할 수 없다.")
+        void createBudget_Fail_UsdContributionFractionOverTwoDigits() {
+            BudgetCreateRequest request = new BudgetCreateRequest(
+                    new BigDecimal("12.34"),
+                    "USD",
+                    new BigDecimal("1300"),
+                    List.of(new ContributionRequest(memberId, new BigDecimal("12.345"), "USD", new BigDecimal("1300")))
+            );
+
+            assertThatThrownBy(() -> budgetService.createBudget(ownerId, planId, request))
+                    .isInstanceOf(CustomException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+
+            verify(planRepository, never()).findById(any());
+        }
+
+        @Test
+        @DisplayName("실패: 예산 기여 금액은 DECIMAL(15,2)의 정수부 13자리를 초과할 수 없다.")
+        void createBudget_Fail_ContributionDecimalPrecisionExceeded() {
+            BudgetCreateRequest request = new BudgetCreateRequest(
+                    new BigDecimal("12.34"),
+                    "USD",
+                    new BigDecimal("1300"),
+                    List.of(new ContributionRequest(memberId, new BigDecimal("10000000000000"), "USD", new BigDecimal("1300")))
+            );
+
+            assertThatThrownBy(() -> budgetService.createBudget(ownerId, planId, request))
+                    .isInstanceOf(CustomException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+
+            verify(planRepository, never()).findById(any());
+        }
     }
 
     @Nested
@@ -212,6 +259,18 @@ class BudgetServiceTest {
         @DisplayName("실패: 공동예산은 1억 원을 초과해 수정할 수 없다.")
         void updateBudget_Fail_OverMaxBudgetAmount() {
             BudgetUpdateRequest request = new BudgetUpdateRequest(new BigDecimal("100000001"), null);
+
+            assertThatThrownBy(() -> budgetService.updateBudget(ownerId, planId, request))
+                    .isInstanceOf(CustomException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+
+            verify(planRepository, never()).findById(any());
+        }
+
+        @Test
+        @DisplayName("실패: JPY 예산 금액에는 소수점 금액을 사용할 수 없다.")
+        void updateBudget_Fail_JpyFractionAmount() {
+            BudgetUpdateRequest request = new BudgetUpdateRequest(new BigDecimal("1000.5"), "JPY", BigDecimal.ONE, null);
 
             assertThatThrownBy(() -> budgetService.updateBudget(ownerId, planId, request))
                     .isInstanceOf(CustomException.class)

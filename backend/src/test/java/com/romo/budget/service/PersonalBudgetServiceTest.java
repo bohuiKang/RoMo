@@ -1,7 +1,10 @@
 package com.romo.budget.service;
 
 import com.romo.budget.dto.PersonalBudgetResponse;
+import com.romo.budget.dto.PersonalBudgetUpdateRequest;
 import com.romo.budget.repository.PersonalBudgetRepository;
+import com.romo.common.exception.CustomException;
+import com.romo.common.exception.ErrorCode;
 import com.romo.expense.entity.Expense;
 import com.romo.expense.entity.ExpenseParticipant;
 import com.romo.expense.entity.ExpensePayer;
@@ -25,6 +28,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -158,5 +162,32 @@ class PersonalBudgetServiceTest {
                 // 100.550 중 50% (50.275)가 공금으로 커버되므로 개인 부담분은 50.275이며,
                 // PersonalBudgetResponse.of 메서드에서 roundWon 호출로 소수점이 반올림되어 최종 50이 반환됩니다.
                 assertThat(response.getTotalSpent()).isEqualByComparingTo(new BigDecimal("50"));
+        }
+
+        @Test
+        void updatePersonalBudgetRejectsKrwFractionAmount() {
+                PersonalBudgetUpdateRequest request = new PersonalBudgetUpdateRequest(new BigDecimal("1000.5"), "KRW");
+
+                assertThatThrownBy(() -> personalBudgetService.updatePersonalBudget(10L, 1L, request))
+                                .isInstanceOf(CustomException.class)
+                                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+        }
+
+        @Test
+        void updatePersonalBudgetAllowsUsdTwoFractionDigitsBeforeRepositoryLookup() {
+                PersonalBudgetUpdateRequest request = new PersonalBudgetUpdateRequest(new BigDecimal("12.34"), "USD");
+
+                assertThatThrownBy(() -> personalBudgetService.updatePersonalBudget(10L, 1L, request))
+                                .isInstanceOf(CustomException.class)
+                                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PLAN_NOT_FOUND);
+        }
+
+        @Test
+        void updatePersonalBudgetRejectsDecimalPrecisionExceeded() {
+                PersonalBudgetUpdateRequest request = new PersonalBudgetUpdateRequest(new BigDecimal("10000000000000"), "USD");
+
+                assertThatThrownBy(() -> personalBudgetService.updatePersonalBudget(10L, 1L, request))
+                                .isInstanceOf(CustomException.class)
+                                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
         }
 }

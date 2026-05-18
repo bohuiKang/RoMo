@@ -208,16 +208,6 @@ export function ReceiptSttReviewDialog({
         </header>
 
         <div className="max-h-[calc(82vh-160px)] space-y-4 overflow-y-auto px-6 pb-4">
-          <div className="flex aspect-square w-full flex-col items-center justify-center rounded-[24px] bg-[#f3f4f6] text-sm text-[#6a7282]">
-            <Mic className="mb-2 size-10 text-[#6a7282]" />
-            <span className="font-medium">음성 인식 결과 검토</span>
-            {draft?.sttConfidence !== undefined && (
-              <span className="mt-1 text-xs opacity-75">
-                신뢰도: {(draft.sttConfidence * 100).toFixed(0)}%
-              </span>
-            )}
-          </div>
-
           {shouldShowRecheckNotice ? (
             <div className="rounded-2xl border border-border bg-surface-subtle p-3">
               <p className="text-sm font-semibold text-foreground">결과 확인이 필요해요.</p>

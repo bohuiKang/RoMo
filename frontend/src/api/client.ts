@@ -60,6 +60,49 @@ function getSafeApiErrorMessage(status: number): string {
   return "요청을 처리하지 못했습니다.";
 }
 
+function isPostRequest(method: string | undefined) {
+  return (method ?? "GET").toUpperCase() === "POST";
+}
+
+function isDuplicateEmailMessage(message: string) {
+  return (
+    message.includes("이미 가입된 이메일") ||
+    message.includes("이미 가입된 메일") ||
+    (/email/i.test(message) && /already|duplicate|exists|registered/i.test(message))
+  );
+}
+
+function getAuthErrorMessage(
+  path: string,
+  method: string | undefined,
+  status: number,
+  payload: ApiResponse<unknown> | null,
+): string | null {
+  const normalizedPath = normalizePathname(path);
+
+  if (normalizedPath === "/api/auth/login" && isPostRequest(method) && status === 401) {
+    return "가입되지 않은 메일이거나 비밀번호가 맞지 않습니다.";
+  }
+
+  if (normalizedPath === "/api/auth/signup" && isPostRequest(method) && status === 400) {
+    const payloadMessage = typeof payload?.message === "string" ? payload.message : "";
+    if (isDuplicateEmailMessage(payloadMessage)) {
+      return "이미 가입된 메일입니다.";
+    }
+  }
+
+  return null;
+}
+
+function getEndpointSpecificErrorMessage(
+  path: string,
+  method: string | undefined,
+  status: number,
+  payload: ApiResponse<unknown> | null,
+): string | null {
+  return getAuthErrorMessage(path, method, status, payload);
+}
+
 function normalizePathname(path: string): string {
   try {
     // 절대 URL/상대 경로/쿼리 포함 경로를 모두 pathname 기준으로 통일합니다.
@@ -223,7 +266,8 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     throw new ApiError(
-      getSafeApiErrorMessage(response.status),
+      getEndpointSpecificErrorMessage(path, rest.method, response.status, payload) ??
+        getSafeApiErrorMessage(response.status),
       response.status,
     );
   }

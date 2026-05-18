@@ -22,6 +22,7 @@ import {
   splitAmount,
 } from "@/lib/expenseUtils";
 import { logger } from "@/lib/logger";
+import { DisplayError } from "@/api/client";
 
 /**
  * 지출 입력 폼에 대한 최소 필수값을 검증합니다.
@@ -30,70 +31,71 @@ import { logger } from "@/lib/logger";
  * 백엔드 검증을 대체하지 않습니다.
  */
 function validateExpenseForm(form: ExpenseFormState) {
+  // 화면에 바로 보여줄 프론트 검증 오류이므로 DisplayError로 명시합니다.
   if (!form.planId) {
-    throw new Error("플랜 정보가 올바르지 않습니다.");
+    throw new DisplayError("플랜 정보가 올바르지 않습니다.");
   }
 
   if (!form.title.trim()) {
-    throw new Error("지출 제목을 입력해주세요.");
+    throw new DisplayError("지출 제목을 입력해주세요.");
   }
 
   const totalAmount = parseAmountInput(form.totalAmount);
   if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
-    throw new Error("총 금액은 0보다 크게 입력해주세요.");
+    throw new DisplayError("총 금액은 0보다 크게 입력해주세요.");
   }
 
   if (!form.expenseDate) {
-    throw new Error("날짜와 시간을 입력해주세요.");
+    throw new DisplayError("날짜와 시간을 입력해주세요.");
   }
 
   if (form.payers.length === 0) {
-    throw new Error("결제한 사람을 선택해주세요.");
+    throw new DisplayError("결제한 사람을 선택해주세요.");
   }
 
   const payerTotal = form.payers.reduce((sum, payer) => {
     const payerAmount = Number(payer.amount);
     if (!Number.isFinite(payerAmount) || payerAmount <= 0) {
-      throw new Error("결제한 금액 합계가 총 금액과 일치하지 않습니다.");
+      throw new DisplayError("결제한 금액 합계가 총 금액과 일치하지 않습니다.");
     }
     return sum + payerAmount;
   }, 0);
   if (payerTotal !== totalAmount) {
-    throw new Error("결제한 금액 합계가 총 금액과 일치하지 않습니다.");
+    throw new DisplayError("결제한 금액 합계가 총 금액과 일치하지 않습니다.");
   }
 
   if (form.participants.length === 0) {
-    throw new Error("함께한 사람을 선택해주세요.");
+    throw new DisplayError("함께한 사람을 선택해주세요.");
   }
 
   const participantTotal = form.participants.reduce((sum, participant) => {
     const participantAmount = Number(participant.amount);
     if (!Number.isFinite(participantAmount) || participantAmount <= 0) {
-      throw new Error("함께한 사람 분담 합계가 총 금액과 일치하지 않습니다.");
+      throw new DisplayError("함께한 사람 분담 합계가 총 금액과 일치하지 않습니다.");
     }
     return sum + participantAmount;
   }, 0);
   if (participantTotal !== totalAmount) {
-    throw new Error("함께한 사람 분담 합계가 총 금액과 일치하지 않습니다.");
+    throw new DisplayError("함께한 사람 분담 합계가 총 금액과 일치하지 않습니다.");
   }
 
   if (form.items.length > 0) {
     let itemTotal = 0;
     for (const item of form.items) {
       if (!item.itemName.trim()) {
-        throw new Error("세부내역 항목명을 입력해주세요.");
+        throw new DisplayError("세부내역 항목명을 입력해주세요.");
       }
 
       const itemTotalPrice = parseAmountInput(item.totalPrice);
       if (!Number.isFinite(itemTotalPrice) || itemTotalPrice <= 0) {
-        throw new Error("세부내역 금액은 0보다 크게 입력해주세요.");
+        throw new DisplayError("세부내역 금액은 0보다 크게 입력해주세요.");
       }
       itemTotal += itemTotalPrice;
 
       if (item.quantity !== undefined) {
         const quantity = Number(item.quantity);
         if (!Number.isFinite(quantity) || quantity < 1) {
-          throw new Error("세부내역 수량은 1 이상이어야 합니다.");
+          throw new DisplayError("세부내역 수량은 1 이상이어야 합니다.");
         }
       }
 
@@ -110,19 +112,19 @@ function validateExpenseForm(form: ExpenseFormState) {
           const raw = item.participantAmounts?.[memberId];
           const amount = parseAmountInput(typeof raw === "string" ? raw.trim() : "");
           if (amount <= 0) {
-            throw new Error(`세부내역 '${item.itemName}'의 세부 분담 금액은 0보다 커야 합니다.`);
+            throw new DisplayError(`세부내역 '${item.itemName}'의 세부 분담 금액은 0보다 커야 합니다.`);
           }
           itemParticipantTotal += amount;
         }
         if (itemParticipantTotal !== itemTotalPrice) {
-          throw new Error(`세부내역 '${item.itemName}'의 세부 분담 합계가 항목 금액과 일치하지 않습니다.`);
+          throw new DisplayError(`세부내역 '${item.itemName}'의 세부 분담 합계가 항목 금액과 일치하지 않습니다.`);
         }
       }
     }
 
     const expectedItemTotal = totalAmount + Number(form.totalDiscountAmount ?? 0);
     if (itemTotal !== expectedItemTotal) {
-      throw new Error("세부 내역의 총합이 총 금액과 일치하지 않습니다.");
+      throw new DisplayError("세부 내역의 총합이 총 금액과 일치하지 않습니다.");
     }
   }
 }
@@ -138,7 +140,7 @@ export function toExpenseCreateRequest(
   ownerId?: number,
 ): ExpenseCreateRequest {
   if (!form.category) {
-    throw new Error("카테고리를 선택해주세요.");
+    throw new DisplayError("카테고리를 선택해주세요.");
   }
   validateExpenseForm(form);
   const requestForm = normalizeDiscountDistributionForSave(form, ownerId);

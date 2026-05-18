@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 
 import { createInviteLink, reissueInviteLink } from "@/api/memberapi";
-import { getSafeDisplayErrorMessage } from "@/api/client";
+import { DisplayError, getSafeDisplayErrorMessage } from "@/api/client";
 import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils/cn";
 
@@ -178,7 +178,8 @@ export function PlanShareSheet({
 
   async function getInviteUrl(forceReissue = false) {
     if (!Number.isFinite(planId) || planId <= 0) {
-      throw new Error("플랜 정보를 찾을 수 없습니다.");
+      // 공유 시트 내부에서 확인한 사용자 안내 문구이므로 DisplayError로 전달합니다.
+      throw new DisplayError("플랜 정보를 찾을 수 없습니다.");
     }
 
     if (inviteUrl && !forceReissue) {

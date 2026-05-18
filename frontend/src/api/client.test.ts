@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, apiRequest, getSafeDisplayErrorMessage } from "./client";
+import { ApiError, apiRequest, DisplayError, getSafeDisplayErrorMessage } from "./client";
 
 function mockJsonResponse(status: number, body: unknown) {
   globalThis.fetch = vi.fn().mockResolvedValue(
@@ -93,6 +93,24 @@ describe("apiRequest error messages", () => {
     expect(error.message).not.toContain("<html>");
     expect(error.message).not.toContain("Internal Server Error");
   });
+
+  it("returns DisplayError messages explicitly marked for display", () => {
+    expect(
+      getSafeDisplayErrorMessage(
+        new DisplayError("Display-safe client message"),
+        "fallback message",
+      ),
+    ).toBe("Display-safe client message");
+  });
+
+  it("keeps hiding regular Error messages", () => {
+    expect(
+      getSafeDisplayErrorMessage(
+        new Error("SQL constraint users_email_key"),
+        "fallback message",
+      ),
+    ).toBe("fallback message");
+  });
 });
 
 describe("getSafeDisplayErrorMessage", () => {
@@ -103,6 +121,13 @@ describe("getSafeDisplayErrorMessage", () => {
         "작업에 실패했습니다.",
       ),
     ).toBe("요청 값을 확인해주세요.");
+
+    expect(
+      getSafeDisplayErrorMessage(
+        new DisplayError("비밀번호는 8자 이상이어야 합니다."),
+        "처리에 실패했습니다.",
+      ),
+    ).toBe("비밀번호는 8자 이상이어야 합니다.");
 
     expect(
       getSafeDisplayErrorMessage(

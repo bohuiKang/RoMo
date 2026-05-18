@@ -14,8 +14,19 @@ export class ApiError extends Error {
   }
 }
 
+// 프론트에서 의도적으로 만든 사용자 표시용 에러만 이 타입으로 명시합니다.
+export class DisplayError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DisplayError";
+  }
+}
+
 export function getSafeDisplayErrorMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
+  // 일반 Error.message는 백엔드 원문이 섞일 수 있으므로 표시하지 않습니다.
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof DisplayError) return error.message;
+  return fallback;
 }
 
 type ApiRequestOptions = Omit<RequestInit, "body"> & {

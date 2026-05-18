@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Info, Pencil, Receipt, Trash2 } from "lucide-react";
 import { deleteExpense, getExpenseDetail, updateExpense } from "@/api/expenseapi";
-import { getSafeDisplayErrorMessage } from "@/api/client";
+import { DisplayError, getSafeDisplayErrorMessage } from "@/api/client";
 import { getPlanBudget, getPlanDetail, getPlanMembers } from "@/api/planapi";
 import { budgetApi } from "@/api/budgetapi";
 import type { PlanDetailResponse, PlanMemberResponse, PlanBudgetResponse } from "@/types/plan";
@@ -341,13 +341,14 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         const currentOwnerId = memberOptions?.find((m) => m.owner)?.memberId;
 
         if (response.expenseType === "PERSONAL") {
+          // 개인 지출 접근 제한은 프론트에서 판단한 사용자 안내 문구이므로 DisplayError로 전달합니다.
           // 상세 URL로 직접 접근하는 경우에도 개인 지출은 본인에게만 노출합니다.
           if (isGuestView) {
-            throw new Error("개인 지출은 작성자만 확인할 수 있습니다.");
+            throw new DisplayError("개인 지출은 작성자만 확인할 수 있습니다.");
           }
 
           if (!memberOptions) {
-            throw new Error("개인 지출 권한 확인에 필요한 멤버 정보를 불러오지 못했습니다.");
+            throw new DisplayError("개인 지출 권한 확인에 필요한 멤버 정보를 불러오지 못했습니다.");
           }
 
           const currentMemberId = memberOptions.find((member) => member.userId === user?.userId)?.memberId ?? null;
@@ -357,7 +358,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               response.participants.some((participant) => participant.memberId === currentMemberId));
 
           if (!canViewPersonalExpense) {
-            throw new Error("개인 지출은 작성자만 확인할 수 있습니다.");
+            throw new DisplayError("개인 지출은 작성자만 확인할 수 있습니다.");
           }
         }
 

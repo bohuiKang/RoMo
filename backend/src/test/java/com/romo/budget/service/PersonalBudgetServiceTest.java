@@ -153,6 +153,6 @@ class PersonalBudgetServiceTest {
         PersonalBudgetResponse response = personalBudgetService.getPersonalBudgetResponse(userId, planId);
 
         // 100.550 중 50% (50.275)가 공금으로 커버되므로 개인 부담분은 50.275
-        assertThat(new BigDecimal(response.getTotalSpent())).isEqualByComparingTo(new BigDecimal("50.275"));
+        assertThat(response.getTotalSpent()).isEqualByComparingTo(new BigDecimal("50.275"));
     }
 }

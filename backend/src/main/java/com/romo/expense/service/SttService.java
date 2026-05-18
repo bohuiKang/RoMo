@@ -109,13 +109,14 @@ public class SttService {
         boolean success = Boolean.TRUE.equals(message.getSuccess());
         Expense.ExpenseCategory category = resolveCategory(message.getCategory());
         String resolvedRawText = resolveRawText(success, message.getRawText());
+        String normalizedRawText = RawTextTotalAmountNormalizer.normalize(resolvedRawText, message.getJobId());
 
         stt.updateResult(
                 null, // STT는 ocrEngine 필드 미사용 (필요시 추가 확장 가능)
                 message.getSttConfidence(),
                 message.getModelUsed(),
                 message.getElapsedSec(),
-                resolvedRawText,
+                normalizedRawText,
                 success,
                 category,
                 TASK_TYPE_STT);

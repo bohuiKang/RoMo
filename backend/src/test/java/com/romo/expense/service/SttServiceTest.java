@@ -434,4 +434,35 @@ class SttServiceTest {
         assertThatThrownBy(() -> sttService.handleResult(message))
                 .isInstanceOf(CustomException.class);
     }
+
+    @Test
+    @DisplayName("STT 결과 처리 시 rawText 총액 누락 시 합산 금액 보정이 정상 처리된다")
+    void handleResult_AppliesRawTextNormalizationBeforePersistingAndPublishing() {
+        // given
+        String jobId = "stt_123";
+        ExpenseOcr stt = ExpenseOcr.builder().jobId(jobId).requesterId(USER_ID).taskType("STT").build();
+        when(expenseOcrRepository.findByJobIdAndTaskType(jobId, "STT")).thenReturn(Optional.of(stt));
+
+        SttResultMessage message = new SttResultMessage();
+        message.setJobId(jobId);
+        message.setSuccess(true);
+        message.setCategory("FOOD");
+        // total_amount is missing, but items have price
+        message.setRawText("{\"items\":[{\"name\":\"Coffee\",\"price\":4500},{\"name\":\"Cookie\",\"price\":\"2,500\"}]}");
+        message.setSttConfidence(0.9);
+        message.setModelUsed("whisper-v3");
+        message.setElapsedSec(1.5);
+
+        // when
+        sttService.handleResult(message);
+
+        // then
+        // Verify DB update contains normalized rawText
+        assertThat(stt.getRawText()).contains("\"total_amount\":7000");
+
+        // Verify SSE event payload contains normalized rawText
+        ArgumentCaptor<SttResultSsePublishEvent> eventCaptor = ArgumentCaptor.forClass(SttResultSsePublishEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().payload().getRawText()).contains("\"total_amount\":7000");
+    }
 }

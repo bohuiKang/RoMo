@@ -14,7 +14,7 @@ import type {
   SttResultResponse,
   SttSseEvent,
 } from "@/types/expense";
-import { parseAmountInput } from "@/lib/numberFormat";
+import { areCurrencyAmountsEqual, getCurrencyDecimalScale, parseCurrencyAmountInput } from "@/lib/numberFormat";
 import {
   calculateFinalAmounts,
   distributeDiscountEqually,
@@ -40,7 +40,8 @@ function validateExpenseForm(form: ExpenseFormState) {
     throw new DisplayError("지출 제목을 입력해주세요.");
   }
 
-  const totalAmount = parseAmountInput(form.totalAmount);
+  const currency = form.currency ?? "KRW";
+  const totalAmount = parseCurrencyAmountInput(form.totalAmount, currency);
   if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
     throw new DisplayError("총 금액은 0보다 크게 입력해주세요.");
   }
@@ -60,7 +61,7 @@ function validateExpenseForm(form: ExpenseFormState) {
     }
     return sum + payerAmount;
   }, 0);
-  if (payerTotal !== totalAmount) {
+  if (!areCurrencyAmountsEqual(payerTotal, totalAmount, currency)) {
     throw new DisplayError("결제한 금액 합계가 총 금액과 일치하지 않습니다.");
   }
 
@@ -75,7 +76,7 @@ function validateExpenseForm(form: ExpenseFormState) {
     }
     return sum + participantAmount;
   }, 0);
-  if (participantTotal !== totalAmount) {
+  if (!areCurrencyAmountsEqual(participantTotal, totalAmount, currency)) {
     throw new DisplayError("함께한 사람 분담 합계가 총 금액과 일치하지 않습니다.");
   }
 
@@ -86,7 +87,7 @@ function validateExpenseForm(form: ExpenseFormState) {
         throw new DisplayError("세부내역 항목명을 입력해주세요.");
       }
 
-      const itemTotalPrice = parseAmountInput(item.totalPrice);
+      const itemTotalPrice = parseCurrencyAmountInput(item.totalPrice, currency);
       if (!Number.isFinite(itemTotalPrice) || itemTotalPrice <= 0) {
         throw new DisplayError("세부내역 금액은 0보다 크게 입력해주세요.");
       }
@@ -110,20 +111,20 @@ function validateExpenseForm(form: ExpenseFormState) {
         let itemParticipantTotal = 0;
         for (const memberId of memberIds) {
           const raw = item.participantAmounts?.[memberId];
-          const amount = parseAmountInput(typeof raw === "string" ? raw.trim() : "");
+          const amount = parseCurrencyAmountInput(typeof raw === "string" ? raw.trim() : "", currency);
           if (amount <= 0) {
             throw new DisplayError(`세부내역 '${item.itemName}'의 세부 분담 금액은 0보다 커야 합니다.`);
           }
           itemParticipantTotal += amount;
         }
-        if (itemParticipantTotal !== itemTotalPrice) {
+        if (!areCurrencyAmountsEqual(itemParticipantTotal, itemTotalPrice, currency)) {
           throw new DisplayError(`세부내역 '${item.itemName}'의 세부 분담 합계가 항목 금액과 일치하지 않습니다.`);
         }
       }
     }
 
     const expectedItemTotal = totalAmount + Number(form.totalDiscountAmount ?? 0);
-    if (itemTotal !== expectedItemTotal) {
+    if (!areCurrencyAmountsEqual(itemTotal, expectedItemTotal, currency)) {
       throw new DisplayError("세부 내역의 총합이 총 금액과 일치하지 않습니다.");
     }
   }
@@ -153,7 +154,7 @@ export function toExpenseCreateRequest(
     planId: requestForm.planId,
     title: requestForm.title.trim(),
     category: requestForm.category as ExpenseCreateRequest["category"],
-    totalAmount: parseAmountInput(requestForm.totalAmount),
+    totalAmount: parseCurrencyAmountInput(requestForm.totalAmount, safeCurrency),
     totalDiscountAmount: requestForm.totalDiscountAmount,
     discountDistributionType: requestForm.discountDistributionType,
     participantDiscounts: mapParticipantDiscounts(requestForm),
@@ -174,11 +175,11 @@ export function toExpenseCreateRequest(
     // 저장 payload에는 백엔드 DTO 필드만 명시적으로 매핑합니다.
     items: requestForm.items.map((item) => ({
       itemName: item.itemName.trim(),
-      totalPrice: parseAmountInput(item.totalPrice),
+      totalPrice: parseCurrencyAmountInput(item.totalPrice, safeCurrency),
       quantity: (item.quantity === undefined || item.quantity === "") ? 1 : Number(item.quantity),
       discountAmount: item.discountAmount,
       unitPrice: item.unitPrice,
-      participants: mapItemParticipants(item, ownerId),
+      participants: mapItemParticipants(item, safeCurrency, ownerId),
     })),
     ocrJobId: requestForm.ocrJobId,
     sttJobId: requestForm.sttJobId,
@@ -206,7 +207,7 @@ export function toExpenseUpdateRequest(
     version,
     title: requestForm.title.trim(),
     category: (requestForm.category || "OTHER") as ExpenseUpdateRequest["category"],
-    totalAmount: parseAmountInput(requestForm.totalAmount),
+    totalAmount: parseCurrencyAmountInput(requestForm.totalAmount, safeCurrency),
     totalDiscountAmount: requestForm.totalDiscountAmount,
     discountDistributionType: requestForm.discountDistributionType,
     participantDiscounts: mapParticipantDiscounts(requestForm),
@@ -220,11 +221,11 @@ export function toExpenseUpdateRequest(
     participants: requestForm.participants,
     items: requestForm.items.map((item) => ({
       itemName: item.itemName.trim(),
-      totalPrice: parseAmountInput(item.totalPrice),
+      totalPrice: parseCurrencyAmountInput(item.totalPrice, safeCurrency),
       quantity: (item.quantity === undefined || item.quantity === "") ? 1 : Number(item.quantity),
       discountAmount: item.discountAmount,
       unitPrice: item.unitPrice,
-      participants: mapItemParticipants(item, ownerId),
+      participants: mapItemParticipants(item, safeCurrency, ownerId),
     })),
     ocrJobId: requestForm.ocrJobId,
     memo: requestForm.memo?.trim() || undefined,
@@ -240,7 +241,7 @@ function normalizeDiscountDistributionForSave(form: ExpenseFormState, ownerId?: 
   // 세부 할인 내역을 열지 않고 저장하는 경우에도 총 할인금액은 기본 비율(RATIO)로 배분되어야 한다.
   // CUSTOM 상태인데 실제 개인별 할인금액 합계가 0이면 직접 입력이 없는 상태로 보고 RATIO로 보정한다.
   const currentDiscountTotal = Object.values(form.participantDiscountAmounts).reduce(
-    (sum, value) => sum + parseAmountInput(value),
+    (sum, value) => sum + parseCurrencyAmountInput(value, form.currency),
     0,
   );
   const shouldUseDefaultRatio = form.discountDistributionType === "CUSTOM" && currentDiscountTotal === 0;
@@ -256,7 +257,7 @@ function normalizeDiscountDistributionForSave(form: ExpenseFormState, ownerId?: 
   const participantDiscounts = discountDistributionType === "CUSTOM"
     ? form.participants.map((participant) => ({
       memberId: participant.memberId,
-      amount: parseAmountInput(form.participantDiscountAmounts[participant.memberId] ?? "0"),
+      amount: parseCurrencyAmountInput(form.participantDiscountAmounts[participant.memberId] ?? "0", form.currency),
     }))
     : discountDistributionType === "EQUAL"
       ? distributeDiscountEqually(grossParticipants, totalDiscountAmount, ownerId)
@@ -282,15 +283,15 @@ function buildGrossParticipantsForDiscount(form: ExpenseFormState, ownerId?: num
   // 할인 배분 기준은 할인 적용 전 부담금액이다.
   // 항목이 없으면 총 결제금액과 총 할인금액을 더한 원래 부담금액을 참여자에게 균등 분배해 기준값을 만든다.
   if (form.items.length === 0) {
-    splitAmount(parseAmountInput(form.totalAmount) + Number(form.totalDiscountAmount ?? 0), participantIds, ownerId)
+    splitAmount(parseCurrencyAmountInput(form.totalAmount, form.currency) + Number(form.totalDiscountAmount ?? 0), participantIds, ownerId, getCurrencyDecimalScale(form.currency))
       .forEach((split) => memberSums.set(split.memberId, split.amount));
   } else {
     form.items.forEach((item) => {
       // 항목별 참여자 금액이 있으면 그 금액을 우선 사용하고, 없으면 항목 금액을 참여자에게 균등 분배한다.
-      const itemParticipants = mapItemParticipants(item, ownerId);
+      const itemParticipants = mapItemParticipants(item, form.currency, ownerId);
       const splits = itemParticipants && itemParticipants.length > 0
         ? itemParticipants
-        : splitAmount(parseAmountInput(item.totalPrice), participantIds, ownerId);
+        : splitAmount(parseCurrencyAmountInput(item.totalPrice, form.currency), participantIds, ownerId, getCurrencyDecimalScale(form.currency));
 
       splits.forEach((split) => {
         memberSums.set(split.memberId, (memberSums.get(split.memberId) ?? 0) + split.amount);
@@ -309,14 +310,14 @@ function mapParticipantDiscounts(form: ExpenseFormState) {
   const discounts = Object.entries(form.participantDiscountAmounts)
     .map(([memberId, rawAmount]) => ({
       memberId: Number(memberId),
-      discountAmount: parseAmountInput(rawAmount),
+      discountAmount: parseCurrencyAmountInput(rawAmount, form.currency),
     }))
     .filter((item) => Number.isFinite(item.memberId) && item.discountAmount >= 0);
 
   return discounts.length > 0 ? discounts : undefined;
 }
 
-function mapItemParticipants(item: ExpenseFormState["items"][number], ownerId?: number) {
+function mapItemParticipants(item: ExpenseFormState["items"][number], currency = "KRW", ownerId?: number) {
   const participantMemberIds = item.participantMemberIds ?? [];
 
   if (participantMemberIds.length === 0) {
@@ -335,19 +336,19 @@ function mapItemParticipants(item: ExpenseFormState["items"][number], ownerId?: 
         const rawAmount = item.participantAmounts?.[memberId];
         const trimmedAmount = typeof rawAmount === "string" ? rawAmount.trim() : "";
         if (!trimmedAmount) return null;
-        return { memberId, amount: parseAmountInput(trimmedAmount) };
+        return { memberId, amount: parseCurrencyAmountInput(trimmedAmount, currency) };
       })
       .filter((p): p is { memberId: number; amount: number } => p !== null);
     return participants.length > 0 ? participants : undefined;
   }
 
   // 세부 금액 미입력 시: 품목의 함께한 사람 기준으로 균등 분할
-  const totalPrice = parseAmountInput(item.totalPrice);
+  const totalPrice = parseCurrencyAmountInput(item.totalPrice, currency);
   if (!Number.isFinite(totalPrice) || totalPrice <= 0) {
     return undefined;
   }
 
-  return splitAmount(totalPrice, participantMemberIds, ownerId);
+  return splitAmount(totalPrice, participantMemberIds, ownerId, getCurrencyDecimalScale(currency));
 }
 
 function toNumber(value: unknown, fallback = 0): number {

@@ -2,10 +2,13 @@
  * 금액을 인원수대로 균등 분할합니다.
  * 나머지는 마지막 참여자에게 배분하여 합계 오차를 방지합니다.
  */
-export function splitAmount(totalAmount: number, memberIds: number[], ownerId?: number) {
+export function splitAmount(totalAmount: number, memberIds: number[], ownerId?: number, decimalScale = 0) {
   if (memberIds.length === 0 || totalAmount <= 0) return [];
-  const baseAmount = Math.floor(totalAmount / memberIds.length);
-  const remainder = totalAmount % memberIds.length;
+  // 외화 분할에서는 센트 단위까지 보존하기 위해 최소 단위 정수로 나눈 뒤 다시 금액으로 돌립니다.
+  const unit = 10 ** decimalScale;
+  const totalUnits = Math.round(totalAmount * unit);
+  const baseUnits = Math.floor(totalUnits / memberIds.length);
+  const remainderUnits = totalUnits % memberIds.length;
 
   // 방장(ownerId)이 참여자 목록에 있으면 방장에게 나머지를 배분하고, 없으면 마지막 사람에게 배분합니다.
   const targetIndex = ownerId !== undefined ? memberIds.indexOf(ownerId) : -1;
@@ -13,7 +16,7 @@ export function splitAmount(totalAmount: number, memberIds: number[], ownerId?: 
 
   return memberIds.map((memberId, index) => ({
     memberId,
-    amount: baseAmount + (index === finalTargetIndex ? remainder : 0),
+    amount: (baseUnits + (index === finalTargetIndex ? remainderUnits : 0)) / unit,
   }));
 }
 

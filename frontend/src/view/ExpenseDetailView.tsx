@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Info, Pencil, Receipt, Trash2 } from "lucide-react";
+import { Info, Pencil, Trash2 } from "lucide-react";
 import { deleteExpense, getExpenseDetail, startExpenseEditSession, updateExpense } from "@/api/expenseapi";
 import { ApiError, DisplayError, getSafeDisplayErrorMessage } from "@/api/client";
 import { getPlanBudget, getPlanDetail, getPlanMembers } from "@/api/planapi";
@@ -21,7 +21,14 @@ import { Avatar } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { trackEvent } from "@/lib/analytics";
 import { logger } from "@/lib/logger";
-import { formatAmountInput, formatAmountWithSymbol, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
+import {
+  formatCurrencyAmountInput,
+  formatCurrencyAmountWithSymbol,
+  getCurrencyDecimalScale,
+  areCurrencyAmountsEqual,
+  parseCurrencyAmountInput,
+  sanitizeCurrencyAmountInput,
+} from "@/lib/numberFormat";
 import { useAuthStore } from "@/stores/auth.store";
 import type { ExpenseFormState, ExpenseItemFormDto } from "@/types/expense";
 import { SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
@@ -108,18 +115,18 @@ function formatDateTimeDisplay(value?: string | null): string {
 }
 
 // 세부 금액 설정을 열 때 보여줄 기본 1/N 금액을 만듭니다.
-function toEvenParticipantAmountMap(totalPrice: string, memberIds: number[], ownerId?: number) {
+function toEvenParticipantAmountMap(totalPrice: string, memberIds: number[], ownerId?: number, currency = "KRW") {
   const nextAmounts: Record<number, string> = {};
-  splitAmount(parseAmountInput(totalPrice), memberIds, ownerId).forEach((splitItem) => {
+  splitAmount(parseCurrencyAmountInput(totalPrice, currency), memberIds, ownerId, getCurrencyDecimalScale(currency)).forEach((splitItem) => {
     nextAmounts[splitItem.memberId] = String(splitItem.amount);
   });
   return nextAmounts;
 }
 
 // 결제자 세부 금액 설정을 열 때 보여줄 기본 1/N 금액을 만듭니다.
-function toEvenPayerAmountMap(totalAmount: string, memberIds: number[], ownerId?: number) {
+function toEvenPayerAmountMap(totalAmount: string, memberIds: number[], ownerId?: number, currency = "KRW") {
   const nextAmounts: Record<number, string> = {};
-  splitAmount(parseAmountInput(totalAmount), memberIds, ownerId).forEach((splitItem) => {
+  splitAmount(parseCurrencyAmountInput(totalAmount, currency), memberIds, ownerId, getCurrencyDecimalScale(currency)).forEach((splitItem) => {
     nextAmounts[splitItem.memberId] = String(splitItem.amount);
   });
   return nextAmounts;
@@ -166,14 +173,18 @@ function clampAmountByBudgetRemainingInKrw(
   return Math.floor(remainingBudgetInKrw / (rate ?? 1));
 }
 
-function hasCustomAmountMap(totalAmount: string, memberIds: number[], amounts: Record<number, string>, ownerId?: number) {
+function hasCustomAmountMap(totalAmount: string, memberIds: number[], amounts: Record<number, string>, ownerId?: number, currency = "KRW") {
   if (memberIds.length === 0 || Object.keys(amounts).length === 0) {
     return false;
   }
 
-  const evenAmounts = toEvenParticipantAmountMap(totalAmount, memberIds, ownerId);
+  const evenAmounts = toEvenParticipantAmountMap(totalAmount, memberIds, ownerId, currency);
   return memberIds.some((memberId) => (
-    parseAmountInput(amounts[memberId] ?? "") !== parseAmountInput(evenAmounts[memberId] ?? "")
+    !areCurrencyAmountsEqual(
+      parseCurrencyAmountInput(amounts[memberId] ?? "", currency),
+      parseCurrencyAmountInput(evenAmounts[memberId] ?? "", currency),
+      currency,
+    )
   ));
 }
 
@@ -189,7 +200,7 @@ function toReadOnlyOpenForm(form: ExpenseFormState, selectedParticipantIds: numb
         isParticipantAmountOpen: true,
         participantAmounts: Object.keys(item.participantAmounts ?? {}).length > 0
           ? item.participantAmounts
-          : toEvenParticipantAmountMap(item.totalPrice, itemMemberIds, ownerId),
+          : toEvenParticipantAmountMap(item.totalPrice, itemMemberIds, ownerId, form.currency),
       };
     }),
   };
@@ -447,13 +458,13 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
               if (expenseItem.participantAmounts && Object.keys(expenseItem.participantAmounts).length > 0) {
                 itemMemberIds.forEach((memberId) => {
-                  const amount = parseAmountInput(expenseItem.participantAmounts?.[memberId] ?? "0");
+                  const amount = parseCurrencyAmountInput(expenseItem.participantAmounts?.[memberId] ?? "0", response.currency ?? "KRW");
                   grossByMember.set(memberId, (grossByMember.get(memberId) ?? 0) + amount);
                 });
                 return;
               }
 
-              splitAmount(parseAmountInput(expenseItem.totalPrice), itemMemberIds, currentOwnerId).forEach((split) => {
+              splitAmount(parseCurrencyAmountInput(expenseItem.totalPrice, response.currency ?? "KRW"), itemMemberIds, currentOwnerId, getCurrencyDecimalScale(response.currency ?? "KRW")).forEach((split) => {
                 grossByMember.set(split.memberId, (grossByMember.get(split.memberId) ?? 0) + split.amount);
               });
             });
@@ -462,6 +473,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               response.totalAmount + totalDiscountAmount,
               response.participants.map((participant) => participant.memberId),
               currentOwnerId,
+              getCurrencyDecimalScale(response.currency ?? "KRW"),
             ).forEach((split) => {
               grossByMember.set(split.memberId, split.amount);
             });
@@ -480,7 +492,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         // 서버에서 불러온 결제자별 금액이 현재 총액 기준 1/N 균등 분할 상태인지 판별합니다.
         // 불균등할 경우 사용자가 과거에 직접 설정한 값으로 보고 수동 분할(isManualPayerSplit) 상태를 true로 시작합니다.
         const payerIds = response.payers.map(p => p.memberId);
-        const expectedPayerSplits = splitAmount(response.totalAmount, payerIds, currentOwnerId);
+        const expectedPayerSplits = splitAmount(response.totalAmount, payerIds, currentOwnerId, getCurrencyDecimalScale(response.currency ?? "KRW"));
         const initialIsManualPayerSplit = payerIds.length > 0 && response.payers.some((p, idx) => {
           const expected = expectedPayerSplits[idx];
           return expected ? p.amount !== expected.amount : true;
@@ -558,7 +570,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     [selectedParticipantIds],
   );
 
-  const totalAmountValue = form ? parseAmountInput(form.totalAmount) : 0;
+  const totalAmountValue = form ? parseCurrencyAmountInput(form.totalAmount, form.currency) : 0;
   const publicFundRemainingInKrw = getBudgetRemainingInKrw(budgetInfo);
   const totalAmountInKrwForBudget = form
     ? toKrwAmount(totalAmountValue, form.currency, form.exchangeRate)
@@ -571,9 +583,9 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const payerTotal = form?.payers.reduce((sum, p) => sum + p.amount, 0) ?? 0;
   const participantTotal = form?.participants.reduce((sum, p) => sum + p.amount, 0) ?? 0;
   const participantDiscountTotal = form
-    ? Object.values(form.participantDiscountAmounts).reduce((sum, value) => sum + parseAmountInput(value), 0)
+    ? Object.values(form.participantDiscountAmounts).reduce((sum, value) => sum + parseCurrencyAmountInput(value, form.currency), 0)
     : 0;
-  const itemTotal = form?.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0) ?? 0;
+  const itemTotal = form?.items.reduce((sum, item) => sum + parseCurrencyAmountInput(item.totalPrice, form.currency), 0) ?? 0;
   const expectedItemTotal = totalAmountValue + Number(form?.totalDiscountAmount ?? 0);
   const isSettled = plan?.status === "CLOSED" || Boolean(form?.isSettled);
   const readOnly = !isEditMode || isGuestView || isSettled;
@@ -632,7 +644,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                       isParticipantAmountOpen: Boolean(value),
                       // 조회에서 세부 금액을 다시 열 때 저장된 값이 없으면 1/N fallback 표시값을 채웁니다.
                       participantAmounts: Boolean(value) && Object.keys(item.participantAmounts ?? {}).length === 0
-                        ? toEvenParticipantAmountMap(item.totalPrice, item.participantMemberIds ?? selectedParticipantIds, ownerId)
+                        ? toEvenParticipantAmountMap(item.totalPrice, item.participantMemberIds ?? selectedParticipantIds, ownerId, form.currency)
                         : item.participantAmounts,
                     }
                   : item,
@@ -661,7 +673,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       if (field === "isParticipantAmountOpen" && value === true) {
         // 설정을 누르면 현재 항목 참여자 기준 1/N 값을 입력칸의 기본값으로 보여줍니다.
         const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
-        const nextAmounts = toEvenParticipantAmountMap(item.totalPrice, itemMemberIds, ownerId);
+        const nextAmounts = toEvenParticipantAmountMap(item.totalPrice, itemMemberIds, ownerId, form.currency);
         return { ...item, isParticipantAmountOpen: true, participantAmounts: nextAmounts, isManualSplit: false };
       }
 
@@ -690,7 +702,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           participantMemberIds: newIds,
           // 직접 수정 전이면 열린 상태에서만 1/N을 다시 보여주고, 닫힌 상태는 빈 값으로 둡니다.
           participantAmounts: item.isParticipantAmountOpen
-            ? toEvenParticipantAmountMap(item.totalPrice, newIds, ownerId)
+            ? toEvenParticipantAmountMap(item.totalPrice, newIds, ownerId, form.currency)
             : {},
           isManualSplit: false,
         };
@@ -707,7 +719,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           totalPrice: value as string,
           // 직접 수정 전 금액 변경은 열린 입력칸에만 즉시 1/N 재계산을 반영합니다.
           participantAmounts: item.isParticipantAmountOpen
-            ? toEvenParticipantAmountMap(value as string, itemMemberIds, ownerId)
+            ? toEvenParticipantAmountMap(value as string, itemMemberIds, ownerId, form.currency)
             : {},
         };
       }
@@ -772,7 +784,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         if (item.isManualSplit) {
           finalItemIds.forEach(id => { nextAmounts[id] = item.participantAmounts?.[id] ?? "0"; });
         } else {
-          const split = splitAmount(parseAmountInput(item.totalPrice), finalItemIds, ownerId);
+          const split = splitAmount(parseCurrencyAmountInput(item.totalPrice, form.currency), finalItemIds, ownerId, getCurrencyDecimalScale(form.currency));
           split.forEach((s) => { nextAmounts[s.memberId] = String(s.amount); });
         }
 
@@ -787,7 +799,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       if (item.isManualSplit) {
         nextSelectedIds.forEach(id => { nextAmounts[id] = item.participantAmounts?.[id] ?? "0"; });
       } else {
-        const split = splitAmount(parseAmountInput(item.totalPrice), nextSelectedIds, ownerId);
+        const split = splitAmount(parseCurrencyAmountInput(item.totalPrice, form.currency), nextSelectedIds, ownerId, getCurrencyDecimalScale(form.currency));
         split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
       }
       return {
@@ -828,12 +840,14 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     nextDiscountDistributionType = form?.discountDistributionType ?? "RATIO",
     nextParticipantDiscountAmounts = form?.participantDiscountAmounts ?? {},
   ) => {
-    const totalAmount = parseAmountInput(nextTotalAmount);
+    const currency = form?.currency ?? "KRW";
+    const decimalScale = getCurrencyDecimalScale(currency);
+    const totalAmount = parseCurrencyAmountInput(nextTotalAmount, currency);
     
     // 1. 결제자 금액 계산
-    const nextPayers = nextPayerIds.map(id => ({ memberId: id, amount: parseAmountInput(nextPayerAmounts[id] ?? "0") }));
+    const nextPayers = nextPayerIds.map(id => ({ memberId: id, amount: parseCurrencyAmountInput(nextPayerAmounts[id] ?? "0", currency) }));
     const currentPayerSum = nextPayers.reduce((sum, p) => sum + p.amount, 0);
-    const finalPayers = (currentPayerSum !== totalAmount && !isPayerAmountOpen && !isManualPayerSplit) ? splitAmount(totalAmount, nextPayerIds, ownerId) : nextPayers;
+    const finalPayers = (!areCurrencyAmountsEqual(currentPayerSum, totalAmount, currency) && !isPayerAmountOpen && !isManualPayerSplit) ? splitAmount(totalAmount, nextPayerIds, ownerId, decimalScale) : nextPayers;
 
     // 2. 참여자 금액 계산: 세부 금액이 입력됐거나, 품목별 참여자가 전체와 다르면 항목 기반 계산
     const globalIdsSorted = [...nextParticipantIds].sort((a, b) => a - b);
@@ -846,27 +860,27 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
     const memberSums = new Map<number, number>();
     if (nextItems.length === 0) {
-      splitAmount(totalAmount + nextTotalDiscountAmount, nextParticipantIds, ownerId).forEach((split) => {
+      splitAmount(totalAmount + nextTotalDiscountAmount, nextParticipantIds, ownerId, decimalScale).forEach((split) => {
         memberSums.set(split.memberId, split.amount);
       });
     } else if (!hasItemDetails) {
       nextItems.forEach(item => {
-        splitAmount(parseAmountInput(item.totalPrice), nextParticipantIds, ownerId).forEach(s => {
+        splitAmount(parseCurrencyAmountInput(item.totalPrice, currency), nextParticipantIds, ownerId, decimalScale).forEach(s => {
           memberSums.set(s.memberId, (memberSums.get(s.memberId) || 0) + s.amount);
         });
       });
     } else {
       nextItems.forEach(item => {
-        const itemPrice = parseAmountInput(item.totalPrice);
+        const itemPrice = parseCurrencyAmountInput(item.totalPrice, currency);
         const itemMemberIds = item.participantMemberIds ?? nextParticipantIds;
         
         if (item.participantAmounts && Object.keys(item.participantAmounts).length > 0) {
           itemMemberIds.forEach(id => {
-            const amt = parseAmountInput(item.participantAmounts?.[id] ?? "0");
+            const amt = parseCurrencyAmountInput(item.participantAmounts?.[id] ?? "0", currency);
             memberSums.set(id, (memberSums.get(id) || 0) + amt);
           });
         } else {
-          const split = splitAmount(itemPrice, itemMemberIds, ownerId);
+          const split = splitAmount(itemPrice, itemMemberIds, ownerId, decimalScale);
           split.forEach(s => {
             memberSums.set(s.memberId, (memberSums.get(s.memberId) || 0) + s.amount);
           });
@@ -879,7 +893,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       nextDiscountDistributionType === "CUSTOM"
         ? nextParticipantIds.map((memberId) => ({
             memberId,
-            amount: parseAmountInput(nextParticipantDiscountAmounts[memberId] ?? "0"),
+            amount: parseCurrencyAmountInput(nextParticipantDiscountAmounts[memberId] ?? "0", currency),
           }))
         : nextDiscountDistributionType === "EQUAL"
           ? distributeDiscountEqually(grossParticipants, nextTotalDiscountAmount, ownerId)
@@ -1003,18 +1017,18 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         const itemMemberIds = expenseItem.participantMemberIds ?? selectedParticipantIds;
         if (expenseItem.participantAmounts && Object.keys(expenseItem.participantAmounts).length > 0) {
           itemMemberIds.forEach((memberId) => {
-            const amount = parseAmountInput(expenseItem.participantAmounts?.[memberId] ?? "0");
+            const amount = parseCurrencyAmountInput(expenseItem.participantAmounts?.[memberId] ?? "0", form.currency);
             grossByMember.set(memberId, (grossByMember.get(memberId) ?? 0) + amount);
           });
           return;
         }
 
-        splitAmount(parseAmountInput(expenseItem.totalPrice), itemMemberIds, ownerId).forEach((split) => {
+        splitAmount(parseCurrencyAmountInput(expenseItem.totalPrice, form.currency), itemMemberIds, ownerId, getCurrencyDecimalScale(form.currency)).forEach((split) => {
           grossByMember.set(split.memberId, (grossByMember.get(split.memberId) ?? 0) + split.amount);
         });
       });
     } else {
-      splitAmount(totalAmountValue + Number(form.totalDiscountAmount ?? 0), selectedParticipantIds, ownerId).forEach((split) => {
+      splitAmount(totalAmountValue + Number(form.totalDiscountAmount ?? 0), selectedParticipantIds, ownerId, getCurrencyDecimalScale(form.currency)).forEach((split) => {
         grossByMember.set(split.memberId, split.amount);
       });
     }
@@ -1022,7 +1036,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     return selectedParticipantIds.map((memberId) => {
       const member = resolvedMembers.find((item) => item.memberId === memberId);
       const finalAmount = form.participants.find((item) => item.memberId === memberId)?.amount ?? 0;
-      const stateDiscountAmount = parseAmountInput(form.participantDiscountAmounts[memberId] ?? "0");
+      const stateDiscountAmount = parseCurrencyAmountInput(form.participantDiscountAmounts[memberId] ?? "0", form.currency);
       const fallbackGross = grossByMember.get(memberId) ?? finalAmount;
       const discountAmount = stateDiscountAmount > 0 ? stateDiscountAmount : Math.max(0, fallbackGross - finalAmount);
       return {
@@ -1057,7 +1071,10 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   }
 
   const originalTotalAmount = form.totalDiscountAmount > 0 ? totalAmountValue + form.totalDiscountAmount : null;
-  const shouldShowItemMismatchWarning = !fieldErrors.items && form.items.length > 0 && itemTotal !== expectedItemTotal;
+  const shouldShowItemMismatchWarning =
+    !fieldErrors.items &&
+    form.items.length > 0 &&
+    !areCurrencyAmountsEqual(itemTotal, expectedItemTotal, form.currency);
   (() => {
     if (!form) return [];
 
@@ -1067,18 +1084,18 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         const itemMemberIds = expenseItem.participantMemberIds ?? selectedParticipantIds;
         if (expenseItem.participantAmounts && Object.keys(expenseItem.participantAmounts).length > 0) {
           itemMemberIds.forEach((memberId) => {
-            const amount = parseAmountInput(expenseItem.participantAmounts?.[memberId] ?? "0");
+            const amount = parseCurrencyAmountInput(expenseItem.participantAmounts?.[memberId] ?? "0", form.currency);
             grossByMember.set(memberId, (grossByMember.get(memberId) ?? 0) + amount);
           });
           return;
         }
 
-        splitAmount(parseAmountInput(expenseItem.totalPrice), itemMemberIds, ownerId).forEach((split) => {
+        splitAmount(parseCurrencyAmountInput(expenseItem.totalPrice, form.currency), itemMemberIds, ownerId, getCurrencyDecimalScale(form.currency)).forEach((split) => {
           grossByMember.set(split.memberId, (grossByMember.get(split.memberId) ?? 0) + split.amount);
         });
       });
     } else {
-      splitAmount(totalAmountValue + Number(form.totalDiscountAmount ?? 0), selectedParticipantIds, ownerId).forEach((split) => {
+      splitAmount(totalAmountValue + Number(form.totalDiscountAmount ?? 0), selectedParticipantIds, ownerId, getCurrencyDecimalScale(form.currency)).forEach((split) => {
         grossByMember.set(split.memberId, split.amount);
       });
     }
@@ -1086,7 +1103,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     return selectedParticipantIds.map((memberId) => {
       const member = resolvedMembers.find((item) => item.memberId === memberId);
       const finalAmount = form.participants.find((item) => item.memberId === memberId)?.amount ?? 0;
-      const stateDiscountAmount = parseAmountInput(form.participantDiscountAmounts[memberId] ?? "0");
+      const stateDiscountAmount = parseCurrencyAmountInput(form.participantDiscountAmounts[memberId] ?? "0", form.currency);
       const fallbackGross = grossByMember.get(memberId) ?? finalAmount;
       const discountAmount = stateDiscountAmount > 0 ? stateDiscountAmount : Math.max(0, fallbackGross - finalAmount);
       return {
@@ -1101,20 +1118,20 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const itemErrors = fieldErrors.items
     ? form.items.map((item) => ({
         nameError: !item.itemName?.trim(),
-        priceError: !item.totalPrice || parseAmountInput(item.totalPrice) <= 0,
+        priceError: !item.totalPrice || parseCurrencyAmountInput(item.totalPrice, form.currency) <= 0,
         participantError: item.isParticipantAmountOpen
-          ? Object.values(item.participantAmounts ?? {}).reduce((sum, v) => sum + parseAmountInput(String(v)), 0) !== parseAmountInput(item.totalPrice)
+          ? !areCurrencyAmountsEqual(Object.values(item.participantAmounts ?? {}).reduce((sum, v) => sum + parseCurrencyAmountInput(String(v), form.currency), 0), parseCurrencyAmountInput(item.totalPrice, form.currency), form.currency)
           : false,
       }))
     : undefined;
   const itemsErrorMessage = fieldErrors.items
     ? form.items.some((item) => !item.itemName?.trim())
       ? "항목명이 입력되지 않은 항목이 있습니다."
-      : form.items.some((item) => !item.totalPrice || parseAmountInput(item.totalPrice) <= 0)
+      : form.items.some((item) => !item.totalPrice || parseCurrencyAmountInput(item.totalPrice, form.currency) <= 0)
       ? "금액이 입력되지 않은 항목이 있습니다."
       : form.items.some((item) => {
           if (!item.isParticipantAmountOpen) return false;
-          return Object.values(item.participantAmounts ?? {}).reduce((sum, v) => sum + parseAmountInput(String(v)), 0) !== parseAmountInput(item.totalPrice);
+          return !areCurrencyAmountsEqual(Object.values(item.participantAmounts ?? {}).reduce((sum, v) => sum + parseCurrencyAmountInput(String(v), form.currency), 0), parseCurrencyAmountInput(item.totalPrice, form.currency), form.currency);
         })
       ? "참가자별 금액 합계가 맞지 않는 항목이 있습니다."
       : "세부 내역 합계가 총 금액과 맞지 않습니다."
@@ -1342,7 +1359,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               <div className="flex flex-col gap-1">
                 <div className="flex items-center gap-3">
                   <p className="min-w-0 flex-1 text-base font-medium leading-relaxed text-[#364153]">
-                    {formatAmountWithSymbol(form.totalAmount, CURRENCY_SYMBOLS[form.currency ?? "KRW"])}
+                    {formatCurrencyAmountWithSymbol(form.totalAmount, CURRENCY_SYMBOLS[form.currency ?? "KRW"], form.currency)}
                   </p>
                   {originalTotalAmount ? (
                     <p className="shrink-0 text-xs text-[#364153]">
@@ -1353,7 +1370,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 {form.currency !== "KRW" && form.totalAmount && form.exchangeRate > 0 && (
                   <div className="mt-[-4px] flex items-center justify-end px-1">
                     <p className="text-[11px] text-[#9aa1ae]">
-                      약 ₩{(parseAmountInput(form.totalAmount) * form.exchangeRate).toLocaleString()}
+                      약 ₩{(parseCurrencyAmountInput(form.totalAmount, form.currency) * form.exchangeRate).toLocaleString()}
                       <span className="ml-2 text-[10px] opacity-60">(적용 환율: {form.exchangeRate.toLocaleString()})</span>
                     </p>
                   </div>
@@ -1366,7 +1383,39 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     value={form.currency}
                     onChange={(e) => {
                       const newCurrency = e.target.value as CurrencyCode;
-                      updateForm((prev) => ({ ...prev, currency: newCurrency }));
+                      // 수동 결제자 금액도 새 통화의 소수점 정책에 맞춰 정리해 12.34가 KRW에서 1,234로 해석되는 것을 막습니다.
+                      setPayerAmounts((prev) =>
+                        Object.fromEntries(
+                          Object.entries(prev).map(([memberId, amount]) => [
+                            memberId,
+                            sanitizeCurrencyAmountInput(amount, newCurrency),
+                          ]),
+                        ),
+                      );
+                      updateForm((prev) => ({
+                        ...prev,
+                        currency: newCurrency,
+                        totalAmount: sanitizeCurrencyAmountInput(prev.totalAmount, newCurrency),
+                        totalDiscountAmount: parseCurrencyAmountInput(String(prev.totalDiscountAmount || ""), newCurrency),
+                        participantDiscountAmounts: Object.fromEntries(
+                          Object.entries(prev.participantDiscountAmounts).map(([memberId, amount]) => [
+                            memberId,
+                            sanitizeCurrencyAmountInput(amount, newCurrency),
+                          ]),
+                        ),
+                        items: prev.items.map((item) => ({
+                          ...item,
+                          totalPrice: sanitizeCurrencyAmountInput(item.totalPrice, newCurrency),
+                          participantAmounts: item.participantAmounts
+                            ? Object.fromEntries(
+                                Object.entries(item.participantAmounts).map(([memberId, amount]) => [
+                                  memberId,
+                                  sanitizeCurrencyAmountInput(String(amount), newCurrency),
+                                ]),
+                              )
+                            : item.participantAmounts,
+                        })),
+                      }));
                     }}
                     className="h-12 rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none"
                   >
@@ -1379,12 +1428,12 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                   <div className="relative flex-1">
                     <input
                       type="text"
-                      inputMode="numeric"
-                      value={formatAmountInput(form.totalAmount)}
+                      inputMode={getCurrencyDecimalScale(form.currency) === 0 ? "numeric" : "decimal"}
+                      value={formatCurrencyAmountInput(form.totalAmount, form.currency)}
                       placeholder="예: 40,000"
-                      maxLength={12}
+                      maxLength={16}
                       onChange={(e) => {
-                        let next = stripLeadingZeros(onlyDigits(e.target.value));
+                        let next = sanitizeCurrencyAmountInput(e.target.value, form.currency);
                         
                         // 공금 결제 시 잔액 제한 (강제 조절)
                         if (isPublicFundPayer) {
@@ -1395,7 +1444,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                           // 하지만 단순화를 위해 실시간 잔액 기준으로 우선 적용합니다.
                           const remainingInKrw = getBudgetRemainingInKrw(budgetInfo);
                           const clampedAmount = clampAmountByBudgetRemainingInKrw(
-                            parseAmountInput(next),
+                            parseCurrencyAmountInput(next, form.currency),
                             form.currency,
                             form.exchangeRate,
                             remainingInKrw,
@@ -1403,7 +1452,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                           next = String(clampedAmount || "");
                         }
 
-                        if (parseAmountInput(next) > 0) setFieldErrors((prev) => ({ ...prev, totalAmount: undefined }));
+                        if (parseCurrencyAmountInput(next, form.currency) > 0) setFieldErrors((prev) => ({ ...prev, totalAmount: undefined }));
                         updateDistribution(next, selectedPayerIds, selectedParticipantIds);
                       }}
                       className={`h-12 w-full rounded-2xl bg-[#f3f3f5] pl-3 pr-8 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8] ${fieldErrors.totalAmount ? "ring-2 ring-[#fb2c36]" : ""}`}
@@ -1416,7 +1465,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 {form.currency !== "KRW" && form.totalAmount && form.exchangeRate > 0 && (
                   <div className="mt-[-8px] flex items-center justify-end px-1">
                     <p className="text-[11px] text-[#9aa1ae]">
-                      약 ₩{(parseAmountInput(form.totalAmount) * form.exchangeRate).toLocaleString()}
+                      약 ₩{(parseCurrencyAmountInput(form.totalAmount, form.currency) * form.exchangeRate).toLocaleString()}
                       <span className="ml-2 text-[10px] opacity-60">(적용 환율: {form.exchangeRate.toLocaleString()})</span>
                     </p>
                   </div>
@@ -1537,7 +1586,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     if (nextState) {
                       setIsPayerAmountOpen(true);
                       // 설정을 누르면 현재 결제자 기준 1/N 값을 입력칸의 기본값으로 보여줍니다.
-                      const nextAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds, ownerId);
+                      const nextAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds, ownerId, form.currency);
                       setPayerAmounts(nextAmounts);
                       setIsManualPayerSplit(false);
                       updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, nextAmounts);
@@ -1545,7 +1594,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                       setIsPayerAmountOpen(false);
                       // 결제자 금액은 저장 전 검증에서 총액과 맞아야 하므로 form.payers는 1/N으로 복구합니다.
                       // 취소를 누르면 직접 입력값은 비우고, 저장 상태는 기본 1/N으로 되돌립니다.
-                      const fallbackAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds, ownerId);
+                      const fallbackAmounts = toEvenPayerAmountMap(form.totalAmount, selectedPayerIds, ownerId, form.currency);
                       setPayerAmounts({});
                       setIsManualPayerSplit(false);
                       updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, fallbackAmounts);
@@ -1580,7 +1629,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                   if (isEnablingPublicFund) {
                     const remainingInKrw = getBudgetRemainingInKrw(budgetInfo);
                     const clampedAmount = clampAmountByBudgetRemainingInKrw(
-                      parseAmountInput(currentAmount),
+                      parseCurrencyAmountInput(currentAmount, form.currency),
                       form.currency,
                       form.exchangeRate,
                       remainingInKrw,
@@ -1596,7 +1645,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                   if (nextIsPayerAmountOpen && !isPayerAmountOpen) {
                     setIsPayerAmountOpen(true);
                     if (!isManualPayerSplit) {
-                      const split = splitAmount(parseAmountInput(currentAmount), nextPayers, ownerId);
+                      const split = splitAmount(parseCurrencyAmountInput(currentAmount, form.currency), nextPayers, ownerId, getCurrencyDecimalScale(form.currency));
                       const nextAmounts: Record<number, string> = {};
                       split.forEach(s => nextAmounts[s.memberId] = String(s.amount));
                       setPayerAmounts(nextAmounts);
@@ -1637,7 +1686,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, next);
                   }}
                   onSplitEvenly={() => {
-                    const split = splitAmount(parseAmountInput(form.totalAmount), selectedPayerIds, ownerId);
+                    const split = splitAmount(parseCurrencyAmountInput(form.totalAmount, form.currency), selectedPayerIds, ownerId, getCurrencyDecimalScale(form.currency));
                     const next: Record<number, string> = {};
                     split.forEach(s => next[s.memberId] = String(s.amount));
                     setPayerAmounts(next);
@@ -1645,6 +1694,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     updateDistribution(form.totalAmount, selectedPayerIds, selectedParticipantIds, next);
                   }}
                   currencySymbol={CURRENCY_SYMBOLS[form.currency ?? "KRW"]}
+                  currency={form.currency}
                 />
               </div>
             )}
@@ -1691,7 +1741,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
           <section ref={itemsSectionRef} className="flex flex-col gap-3">
             <h2 className="text-[20px] font-bold text-[#101828]">
-              세부 내역 <span className={`text-sm font-medium ${fieldErrors.items && itemTotal !== expectedItemTotal ? "text-[#fb2c36]" : "text-[#6a7282]"}`}>{itemTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency ?? "KRW"]} / {expectedItemTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency ?? "KRW"]}</span>
+              세부 내역 <span className={`text-sm font-medium ${fieldErrors.items && !areCurrencyAmountsEqual(itemTotal, expectedItemTotal, form.currency) ? "text-[#fb2c36]" : "text-[#6a7282]"}`}>{itemTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency ?? "KRW"]} / {expectedItemTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency ?? "KRW"]}</span>
             </h2>
             {shouldShowItemMismatchWarning ? (
               <p className="text-xs text-[#f79009]">세부 내역 합계와 총 금액이 다릅니다. 저장 전 금액을 다시 확인해 주세요.</p>
@@ -1723,6 +1773,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               onChangeItem={handleChangeItem}
               onPatchItem={handlePatchItem}
               currencySymbol={CURRENCY_SYMBOLS[form.currency ?? "KRW"]}
+              currency={form.currency}
             />
           </section>
 
@@ -1753,13 +1804,13 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               </div>
               <input
                 type="text"
-                inputMode="numeric"
-                value={formatAmountInput(String(form.totalDiscountAmount || ""))}
+                inputMode={getCurrencyDecimalScale(form.currency) === 0 ? "numeric" : "decimal"}
+                value={formatCurrencyAmountInput(String(form.totalDiscountAmount || ""), form.currency)}
                 readOnly={readOnly}
-                maxLength={12}
+                maxLength={16}
                 placeholder={`할인받은 금액 (${CURRENCY_SYMBOLS[form.currency ?? "KRW"]})`}
                 onChange={(e) => {
-                  const nextDiscountAmount = Number(stripLeadingZeros(onlyDigits(e.target.value)) || "0");
+                  const nextDiscountAmount = parseCurrencyAmountInput(e.target.value, form.currency);
                   // 할인금액이 바뀌면 함께한 사람의 최종 부담액도 즉시 다시 계산한다.
                   updateDistribution(
                     form.totalAmount,
@@ -1855,12 +1906,12 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                               <span className="text-sm font-bold text-[#101828]">-</span>
                               <input
                                 type="text"
-                                inputMode="numeric"
-                                value={formatAmountInput(form.participantDiscountAmounts[item.memberId] ?? "")}
+                                inputMode={getCurrencyDecimalScale(form.currency) === 0 ? "numeric" : "decimal"}
+                                value={formatCurrencyAmountInput(form.participantDiscountAmounts[item.memberId] ?? "", form.currency)}
                                 onChange={(event) => {
                                   const nextAmounts = {
                                     ...form.participantDiscountAmounts,
-                                    [item.memberId]: onlyDigits(event.target.value),
+                                    [item.memberId]: sanitizeCurrencyAmountInput(event.target.value, form.currency),
                                   };
                                   updateDistribution(
                                     form.totalAmount,
@@ -2050,21 +2101,21 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
                     const errors: { title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean; items?: boolean } = {};
                     if (!form.title.trim()) errors.title = true;
-                    if (!form.totalAmount || parseAmountInput(form.totalAmount) <= 0) errors.totalAmount = true;
+                    if (!form.totalAmount || parseCurrencyAmountInput(form.totalAmount, form.currency) <= 0) errors.totalAmount = true;
                     if (selectedPayerIds.length === 0) errors.payers = true;
                     if (selectedParticipantIds.length === 0) errors.participants = true;
 
                     if (form.items.length > 0) {
                       const hasEmptyNameItem = form.items.some((item) => !item.itemName?.trim());
-                      const hasZeroAmountItem = form.items.some((item) => !item.totalPrice || parseAmountInput(item.totalPrice) <= 0);
+                      const hasZeroAmountItem = form.items.some((item) => !item.totalPrice || parseCurrencyAmountInput(item.totalPrice, form.currency) <= 0);
                       const hasParticipantMismatch = form.items.some((item) => {
                         if (!item.isParticipantAmountOpen) return false;
-                        const participantSum = Object.values(item.participantAmounts ?? {}).reduce((sum, v) => sum + parseAmountInput(String(v)), 0);
-                        return participantSum !== parseAmountInput(item.totalPrice);
+                        const participantSum = Object.values(item.participantAmounts ?? {}).reduce((sum, v) => sum + parseCurrencyAmountInput(String(v), form.currency), 0);
+                        return !areCurrencyAmountsEqual(participantSum, parseCurrencyAmountInput(item.totalPrice, form.currency), form.currency);
                       });
-                      const currentItemTotal = form.items.reduce((sum, item) => sum + parseAmountInput(item.totalPrice), 0);
-                      const currentExpectedItemTotal = parseAmountInput(form.totalAmount) + Number(form.totalDiscountAmount ?? 0);
-                      if (hasEmptyNameItem || hasZeroAmountItem || hasParticipantMismatch || currentItemTotal !== currentExpectedItemTotal) {
+                      const currentItemTotal = form.items.reduce((sum, item) => sum + parseCurrencyAmountInput(item.totalPrice, form.currency), 0);
+                      const currentExpectedItemTotal = parseCurrencyAmountInput(form.totalAmount, form.currency) + Number(form.totalDiscountAmount ?? 0);
+                      if (hasEmptyNameItem || hasZeroAmountItem || hasParticipantMismatch || !areCurrencyAmountsEqual(currentItemTotal, currentExpectedItemTotal, form.currency)) {
                         errors.items = true;
                       }
                     }
@@ -2083,9 +2134,9 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                         const firstErrorIdx = form.items.findIndex((item) =>
                           !item.itemName?.trim() ||
                           !item.totalPrice ||
-                          parseAmountInput(item.totalPrice) <= 0 ||
+                          parseCurrencyAmountInput(item.totalPrice, form.currency) <= 0 ||
                           (item.isParticipantAmountOpen &&
-                            Object.values(item.participantAmounts ?? {}).reduce((s, v) => s + parseAmountInput(String(v)), 0) !== parseAmountInput(item.totalPrice))
+                            !areCurrencyAmountsEqual(Object.values(item.participantAmounts ?? {}).reduce((s, v) => s + parseCurrencyAmountInput(String(v), form.currency), 0), parseCurrencyAmountInput(item.totalPrice, form.currency), form.currency))
                         );
                         if (firstErrorIdx >= 0) {
                           itemCardRefs.current[firstErrorIdx]?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -2150,3 +2201,4 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     </AppShell>
   );
 }
+

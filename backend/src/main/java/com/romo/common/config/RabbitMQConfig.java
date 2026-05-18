@@ -20,8 +20,7 @@ public class RabbitMQConfig {
     public static final String OCR_ROUTING_KEY = "ocr.request.key";
     public static final String OCR_RESPONSE_ROUTING_KEY = "ocr.response.key";
     public static final String OCR_DEAD_LETTER_EXCHANGE = "ai.ocr.dlx";
-    public static final String OCR_DEAD_LETTER_QUEUE = "ocr.dlq";
-    public static final String OCR_DEAD_LETTER_ROUTING_KEY = "ocr.dead";
+    public static final String OCR_DEAD_LETTER_ROUTING_KEY = OCR_ROUTING_KEY;
 
     // STT Constants
     public static final String STT_QUEUE = "stt.request.queue";
@@ -49,19 +48,6 @@ public class RabbitMQConfig {
     @Bean
     public DirectExchange ocrDeadLetterExchange() {
         return new DirectExchange(OCR_DEAD_LETTER_EXCHANGE);
-    }
-
-    @Bean
-    public Queue ocrDeadLetterQueue() {
-        return new Queue(OCR_DEAD_LETTER_QUEUE, true);
-    }
-
-    @Bean
-    public Binding ocrDeadLetterBinding(
-            @Qualifier("ocrDeadLetterQueue") Queue ocrDeadLetterQueue,
-            @Qualifier("ocrDeadLetterExchange") DirectExchange ocrDeadLetterExchange
-    ) {
-        return BindingBuilder.bind(ocrDeadLetterQueue).to(ocrDeadLetterExchange).with(OCR_DEAD_LETTER_ROUTING_KEY);
     }
 
     @Bean

@@ -128,6 +128,7 @@ class ExpenseServiceTest {
         ReflectionTestUtils.setField(expenseService, "budgetContributionRepository", budgetContributionRepository);
         ReflectionTestUtils.setField(expenseService, "expenseRepository", expenseRepository);
 
+        // 공금 예산은 KRW, 지출은 USD여도 지출 금액을 KRW로 환산해 잔액과 비교한다.
         when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
                 .thenReturn(List.of(contribution(member(1L, 10L), 130000)));
         when(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(1L, -1L, null))
@@ -171,6 +172,7 @@ class ExpenseServiceTest {
 
     @Test
     void validateExpenseAmountPolicyAllowsConvertedKrwAmountWithLongExchangeRateScale() {
+        // 환율 scale이 6자리여도 amountInKrw는 scale 2로 반올림한 뒤 precision을 검증해야 한다.
         assertThatCode(() -> validateExpenseAmountPolicy(
                 Expense.Currency.USD,
                 new BigDecimal("1300.123456"),
@@ -185,6 +187,7 @@ class ExpenseServiceTest {
 
     @Test
     void calculateKrwAmountRoundsToScaleTwo() {
+        // 12.34 * 1300.123456 = 16043.52345504 이므로 저장값은 16043.52가 되어야 한다.
         Expense expense = Expense.builder()
                 .title("coffee")
                 .totalAmount(new BigDecimal("12.34"))
@@ -833,6 +836,7 @@ class ExpenseServiceTest {
                 null
         );
 
+        // 총 공금 100,000원 중 이미 80,000원을 사용했으므로 30,000원 추가 결제는 차단된다.
         when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
                 .thenReturn(List.of(contribution(member(1L, 10L), 50000), contribution(member(2L, 20L), 50000)));
         when(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(1L, -1L, null))

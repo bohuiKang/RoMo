@@ -204,6 +204,7 @@ public class BudgetService {
         PlanBudget planBudget = planBudgetRepository.findByPlanId(planId)
                 .orElseThrow(() -> new CustomException(ErrorCode.BUDGET_NOT_FOUND_FOR_UPDATE));
 
+        // 수정 요청에서 통화/환율이 빠지면 기존 예산 설정을 유지해야 외화 예산 금액만 수정하는 흐름이 깨지지 않는다.
         String resolvedCurrency = resolveCurrency(request.currency() != null ? request.currency() : planBudget.getCurrency());
         BigDecimal resolvedExchangeRate = request.exchangeRate() != null
                 ? request.exchangeRate()

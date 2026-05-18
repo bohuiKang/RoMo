@@ -248,6 +248,7 @@ class BudgetServiceTest {
         @DisplayName("성공: 외화 예산 KRW 환산값은 scale 2로 반올림해 저장된다.")
         void createBudget_Success_RoundsConvertedKrwAmountToScaleTwo() {
             Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
+            // 12.34 * 1300.123456 = 16043.52345504 이므로 amountInKrw는 scale 2로 반올림된다.
             BudgetCreateRequest request = new BudgetCreateRequest(
                     new BigDecimal("12.34"),
                     "USD",
@@ -270,6 +271,7 @@ class BudgetServiceTest {
         @Test
         @DisplayName("실패: contribution 환율이 예산 환율과 다르면 생성이 차단된다.")
         void createBudget_Fail_ContributionExchangeRateMismatch() {
+            // MVP에서는 contribution별 개별 환율을 지원하지 않고 예산 환율만 사용한다.
             BudgetCreateRequest request = new BudgetCreateRequest(
                     new BigDecimal("100"),
                     "USD",
@@ -372,6 +374,7 @@ class BudgetServiceTest {
             Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
             PlanBudget planBudget = PlanBudget.create(plan, new BigDecimal("50"), "USD", new BigDecimal("1300"));
             ReflectionTestUtils.setField(planBudget, "id", 1L);
+            // 기존 사용액 65,000원보다 새 예산 USD 100의 환산값 130,000원이 크므로 허용된다.
             BudgetUpdateRequest request = new BudgetUpdateRequest(new BigDecimal("100"), "USD", new BigDecimal("1300"), null);
 
             given(planRepository.findById(planId)).willReturn(Optional.of(plan));
@@ -395,6 +398,7 @@ class BudgetServiceTest {
             Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
             PlanBudget planBudget = PlanBudget.create(plan, new BigDecimal("50"), "USD", new BigDecimal("1300"));
             ReflectionTestUtils.setField(planBudget, "id", 1L);
+            // 금액만 수정하는 요청은 기존 USD/1300 설정을 유지해서 KRW 환산 기준을 계산해야 한다.
             BudgetUpdateRequest request = new BudgetUpdateRequest(new BigDecimal("100"), null, null, null);
 
             given(planRepository.findById(planId)).willReturn(Optional.of(plan));

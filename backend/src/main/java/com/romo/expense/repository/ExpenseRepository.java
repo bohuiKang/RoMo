@@ -2,11 +2,13 @@ package com.romo.expense.repository;
 
 import com.romo.expense.entity.Expense;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Repository
@@ -78,4 +80,20 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
             @Param("excludedExpenseId") Long excludedExpenseId);
 
     boolean existsByStt_Id(Long sttId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE Expense e
+            SET e.editingUserId = :userId,
+                e.editingStartedAt = :startedAt
+            WHERE e.id = :expenseId
+              AND ((e.editingUserId IS NULL AND :previousUserId IS NULL) OR e.editingUserId = :previousUserId)
+              AND ((e.editingStartedAt IS NULL AND :previousStartedAt IS NULL) OR e.editingStartedAt = :previousStartedAt)
+            """)
+    int updateEditingSession(
+            @Param("expenseId") Long expenseId,
+            @Param("userId") Long userId,
+            @Param("startedAt") LocalDateTime startedAt,
+            @Param("previousUserId") Long previousUserId,
+            @Param("previousStartedAt") LocalDateTime previousStartedAt);
 }

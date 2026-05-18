@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { Mic, X, AlertTriangle, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { useSttRecorder } from "@/hooks/useSttRecorder";
-import type { SttResultResponse } from "@/types/expense";
+import type { ReceiptSttDraft } from "@/types/expense";
 
 export type SttAnalyzeStep =
   | "idle"
@@ -33,7 +33,7 @@ export interface SttRecorderDialogProps {
   sttAnalyzeStep: SttAnalyzeStep;
   sttErrorMessage: string | null;
   resetSttState: () => void;
-  sttResult: SttResultResponse | null;
+  sttResult: ReceiptSttDraft | null;
   onConfirmSttResult: () => void;
   onRecordingStateChange?: (isRecording: boolean) => void;
 }
@@ -219,7 +219,7 @@ export function SttRecorderDialog({
                   <div className="flex flex-col gap-1">
                     <span className="font-semibold text-[#6a7282]">인식 내용</span>
                     <p className="max-h-24 overflow-y-auto rounded-lg border border-[#f3f4f6] bg-white p-2 text-[11px] leading-5 text-[#364153] break-all whitespace-pre-wrap">
-                      {sttResult?.rawText || "인식된 내용이 없습니다."}
+                      {sttResult?.raw?.rawText || "인식된 내용이 없습니다."}
                     </p>
                   </div>
                 </div>
@@ -229,8 +229,8 @@ export function SttRecorderDialog({
                 {/* 상세 정보 메타 */}
                 <div className="w-full flex justify-between text-[10px] text-[#9aa1ae] px-1">
                   <span>신뢰도: <strong className="text-[#6a7282]">{sttResult?.sttConfidence ? `${(sttResult.sttConfidence * 100).toFixed(0)}%` : "-"}</strong></span>
-                  <span>모델: <strong className="text-[#6a7282]">{sttResult?.modelUsed || "-"}</strong></span>
-                  <span>시간: <strong className="text-[#6a7282]">{sttResult?.elapsedSec ? `${sttResult.elapsedSec.toFixed(1)}초` : "-"}</strong></span>
+                  <span>모델: <strong className="text-[#6a7282]">{sttResult?.raw?.modelUsed || "-"}</strong></span>
+                  <span>시간: <strong className="text-[#6a7282]">{sttResult?.raw?.elapsedSec ? `${sttResult.raw.elapsedSec.toFixed(1)}초` : "-"}</strong></span>
                 </div>
               </div>
 
@@ -248,8 +248,9 @@ export function SttRecorderDialog({
                 </button>
                 <button
                   type="button"
+                  disabled={!sttResult}
                   onClick={onConfirmSttResult}
-                  className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95"
+                  className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95 disabled:bg-[#f3f4f6] disabled:text-[#9aa1ae] disabled:cursor-not-allowed"
                 >
                   확인
                 </button>

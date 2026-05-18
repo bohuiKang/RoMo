@@ -549,7 +549,8 @@ export function ExpenseCreateView() {
 
     setSttDraft(null);
     setIsSttReviewOpen(false);
-  }, [form.totalAmount, selectedPayerIds, selectedParticipantIds, ownerId, form.payers, form.participants]);
+    resetSttState();
+  }, [form.totalAmount, selectedPayerIds, selectedParticipantIds, ownerId, form.payers, form.participants, resetSttState]);
 
   // 1. SSE 구독 연결 및 Timer 제어 이펙트
   useEffect(() => {
@@ -2675,8 +2676,13 @@ export function ExpenseCreateView() {
         sttAnalyzeStep={sttAnalyzeStep}
         sttErrorMessage={sttErrorMessage}
         resetSttState={resetSttState}
-        sttResult={null}
-        onConfirmSttResult={() => setIsSttDialogOpen(false)}
+        sttResult={sttDraft}
+        onConfirmSttResult={() => {
+          if (sttDraft) {
+            handleConfirmSttDraft(sttDraft);
+          }
+          setIsSttDialogOpen(false);
+        }}
         onRecordingStateChange={setIsSttRecording}
       />
 

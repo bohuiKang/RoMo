@@ -103,7 +103,7 @@ export function SttRecorderDialog({
 
   const handleConfirmReady = () => {
     if (!audioBlob) return;
-    
+
     // 부모 컴포넌트에 파일 저장
     onRecordingReady({
       audioBlob,
@@ -163,7 +163,7 @@ export function SttRecorderDialog({
       />
 
       {/* 바텀 시트 본체 */}
-      <section 
+      <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="stt-recorder-dialog-title"
@@ -191,7 +191,7 @@ export function SttRecorderDialog({
                 </button>
               </div>
 
-               {/* 중앙 결과 확인 영역 */}
+              {/* 중앙 결과 확인 영역 */}
               <div className="flex flex-col items-center justify-center">
                 {/* 아이콘 */}
                 <div className="mb-4 flex size-16 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282]">
@@ -331,18 +331,21 @@ export function SttRecorderDialog({
                     </p>
                   ) : status === "idle" && (
                     <div className="rounded-2xl bg-[#f9fafb] p-3 text-xs leading-5 text-[#6a7282]">
-                      <p className="font-semibold text-[#364153] mb-1">💡 이렇게 말씀해보세요</p>
-                      <p>날짜와 시간은..</p>
-                      <p>가게명 총 금액</p>
-                      <p className="text-[10px] text-[#b8bec8] my-0.5">또는</p>
-                      <p>제품, 제품 개수, 개별 금액</p>
+                      <p className="font-semibold text-[#364153] mb-1">이렇게 말씀해보세요</p>
+                      <p>제품, 제품 개수, 제품 총 금액</p>
                     </div>
                   )}
 
                   {!isSttError && (status === "requesting-permission" || status === "recording") && (
-                    <p className="text-[13px] leading-5 text-[#364153] font-medium">
-                      음성을 듣고 있어요.<br />자유롭게 말씀해 주세요.
-                    </p>
+                    <>
+                      <p className="text-[13px] leading-5 text-[#364153] font-medium mb-3">
+                        음성을 듣고 있어요.<br />자유롭게 말씀해 주세요.
+                      </p>
+                      <div className="rounded-2xl bg-[#f9fafb] p-3 text-xs leading-5 text-[#6a7282]">
+                        <p className="font-semibold text-[#364153] mb-1">예시</p>
+                        <p>제품, 제품 개수, 제품 총 금액</p>
+                      </div>
+                    </>
                   )}
 
                   {!isSttError && status === "stopping" && (

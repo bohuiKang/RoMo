@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Camera } from "lucide-react";
 
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { deletePlan, getPlanDetail, updatePlan, uploadPlanThumbnail } from "@/api/planapi";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
@@ -104,7 +105,7 @@ export function PlanSettingsView() {
       setThumbnail(URL.createObjectURL(fileToUse));
     } catch (err) {
       if (seq !== compressionSeqRef.current) return;
-      setThumbnailError(err instanceof Error ? err.message : "이미지 처리 중 오류가 발생했습니다.");
+      setThumbnailError(getSafeDisplayErrorMessage(err, "이미지 처리 중 오류가 발생했습니다."));
     }
   }
 

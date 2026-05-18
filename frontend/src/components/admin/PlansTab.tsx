@@ -1,5 +1,6 @@
 "use client";
 
+import type { ChangeEvent } from "react";
 import { useEffect, useState } from "react";
 import { getAdminPlans, deleteAdminPlan } from "@/api/adminapi";
 import { Button } from "@/components/ui/Button";
@@ -59,10 +60,11 @@ export function PlansTab({ setError, setNotice }: PlansTabProps) {
     };
   }, [planKeyword, setError, page]);
 
-  // 검색어가 바뀌면 페이지를 0으로 초기화
-  useEffect(() => {
+  // 검색어 변경과 페이지 초기화를 입력 이벤트에서 함께 처리해 effect 안의 즉시 setState를 피합니다.
+  const handlePlanKeywordChange = (event: ChangeEvent<HTMLInputElement>) => {
+    setPlanKeyword(event.target.value);
     setPage(0);
-  }, [planKeyword]);
+  };
 
   const handleDeletePlan = async (plan: AdminPlan) => {
     if (window.confirm(`정말로 "${plan.title}" 플랜을 삭제하시겠습니까?`)) {
@@ -80,7 +82,7 @@ export function PlansTab({ setError, setNotice }: PlansTabProps) {
         <div className="relative flex-1">
           <Input
             value={planKeyword}
-            onChange={(event) => setPlanKeyword(event.target.value)}
+            onChange={handlePlanKeywordChange}
             placeholder="플랜 제목 검색"
             className="pl-10"
           />

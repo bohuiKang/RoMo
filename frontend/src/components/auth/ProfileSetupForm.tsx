@@ -17,6 +17,11 @@ import type { UserProfile } from "@/types/user";
 
 const USERNAME_MAX_LENGTH = 20;
 
+// 세션 스토리지에 임시 저장하는 프로필 입력값만 복원하므로 필요한 필드로 타입을 좁힙니다.
+type SavedProfileSetupFormState = Partial<
+  Pick<UserProfile, "username" | "bankName" | "accountNumber">
+>;
+
 const BANKS = [
   "NH농협",
   "KB국민",
@@ -96,7 +101,7 @@ export function ProfileSetupForm() {
 
         // 아직 저장 안 한 내용이 있으면 브라우저 세션 스토리지에서 먼저 가져옴
         const saved = sessionStorage.getItem("profile_setup_form_state");
-        let savedData: any = null;
+        let savedData: SavedProfileSetupFormState | null = null;
         if (saved) {
           try {
             savedData = JSON.parse(saved);

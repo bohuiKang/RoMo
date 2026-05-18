@@ -1,5 +1,6 @@
 "use client";
 
+import type { ChangeEvent } from "react";
 import { useEffect, useState } from "react";
 import { getAdminUsers, deleteAdminUser } from "@/api/adminapi";
 import { Avatar } from "@/components/ui/Avatar";
@@ -59,10 +60,11 @@ export function UsersTab({ setError, setNotice }: UsersTabProps) {
     };
   }, [userKeyword, setError, page]);
 
-  // 검색어가 바뀌면 페이지를 0으로 초기화
-  useEffect(() => {
+  // 검색어 변경과 페이지 초기화를 입력 이벤트에서 함께 처리해 effect 안의 즉시 setState를 피합니다.
+  const handleUserKeywordChange = (event: ChangeEvent<HTMLInputElement>) => {
+    setUserKeyword(event.target.value);
     setPage(0);
-  }, [userKeyword]);
+  };
 
   const handleDeleteUser = async (user: AdminUser) => {
     if (window.confirm(`정말로 ${user.username || user.email} 유저를 삭제하시겠습니까?`)) {
@@ -80,7 +82,7 @@ export function UsersTab({ setError, setNotice }: UsersTabProps) {
         <div className="relative flex-1">
           <Input
             value={userKeyword}
-            onChange={(event) => setUserKeyword(event.target.value)}
+            onChange={handleUserKeywordChange}
             placeholder="이름 또는 이메일 검색"
             className="pl-10"
           />

@@ -22,7 +22,9 @@ import com.romo.expense.entity.ExpenseParticipant;
 import com.romo.expense.entity.ExpensePayer;
 import com.romo.expense.entity.ItemParticipant;
 import com.romo.budget.entity.BudgetContribution;
+import com.romo.budget.entity.PlanBudget;
 import com.romo.budget.repository.BudgetContributionRepository;
+import com.romo.budget.repository.PlanBudgetRepository;
 import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
 import com.romo.member.repository.MemberRepository;
@@ -87,6 +89,9 @@ class ExpenseServiceTest {
     private BudgetContributionRepository budgetContributionRepository;
 
     @Mock
+    private PlanBudgetRepository planBudgetRepository;
+
+    @Mock
     private ProfileImageService profileImageService;
 
     @Mock
@@ -117,6 +122,41 @@ class ExpenseServiceTest {
             null,
             null
     );
+
+    @Test
+    void validatePublicFundsCurrencyRejectsDifferentExpenseCurrency() {
+        ReflectionTestUtils.setField(expenseService, "planBudgetRepository", planBudgetRepository);
+        Plan plan = Plan.builder()
+                .title("trip")
+                .ownerId(1L)
+                .type(PlanType.TRAVEL)
+                .build();
+        PlanBudget planBudget = PlanBudget.create(plan, BigDecimal.valueOf(100000), "KRW", BigDecimal.ONE);
+
+        when(planBudgetRepository.findByPlanId(1L)).thenReturn(Optional.of(planBudget));
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                expenseService,
+                "validatePublicFundsCurrency",
+                1L,
+                List.of(payerDto(-1L, 10000)),
+                Expense.Currency.USD
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void buildTransfersExcludesPublicFundsSummary() {
+        List<ExpenseSettlementMemberSummaryDto> summaries = List.of(
+                settlementSummary(-1L, "공금", 10000),
+                settlementSummary(1L, "A", -10000)
+        );
+
+        List<?> transfers = ReflectionTestUtils.invokeMethod(expenseService, "buildTransfers", summaries);
+
+        assertThat(transfers).isEmpty();
+    }
 
     @Test
     void recalculateParticipantAmountsIfNeededUsesSortedFallbackParticipantIdsFromItems() {
@@ -2316,6 +2356,17 @@ class ExpenseServiceTest {
         return ExpensePayerDto.builder()
                 .memberId(memberId)
                 .amount(BigDecimal.valueOf(amount))
+                .build();
+    }
+
+    private ExpenseSettlementMemberSummaryDto settlementSummary(Long memberId, String nickname, int balanceAmount) {
+        BigDecimal balance = BigDecimal.valueOf(balanceAmount);
+        return ExpenseSettlementMemberSummaryDto.builder()
+                .memberId(memberId)
+                .nickname(nickname)
+                .paidAmount(balance.compareTo(BigDecimal.ZERO) > 0 ? balance : BigDecimal.ZERO)
+                .usedAmount(balance.compareTo(BigDecimal.ZERO) < 0 ? balance.abs() : BigDecimal.ZERO)
+                .balanceAmount(balance)
                 .build();
     }
 

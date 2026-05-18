@@ -2,11 +2,17 @@ package com.romo.budget.service;
 
 import com.romo.budget.dto.PersonalBudgetResponse;
 import com.romo.budget.dto.PersonalBudgetUpdateRequest;
+import com.romo.budget.entity.BudgetContribution;
 import com.romo.budget.entity.PersonalBudget;
+import com.romo.budget.entity.PlanBudget;
+import com.romo.budget.repository.BudgetContributionRepository;
 import com.romo.budget.repository.PersonalBudgetRepository;
+import com.romo.budget.repository.PlanBudgetRepository;
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
 import com.romo.expense.entity.Expense;
+import com.romo.expense.entity.ExpenseParticipant;
+import com.romo.expense.entity.ExpensePayer;
 import com.romo.expense.repository.ExpenseRepository;
 import com.romo.member.entity.Member;
 import com.romo.member.entity.MemberStatus;
@@ -19,6 +25,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
 
 /**
  * 개인 예산 도메인 비즈니스 로직 담당 서비스
@@ -34,6 +42,8 @@ public class PersonalBudgetService {
     private final MemberRepository memberRepository;
     private final PlanRepository planRepository;
     private final ExpenseRepository expenseRepository;
+    private final PlanBudgetRepository planBudgetRepository;
+    private final BudgetContributionRepository budgetContributionRepository;
 
     /**
      * [개인 예산 정보 조회]
@@ -54,7 +64,62 @@ public class PersonalBudgetService {
         BigDecimal budgetAmount = personalBudget != null ? personalBudget.getBudgetAmount() : null;
         String currency = personalBudget != null ? personalBudget.getCurrency() : "KRW";
 
-        BigDecimal totalSpent = expenseRepository.sumAmountInKrwByPlanIdAndTypeAndUserId(planId, Expense.ExpenseType.PERSONAL, userId);
+        // 1. 공통 예산 및 내 예산 기여 비율 계산
+        BigDecimal myBudgetRatio = BigDecimal.ZERO;
+        PlanBudget planBudget = planBudgetRepository.findByPlanId(planId).orElse(null);
+        if (planBudget != null && planBudget.getBudgetAmount() != null && planBudget.getBudgetAmount().compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal totalBudgetKrw = planBudget.getBudgetAmount().multiply(planBudget.getExchangeRate() != null ? planBudget.getExchangeRate() : BigDecimal.ONE);
+            if (totalBudgetKrw.compareTo(BigDecimal.ZERO) > 0) {
+                // 내 기여분 조회
+                List<BudgetContribution> contributions = budgetContributionRepository.findAllByPlanIdWithMember(planId);
+                for (BudgetContribution c : contributions) {
+                    if (c.getMember().getId().equals(member.getId())) {
+                        myBudgetRatio = c.getAmountInKrw().divide(totalBudgetKrw, 6, RoundingMode.HALF_UP);
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 2. 사비(개인) 지출액 계산
+        BigDecimal totalSpent = BigDecimal.ZERO;
+        List<Expense> expenses = expenseRepository.findByPlanIdOrderByDisplayOrderAscExpenseDateDesc(planId);
+        
+        for (Expense expense : expenses) {
+            if (expense.getDeletedAt() != null) continue;
+
+            if (expense.getExpenseType() == Expense.ExpenseType.PERSONAL) {
+                // 비공개(PERSONAL) 지출: 결제자가 본인인 경우 전액 추가
+                if (expense.getCreatorId().equals(userId)) {
+                    totalSpent = totalSpent.add(expense.getAmountInKrw());
+                }
+            } else if (expense.getExpenseType() == Expense.ExpenseType.SHARED) {
+                // 공유(SHARED) 지출: MAX(0, 내 부담액 - 내 공금 지분)
+                BigDecimal myConsumedAmount = BigDecimal.ZERO;
+                for (ExpenseParticipant p : expense.getParticipants()) {
+                    if (p.getMemberId().equals(member.getId())) {
+                        myConsumedAmount = p.getAmount().multiply(expense.getExchangeRate() != null ? expense.getExchangeRate() : BigDecimal.ONE);
+                        break;
+                    }
+                }
+
+                if (myConsumedAmount.compareTo(BigDecimal.ZERO) > 0) {
+                    BigDecimal publicFundPaidAmount = BigDecimal.ZERO;
+                    for (ExpensePayer payer : expense.getPayers()) {
+                        if (payer.getMemberId().equals(-1L)) {
+                            publicFundPaidAmount = publicFundPaidAmount.add(payer.getAmount().multiply(expense.getExchangeRate() != null ? expense.getExchangeRate() : BigDecimal.ONE));
+                        }
+                    }
+
+                    BigDecimal coveredByPublicFund = publicFundPaidAmount.multiply(myBudgetRatio);
+                    BigDecimal myPocketSpent = myConsumedAmount.subtract(coveredByPublicFund);
+
+                    if (myPocketSpent.compareTo(BigDecimal.ZERO) > 0) {
+                        totalSpent = totalSpent.add(myPocketSpent);
+                    }
+                }
+            }
+        }
 
         return PersonalBudgetResponse.of(budgetAmount, totalSpent, currency);
     }

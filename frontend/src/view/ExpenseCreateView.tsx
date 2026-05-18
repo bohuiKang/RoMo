@@ -1218,7 +1218,9 @@ export function ExpenseCreateView() {
       payers: nextPayers,
       participants: nextParticipants,
       category: (draft.category ?? prev.category) || "OTHER",
-      currency: (draft.currency as CurrencyCode) ?? prev.currency,
+      currency: draft.currency && CURRENCY_OPTIONS.some(c => c.value === draft.currency.toUpperCase())
+        ? (draft.currency.toUpperCase() as CurrencyCode)
+        : prev.currency,
     }));
 
     // 사용자가 OCR 결과를 실제 폼에 반영한 시점만 기록합니다.

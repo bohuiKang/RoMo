@@ -88,6 +88,7 @@ const CURRENCY_OPTIONS = [
   { label: "달러 (USD)", value: "USD" },
   { label: "엔화 (JPY)", value: "JPY" },
   { label: "유로 (EUR)", value: "EUR" },
+  { label: "파운드 (GBP)", value: "GBP" },
   { label: "위안 (CNY)", value: "CNY" },
   { label: "동 (VND)", value: "VND" },
   { label: "바트 (THB)", value: "THB" },
@@ -101,6 +102,7 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
   USD: "$",
   JPY: "¥",
   EUR: "€",
+  GBP: "£",
   CNY: "¥",
   VND: "₫",
   THB: "฿",
@@ -575,6 +577,9 @@ export function ExpenseCreateView() {
       payers: nextPayers,
       participants: nextParticipants,
       category: (draft.category ?? prev.category) || "OTHER",
+      currency: draft.currency && CURRENCY_OPTIONS.some(c => c.value === draft.currency?.toUpperCase())
+        ? (draft.currency?.toUpperCase() as CurrencyCode)
+        : prev.currency,
     }));
 
     trackEvent("confirm_receipt_stt", {

@@ -46,6 +46,7 @@ public enum ErrorCode {
     S3_CONFIG_MISSING(500, "S3 설정이 누락되었습니다."),
 
     // Expense
+    EXPENSE_NOT_FOUND(404, "지출 정보를 찾을 수 없습니다."),
     EXPENSE_VERSION_CONFLICT(409, "이미 다른 사용자가 수정한 지출입니다. 최신 데이터를 확인한 뒤 다시 시도해주세요."),
     EXPENSE_ALREADY_SETTLED(400, "이미 정산 완료된 지출은 수정하거나 삭제할 수 없습니다."),
     SETTLEMENT_CANCEL_TARGET_NOT_FOUND(400, "취소할 정산 내역이 없습니다."),

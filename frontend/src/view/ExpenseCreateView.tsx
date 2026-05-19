@@ -728,25 +728,28 @@ export function ExpenseCreateView() {
   const [isLeavingAfterSubmit, setIsLeavingAfterSubmit] = useState(false);
   const onboardingStorageKey = useMemo(() => {
     const userId = user?.userId ?? "anonymous";
-    return `romo:onboarding:expense-create:v1:${userId}`;
+    return `romo:onboarding:expense-create:v2:${userId}`;
   }, [user?.userId]);
-  const receiptScanSectionRef = useRef<HTMLDivElement | null>(null);
+  const receiptButtonRef = useRef<HTMLDivElement | null>(null);
+  const sttButtonRef = useRef<HTMLDivElement | null>(null);
   const payerParticipantGuideRef = useRef<HTMLDivElement | null>(null);
   const onboardingSteps = useMemo<CoachmarkStep[]>(
     () => [
       {
-        id: "receipt-scan",
-        targetRef: receiptScanSectionRef,
+        id: "receipt-button",
+        targetRef: receiptButtonRef,
         placement: "bottom",
         padding: 6,
         radius: 20,
-        description: (
-          <>
-            영수증 사진을 촬영하면
-            <br />
-            항목이 <span className="text-[#8ee6d8]">자동으로 채워져요.</span>
-          </>
-        ),
+        description: "영수증을 촬영하거나 사진을 선택해 지출 정보를 자동으로 불러올 수 있어요.",
+      },
+      {
+        id: "stt-button",
+        targetRef: sttButtonRef,
+        placement: "bottom",
+        padding: 6,
+        radius: 20,
+        description: "지출 항목과 금액을 음성으로 말하면, 직접 타이핑하지 않고 입력할 수 있어요.",
       },
       {
         id: "payer-participant",
@@ -2366,31 +2369,35 @@ export function ExpenseCreateView() {
 
       <main className="flex-1 overflow-y-auto px-5 py-8">
         <div className="mx-auto flex w-full max-w-[var(--app-max-width)] flex-col gap-8 pb-28">
-          <div ref={receiptScanSectionRef} className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2">
             <div className="grid grid-cols-2 gap-3">
-              <ReceiptScanButton
-                fileName={receiptFileName}
-                onFileSelected={handleReceiptFileSelected}
-                hasUploadedReceipt={hasUploadedReceipt}
-                openRequestKey={receiptScanOpenRequestKey}
-                disabled={isSttBusy}
-                isConfirmed={isOcrConfirmed}
-                onBeforeOpen={handleBeforeOpenReceiptScan}
-                hideHelperText
-              />
-              <button
-                type="button"
-                disabled={isOcrBusy}
-                onClick={handleBeforeOpenSttRecord}
-                className={`flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 transition ${
-                  isSttConfirmed
-                    ? "border-solid border-[#55d2c3] bg-[#ecfaf8] text-[#34b2a4] hover:bg-[#d7f5f1]"
-                    : "border-dashed border-border bg-surface text-muted-foreground hover:bg-surface-subtle"
-                } disabled:opacity-50 disabled:cursor-not-allowed`}
-              >
-                <Mic className="size-8" />
-                <span className="text-sm font-medium">음성 기록</span>
-              </button>
+              <div ref={receiptButtonRef}>
+                <ReceiptScanButton
+                  fileName={receiptFileName}
+                  onFileSelected={handleReceiptFileSelected}
+                  hasUploadedReceipt={hasUploadedReceipt}
+                  openRequestKey={receiptScanOpenRequestKey}
+                  disabled={isSttBusy}
+                  isConfirmed={isOcrConfirmed}
+                  onBeforeOpen={handleBeforeOpenReceiptScan}
+                  hideHelperText
+                />
+              </div>
+              <div ref={sttButtonRef}>
+                <button
+                  type="button"
+                  disabled={isOcrBusy}
+                  onClick={handleBeforeOpenSttRecord}
+                  className={`flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 transition ${
+                    isSttConfirmed
+                      ? "border-solid border-[#55d2c3] bg-[#ecfaf8] text-[#34b2a4] hover:bg-[#d7f5f1]"
+                      : "border-dashed border-border bg-surface text-muted-foreground hover:bg-surface-subtle"
+                  } disabled:opacity-50 disabled:cursor-not-allowed`}
+                >
+                  <Mic className="size-8" />
+                  <span className="text-sm font-medium">음성 기록</span>
+                </button>
+              </div>
             </div>
             
             {/* 공통 헬퍼 텍스트 영역 */}

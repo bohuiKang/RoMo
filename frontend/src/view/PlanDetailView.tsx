@@ -61,7 +61,8 @@ type ExpenseCardItem = {
   amount: string;
   krwAmount?: string;
   currency: string;
-  payer: Member;
+  /** payers: Member[]로 결제자 인원 전체를 보관해 카드에서 여러 명을 표시합니다. */
+  payers: Member[];
   participants: Member[];
   settled?: boolean;
 };
@@ -273,17 +274,21 @@ function groupExpensesByDate(
       });
     }
 
-    const firstPayer = expense.payers[0];
+    const payers: Member[] = expense.payers.length > 0
+      ? expense.payers.map((payer, index) => {
+        const member = memberMap.get(payer.memberId);
 
-    const payer: Member = firstPayer
-      ? memberMap.get(firstPayer.memberId) ?? {
-        id: String(firstPayer.memberId),
-        name: firstPayer.nickname.charAt(0) || "결",
-        fullName: firstPayer.nickname,
-        profileImageUrl: firstPayer.profileImageUrl,
-        variant: "black",
-      }
-      : PUBLIC_MEMBER;
+        return (
+          member ?? {
+            id: String(payer.memberId),
+            name: payer.nickname.charAt(0) || "결",
+            fullName: payer.nickname,
+            profileImageUrl: payer.profileImageUrl,
+            variant: AVATAR_VARIANTS[index % AVATAR_VARIANTS.length],
+          }
+        );
+      })
+      : [PUBLIC_MEMBER];
 
     const participants: Member[] = expense.participants.map(
       (participant, index) => {
@@ -308,7 +313,7 @@ function groupExpensesByDate(
       amount: formatAmount(expense.totalAmount, expense.currencySymbol || expense.currency),
       krwAmount: expense.currency !== "KRW" ? `약 ${Math.round(expense.convertedAmount).toLocaleString()}원` : undefined,
       currency: expense.currency,
-      payer,
+      payers,
       participants,
       settled: expense.settled,
     });
@@ -409,6 +414,12 @@ function ExpenseCard({
   const detailPath = inviteToken
     ? `/plans/${planId}/expenses/${item.id}?inviteToken=${encodeURIComponent(inviteToken)}`
     : `/plans/${planId}/expenses/${item.id}`;
+  // 결제자가 3명을 넘는 경우 앞 3명만 프로필로 보이고 나머지는 +인원으로 표시합니다.
+  const payerLimit = 3;
+  const displayPayers = item.payers.length > 0
+    ? item.payers.slice(0, payerLimit)
+    : [PUBLIC_MEMBER];
+  const hiddenPayerCount = Math.max(item.payers.length - displayPayers.length, 0);
 
   return (
     <Card
@@ -445,12 +456,25 @@ function ExpenseCard({
       <div className="flex items-center justify-between border-t border-[#f3f4f6] pt-3">
         <div className="flex items-center gap-2">
           <span className="text-[14px] leading-5 text-[#6a7282]">결제자</span>
-          <Avatar
-            name={item.payer.name}
-            imageUrl={item.payer.profileImageUrl ?? undefined}
-            variant={item.payer.variant}
-            className="size-[30px] border border-white text-xs"
-          />
+          <div className="flex items-center">
+            {displayPayers.map((payer, index) => (
+              <Avatar
+                key={`${item.id}-payer-${payer.id}-${index}`}
+                name={payer.name}
+                imageUrl={payer.profileImageUrl ?? undefined}
+                variant={payer.variant}
+                className={cn(
+                  "size-[30px] border border-white text-xs",
+                  index > 0 && "-ml-[6px]",
+                )}
+              />
+            ))}
+            {hiddenPayerCount > 0 && (
+              <span className="ml-1 text-[11px] font-semibold leading-4 text-[#6a7282]">
+                +{hiddenPayerCount}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center">
@@ -751,12 +775,14 @@ export function PlanDetailView() {
     categoryLabel: "기타",
     amount: "40,000원",
     currency: "KRW",
-    payer: {
-      id: "example-payer",
-      name: "R",
-      fullName: "RoMo",
-      variant: "purple",
-    },
+    payers: [
+      {
+        id: "example-payer",
+        name: "R",
+        fullName: "RoMo",
+        variant: "purple",
+      },
+    ],
     participants: [
       { id: "example-1", name: "합", fullName: "함께", variant: "red" },
       { id: "example-2", name: "R", fullName: "RoMo", variant: "purple" },

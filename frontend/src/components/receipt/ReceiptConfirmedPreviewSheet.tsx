@@ -89,7 +89,7 @@ export function ReceiptConfirmedPreviewSheet({
               id="receipt-confirmed-preview-sheet-title"
               className="text-xl font-bold text-[#101828]"
             >
-              확정된 영수증 확인
+              확정된 영수증 알림
             </h2>
             <button
               type="button"

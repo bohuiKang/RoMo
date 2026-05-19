@@ -53,7 +53,7 @@ export function ReceiptSttConfirmedSummarySheet({
               id="stt-confirmed-summary-sheet-title"
               className="text-xl font-bold text-[#101828]"
             >
-              확정된 음성기록 확인
+              확정된 음성기록 알림
             </h2>
             <button
               type="button"
@@ -69,13 +69,13 @@ export function ReceiptSttConfirmedSummarySheet({
           {/* 중앙 영역: 안내 문구 및 요약 정보 */}
           <div className="flex flex-col items-center">
             <p className="mb-6 text-center text-sm leading-relaxed text-[#4b5563] break-keep">
-              이미 확정하여 적용된 음성기록 정보가 있습니다.{"\n"}
-              <span className="font-semibold text-primary">다시 기록</span>하시면 현재 적용된 음성기록 관련 데이터가 모두 초기화되고 새로운 음성 기록을 등록할 수 있습니다.
+              이미 확정하여 적용된 음성기록 정보가 있습니다.
+              <br />
+              <span className="font-semibold text-primary">다시 기록</span>하시면 현재 적용된 음성기록 데이터가 모두 초기화됩니다.
             </p>
 
             {/* 음성 요약 카드 */}
             <div className="relative flex aspect-[2/1] w-full max-w-[240px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-[#d0d5dd] bg-[#f9fafb] shadow-sm">
-              <span className="text-3xl" role="img" aria-label="microphone">🎙️</span>
               <span className="mt-2 text-xs font-semibold text-[#667085]">녹음 시간</span>
               <span className="mt-1 text-lg font-bold text-primary">
                 {durationText || "정보 없음"}

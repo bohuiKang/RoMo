@@ -38,7 +38,7 @@ _RESPONSE_SCHEMA = {
                 "type": "object",
                 "properties": {
                     "name":     {"type": "string"},
-                    "name_translated": {"type": "string"},
+                    "name_translated": {"type": "string", "nullable": True},
                     "price":    {"type": "number"},
                     "quantity": {"type": "integer"},
                     "discount": {"type": "number"},
@@ -63,23 +63,25 @@ def _calc_confidence(parsed: dict) -> float:
 _CATEGORIES_STR = ", ".join(f'"{c}"' for c in _RECEIPT_CATEGORIES)
 _PROMPT = f"""영수증 이미지에서 아래 필드를 추출하세요. 영수증은 어떤 나라, 어떤 언어로 작성되어 있어도 됩니다.
 
-입력되는 이미지는 **본래 하나의 매우 긴 영수증을 여러 장으로 나누어 찍은 사진들**일 수 있습니다. 
-따라서 여러 장의 사진이 입력되었을 경우 모든 영수증의 내용을 분석하여 품목(items)을 종합하고, 결제 금액을 합산하여 하나의 데이터로 추출하세요.
+입력되는 이미지는 **본래 하나의 매우 긴 영수증을 여러 장으로 나누어 찍은 사진들**일 수 있습니다.
+여러 장의 사진이 입력되었더라도 서로 다른 영수증 여러 건이 아니라 같은 영수증의 이어지는 조각으로 보고, 한 건의 영수증 데이터로 추출하세요.
 먼저 영수증이 발행된 나라를 파악한 뒤, 그 나라의 날짜 표기 관습, 세금/할인 처리 방식, 사업자 식별번호 형식을 고려하여 아래 필드를 채우세요.
+country가 KR이거나 상호/품목명이 한국어인 경우 번역 필드는 반드시 null로 두세요. 한국어 영수증을 영어로 번역하지 마세요.
 
 - country: 영수증 발행 국가 (ISO 3166-1 alpha-2 코드, 예: KR, US, JP, FR. 불명확하면 null)
 - merchant_name: 가맹점(상호)명을 영수증에 적힌 원문 언어 그대로 반환 (없으면 null)
-- merchant_name_translated: merchant_name이 한국어가 아닌 경우 한국어로 번역 (한국어면 null)
+- merchant_name_translated: merchant_name이 한국어가 아닌 경우 한국어로 번역. country가 KR이거나 merchant_name이 한국어면 반드시 null
 - category: merchant_name과 items를 보고 판단하여 {_CATEGORIES_STR} 중 하나로 작성 (없으면 null)
 - date: 날짜를 YYYY-MM-DD 형식으로 변환하여 반환. MM/DD/YYYY(미국), DD/MM/YYYY(유럽) 등 다양한 표기를 country를 참고하여 정규화할 것. 없으면 null
 - time: 시간 (HH:MM 24시간제로 변환, 없으면 null)
 - total_amount: 최종 실결제 금액. 소수점 그대로 실수(float)로 반환 (예: $12.99 → 12.99). 없으면 null
+- 세금/서비스차지 처리: 해외 영수증처럼 품목 합계에 tax, VAT, GST, sales tax, service charge, tip, surcharge 등이 더해져 total_amount가 되는 경우, 해당 금액을 모두 합산해 items에 "Tax"라는 이름의 단일 품목으로 추가하세요. quantity는 1, price는 합산 금액, discount는 생략하세요.
 - total_discount: 영수증 하단에 별도 항목으로 표시된 총액 차감 할인. 실수(float)로 반환. 개별 품목 discount 합산이 아님. 명시되지 않은 경우 반드시 null
 - currency: 영수증에 사용된 통화 (ISO 4217 코드, 예: KRW, USD, JPY. 없으면 null)
 - business_number: 사업자 식별 번호를 표기된 형식 그대로 반환 (한국 사업자등록번호, VAT Number, ABN 등. 없으면 null)
 - items: 상품 목록. 각 항목은:
     name: 상품명을 원문 언어 그대로 반환 (특수기호, 불필요한 괄호 제거)
-    name_translated: 해당 품목명이 한국어가 아닌 경우 한국어로 번역 (한국어면 null)
+    name_translated: 해당 품목명이 한국어가 아닌 경우 한국어로 번역. country가 KR이거나 품목명이 한국어면 반드시 null
     price: 할인 전 해당 품목 총금액(단가×수량). 소수점 그대로 실수(float)로 반환 (예: 12.99)
     discount: 해당 품목의 총 할인 금액 (없으면 생략). 실수(float)로 반환.
     quantity: 총 수량
@@ -162,6 +164,26 @@ class GeminiVisionOCRAdapter(OCRAdapter):
 
         # total_amount가 null이면 계산된 실결제 예상액으로 대체
         total = parsed_total if parsed_total is not None else expected_total
+
+        if (
+            items
+            and parsed_total is not None
+            and str(data.get("country") or "").upper() != "KR"
+            and expected_total < parsed_total
+            and abs(parsed_total - expected_total) > 0.01
+        ):
+            tax_amount = round(parsed_total - expected_total, 2)
+            items.append(
+                OCRItem(
+                    name="Tax",
+                    name_translated="세금",
+                    price=tax_amount,
+                    quantity=1,
+                    discount=None,
+                )
+            )
+            net_items_total = sum(i.price - (i.discount or 0) for i in items)
+            expected_total = net_items_total - (total_discount or 0)
 
         # warning: total_amount가 명시된 경우에만 불일치 검증
         warning = None

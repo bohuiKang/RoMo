@@ -507,11 +507,14 @@ function mapRawItemToDraftItem(
   item: RawOcrItemPayload,
   index: number,
   sourceType: "OCR" | "STT" = "OCR",
+  suppressTranslation = false,
 ): ReceiptOcrItemDraft {
   const itemNameCandidate = [item.name, item.itemName, item.title]
     .find((value): value is string => typeof value === "string" && value.trim().length > 0);
   const itemName = itemNameCandidate?.trim() || `품목 ${index + 1}`;
-  const itemNameTranslated = pickFirstNonEmptyString(item.name_translated, item.nameTranslated);
+  const itemNameTranslated = suppressTranslation
+    ? undefined
+    : pickFirstNonEmptyString(item.name_translated, item.nameTranslated);
 
   // AI 스키마에서 quantity는 required지만, 프론트는 안전하게 1로 보정합니다.
   const quantity = toNumber(item.quantity, 1);
@@ -598,6 +601,8 @@ function mapAiRawTextToReceiptDraft(
   totalDiscountAmount?: number;
   receiptUrl?: string;
   category?: ExpenseCategory;
+  merchantNameTranslated?: string;
+  country?: string;
   items: ReceiptOcrItemDraft[];
   raw: RawOcrPayload;
   warning?: string;
@@ -646,9 +651,14 @@ function mapAiRawTextToReceiptDraft(
     raw.shop_name,
     raw.vendorName,
   );
+  const country = toOptionalString(raw.country);
+  const isKoreanReceipt = country?.toUpperCase() === "KR";
+  const merchantNameTranslated = isKoreanReceipt
+    ? undefined
+    : pickFirstNonEmptyString(raw.merchant_name_translated, raw.merchantNameTranslated);
 
   const items = (Array.isArray(raw.items) ? raw.items : [])
-    .map((item, index) => mapRawItemToDraftItem(item, index, sourceType));
+    .map((item, index) => mapRawItemToDraftItem(item, index, sourceType, isKoreanReceipt));
 
   const totalDiscountAmount = toNumber(
     raw.total_discount ?? raw.totalDiscountAmount ?? raw.discountAmount,
@@ -679,7 +689,9 @@ function mapAiRawTextToReceiptDraft(
   if (sourceType === "OCR") {
     return {
       merchantName: merchantName ?? "미확인 장소",
+      merchantNameTranslated,
       expenseDate,
+      country,
       totalAmount,
       totalDiscountAmount,
       receiptUrl,
@@ -695,7 +707,9 @@ function mapAiRawTextToReceiptDraft(
 
   return {
     merchantName: merchantName ?? undefined,
+    merchantNameTranslated,
     expenseDate: expenseDate === getTodayAtMidnightForDatetimeLocal() ? undefined : expenseDate,
+    country,
     totalAmount: Number.isNaN(totalAmountFromRaw) ? undefined : totalAmount,
     totalDiscountAmount: totalDiscountAmount === 0 && Number.isNaN(totalAmountFromRaw) ? undefined : totalDiscountAmount,
     receiptUrl,

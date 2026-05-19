@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useMemo, useRef } from "react";
-import { X, Plus, Check, Loader2 } from "lucide-react";
+import { X, Plus, Check, Loader2, Info } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 
 export type ReceiptAnalyzeStep =
@@ -107,7 +107,7 @@ export default function ReceiptPhotoPreviewDialog({
                 영수증 조각 {allFiles.length}/{maxFiles}장
               </p>
               <p className="mt-1 text-sm text-[#6a7282]">
-                {allFiles.length}개의 조각이 준비되었습니다.
+                한 장의 긴 영수증을 나눠 찍은 사진만 함께 분석해요.
               </p>
             </div>
             <button
@@ -123,6 +123,15 @@ export default function ReceiptPhotoPreviewDialog({
           {errorMessage && (
             <div className="rounded-2xl bg-[#fff1f2] p-4 text-center">
               <p className="text-sm font-medium text-[#fb2c36]">{errorMessage}</p>
+            </div>
+          )}
+
+          {!isProcessing && (
+            <div className="flex gap-2 rounded-2xl border border-[#dbeafe] bg-[#eff6ff] p-3 text-[#1d4ed8]">
+              <Info className="mt-0.5 size-4 shrink-0" />
+              <p className="text-xs font-semibold leading-5">
+                여러 장의 영수증을 한 번에 등록하는 기능이 아니라, 한 영수증이 길어서 잘라 찍었을 때 조각을 이어 분석하는 기능입니다.
+              </p>
             </div>
           )}
 
@@ -228,7 +237,7 @@ export default function ReceiptPhotoPreviewDialog({
                   onClick={onAddMore}
                 >
                   <Plus className="mr-1 size-3.5 sm:size-4 shrink-0" />
-                  <span className="shrink-0 truncate">조각 추가하기</span>
+                  <span className="shrink-0 truncate">같은 영수증 조각 추가</span>
                 </Button>
                 <Button
                   className="h-14 flex-1 rounded-2xl bg-[#101828] text-sm font-bold text-white shadow-lg hover:bg-black active:scale-[0.98] transition-all"

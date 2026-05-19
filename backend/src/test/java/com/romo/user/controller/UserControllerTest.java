@@ -53,6 +53,9 @@ class UserControllerTest {
     @Mock
     private AuthSessionValidator authSessionValidator;
 
+    @Mock
+    private com.romo.common.util.AesEncryptor aesEncryptor;
+
     @InjectMocks
     private UserController userController;
 
@@ -84,6 +87,7 @@ class UserControllerTest {
         when(securityUtil.getCurrentUserId(any())).thenReturn(1L);
         when(userService.getUserInfo(1L)).thenReturn(user);
         when(profileImageService.getPresignedUrl(any())).thenReturn("http://image.url");
+        lenient().when(aesEncryptor.decrypt(any())).thenReturn("1234-56-789");
 
         // when & then
         mockMvc.perform(get("/api/users/me")

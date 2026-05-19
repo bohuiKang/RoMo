@@ -108,7 +108,7 @@ class MemberInvitePreviewServiceTest {
         Plan plan = plan(1L, 100L, PlanStatus.ACTIVE);
         User user = user(userId, "member");
 
-        when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
+        when(planService.getPlanByInviteTokenForUpdate("invite-token")).thenReturn(plan);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(memberRepository.findByPlanIdAndUserId(plan.getId(), userId)).thenReturn(Optional.empty());
         when(memberRepository.countByPlanIdAndStatus(plan.getId(), MemberStatus.ACTIVE)).thenReturn(10L);
@@ -127,7 +127,7 @@ class MemberInvitePreviewServiceTest {
         TempMemberCreateRequest request = new TempMemberCreateRequest();
         ReflectionTestUtils.setField(request, "displayName", "temp");
 
-        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(planService.getPlanForUpdate(plan.getId())).thenReturn(plan);
         when(memberRepository.countByPlanIdAndStatus(plan.getId(), MemberStatus.ACTIVE)).thenReturn(10L);
 
         assertThatThrownBy(() -> memberService.createTempMember(ownerId, plan.getId(), request))

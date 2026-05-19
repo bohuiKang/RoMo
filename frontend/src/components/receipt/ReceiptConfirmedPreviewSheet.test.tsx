@@ -3,7 +3,7 @@ import "./ReceiptConfirmedPreviewSheet.test.setup";
 import assert from "node:assert/strict";
 import { describe, it, afterEach } from "node:test";
 import React, { useState, useRef, useCallback } from "react";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { ReceiptConfirmedPreviewSheet } from "./ReceiptConfirmedPreviewSheet";
 import { shouldBlockReceiptScanOpen } from "@/lib/utils/ocrUtils";
 import { ReceiptScanButton } from "../expense/ReceiptScanButton";
@@ -35,12 +35,12 @@ describe("ReceiptConfirmedPreviewSheet Component & Logic Tests", { concurrency: 
   });
 
   describe("A. ReceiptConfirmedPreviewSheet Component Tests", { concurrency: 1 }, () => {
-    it("1. open=true and imageUrl is present - renders image preview", () => {
+    it("1. open=true and imageUrls is present - renders image preview", () => {
       const imageUrl = "https://example.com/receipt.jpg";
       render(
         <ReceiptConfirmedPreviewSheet
           open={true}
-          imageUrl={imageUrl}
+          imageUrls={[imageUrl]}
           onClose={() => {}}
           onReScan={() => {}}
         />
@@ -51,11 +51,11 @@ describe("ReceiptConfirmedPreviewSheet Component & Logic Tests", { concurrency: 
       cleanup();
     });
 
-    it("2. open=true and imageUrl=null - renders placeholder", () => {
+    it("2. open=true and imageUrls=empty - renders placeholder", () => {
       render(
         <ReceiptConfirmedPreviewSheet
           open={true}
-          imageUrl={null}
+          imageUrls={[]}
           onClose={() => {}}
           onReScan={() => {}}
         />
@@ -70,7 +70,7 @@ describe("ReceiptConfirmedPreviewSheet Component & Logic Tests", { concurrency: 
       render(
         <ReceiptConfirmedPreviewSheet
           open={true}
-          imageUrl={null}
+          imageUrls={[]}
           onClose={() => {
             closeCalled += 1;
           }}
@@ -88,7 +88,7 @@ describe("ReceiptConfirmedPreviewSheet Component & Logic Tests", { concurrency: 
       render(
         <ReceiptConfirmedPreviewSheet
           open={true}
-          imageUrl={null}
+          imageUrls={[]}
           onClose={() => {}}
           onReScan={() => {
             reScanCalled += 1;
@@ -107,7 +107,7 @@ describe("ReceiptConfirmedPreviewSheet Component & Logic Tests", { concurrency: 
       render(
         <ReceiptConfirmedPreviewSheet
           open={true}
-          imageUrl={null}
+          imageUrls={[]}
           onClose={() => {
             closeCalled += 1;
           }}
@@ -136,7 +136,7 @@ describe("ReceiptConfirmedPreviewSheet Component & Logic Tests", { concurrency: 
       const { rerender } = render(
         <ReceiptConfirmedPreviewSheet
           open={true}
-          imageUrl={null}
+          imageUrls={[]}
           onClose={() => {
             closeCalled += 1;
           }}
@@ -151,7 +151,7 @@ describe("ReceiptConfirmedPreviewSheet Component & Logic Tests", { concurrency: 
       rerender(
         <ReceiptConfirmedPreviewSheet
           open={true}
-          imageUrl={null}
+          imageUrls={[]}
           onClose={() => {
             closeCalled += 1;
           }}
@@ -161,6 +161,167 @@ describe("ReceiptConfirmedPreviewSheet Component & Logic Tests", { concurrency: 
       );
       fireEvent.click(backdrop);
       assert.equal(closeCalled, 1); // should still be 1 (ignored backdrop click)
+      cleanup();
+    });
+
+    it("7. Fallback behavior: triggers onError on first candidate and switches to second candidate", async () => {
+      const candidates = ["https://example.com/broken.jpg", "https://example.com/valid.jpg"];
+      render(
+        <ReceiptConfirmedPreviewSheet
+          open={true}
+          imageUrls={candidates}
+          onClose={() => {}}
+          onReScan={() => {}}
+        />
+      );
+      
+      const img = screen.getByRole("img") as HTMLImageElement;
+      assert.ok(img);
+      assert.ok(img.src.includes("broken.jpg"));
+
+      // Trigger error on the first image
+      fireEvent.error(img);
+
+      // Verify it switched to the second candidate using waitFor
+      await waitFor(() => {
+        const updatedImg = screen.getByRole("img") as HTMLImageElement;
+        assert.ok(updatedImg.src.includes("valid.jpg"));
+      }, { timeout: 1500 });
+
+      // Wait for next render tick/microtask and verify the index does not reset back to 0
+      await Promise.resolve();
+
+      const persistentImg = screen.getByRole("img") as HTMLImageElement;
+      assert.ok(persistentImg.src.includes("valid.jpg"), "Second candidate URL should be maintained after next render tick");
+      cleanup();
+    });
+
+    it("8. Placeholder and infinite loop protection: renders placeholder when all candidates fail", async () => {
+      const candidates = ["https://example.com/broken1.jpg", "https://example.com/broken2.jpg"];
+      render(
+        <ReceiptConfirmedPreviewSheet
+          open={true}
+          imageUrls={candidates}
+          onClose={() => {}}
+          onReScan={() => {}}
+        />
+      );
+
+      const img = screen.getByRole("img") as HTMLImageElement;
+      assert.ok(img);
+      assert.ok(img.src.includes("broken1.jpg"));
+
+      // Trigger error on first image -> switches to second
+      fireEvent.error(img);
+      
+      await waitFor(() => {
+        const img2 = screen.getByRole("img") as HTMLImageElement;
+        assert.ok(img2.src.includes("broken2.jpg"));
+      }, { timeout: 1500 });
+
+      // Trigger error on second image -> no more candidates, should render placeholder
+      const img2 = screen.getByRole("img") as HTMLImageElement;
+      fireEvent.error(img2);
+
+      await waitFor(() => {
+        const placeholderText = screen.getByText(/등록된 영수증 이미지/);
+        assert.ok(placeholderText);
+        
+        // Image tag should be unmounted
+        const imgAfter = screen.queryByRole("img");
+        assert.equal(imgAfter, null);
+      }, { timeout: 1500 });
+
+      cleanup();
+    });
+
+    it("9. open transitions false -> true - resets index to 0", async () => {
+      const currentUrls = ["https://example.com/broken.jpg", "https://example.com/valid.jpg"];
+      
+      const { rerender } = render(
+        <ReceiptConfirmedPreviewSheet
+          open={true}
+          imageUrls={currentUrls}
+          onClose={() => {}}
+          onReScan={() => {}}
+        />
+      );
+      
+      // Trigger error to set index to 1
+      const img = screen.getByRole("img") as HTMLImageElement;
+      fireEvent.error(img);
+      
+      await waitFor(() => {
+        const updatedImg = screen.getByRole("img") as HTMLImageElement;
+        assert.ok(updatedImg.src.includes("valid.jpg"));
+      }, { timeout: 1500 });
+
+      // Transition open: true -> false
+      rerender(
+        <ReceiptConfirmedPreviewSheet
+          open={false}
+          imageUrls={currentUrls}
+          onClose={() => {}}
+          onReScan={() => {}}
+        />
+      );
+
+      // Transition open: false -> true
+      rerender(
+        <ReceiptConfirmedPreviewSheet
+          open={true}
+          imageUrls={currentUrls}
+          onClose={() => {}}
+          onReScan={() => {}}
+        />
+      );
+
+      await waitFor(() => {
+        // Index should be reset to 0, so it renders the first image
+        const resetImg = screen.getByRole("img") as HTMLImageElement;
+        assert.ok(resetImg.src.includes("broken.jpg"));
+      }, { timeout: 1500 });
+
+      cleanup();
+    });
+
+    it("10. imageUrls reference changes - resets index to 0", async () => {
+      const initialUrls = ["https://example.com/broken.jpg", "https://example.com/valid.jpg"];
+      const { rerender } = render(
+        <ReceiptConfirmedPreviewSheet
+          open={true}
+          imageUrls={initialUrls}
+          onClose={() => {}}
+          onReScan={() => {}}
+        />
+      );
+
+      // Trigger error to set index to 1
+      const img = screen.getByRole("img") as HTMLImageElement;
+      fireEvent.error(img);
+
+      await waitFor(() => {
+        const updatedImg = screen.getByRole("img") as HTMLImageElement;
+        assert.ok(updatedImg.src.includes("valid.jpg"));
+      }, { timeout: 1500 });
+
+      // Change imageUrls reference
+      const newUrls = ["https://example.com/new1.jpg", "https://example.com/new2.jpg"];
+      rerender(
+        <ReceiptConfirmedPreviewSheet
+          open={true}
+          imageUrls={newUrls}
+          onClose={() => {}}
+          onReScan={() => {}}
+        />
+      );
+
+      await waitFor(() => {
+        // Index should be reset to 0, so it renders the first image of the new list
+        const resetImg = screen.getByRole("img") as HTMLImageElement;
+        assert.ok(resetImg.src.includes("new1.jpg"));
+      }, { timeout: 1500 });
+
       cleanup();
     });
   });
@@ -246,7 +407,7 @@ describe("ReceiptConfirmedPreviewSheet Component & Logic Tests", { concurrency: 
             {confirmedOcr && (
               <ReceiptConfirmedPreviewSheet
                 open={true}
-                imageUrl={null}
+                imageUrls={[]}
                 onClose={() => {}}
                 onReScan={resetOcrSessionAndRestart}
                 isResetting={isResettingOcr}

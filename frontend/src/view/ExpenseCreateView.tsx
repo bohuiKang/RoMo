@@ -308,14 +308,50 @@ export function ExpenseCreateView() {
   const resetSttInFlightRef = useRef(false);
   const [sttDuration, setSttDuration] = useState<number | null>(null);
 
-  const confirmedReceiptImageUrl = useMemo(() => {
-    if (!confirmedOcr) return null;
-    return (
-      confirmedOcr.receiptUrl ||
-      receiptUploadResults[0]?.ocrImageUrl ||
-      receiptUploadResults[0]?.receiptUrl ||
-      null
-    );
+  const confirmedReceiptImageCandidates = useMemo<string[]>(() => {
+    if (!confirmedOcr) return [];
+
+    const urls: (string | null | undefined)[] = [];
+
+    // 1. confirmedOcr.receiptKeys에 매칭되는 receiptUploadResults를 receiptUploadResults의 기존 순서대로 우선 사용
+    if (confirmedOcr.receiptKeys && Array.isArray(confirmedOcr.receiptKeys)) {
+      const matchedResults = receiptUploadResults.filter(
+        (r) => r.receiptKey && confirmedOcr.receiptKeys.includes(r.receiptKey)
+      );
+
+      // ocrImageUrl 수집
+      matchedResults.forEach((r) => {
+        urls.push(r.ocrImageUrl);
+      });
+      // 그 다음 receiptUrl 수집
+      matchedResults.forEach((r) => {
+        urls.push(r.receiptUrl);
+      });
+    }
+
+    // 2. 그 다음 대체 후보로 confirmedOcr.receiptUrl
+    urls.push(confirmedOcr.receiptUrl);
+
+    // 3. 마지막 대체 후보로 receiptUploadResults[0]?.ocrImageUrl, receiptUploadResults[0]?.receiptUrl
+    if (receiptUploadResults && receiptUploadResults.length > 0) {
+      urls.push(receiptUploadResults[0]?.ocrImageUrl);
+      urls.push(receiptUploadResults[0]?.receiptUrl);
+    }
+
+    // null/undefined 제거, trim() 적용 및 중복 URL 배제
+    const filteredAndUniqueUrls: string[] = [];
+    urls.forEach((url) => {
+      if (url && typeof url === "string") {
+        const normalized = url.trim();
+        if (normalized.length > 0) {
+          if (!filteredAndUniqueUrls.includes(normalized)) {
+            filteredAndUniqueUrls.push(normalized);
+          }
+        }
+      }
+    });
+
+    return filteredAndUniqueUrls;
   }, [confirmedOcr, receiptUploadResults]);
 
   const sttDurationText = useMemo(() => {
@@ -3423,7 +3459,7 @@ export function ExpenseCreateView() {
 
       <ReceiptConfirmedPreviewSheet
         open={isConfirmedReceiptSheetOpen}
-        imageUrl={confirmedReceiptImageUrl}
+        imageUrls={confirmedReceiptImageCandidates}
         onClose={() => setIsConfirmedReceiptSheetOpen(false)}
         onReScan={resetOcrSessionAndRestart}
         isResetting={isResettingOcr}

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ApiError } from "@/api/client";
+import { budgetApi } from "@/api/budgetapi";
 import { Check } from "lucide-react";
 import {
   createPlanBudget,
@@ -119,6 +120,7 @@ export function BudgetView() {
   const [initialExchangeRate, setInitialExchangeRate] = useState("1.0");
   const [budgetSummary, setBudgetSummary] = useState<PlanBudgetResponse | null>(null);
   const [saving, setSaving] = useState(false);
+  const [exchangeRateLoading, setExchangeRateLoading] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [savedToastOpen, setSavedToastOpen] = useState(false);
   const handleBackToPlanDetail = () => {
@@ -233,8 +235,11 @@ export function BudgetView() {
     hasExchangeRateChanged ||
     hasContributionChanged;
 
-  const rateNum = parseFloat(exchangeRate) || 1.0;
-  const totalAmountInKrw = Math.round(totalNum * rateNum);
+  const parsedExchangeRate = Number(exchangeRate);
+  const isExchangeRateValid =
+    currency === "KRW" || (Number.isFinite(parsedExchangeRate) && parsedExchangeRate > 0);
+  const rateNum = currency === "KRW" ? 1.0 : parsedExchangeRate;
+  const totalAmountInKrw = isExchangeRateValid ? Math.round(totalNum * rateNum) : 0;
   const summaryCurrency = budgetSummary?.currency ?? currency;
   const summaryBudgetAmount = budgetSummary?.budgetAmount ?? budgetSummary?.totalBudget ?? null;
   const summaryTotalBudgetInKrw = budgetSummary?.totalBudgetInKrw ?? budgetSummary?.amountInKrw ?? null;
@@ -284,6 +289,34 @@ export function BudgetView() {
     setSaveError(nextErrorMessage);
   }
 
+  async function handleCurrencyChange(nextCurrency: string) {
+    setCurrency(nextCurrency);
+    normalizeBudgetInputsForCurrency(nextCurrency);
+
+    if (nextCurrency === "KRW") {
+      setExchangeRate("1.0");
+      setSaveError("");
+      return;
+    }
+
+    setExchangeRate("");
+    setExchangeRateLoading(true);
+    setSaveError("");
+
+    try {
+      const rate = await budgetApi.getExchangeRate(planId, nextCurrency);
+      setExchangeRate(String(rate));
+    } catch (error) {
+      logger.warn("Failed to load budget exchange rate", error, {
+        planId,
+        currency: nextCurrency,
+      });
+      setSaveError("환율 정보를 가져오지 못했습니다. 환율을 직접 입력해 주세요.");
+    } finally {
+      setExchangeRateLoading(false);
+    }
+  }
+
   async function handleSave() {
     if (totalNum <= 0) {
       setSaveError("예산 금액을 입력해주세요.");
@@ -294,6 +327,10 @@ export function BudgetView() {
       return;
     }
     if (hasAnyContribution && !isAllocationValid) {
+      return;
+    }
+    if (!isExchangeRateValid) {
+      setSaveError("환율을 0보다 큰 숫자로 입력해 주세요.");
       return;
     }
 
@@ -369,14 +406,9 @@ export function BudgetView() {
                   <select
                     value={currency}
                     onChange={(e) => {
-                      const newCurrency = e.target.value;
-                      setCurrency(newCurrency);
+                      void handleCurrencyChange(e.target.value);
                       // 예: USD 12.34 -> KRW 변경 시 12로 정리하고, 1234로 붙지 않게 합니다.
-                      normalizeBudgetInputsForCurrency(newCurrency);
                       // 통화 변경 시 기본 환율 설정
-                      if (newCurrency === "KRW") setExchangeRate("1.0");
-                      else if (newCurrency === "JPY") setExchangeRate("9.0");
-                      else if (newCurrency === "USD") setExchangeRate("1350");
                     }}
                     className="h-14 w-full appearance-none rounded-[var(--radius-md)] border border-transparent bg-surface px-6 text-base text-[#101828] shadow-[0_6px_20px_2px_rgba(0,0,0,0.05)] outline-none hover:border-primary/50 focus:border-primary/50 focus:ring-1 focus:ring-primary/50"
                   >
@@ -591,7 +623,7 @@ export function BudgetView() {
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving || status !== "ready" || !hasChanges}
+            disabled={saving || exchangeRateLoading || status !== "ready" || !hasChanges}
             className="flex h-14 w-full items-center justify-center gap-2 rounded-[16px] bg-[#55d2c3] text-[16px] font-semibold text-white transition hover:brightness-95 disabled:opacity-50"
           >
             <Check className="size-5" strokeWidth={2.5} />

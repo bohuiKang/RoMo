@@ -89,7 +89,6 @@ async def main() -> None:
         patch("app.worker.ocr_consumer.settings", mock_settings),
         patch("app.worker.ocr_consumer._download_from_s3", new_callable=AsyncMock) as mock_s3,
         patch("app.worker.ocr_consumer._adapter") as mock_adapter,
-        patch("app.worker.ocr_consumer.notify_spring_webhook", new_callable=AsyncMock),
         patch("app.worker.ocr_consumer.start_metrics_server"),
         patch("app.worker.ocr_consumer.observe_ocr_job_success"),
         patch("app.worker.ocr_consumer.observe_ocr_job_failure"),

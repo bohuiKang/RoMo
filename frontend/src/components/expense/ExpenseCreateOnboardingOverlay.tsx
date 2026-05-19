@@ -37,9 +37,20 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
 
+function getTooltipWidth(step: MeasuredStep) {
+  const fallbackWidth = 220;
+  const requestedWidth = step.tooltipWidth;
+  const baseWidth =
+    typeof requestedWidth === "number" && Number.isFinite(requestedWidth) && requestedWidth > 0
+      ? requestedWidth
+      : fallbackWidth;
+
+  return clamp(baseWidth, 80, window.innerWidth - 40);
+}
+
 function getTooltipStyle(step: MeasuredStep): React.CSSProperties {
   const placement = step.placement ?? "bottom";
-  const width = Math.min(step.tooltipWidth ?? 220, window.innerWidth - 40);
+  const width = getTooltipWidth(step);
   const gap = 18;
   const tooltipHeight = 72;
   const bottomReserved = 120;

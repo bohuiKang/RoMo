@@ -728,6 +728,7 @@ export function ExpenseCreateView() {
   const [isLeavingAfterSubmit, setIsLeavingAfterSubmit] = useState(false);
   const onboardingStorageKey = useMemo(() => {
     const userId = user?.userId ?? "anonymous";
+    // STT 버튼 안내가 추가되어 기존 v1 완료 사용자에게도 새 온보딩을 다시 노출합니다.
     return `romo:onboarding:expense-create:v2:${userId}`;
   }, [user?.userId]);
   const receiptButtonRef = useRef<HTMLDivElement | null>(null);

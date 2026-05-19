@@ -1,190 +1,396 @@
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
-import { vi, describe, it, expect, beforeEach } from "vitest";
-import ExpenseCreateView from "./ExpenseCreateView";
+import React from "react";
+import { render, screen, fireEvent, waitFor, act, configure, cleanup } from "@testing-library/react";
+import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
 
-// --- 모킹 영역 ---
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({
-    push: vi.fn(),
-    back: vi.fn(),
-    refresh: vi.fn(),
-  }),
-}));
+// 빠른 실패를 위한 전역 타임아웃
+configure({ asyncUtilTimeout: 1500 });
 
-vi.mock("@/api/auth", () => ({
-  ensureAuthenticated: vi.fn().mockResolvedValue(true),
-}));
+// --- 모킹 호이스팅 (단일 갱신 및 참조 안정성 보장) ---
+const mocks = vi.hoisted(() => {
+  let ocrCompletedCallback: ((event: unknown) => void) | undefined;
+  let sttCompletedCallback: ((event: unknown) => void) | undefined;
 
-vi.mock("@/api/expense", () => ({
-  createExpense: vi.fn().mockResolvedValue({ success: true }),
-  uploadReceiptImages: vi.fn().mockResolvedValue([{ receiptKey: "mock-receipt-key", receiptUrl: "mock-url" }]),
-  requestReceiptOcrScan: vi.fn().mockResolvedValue({ jobId: "mock-ocr-job-id" }),
-  getReceiptOcrResult: vi.fn(),
-}));
+  let sttState = { status: "idle", isRecording: false, isReady: false };
+  let sttListener: (() => void) | null = null;
+  const notifyStt = () => { if (sttListener) sttListener(); };
 
-vi.mock("@/api/stt", () => ({
-  uploadSttAudio: vi.fn().mockResolvedValue({ audioS3Key: "mock-s3-key" }),
-  requestSttAnalyze: vi.fn().mockResolvedValue({ jobId: "mock-stt-job-id" }),
-  getSttResult: vi.fn(),
-}));
+  // 참조가 변하지 않는 정적 액션
+  const startRecording = () => {
+    sttState = { status: "recording", isRecording: true, isReady: false };
+    notifyStt();
+  };
+  const stopRecording = () => {
+    sttState = { status: "ready", isRecording: false, isReady: true };
+    notifyStt();
+  };
+  const resetRecording = () => {
+    sttState = { status: "idle", isRecording: false, isReady: false };
+    notifyStt();
+  };
 
-vi.mock("@/api/sse", () => {
-  let triggerOcr: unknown;
-  let triggerStt: unknown;
   return {
-    subscribeOcrResultEvents: vi.fn((params) => {
-      triggerOcr = params;
-      return { close: vi.fn() };
-    }),
-    subscribeSttResultEvents: vi.fn((params) => {
-      triggerStt = params;
-      return { close: vi.fn() };
-    }),
-    // 테스트에서 이벤트를 지연 주입하기 위한 헬퍼 노출
-    mockTriggerOcrEvent: (event: unknown) => {
-      if (triggerOcr && typeof triggerOcr === "object" && "onCompleted" in triggerOcr && typeof triggerOcr.onCompleted === "function") {
-        triggerOcr.onCompleted(event);
-      }
+    setOcrCompleted: (cb: (event: unknown) => void) => { ocrCompletedCallback = cb; },
+    setSttCompleted: (cb: (event: unknown) => void) => { sttCompletedCallback = cb; },
+    triggerOcrCompleted: (event: unknown) => { ocrCompletedCallback?.(event); },
+    triggerSttCompleted: (event: unknown) => { sttCompletedCallback?.(event); },
+    clearOcrCompleted: () => { ocrCompletedCallback = undefined; },
+    clearSttCompleted: () => { sttCompletedCallback = undefined; },
+    resetCallbacks: () => {
+      ocrCompletedCallback = undefined;
+      sttCompletedCallback = undefined;
+      sttState = { status: "idle", isRecording: false, isReady: false };
+      sttListener = null;
     },
-    mockTriggerSttEvent: (event: unknown) => {
-      if (triggerStt && typeof triggerStt === "object" && "onCompleted" in triggerStt && typeof triggerStt.onCompleted === "function") {
-        triggerStt.onCompleted(event);
-      }
-    },
+    useSttRecorderMock: () => {
+      const [, forceRender] = React.useState(0);
+      React.useEffect(() => {
+        sttListener = () => forceRender(x => x + 1);
+        return () => { sttListener = null; };
+      }, []);
+      return {
+        status: sttState.status,
+        isRecording: sttState.isRecording,
+        isReady: sttState.isReady,
+        audioBlob: new Blob(["dummy"], { type: "audio/webm" }),
+        startRecording,
+        stopRecording,
+        resetRecording,
+      };
+    }
   };
 });
 
-// 필요한 외부 커스텀 훅 모킹
-vi.mock("@/hooks/usePlanData", () => ({
-  usePlanData: () => ({ plan: { id: "test-plan", startAt: "2026-05-18", endAt: "2026-05-19" }, members: [{ memberId: 1, name: "테스터" }] }),
+// Mock scrollIntoView globally since jsdom does not support it
+window.HTMLElement.prototype.scrollIntoView = vi.fn();
+
+// --- API 및 Hooks 모킹 ---
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
+  useParams: () => ({ planId: "1" }),
 }));
 
-describe("ExpenseCreateView - 분석 취소 지연 결과 무시 회귀 테스트", () => {
+vi.mock("@/stores/auth.store", () => ({
+  useAuthStore: () => ({
+    user: { userId: 1, name: "테스터", username: "tester" },
+  }),
+}));
+
+vi.mock("@/api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/api/client")>();
+  return {
+    ...actual,
+    ensureAuthenticated: vi.fn().mockResolvedValue(true),
+    getSafeDisplayErrorMessage: vi.fn((err, fallback) => fallback),
+  };
+});
+
+vi.mock("@/components/notice/NoticeBanner", () => ({
+  NoticeBanner: () => null,
+  default: () => null
+}));
+
+vi.mock("@/api/notice", () => ({
+  getFloatingNotices: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock("@/lib/utils/imageUtils", () => ({
+  validateImageFile: vi.fn().mockResolvedValue({ valid: true }),
+}));
+
+vi.mock("@/hooks/useSttRecorder", () => ({
+  useSttRecorder: mocks.useSttRecorderMock
+}));
+
+vi.mock("@/api/planapi", () => ({
+  getPlanDetail: vi.fn().mockResolvedValue({ planId: "1", ownerId: 1, name: "Test Plan", startAt: "2026-05-18", endAt: "2026-05-20" }),
+  getPlanMembers: vi.fn().mockResolvedValue([
+    { memberId: 1, userId: 1, name: "테스터", username: "tester", profileImageUrl: "", owner: true }
+  ]),
+  getPlanBudget: vi.fn().mockResolvedValue({ totalBudget: 100000, currentTotalExpense: 0, sharedBudget: 0 }),
+}));
+
+vi.mock("@/api/budgetapi", () => ({
+  budgetApi: {
+    getPlanBudget: vi.fn().mockResolvedValue({ totalBudget: 100000, currentTotalExpense: 0, sharedBudget: 0 }),
+  },
+}));
+
+vi.mock("@/api/ocrapi", () => ({
+  subscribeOcrResult: vi.fn((params) => {
+    if (params.onCompleted) mocks.setOcrCompleted(params.onCompleted);
+    // 멱등성 보장 및 참조 제거
+    return { close: vi.fn(() => mocks.clearOcrCompleted()) };
+  }),
+  getOcrResult: vi.fn(),
+}));
+
+vi.mock("@/api/sttapi", () => ({
+  uploadSttAudio: vi.fn().mockResolvedValue({ audioS3Key: "mock-s3-key" }),
+  requestSttAnalyze: vi.fn().mockResolvedValue({ jobId: "mock-stt-job-id" }),
+  subscribeSttResultEvents: vi.fn((params) => {
+    if (params.onCompleted) mocks.setSttCompleted(params.onCompleted);
+    // 멱등성 보장 및 참조 제거
+    return { close: vi.fn(() => mocks.clearSttCompleted()) };
+  }),
+  getSttResult: vi.fn(),
+}));
+
+vi.mock("@/api/expenseapi", () => ({
+  createExpense: vi.fn().mockResolvedValue({ success: true }),
+  uploadTempReceipt: vi.fn().mockResolvedValue({ receiptKey: "mock-receipt-key", receiptUrl: "mock-url" }),
+  requestReceiptOcrScan: vi.fn().mockResolvedValue({ jobId: "mock-ocr-job-id" }),
+}));
+
+global.ResizeObserver = class {
+  observe() { }
+  unobserve() { }
+  disconnect() { }
+};
+
+import { ExpenseCreateView } from "./ExpenseCreateView";
+import * as expenseApi from "@/api/expenseapi";
+
+describe("ExpenseCreateView - 분석 취소 회귀 테스트", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.resetCallbacks();
   });
 
-  const setup = () => {
-    return render(<ExpenseCreateView planId="test-plan" ownerId={1} />);
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    mocks.resetCallbacks();
+  });
+
+  const safeWaitFor = async (callback: () => void | Promise<void>) => {
+    await waitFor(callback, { timeout: 1500, interval: 50 });
   };
 
-  describe("A. OCR 지연 결과 무시 테스트", () => {
-    it("OCR 분석 취소 후 지연된 결과가 와도 상태와 페이로드에 반영되지 않아야 한다", async () => {
-      setup();
-
-      // Given: 파일 업로드 및 분석 시작 시뮬레이션
-      const fileInput = screen.getByTestId("receipt-upload-input"); // 가정된 데이터 ID
-      await act(async () => {
-        fireEvent.change(fileInput, { target: { files: [new File([""], "test.png", { type: "image/png" })] } });
-      });
-
-      // API가 호출되고 분석 중 모달이 열림 (mock resolve 대기)
-      await waitFor(() => {
-        expect(screen.getByText(/영수증을 분석하고 있어요/i)).toBeInTheDocument();
-      });
-
-      // When: 사용자 취소 (x 버튼 클릭)
-      const cancelButton = screen.getByLabelText("영수증 분석 취소");
-      await act(async () => {
-        fireEvent.click(cancelButton);
-      });
-
-      // 지연된 SSE 이벤트 주입 (취소된 jobId)
-      const sseModule = await import("@/api/sse");
-      await act(async () => {
-        sseModule.mockTriggerOcrEvent({
-          jobId: "mock-ocr-job-id",
-          status: "DONE",
-          success: true,
-          rawText: JSON.stringify({ merchant_name: "지연된 장소", total_amount: 10000 }),
-        });
-      });
-
-      // Then: 리뷰 모달이 열리지 않아야 함
-      expect(screen.queryByText(/지연된 장소/)).not.toBeInTheDocument();
-
-      // 저장 시도 시 OCR 페이로드가 없어야 함
-      const submitButton = screen.getByText("지출 추가하기");
-      await act(async () => {
-        fireEvent.click(submitButton);
-      });
-
-      const { createExpense } = await import("@/api/expense");
-      // OCR 필드가 없이 호출되었는지 확인 (유효성 검사 등 다른 요소로 호출이 안 될 수도 있으나 호출되었다면)
-      if (createExpense.mock.calls.length > 0) {
-        const payload = createExpense.mock.calls[0][0];
-        expect(payload.ocrJobId).toBeUndefined();
-        expect(payload.receiptKeys).toBeUndefined();
-      }
+  const setup = async () => {
+    const utils = render(<ExpenseCreateView />);
+    await safeWaitFor(() => {
+      expect(screen.queryByRole("button", { name: /음성 기록/i })).toBeInTheDocument();
     });
-  });
+    return utils;
+  };
 
-  describe("B. STT 지연 결과 무시 테스트", () => {
-    it("STT 분석 취소 후 지연된 결과가 와도 상태와 페이로드에 반영되지 않아야 한다", async () => {
-      setup();
+  it("OCR 취소 후 늦은 결과가 오염을 일으키지 않고 페이로드에도 반영되지 않아야 한다", async () => {
+    await setup();
 
-      // Given: STT 분석 모달 오픈 및 녹음 시작
-      const sttOpenButton = screen.getByRole("button", { name: /음성 기록/i });
-      await act(async () => {
-        fireEvent.click(sttOpenButton);
-      });
+    // 1) 영수증 스캔 및 바텀시트
+    const openScanSheetBtn = screen.getByRole("button", { name: /영수증 스캔/i });
+    fireEvent.click(openScanSheetBtn);
+    const galleryBtn = screen.getByRole("button", { name: /갤러리에서 선택/i });
+    fireEvent.click(galleryBtn);
 
-      // 분석 시작 이벤트 발생
-      const startButton = screen.getByText("분석 시작"); // 모의 컴포넌트 내부 요소 가정
-      await act(async () => {
-        fireEvent.click(startButton);
-      });
+    // 2) 숨은 파일 인풋 
+    const fileInputs = document.querySelectorAll('input[type="file"]');
+    const ocrInput = Array.from(fileInputs).find(input => !input.hasAttribute("capture"));
+    expect(ocrInput).toBeDefined();
 
-      // When: 사용자 취소
-      const cancelSttButton = screen.getByLabelText("STT 분석 취소");
-      await act(async () => {
-        fireEvent.click(cancelSttButton);
-      });
+    fireEvent.change(ocrInput!, { target: { files: [new File(["dummy"], "receipt.png", { type: "image/png" })] } });
 
-      // 지연된 SSE 이벤트 주입
-      const sseModule = await import("@/api/sse");
-      await act(async () => {
-        sseModule.mockTriggerSttEvent({
-          jobId: "mock-stt-job-id",
-          status: "DONE",
-          success: true,
-          rawText: JSON.stringify({ merchant_name: "지연된 STT", total_amount: 5000 }),
-        });
-      });
-
-      // Then: 리뷰 모달이나 결과가 반영되지 않아야 함
-      expect(screen.queryByText(/지연된 STT/)).not.toBeInTheDocument();
-
-      // 저장 시도 시 STT 페이로드가 없어야 함
-      const submitButton = screen.getByText("지출 추가하기");
-      await act(async () => {
-        fireEvent.click(submitButton);
-      });
-
-      const { createExpense } = await import("@/api/expense");
-      if (createExpense.mock.calls.length > 0) {
-        const payload = createExpense.mock.calls[0][0];
-        expect(payload.sttJobId).toBeUndefined();
-      }
+    // 3) 프리뷰 다이얼로그 대기 및 클릭
+    await safeWaitFor(() => {
+      expect(screen.queryByRole("button", { name: /분석 시작하기/i })).toBeInTheDocument();
     });
-  });
+    const scanStartButton = screen.getByRole("button", { name: /분석 시작하기/i });
+    fireEvent.click(scanStartButton);
 
-  describe("C. 재시작 회귀 테스트", () => {
-    it("취소 이후 다시 분석을 정상적으로 시작할 수 있어야 한다", async () => {
-      setup();
-
-      // Given: 취소 발생
-      const sttOpenButton = screen.getByRole("button", { name: /음성 기록/i });
-      await act(async () => {
-        fireEvent.click(sttOpenButton);
-      });
-      const cancelSttButton = screen.getByLabelText("STT 분석 취소"); // 모달 닫기
-      await act(async () => {
-        fireEvent.click(cancelSttButton);
-      });
-
-      // Then: 모달 버튼이 다시 활성화되어 오픈 가능한 상태 유지
-      expect(sttOpenButton).not.toBeDisabled();
+    // 4) 실제 렌더링되는 처리 중 텍스트 대기 (영수증 업로드 중, AI 분석 요청 중, 거의 다 됐어요!)
+    await safeWaitFor(() => {
+      expect(screen.queryByText(/영수증 업로드 중|AI 분석 요청 중|거의 다 됐어요/i)).toBeInTheDocument();
     });
-  });
+
+    // 5) 취소 
+    const cancelButton = screen.getByRole("button", { name: "OCR 분석 취소" });
+    fireEvent.click(cancelButton);
+
+    // 6) 지연 이벤트 주입
+    act(() => {
+      mocks.triggerOcrCompleted({
+        jobId: "mock-ocr-job-id",
+        status: "DONE",
+        success: true,
+        rawText: JSON.stringify({ merchant_name: "지연된 장소", total_amount: 10000 }),
+      });
+    });
+
+    // 리뷰 모달 텍스트 비노출 보장
+    expect(screen.queryByText(/지연된 장소/)).not.toBeInTheDocument();
+
+    // 7) 폼 입력 후 제출 (멤버 로딩 대기)
+    await safeWaitFor(() => {
+      expect(screen.queryByText(/멤버 정보를 불러오는 중/i)).not.toBeInTheDocument();
+    });
+
+    const mainElement = document.querySelector('main');
+    expect(mainElement).not.toBeNull();
+    const textboxes = mainElement!.querySelectorAll('input');
+
+    const titleInput = Array.from(textboxes).find(
+      i => i.getAttribute("maxlength") === "20"
+    ) as HTMLInputElement;
+
+    const amountInput = Array.from(textboxes).find(
+      i => i.getAttribute("inputmode") === "numeric" &&
+        i.getAttribute("placeholder")?.includes("40,000") &&
+        i.parentElement?.previousElementSibling?.tagName === "SELECT"
+    ) as HTMLInputElement;
+
+    expect(titleInput).toBeDefined();
+    expect(amountInput).toBeDefined();
+
+    act(() => {
+      fireEvent.change(titleInput, { target: { value: "테스트 지출" } });
+      fireEvent.change(amountInput, { target: { value: "10000" } });
+    });
+
+    // 비동기 멤버 정보 로딩 등으로 저장 버튼이 활성화될 때까지 대기
+    const submitButton = screen.getByRole("button", { name: "저장" });
+    await safeWaitFor(() => {
+      expect(submitButton).not.toBeDisabled();
+    });
+
+    act(() => {
+      fireEvent.click(submitButton);
+    });
+
+    await safeWaitFor(() => {
+      expect(expenseApi.createExpense).toHaveBeenCalled();
+    });
+
+    const payload = vi.mocked(expenseApi.createExpense).mock.calls[0][0];
+    expect(payload.title).toBe("테스트 지출");
+    expect(payload.ocrJobId).toBeUndefined();
+    expect(payload.receiptKeys).toBeUndefined();
+  }, 5000);
+
+  it("STT 취소 후 늦은 결과가 오염을 일으키지 않고 페이로드에도 반영되지 않아야 한다", async () => {
+    await setup();
+
+    // 1) STT 모달 오픈 및 녹음 시작
+    fireEvent.click(screen.getByRole("button", { name: /음성 기록/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^시작$|^녹음 시작$/i }));
+
+    // 2) 멈춤 대기 및 클릭
+    await safeWaitFor(() => {
+      expect(screen.queryByRole("button", { name: /^멈춤$|^녹음 종료$/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^멈춤$|^녹음 종료$/i }));
+
+    // 3) 자동 입력 시작 대기 및 클릭
+    await safeWaitFor(() => {
+      expect(screen.queryByRole("button", { name: /자동 입력 시작/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /자동 입력 시작/i }));
+
+    // 4) 실제 렌더링되는 처리 중 텍스트 대기 (녹음 업로드 중, 음성 분석 요청 중, 음성 분석 중)
+    await safeWaitFor(() => {
+      expect(screen.queryByText(/녹음 업로드 중|음성 분석 요청 중|음성 분석 중/i)).toBeInTheDocument();
+    });
+
+    // 5) 취소
+    fireEvent.click(screen.getByRole("button", { name: "STT 분석 취소" }));
+
+    // 6) 지연 이벤트 주입
+    act(() => {
+      mocks.triggerSttCompleted({
+        jobId: "mock-stt-job-id",
+        status: "DONE",
+        success: true,
+        rawText: JSON.stringify({ merchant_name: "지연된 STT", total_amount: 5000 }),
+      });
+    });
+
+    expect(screen.queryByText(/지연된 STT/)).not.toBeInTheDocument();
+
+    // 7) 폼 입력 후 제출 (멤버 로딩 대기)
+    await safeWaitFor(() => {
+      expect(screen.queryByText(/멤버 정보를 불러오는 중/i)).not.toBeInTheDocument();
+    });
+
+    const mainElement = document.querySelector('main');
+    expect(mainElement).not.toBeNull();
+    const textboxes = mainElement!.querySelectorAll('input');
+
+    const titleInput = Array.from(textboxes).find(
+      i => i.getAttribute("maxlength") === "20"
+    ) as HTMLInputElement;
+
+    const amountInput = Array.from(textboxes).find(
+      i => i.getAttribute("inputmode") === "numeric" &&
+        i.getAttribute("placeholder")?.includes("40,000") &&
+        i.parentElement?.previousElementSibling?.tagName === "SELECT"
+    ) as HTMLInputElement;
+
+    expect(titleInput).toBeDefined();
+    expect(amountInput).toBeDefined();
+
+    act(() => {
+      fireEvent.change(titleInput, { target: { value: "STT 테스트" } });
+      fireEvent.change(amountInput, { target: { value: "5000" } });
+    });
+
+    const submitButton = screen.getByRole("button", { name: "저장" });
+    await safeWaitFor(() => {
+      expect(submitButton).not.toBeDisabled();
+    });
+
+    act(() => {
+      fireEvent.click(submitButton);
+    });
+
+    await safeWaitFor(() => {
+      expect(expenseApi.createExpense).toHaveBeenCalled();
+    });
+
+    const payload = vi.mocked(expenseApi.createExpense).mock.calls[0][0];
+    expect(payload.sttJobId).toBeUndefined();
+  }, 5000);
+
+  it("취소 후 음성 기록 버튼을 눌러 모달을 다시 열고 분석을 재시작할 수 있다", async () => {
+    await setup();
+
+    // 1차 시도
+    fireEvent.click(screen.getByRole("button", { name: /음성 기록/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^시작$|^녹음 시작$/i }));
+
+    await safeWaitFor(() => {
+      expect(screen.queryByRole("button", { name: /^멈춤$|^녹음 종료$/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^멈춤$|^녹음 종료$/i }));
+
+    await safeWaitFor(() => {
+      expect(screen.queryByRole("button", { name: /자동 입력 시작/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /자동 입력 시작/i }));
+
+    await safeWaitFor(() => {
+      expect(screen.queryByText(/녹음 업로드 중|음성 분석 요청 중|음성 분석 중/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /STT 분석 취소/i }));
+
+    // 2차 시도 (재시작)
+    fireEvent.click(screen.getByRole("button", { name: /음성 기록/i }));
+
+    await safeWaitFor(() => {
+      expect(screen.queryByRole("button", { name: /^시작$|^녹음 시작$/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^시작$|^녹음 시작$/i }));
+
+    await safeWaitFor(() => {
+      expect(screen.queryByRole("button", { name: /^멈춤$|^녹음 종료$/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^멈춤$|^녹음 종료$/i }));
+
+    await safeWaitFor(() => {
+      expect(screen.queryByRole("button", { name: /자동 입력 시작/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /자동 입력 시작/i }));
+
+    const sttApiModule = await import("@/api/sttapi");
+    expect(vi.mocked(sttApiModule.requestSttAnalyze).mock.calls.length).toBeGreaterThanOrEqual(2);
+  }, 5000);
 });

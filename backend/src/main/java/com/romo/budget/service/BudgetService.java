@@ -223,6 +223,8 @@ public class BudgetService {
         if (usedPublicFunds == null) {
             usedPublicFunds = BigDecimal.ZERO;
         }
+        // Repository 집계 결과도 amountInKrw 저장 정책과 같은 scale 2 HALF_UP으로 맞춘다.
+        usedPublicFunds = CurrencyAmountValidator.normalizeKrwAmount(usedPublicFunds);
 
         // 새 예산도 원통화 금액이 아니라 KRW 환산 예산으로 기존 사용액과 비교한다.
         BigDecimal newBudgetAmountInKrw = CurrencyAmountValidator.calculateAmountInKrw(
@@ -395,6 +397,8 @@ public class BudgetService {
                 Expense.ExpenseType.SHARED,
                 PUBLIC_FUNDS_ID
         );
+        // 공금 사용액 응답도 집계 후 반올림 정책을 동일하게 적용한다.
+        totalSpent = CurrencyAmountValidator.normalizeKrwAmount(totalSpent);
 
         // 4. 예산 정보 및 기여 내역 조회
         PlanBudget planBudget = planBudgetRepository.findByPlanId(planId).orElse(null);

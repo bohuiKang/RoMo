@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -350,6 +351,30 @@ class BudgetServiceTest {
         }
 
         @Test
+        @DisplayName("성공: 기존 공금 사용액 집계는 scale 2 HALF_UP으로 정리한 뒤 예산 수정 한도와 비교한다.")
+        void updateBudget_Success_NormalizesUsedPublicFundsAggregateBeforeCompare() {
+            Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
+            PlanBudget planBudget = PlanBudget.create(plan, new BigDecimal("100000"));
+            ReflectionTestUtils.setField(planBudget, "id", 1L);
+            BudgetUpdateRequest request = new BudgetUpdateRequest(new BigDecimal("65000"), null);
+
+            given(planRepository.findById(planId)).willReturn(Optional.of(plan));
+            given(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(planId, -1L, null))
+                    .willReturn(new BigDecimal("65000.004"));
+            given(planBudgetRepository.findByPlanId(planId)).willReturn(Optional.of(planBudget));
+            given(memberRepository.findAllByPlanIdAndStatus(eq(planId), eq(MemberStatus.ACTIVE)))
+                    .willReturn(List.of(Member.builder().planId(planId).userId(ownerId).build()));
+            given(budgetContributionRepository.findByPlanBudgetIdWithMember(any()))
+                    .willReturn(Collections.emptyList());
+
+            // repository SUM 결과가 65000.004여도 정책상 65000.00으로 정리되어 같은 예산 금액은 허용된다.
+            assertThatCode(() -> budgetService.updateBudget(ownerId, planId, request))
+                    .doesNotThrowAnyException();
+
+            assertThat(planBudget.getBudgetAmount()).isEqualByComparingTo("65000");
+        }
+
+        @Test
         @DisplayName("실패: 이미 사용한 공금보다 낮게 예산을 줄일 수 없다.")
         void updateBudget_Fail_PublicFundsBudgetExceeded() {
             Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
@@ -523,6 +548,23 @@ class BudgetServiceTest {
             BudgetResponse response = budgetService.getBudget(ownerId, planId);
 
             assertThat(response.getTotalSpent()).isEqualByComparingTo("20000");
+        }
+
+        @Test
+        @DisplayName("공금 지출 합계는 repository 집계 후 scale 2 HALF_UP으로 응답한다.")
+        void getBudget_NormalizesTotalSpentInKrwAggregate() {
+            Plan plan = createPlan(planId, PlanType.TRAVEL, PlanStatus.ACTIVE, ownerId);
+            PlanBudget planBudget = PlanBudget.create(plan, new BigDecimal("100000"));
+
+            given(planRepository.findById(planId)).willReturn(Optional.of(plan));
+            given(expenseRepository.sumPayerAmountInKrwByPlanIdAndTypeAndMemberId(planId, Expense.ExpenseType.SHARED, -1L))
+                    .willReturn(new BigDecimal("16043.52345504"));
+            given(planBudgetRepository.findByPlanId(planId)).willReturn(Optional.of(planBudget));
+
+            BudgetResponse response = budgetService.getBudget(ownerId, planId);
+
+            assertThat(response.getTotalSpent()).isEqualByComparingTo("16043.52");
+            assertThat(response.getTotalSpentInKrw()).isEqualByComparingTo("16043.52");
         }
 
         @Test

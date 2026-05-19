@@ -420,6 +420,8 @@ public class ExpenseService {
         if (usedPublicFundsAmountInKrw == null) {
             usedPublicFundsAmountInKrw = BigDecimal.ZERO;
         }
+        // 공금 잔액 비교는 repository 집계 후 반올림된 KRW 합계를 기준으로 한다.
+        usedPublicFundsAmountInKrw = CurrencyAmountValidator.normalizeKrwAmount(usedPublicFundsAmountInKrw);
         BigDecimal remainingBudgetInKrw = totalBudgetInKrw.subtract(usedPublicFundsAmountInKrw);
 
         if (requestedPublicFundsAmountInKrw.compareTo(remainingBudgetInKrw) > 0) {

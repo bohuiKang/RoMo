@@ -888,6 +888,39 @@ class ExpenseServiceTest {
     }
 
     @Test
+    void validatePublicFundsPaymentWithinBudgetNormalizesUsedAggregateBeforeCompare() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                budgetContributionRepository,
+                null
+        );
+
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
+                .thenReturn(List.of(contribution(member(1L, 10L), 100000)));
+        when(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(1L, -1L, null))
+                .thenReturn(new BigDecimal("65000.004"));
+
+        // repository SUM 결과를 65000.00으로 정리한 뒤 비교하므로 남은 35000원 결제가 허용된다.
+        assertThatCode(() -> ReflectionTestUtils.invokeMethod(
+                service,
+                "validatePublicFundsPaymentWithinBudget",
+                1L,
+                List.of(payerDto(-1L, 35000)),
+                null,
+                Expense.Currency.KRW,
+                BigDecimal.ONE
+        )).doesNotThrowAnyException();
+    }
+
+    @Test
     void validatePublicFundsPaymentWithinBudgetRejectsForeignExpenseByKrwAmount() {
         ExpenseService service = new ExpenseService(
                 expenseRepository,

@@ -49,6 +49,14 @@ public final class CurrencyAmountValidator {
         return amount.multiply(resolvedRate).setScale(DECIMAL_SCALE, RoundingMode.HALF_UP);
     }
 
+    public static BigDecimal normalizeKrwAmount(BigDecimal amount) {
+        if (amount == null) {
+            return BigDecimal.ZERO;
+        }
+        // Repository SUM(amount * exchangeRate) 결과도 단일 amountInKrw와 같은 KRW scale 정책으로 맞춘다.
+        return amount.setScale(DECIMAL_SCALE, RoundingMode.HALF_UP);
+    }
+
     public static void validateExchangeRate(String currency, BigDecimal exchangeRate, String fieldName) {
         String normalizedCurrency = normalizeCurrency(currency);
 

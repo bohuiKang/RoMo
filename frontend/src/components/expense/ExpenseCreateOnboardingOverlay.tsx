@@ -12,6 +12,7 @@ export type CoachmarkStep = {
   placement?: CoachmarkPlacement;
   padding?: number;
   radius?: number;
+  tooltipWidth?: number;
   tooltipOffsetX?: number;
   tooltipOffsetY?: number;
   keepPlacement?: boolean;
@@ -38,7 +39,7 @@ function clamp(value: number, min: number, max: number) {
 
 function getTooltipStyle(step: MeasuredStep): React.CSSProperties {
   const placement = step.placement ?? "bottom";
-  const width = Math.min(220, window.innerWidth - 40);
+  const width = Math.min(step.tooltipWidth ?? 220, window.innerWidth - 40);
   const gap = 18;
   const tooltipHeight = 72;
   const bottomReserved = 120;
@@ -240,7 +241,7 @@ export function ExpenseCreateOnboardingOverlay({
                 }}
               />
               <div
-                className="fixed flex flex-col items-center gap-2 text-white"
+                className="fixed flex flex-col items-center gap-3 text-white"
                 style={style}
               >
                 <span className="flex size-7 items-center justify-center rounded-full bg-[#7fd3c7] text-base font-bold text-white shadow-[0_0_12px_rgba(142,230,216,0.7)]">

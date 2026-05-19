@@ -741,7 +741,15 @@ export function ExpenseCreateView() {
         placement: "bottom",
         padding: 6,
         radius: 20,
-        description: "영수증을 촬영하거나 사진을 선택해 지출 정보를 자동으로 불러올 수 있어요.",
+        tooltipWidth: 150,
+        tooltipOffsetY: 4,
+        description: (
+          <>
+            <span className="text-[#8ee6d8]">영수증 사진</span>으로
+            <br />
+            지출 정보를 불러와요.
+          </>
+        ),
       },
       {
         id: "stt-button",
@@ -749,7 +757,15 @@ export function ExpenseCreateView() {
         placement: "bottom",
         padding: 6,
         radius: 20,
-        description: "지출 항목과 금액을 음성으로 말하면, 직접 타이핑하지 않고 입력할 수 있어요.",
+        tooltipWidth: 150,
+        tooltipOffsetY: 4,
+        description: (
+          <>
+            항목과 금액을 <span className="text-[#8ee6d8]">말하면</span>
+            <br />
+            직접 타이핑하지 않아도 돼요.
+          </>
+        ),
       },
       {
         id: "payer-participant",

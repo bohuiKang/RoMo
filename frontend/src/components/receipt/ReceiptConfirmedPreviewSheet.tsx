@@ -1,11 +1,12 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 
 export interface ReceiptConfirmedPreviewSheetProps {
   open: boolean;
-  imageUrl: string | null;
+  imageUrls: string[];
   onClose: () => void;
   onReScan: () => void;
   isResetting?: boolean;
@@ -13,11 +14,46 @@ export interface ReceiptConfirmedPreviewSheetProps {
 
 export function ReceiptConfirmedPreviewSheet({
   open,
-  imageUrl,
+  imageUrls,
   onClose,
   onReScan,
   isResetting = false,
 }: ReceiptConfirmedPreviewSheetProps) {
+  const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const prevOpenRef = useRef(open);
+  const prevImageUrlsRef = useRef(imageUrls);
+
+  // 1. open이 false -> true로 바뀌는 순간에만 currentImageIndex = 0
+  useEffect(() => {
+    if (!prevOpenRef.current && open) {
+      if (currentImageIndex !== 0) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setCurrentImageIndex(0);
+      }
+    }
+    prevOpenRef.current = open;
+  }, [open, currentImageIndex]);
+
+  // 2. imageUrls 참조가 바뀌면 currentImageIndex = 0
+  useEffect(() => {
+    if (imageUrls !== prevImageUrlsRef.current) {
+      if (currentImageIndex !== 0) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setCurrentImageIndex(0);
+      }
+      prevImageUrlsRef.current = imageUrls;
+    }
+  }, [imageUrls, currentImageIndex]);
+
+  // 3. 현재 인덱스가 새 배열 길이를 벗어난 경우(imageUrls.length보다 큰 경우) 0으로 보정
+  useEffect(() => {
+    if (currentImageIndex > imageUrls.length) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setCurrentImageIndex(0);
+    }
+  }, [currentImageIndex, imageUrls.length]);
+
+  const hasValidImage = imageUrls.length > 0 && currentImageIndex < imageUrls.length;
   return (
     <>
       {/* 배경 딤 처리 */}
@@ -68,19 +104,29 @@ export function ReceiptConfirmedPreviewSheet({
 
           {/* 중앙 영역: 안내 문구 및 이미지 미리보기 */}
           <div className="flex flex-col items-center">
-            <p className="mb-4 text-center text-sm leading-relaxed text-[#4b5563] break-keep">
-              이미 확정하여 적용된 영수증 정보가 있습니다.{"\n"}
-              <span className="font-semibold text-primary">다시 스캔</span>하시면 현재 적용된 영수증 관련 데이터가 모두 초기화되고 새로운 영수증을 등록할 수 있습니다.
+            <p className="mb-4 text-sm leading-relaxed text-[#4b5563] break-keep">
+              이미 확정하여 적용된 영수증 정보가 있습니다.
+              <br />
+              <span className="font-semibold text-primary">다시 스캔</span>하시면 현재 적용된 영수증 관련 데이터가 모두 초기화됩니다.
             </p>
 
             {/* 영수증 이미지 미리보기 프레임 */}
             <div className="relative flex aspect-[3/4] w-full max-w-[200px] items-center justify-center overflow-hidden rounded-2xl border border-dashed border-[#d0d5dd] bg-[#f9fafb] shadow-sm">
-              {imageUrl ? (
+              {hasValidImage ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={imageUrl}
+                  src={imageUrls[currentImageIndex]}
                   alt="확정된 영수증"
                   className="size-full object-cover"
+                  onError={() => {
+                    setCurrentImageIndex((prev) => {
+                      if (prev >= imageUrls.length - 1) {
+                        // 더 이상 증가시킬 후보가 없으므로, 인덱스를 imageUrls.length로 전이하여 placeholder 분기로 안전하게 빠지게 처리합니다.
+                        return imageUrls.length;
+                      }
+                      return prev + 1;
+                    });
+                  }}
                 />
               ) : (
                 <div className="flex flex-col items-center gap-2 p-4 text-center text-xs text-[#9aa1ae]">

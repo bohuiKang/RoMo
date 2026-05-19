@@ -1654,7 +1654,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 members={readOnly ? resolvedMembers.filter(m => selectedPayerIds.includes(m.memberId)) : resolvedMembers}
                 selectedMemberIds={selectedPayerIds}
                 disabled={readOnly}
-                showSharedBudget={plan?.sharedBudgetEnabled ?? false}
+                showSharedBudget={(plan?.sharedBudgetEnabled ?? false) || selectedPayerIds.includes(SHARED_BUDGET_MEMBER_ID)}
                 sharedBudgetDisabled={!readOnly && isSharedBudgetPayerBlocked}
                 sharedBudgetDisabledReason={sharedBudgetDisabledReason}
                 onToggle={(id) => {

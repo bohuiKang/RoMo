@@ -350,6 +350,20 @@ export function ExpenseCreateView() {
   const [isSttDialogOpen, setIsSttDialogOpen] = useState(false);
 
   /**
+   * STT 분석의 취소 여부 또는 세션 만료(Stale) 여부를 판정합니다.
+   * STT 비동기 경계(SSE 이벤트 수신, getSttResult API 호출 전후 등)마다 실행되어 레이스를 차단합니다.
+   */
+  const isSttCanceledOrStale = useCallback((jobId: string | undefined, capturedGeneration: number): boolean => {
+    if (jobId && canceledSttJobIds.current.has(jobId)) {
+      return true;
+    }
+    if (sttAnalysisGenerationRef.current !== capturedGeneration) {
+      return true;
+    }
+    return false;
+  }, []);
+
+  /**
    * STT 분석 진행 중(uploading/requesting-stt/waiting-result) 사용자가 X를 눌렀을 때 호출됩니다.
    * 취소된 jobId를 기록해 이후 도착하는 SSE/폴링 결과를 완전히 무시합니다.
    */
@@ -534,6 +548,8 @@ export function ExpenseCreateView() {
 
   // STT 결과 회수 및 조회 Helper
   const recoverSttResult = useCallback(async (eventOrJobId: SttSseEvent | SttResultResponse | string) => {
+    const capturedGeneration = sttAnalysisGenerationRef.current;
+
     if (sttRecoverInFlightRef.current) {
       return;
     }
@@ -541,8 +557,8 @@ export function ExpenseCreateView() {
     sttRecoverInFlightRef.current = true;
     const jobId = typeof eventOrJobId === "string" ? eventOrJobId : eventOrJobId.jobId;
 
-    // 취소된 jobId의 늦은 SSE/폴링 결과는 절대 반영하지 않습니다.
-    if (jobId && canceledSttJobIds.current.has(jobId)) {
+    // 함수 초입(기존 유지 + generation 추가)
+    if (isSttCanceledOrStale(jobId, capturedGeneration)) {
       sttRecoverInFlightRef.current = false;
       return;
     }
@@ -552,17 +568,28 @@ export function ExpenseCreateView() {
       if (typeof eventOrJobId !== "string") {
         const event = eventOrJobId;
         if (event.success === false || event.status === "FAILED") {
+          if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+            return;
+          }
           throw new Error("음성 분석에 실패했습니다.");
         }
 
         if (event.rawText) {
           try {
+            // SSE payload 매핑 직전 가드 재검사
+            if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+              return;
+            }
             const draft = mapSttEventToReceiptDraft(event) as ReceiptSttDraft;
             const hasKeyFields = draft.merchantName !== undefined || draft.totalAmount !== undefined;
             if (draft.requireRecheck || !hasKeyFields) {
               throw new Error("주요 필드가 부족하여 상세 결과 fallback 조회가 필요합니다.");
             }
 
+            // 상태 반영 직전 가드 재검사
+            if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+              return;
+            }
             setSttDraft(draft);
             setSttAnalyzeStep("completed");
             setSttErrorMessage(null);
@@ -578,15 +605,29 @@ export function ExpenseCreateView() {
             setIsSttDialogOpen(false);
             return;
           } catch {
+            if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+              return;
+            }
             logger.warn("STT SSE payload 직접 매핑 불가 또는 주요 필드 부족, getSttResult fallback 조회 시작", undefined, { planId });
           }
         }
       }
 
-      // 2. fallback API 호출
+      // 2. fallback API 호출 전 가드 재검사
+      if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+        return;
+      }
       const result = await getSttResult(jobId);
       
+      // getSttResult API 호출 직후 가드 재검사
+      if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+        return;
+      }
+
       if (!result.success || result.status === "FAILED") {
+        if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+          return;
+        }
         setSttAnalyzeStep("error");
         setSttErrorMessage("음성 인식 분석에 실패했습니다. 다른 음성으로 다시 시도하거나 직접 입력해 주세요.");
         setUseSttPollingFallback(false);
@@ -602,7 +643,14 @@ export function ExpenseCreateView() {
       }
 
       if (result.status === "DONE") {
+        if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+          return;
+        }
         const draft = mapSttEventToReceiptDraft(result) as ReceiptSttDraft;
+        
+        if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+          return;
+        }
         setSttDraft(draft);
         setSttAnalyzeStep("completed");
         setSttErrorMessage(null);
@@ -618,6 +666,9 @@ export function ExpenseCreateView() {
         setIsSttDialogOpen(false);
       }
     } catch (error) {
+      if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+        return;
+      }
       logger.error("STT 결과 처리 실패", error);
       setSttAnalyzeStep("error");
       setSttErrorMessage("음성 분석에 실패했습니다.");
@@ -633,7 +684,7 @@ export function ExpenseCreateView() {
     } finally {
       sttRecoverInFlightRef.current = false;
     }
-  }, [planId]);
+  }, [planId, isSttCanceledOrStale]);
 
   const handleConfirmSttDraft = useCallback((draft: ReceiptSttDraft, category?: ExpenseCategoryUiValue) => {
     const nextTotalAmount = draft.totalAmount !== undefined ? String(draft.totalAmount) : form.totalAmount;
@@ -753,7 +804,15 @@ export function ExpenseCreateView() {
     let intervalId: number | null = null;
 
     const poll = async () => {
+      const capturedGen = sttAnalysisGenerationRef.current;
+
       if (attemptCount >= maxAttempts) {
+        if (isSttCanceledOrStale(currentSttJobId, capturedGen)) {
+          if (intervalId) {
+            window.clearInterval(intervalId);
+          }
+          return;
+        }
         setSttAnalyzeStep("error");
         setSttErrorMessage("분석 시간 초과: 결과를 가져올 수 없습니다.");
         setUseSttPollingFallback(false);
@@ -766,7 +825,20 @@ export function ExpenseCreateView() {
       attemptCount += 1;
 
       try {
+        if (isSttCanceledOrStale(currentSttJobId, capturedGen)) {
+          if (intervalId) {
+            window.clearInterval(intervalId);
+          }
+          return;
+        }
         const result = await getSttResult(currentSttJobId);
+        
+        if (isSttCanceledOrStale(currentSttJobId, capturedGen)) {
+          if (intervalId) {
+            window.clearInterval(intervalId);
+          }
+          return;
+        }
         if (result.status === "DONE" || result.status === "FAILED" || result.success === false) {
           if (intervalId) {
             window.clearInterval(intervalId);
@@ -774,6 +846,12 @@ export function ExpenseCreateView() {
           void recoverSttResult(result);
         }
       } catch (error) {
+        if (isSttCanceledOrStale(currentSttJobId, capturedGen)) {
+          if (intervalId) {
+            window.clearInterval(intervalId);
+          }
+          return;
+        }
         logger.error("STT Polling 에러", error);
       }
     };
@@ -789,7 +867,7 @@ export function ExpenseCreateView() {
         window.clearInterval(intervalId);
       }
     };
-  }, [useSttPollingFallback, sttAnalyzeStep, currentSttJobId, recoverSttResult]);
+  }, [useSttPollingFallback, sttAnalyzeStep, currentSttJobId, recoverSttResult, isSttCanceledOrStale]);
   const [fieldErrors, setFieldErrors] = useState<{ title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean; items?: boolean }>({});
 
   useEffect(() => {

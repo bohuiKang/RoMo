@@ -393,4 +393,171 @@ describe("ExpenseCreateView - 분석 취소 회귀 테스트", () => {
     const sttApiModule = await import("@/api/sttapi");
     expect(vi.mocked(sttApiModule.requestSttAnalyze).mock.calls.length).toBeGreaterThanOrEqual(2);
   }, 5000);
+
+  it("STT: recoverSttResult 진행 중 취소 시 늦은 결과가 오염을 일으키지 않고 리뷰 모달이 열리지 않는다", async () => {
+    const sttApiModule = await import("@/api/sttapi");
+    
+    // getSttResult가 지연 반환되도록 설정
+    let resolveStt: (value: unknown) => void = () => {};
+    const sttPromise = new Promise<unknown>((resolve) => {
+      resolveStt = resolve;
+    });
+    vi.mocked(sttApiModule.getSttResult).mockImplementation(() => sttPromise as unknown as ReturnType<typeof sttApiModule.getSttResult>);
+
+    await setup();
+
+    // 1) 녹음 시작 -> 종료 -> 자동 입력 시작
+    fireEvent.click(screen.getByRole("button", { name: /음성 기록/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^시작$|^녹음 시작$/i }));
+    await safeWaitFor(() => {
+      expect(screen.queryByRole("button", { name: /^멈춤$|^녹음 종료$/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^멈춤$|^녹음 종료$/i }));
+    await safeWaitFor(() => {
+      expect(screen.queryByRole("button", { name: /자동 입력 시작/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /자동 입력 시작/i }));
+
+    await safeWaitFor(() => {
+      expect(screen.queryByText(/녹음 업로드 중|음성 분석 요청 중|음성 분석 중/i)).toBeInTheDocument();
+    });
+
+    // 2) SSE 완료 이벤트 트리거 -> recoverSttResult 시작 (getSttResult 대기 상태)
+    act(() => {
+      mocks.triggerSttCompleted({
+        jobId: "mock-stt-job-id",
+        status: "DONE",
+        success: true,
+        rawText: undefined, // rawText가 없으면 fallback getSttResult를 강제 호출함
+      });
+    });
+
+    // 3) 대기 중에 취소 버튼 클릭
+    const cancelSttButton = screen.getByRole("button", { name: /STT 분석 취소/i });
+    fireEvent.click(cancelSttButton);
+
+    // 4) getSttResult 지연 응답 반환 (DONE 결과)
+    act(() => {
+      resolveStt({
+        jobId: "mock-stt-job-id",
+        status: "DONE",
+        success: true,
+        merchantName: "지연된 STT 매장",
+        totalAmount: 99000,
+        items: [],
+      });
+    });
+
+    // 5) 검증: 리뷰 모달이 열리지 않아야 함
+    expect(screen.queryByText(/지연된 STT 매장/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/음성 분석 결과 확인/i)).not.toBeInTheDocument();
+    
+    // 6) 폼 제출 후 payload 검증
+    const mainElement = document.querySelector('main');
+    const textboxes = mainElement!.querySelectorAll('input');
+    const titleInput = Array.from(textboxes).find(i => i.getAttribute("maxlength") === "20") as HTMLInputElement;
+    const amountInput = Array.from(textboxes).find(
+      i => i.getAttribute("inputmode") === "numeric" &&
+        i.getAttribute("placeholder")?.includes("40,000") &&
+        i.parentElement?.previousElementSibling?.tagName === "SELECT"
+    ) as HTMLInputElement;
+
+    act(() => {
+      fireEvent.change(titleInput, { target: { value: "일반 제목" } });
+      fireEvent.change(amountInput, { target: { value: "3000" } });
+    });
+
+    const submitButton = screen.getByRole("button", { name: "저장" });
+    await safeWaitFor(() => { expect(submitButton).not.toBeDisabled(); });
+    fireEvent.click(submitButton);
+
+    await safeWaitFor(() => { expect(expenseApi.createExpense).toHaveBeenCalled(); });
+    const payload = vi.mocked(expenseApi.createExpense).mock.calls[0][0];
+    expect(payload.sttJobId).toBeUndefined();
+  }, 5000);
+
+  it("STT: polling fallback 진행 중 취소 시 늦은 결과가 오염을 일으키지 않고 payload에 반영되지 않는다", async () => {
+    const originalTimeout = window.setTimeout;
+    window.setTimeout = vi.fn().mockImplementation((cb, delay) => {
+      if (delay === 10000) {
+        return originalTimeout(cb, 0);
+      }
+      return originalTimeout(cb, delay);
+    }) as unknown as typeof window.setTimeout;
+
+    try {
+      const sttApiModule = await import("@/api/sttapi");
+      
+      // getSttResult가 지연 반환되도록 설정
+      let resolveStt: (value: unknown) => void = () => {};
+      const sttPromise = new Promise<unknown>((resolve) => {
+        resolveStt = resolve;
+      });
+      vi.mocked(sttApiModule.getSttResult).mockImplementation(() => sttPromise as unknown as ReturnType<typeof sttApiModule.getSttResult>);
+
+      await setup();
+
+      // 녹음 시작 -> 종료 -> 자동 입력 시작
+      fireEvent.click(screen.getByRole("button", { name: /음성 기록/i }));
+      fireEvent.click(screen.getByRole("button", { name: /^시작$|^녹음 시작$/i }));
+      await safeWaitFor(() => {
+        expect(screen.queryByRole("button", { name: /^멈춤$|^녹음 종료$/i })).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^멈춤$|^녹음 종료$/i }));
+      await safeWaitFor(() => {
+        expect(screen.queryByRole("button", { name: /자동 입력 시작/i })).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByRole("button", { name: /자동 입력 시작/i }));
+
+      // 10초 타이머가 0ms로 단축되어 polling fallback이 즉시 시작됨 (getSttResult 호출 및 대기 상태 진입)
+      await safeWaitFor(() => {
+        expect(vi.mocked(sttApiModule.getSttResult)).toHaveBeenCalled();
+      });
+
+      // 대기 중에 취소 버튼 클릭
+      const cancelSttButton = screen.getByRole("button", { name: /STT 분석 취소/i });
+      fireEvent.click(cancelSttButton);
+
+      // getSttResult 지연 응답 반환 (DONE 결과)
+      act(() => {
+        resolveStt({
+          jobId: "mock-stt-job-id",
+          status: "DONE",
+          success: true,
+          merchantName: "지연된 폴링 매장",
+          totalAmount: 12000,
+          items: [],
+        });
+      });
+
+      // 검증: 리뷰 모달이 열리지 않아야 함
+      expect(screen.queryByText(/지연된 폴링 매장/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/음성 분석 결과 확인/i)).not.toBeInTheDocument();
+
+      // 폼 제출 및 payload 검증
+      const mainElement = document.querySelector('main');
+      const textboxes = mainElement!.querySelectorAll('input');
+      const titleInput = Array.from(textboxes).find(i => i.getAttribute("maxlength") === "20") as HTMLInputElement;
+      const amountInput = Array.from(textboxes).find(
+        i => i.getAttribute("inputmode") === "numeric" &&
+          i.getAttribute("placeholder")?.includes("40,000") &&
+          i.parentElement?.previousElementSibling?.tagName === "SELECT"
+      ) as HTMLInputElement;
+
+      act(() => {
+        fireEvent.change(titleInput, { target: { value: "폴링 일반 제목" } });
+        fireEvent.change(amountInput, { target: { value: "3000" } });
+      });
+
+      const submitButton = screen.getByRole("button", { name: "저장" });
+      await safeWaitFor(() => { expect(submitButton).not.toBeDisabled(); });
+      fireEvent.click(submitButton);
+
+      await safeWaitFor(() => { expect(expenseApi.createExpense).toHaveBeenCalled(); });
+      const payload = vi.mocked(expenseApi.createExpense).mock.calls[0][0];
+      expect(payload.sttJobId).toBeUndefined();
+    } finally {
+      window.setTimeout = originalTimeout;
+    }
+  }, 5000);
 });

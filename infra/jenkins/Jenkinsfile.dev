@@ -117,7 +117,7 @@ echo "[Deploy Dev] config validation"
 docker compose --env-file .env.dev -f "${DEV_COMPOSE_FILE}" config --quiet
 
 echo "[Deploy Dev] required env presence check (.env.dev)"
-for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_S3_BUCKET SPRING_OCR_WEBHOOK_URL OCR_WEBHOOK_SECRET; do
+for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_S3_BUCKET; do
   value="$(grep -E "^[[:space:]]*${key}[[:space:]]*=" .env.dev \\
     | head -n 1 \\
     | cut -d= -f2- \\

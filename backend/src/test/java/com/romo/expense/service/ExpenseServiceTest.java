@@ -124,23 +124,218 @@ class ExpenseServiceTest {
     );
 
     @Test
-    void validatePublicFundsCurrencyRejectsDifferentExpenseCurrency() {
-        ReflectionTestUtils.setField(expenseService, "planBudgetRepository", planBudgetRepository);
-        Plan plan = Plan.builder()
-                .title("trip")
-                .ownerId(1L)
-                .type(PlanType.TRAVEL)
-                .build();
-        PlanBudget planBudget = PlanBudget.create(plan, BigDecimal.valueOf(100000), "KRW", BigDecimal.ONE);
+    void validatePublicFundsPaymentWithinBudgetAllowsDifferentExpenseCurrencyByKrwConversion() {
+        ReflectionTestUtils.setField(expenseService, "budgetContributionRepository", budgetContributionRepository);
+        ReflectionTestUtils.setField(expenseService, "expenseRepository", expenseRepository);
 
-        when(planBudgetRepository.findByPlanId(1L)).thenReturn(Optional.of(planBudget));
+        // 공금 예산은 KRW, 지출은 USD여도 지출 금액을 KRW로 환산해 잔액과 비교한다.
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
+                .thenReturn(List.of(contribution(member(1L, 10L), 130000)));
+        when(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(1L, -1L, null))
+                .thenReturn(BigDecimal.ZERO);
 
-        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+        assertThatCode(() -> ReflectionTestUtils.invokeMethod(
                 expenseService,
-                "validatePublicFundsCurrency",
+                "validatePublicFundsPaymentWithinBudget",
                 1L,
-                List.of(payerDto(-1L, 10000)),
-                Expense.Currency.USD
+                List.of(payerDto(-1L, new BigDecimal("50"))),
+                null,
+                Expense.Currency.USD,
+                new BigDecimal("1300")
+        )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void validateExpenseAmountPolicyAllowsUsdTwoFractionDigits() {
+        ExpenseItemDto item = ExpenseItemDto.builder()
+                .itemName("coffee")
+                .totalPrice(new BigDecimal("12.34"))
+                .unitPrice(new BigDecimal("12.34"))
+                .discountAmount(new BigDecimal("0.00"))
+                .participants(List.of(ItemParticipantDto.builder()
+                        .memberId(1L)
+                        .amount(new BigDecimal("12.34"))
+                        .build()))
+                .build();
+
+        assertThatCode(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                new BigDecimal("1300"),
+                new BigDecimal("12.34"),
+                BigDecimal.ZERO,
+                List.of(item),
+                List.of(payerDto(1L, new BigDecimal("12.34"))),
+                List.of(participantDto(1L, new BigDecimal("12.34"))),
+                List.of(participantDiscountDto(1L, BigDecimal.ZERO))
+        )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void validateExpenseAmountPolicyAllowsConvertedKrwAmountWithLongExchangeRateScale() {
+        // 환율 scale이 6자리여도 amountInKrw는 scale 2로 반올림한 뒤 precision을 검증해야 한다.
+        assertThatCode(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                new BigDecimal("1300.123456"),
+                new BigDecimal("12.34"),
+                BigDecimal.ZERO,
+                List.of(),
+                List.of(payerDto(1L, new BigDecimal("12.34"))),
+                List.of(participantDto(1L, new BigDecimal("12.34"))),
+                List.of()
+        )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void calculateKrwAmountRoundsToScaleTwo() {
+        // 12.34 * 1300.123456 = 16043.52345504 이므로 저장값은 16043.52가 되어야 한다.
+        Expense expense = Expense.builder()
+                .title("coffee")
+                .totalAmount(new BigDecimal("12.34"))
+                .currency(Expense.Currency.USD)
+                .exchangeRate(new BigDecimal("1300.123456"))
+                .expenseType(Expense.ExpenseType.SHARED)
+                .expenseDate(LocalDateTime.now())
+                .sourceType(Expense.SourceType.MANUAL)
+                .locationSource(Expense.LocationSource.NONE)
+                .creatorId(1L)
+                .build();
+
+        assertThat(expense.calculateKrwAmount()).isEqualByComparingTo("16043.52");
+    }
+
+    @Test
+    void validateExpenseAmountPolicyRejectsKrwFractionAmount() {
+        assertThatThrownBy(() -> validateExpenseAmountPolicy(
+                Expense.Currency.KRW,
+                BigDecimal.ONE,
+                new BigDecimal("1000.5"),
+                BigDecimal.ZERO,
+                List.of(),
+                List.of(payerDto(1L, new BigDecimal("1000.5"))),
+                List.of(participantDto(1L, new BigDecimal("1000.5"))),
+                List.of()
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void validateExpenseAmountPolicyRejectsUsdFractionOverTwoDigits() {
+        assertThatThrownBy(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                new BigDecimal("1300"),
+                new BigDecimal("12.345"),
+                BigDecimal.ZERO,
+                List.of(),
+                List.of(payerDto(1L, new BigDecimal("12.34"))),
+                List.of(participantDto(1L, new BigDecimal("12.34"))),
+                List.of()
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void validateExpenseAmountPolicyRejectsNestedAmountFractionOverTwoDigits() {
+        ExpenseItemDto item = ExpenseItemDto.builder()
+                .itemName("coffee")
+                .totalPrice(new BigDecimal("12.34"))
+                .participants(List.of(ItemParticipantDto.builder()
+                        .memberId(1L)
+                        .amount(new BigDecimal("12.345"))
+                        .build()))
+                .build();
+
+        assertThatThrownBy(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                new BigDecimal("1300"),
+                new BigDecimal("12.34"),
+                BigDecimal.ZERO,
+                List.of(item),
+                List.of(payerDto(1L, new BigDecimal("12.34"))),
+                List.of(participantDto(1L, new BigDecimal("12.34"))),
+                List.of()
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void validateExpenseAmountPolicyRejectsDecimalPrecisionExceeded() {
+        assertThatThrownBy(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                new BigDecimal("1300"),
+                new BigDecimal("10000000000000"),
+                BigDecimal.ZERO,
+                List.of(),
+                List.of(payerDto(1L, new BigDecimal("10000000000000"))),
+                List.of(participantDto(1L, new BigDecimal("10000000000000"))),
+                List.of()
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void validateExpenseAmountPolicyRejectsConvertedKrwAmountOverMax() {
+        // 외화 1건 지출은 환산 금액 기준으로 1억원 상한을 넘기면 차단되어야 한다.
+        assertThatThrownBy(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                new BigDecimal("1300"),
+                new BigDecimal("100000"),
+                BigDecimal.ZERO,
+                List.of(),
+                List.of(payerDto(1L, new BigDecimal("100000"))),
+                List.of(participantDto(1L, new BigDecimal("100000"))),
+                List.of()
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void validateExpenseAmountPolicyRejectsNullExchangeRateForForeignCurrency() {
+        assertThatThrownBy(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                null,
+                new BigDecimal("100"),
+                BigDecimal.ZERO,
+                List.of(),
+                List.of(payerDto(1L, new BigDecimal("100"))),
+                List.of(participantDto(1L, new BigDecimal("100"))),
+                List.of()
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void validateExpenseAmountPolicyRejectsZeroExchangeRateForForeignCurrency() {
+        assertThatThrownBy(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                BigDecimal.ZERO,
+                new BigDecimal("100"),
+                BigDecimal.ZERO,
+                List.of(),
+                List.of(payerDto(1L, new BigDecimal("100"))),
+                List.of(participantDto(1L, new BigDecimal("100"))),
+                List.of()
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void validateExpenseAmountPolicyRejectsConvertedNestedAmountPrecisionOverflow() {
+        assertThatThrownBy(() -> validateExpenseAmountPolicy(
+                Expense.Currency.USD,
+                new BigDecimal("1300"),
+                new BigDecimal("12.34"),
+                BigDecimal.ZERO,
+                List.of(),
+                List.of(payerDto(1L, new BigDecimal("9999999999999"))),
+                List.of(participantDto(1L, new BigDecimal("12.34"))),
+                List.of()
         ))
                 .isInstanceOf(CustomException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
@@ -641,9 +836,10 @@ class ExpenseServiceTest {
                 null
         );
 
+        // 총 공금 100,000원 중 이미 80,000원을 사용했으므로 30,000원 추가 결제는 차단된다.
         when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
                 .thenReturn(List.of(contribution(member(1L, 10L), 50000), contribution(member(2L, 20L), 50000)));
-        when(expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(1L, -1L, null))
+        when(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(1L, -1L, null))
                 .thenReturn(BigDecimal.valueOf(80000));
 
         assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
@@ -651,7 +847,9 @@ class ExpenseServiceTest {
                 "validatePublicFundsPaymentWithinBudget",
                 1L,
                 List.of(payerDto(-1L, 30000)),
-                null
+                null,
+                Expense.Currency.KRW,
+                BigDecimal.ONE
         ))
                 .isInstanceOf(CustomException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PUBLIC_FUNDS_BUDGET_EXCEEDED);
@@ -675,7 +873,7 @@ class ExpenseServiceTest {
 
         when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
                 .thenReturn(List.of(contribution(member(1L, 10L), 50000), contribution(member(2L, 20L), 50000)));
-        when(expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(1L, -1L, 99L))
+        when(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(1L, -1L, 99L))
                 .thenReturn(BigDecimal.valueOf(70000));
 
         assertThatCode(() -> ReflectionTestUtils.invokeMethod(
@@ -683,8 +881,77 @@ class ExpenseServiceTest {
                 "validatePublicFundsPaymentWithinBudget",
                 1L,
                 List.of(payerDto(-1L, 30000)),
-                99L
+                99L,
+                Expense.Currency.KRW,
+                BigDecimal.ONE
         )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void validatePublicFundsPaymentWithinBudgetNormalizesUsedAggregateBeforeCompare() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                budgetContributionRepository,
+                null
+        );
+
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
+                .thenReturn(List.of(contribution(member(1L, 10L), 100000)));
+        when(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(1L, -1L, null))
+                .thenReturn(new BigDecimal("65000.004"));
+
+        // repository SUM 결과를 65000.00으로 정리한 뒤 비교하므로 남은 35000원 결제가 허용된다.
+        assertThatCode(() -> ReflectionTestUtils.invokeMethod(
+                service,
+                "validatePublicFundsPaymentWithinBudget",
+                1L,
+                List.of(payerDto(-1L, 35000)),
+                null,
+                Expense.Currency.KRW,
+                BigDecimal.ONE
+        )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void validatePublicFundsPaymentWithinBudgetRejectsForeignExpenseByKrwAmount() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                budgetContributionRepository,
+                null
+        );
+
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
+                .thenReturn(List.of(contribution(member(1L, 10L), 65000)));
+        when(expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(1L, -1L, null))
+                .thenReturn(BigDecimal.ZERO);
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                service,
+                "validatePublicFundsPaymentWithinBudget",
+                1L,
+                List.of(payerDto(-1L, new BigDecimal("100"))),
+                null,
+                Expense.Currency.USD,
+                new BigDecimal("1300")
+        ))
+                .isInstanceOf(CustomException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PUBLIC_FUNDS_BUDGET_EXCEEDED);
     }
 
     @Test
@@ -2331,6 +2598,30 @@ class ExpenseServiceTest {
         );
     }
 
+    private void validateExpenseAmountPolicy(
+            Expense.Currency currency,
+            BigDecimal exchangeRate,
+            BigDecimal totalAmount,
+            BigDecimal totalDiscountAmount,
+            List<ExpenseItemDto> items,
+            List<ExpensePayerDto> payers,
+            List<ExpenseParticipantDto> participants,
+            List<ParticipantDiscountDto> participantDiscounts
+    ) {
+        ReflectionTestUtils.invokeMethod(
+                expenseService,
+                "validateExpenseAmountPolicy",
+                currency,
+                exchangeRate,
+                totalAmount,
+                totalDiscountAmount,
+                items,
+                payers,
+                participants,
+                participantDiscounts
+        );
+    }
+
     private void validatePublicFundsNotUsedAsParticipant(
             List<ExpenseParticipantDto> participants,
             List<ExpenseItemDto> items,
@@ -2359,6 +2650,13 @@ class ExpenseServiceTest {
                 .build();
     }
 
+    private ExpensePayerDto payerDto(Long memberId, BigDecimal amount) {
+        return ExpensePayerDto.builder()
+                .memberId(memberId)
+                .amount(amount)
+                .build();
+    }
+
     private ExpenseSettlementMemberSummaryDto settlementSummary(Long memberId, String nickname, int balanceAmount) {
         BigDecimal balance = BigDecimal.valueOf(balanceAmount);
         return ExpenseSettlementMemberSummaryDto.builder()
@@ -2377,6 +2675,13 @@ class ExpenseServiceTest {
                 .build();
     }
 
+    private ExpenseParticipantDto participantDto(Long memberId, BigDecimal amount) {
+        return ExpenseParticipantDto.builder()
+                .memberId(memberId)
+                .amount(amount)
+                .build();
+    }
+
     private ItemParticipantDto itemParticipantDto(Long memberId, int amount) {
         return ItemParticipantDto.builder()
                 .memberId(memberId)
@@ -2388,6 +2693,13 @@ class ExpenseServiceTest {
         return ParticipantDiscountDto.builder()
                 .memberId(memberId)
                 .discountAmount(BigDecimal.valueOf(amount))
+                .build();
+    }
+
+    private ParticipantDiscountDto participantDiscountDto(Long memberId, BigDecimal amount) {
+        return ParticipantDiscountDto.builder()
+                .memberId(memberId)
+                .discountAmount(amount)
                 .build();
     }
 }

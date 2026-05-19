@@ -1,6 +1,7 @@
 package com.romo.expense.entity;
 
 import com.romo.expense.dto.DiscountDistributionType;
+import com.romo.common.util.CurrencyAmountValidator;
 import com.romo.plan.entity.Plan;
 import jakarta.persistence.*;
 import lombok.*;
@@ -188,7 +189,12 @@ public class Expense {
 
     public BigDecimal calculateKrwAmount() {
         if (this.totalAmount == null || this.exchangeRate == null) return BigDecimal.ZERO;
-        return this.totalAmount.multiply(this.exchangeRate);
+        // 지출 원통화 총액도 예산과 같은 공통 환산 정책으로 amountInKrw를 맞춘다.
+        return CurrencyAmountValidator.calculateAmountInKrw(
+                this.currency != null ? this.currency.name() : Currency.KRW.name(),
+                this.totalAmount,
+                this.exchangeRate
+        );
     }
 
     @Getter @RequiredArgsConstructor

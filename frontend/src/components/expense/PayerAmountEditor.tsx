@@ -1,5 +1,5 @@
 import type { ExpenseMemberOption } from "@/components/expense/PayerSelector";
-import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
+import { formatCurrencyAmountInput, getCurrencyDecimalScale, parseCurrencyAmountInput, sanitizeCurrencyAmountInput } from "@/lib/numberFormat";
 import { SHARED_BUDGET_MEMBER_ID } from "@/types/expense";
 
 type PayerAmountEditorProps = {
@@ -11,6 +11,7 @@ type PayerAmountEditorProps = {
   onSplitEvenly: () => void;
   readOnly?: boolean;
   currencySymbol?: string;
+  currency?: string;
 };
 
 export function PayerAmountEditor({
@@ -22,14 +23,16 @@ export function PayerAmountEditor({
   onSplitEvenly,
   readOnly = false,
   currencySymbol = "원",
+  currency = "KRW",
 }: PayerAmountEditorProps) {
-  const targetTotal = parseAmountInput(totalAmount);
+  const targetTotal = parseCurrencyAmountInput(totalAmount, currency);
   const assignedTotal = selectedMemberIds.reduce(
-    (sum, memberId) => sum + parseAmountInput(amounts[memberId] ?? ""),
+    (sum, memberId) => sum + parseCurrencyAmountInput(amounts[memberId] ?? "", currency),
     0,
   );
 
-  const isComplete = assignedTotal === targetTotal;
+  const unit = 10 ** getCurrencyDecimalScale(currency);
+  const isComplete = Math.round(assignedTotal * unit) === Math.round(targetTotal * unit);
 
   return (
     <div className="rounded-[20px] bg-[#f9fafb] p-4 border border-[#e5e7eb]">
@@ -66,11 +69,11 @@ export function PayerAmountEditor({
               <div className="relative">
                 <input
                   type="text"
-                  inputMode="numeric"
+                  inputMode={getCurrencyDecimalScale(currency) === 0 ? "numeric" : "decimal"}
                   readOnly={readOnly}
-                  maxLength={12}
-                  value={formatAmountInput(amounts[memberId] ?? "")}
-                  onChange={(event) => onChangeAmount(memberId, stripLeadingZeros(onlyDigits(event.target.value)))}
+                  maxLength={16}
+                  value={formatCurrencyAmountInput(amounts[memberId] ?? "", currency)}
+                  onChange={(event) => onChangeAmount(memberId, sanitizeCurrencyAmountInput(event.target.value, currency))}
                   placeholder="0"
                   className="h-10 w-32 rounded-xl border border-[#e5e7eb] bg-white px-3 text-right text-sm text-[#101828] outline-none focus:border-[#55d2c3] transition-colors"
                 />

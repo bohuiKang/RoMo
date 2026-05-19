@@ -118,15 +118,19 @@ export type BudgetContribution = {
 };
 
 export type PlanBudgetResponse = {
+  budgetAmount: number | null;
   totalBudget: number | null;
   totalSpent: number;
+  totalSpentInKrw?: number;
   remainingBudget: number | null;
+  remainingBudgetInKrw?: number | null;
   usageRate: number | null;
   isOverBudget: boolean | null;
   contributions: BudgetContribution[];
   currency: string;
   exchangeRate: number;
   amountInKrw: number | null;
+  totalBudgetInKrw?: number | null;
 };
 
 export type PersonalBudgetResponse = {
@@ -234,4 +238,3 @@ export type ExpenseResponse = {
   createdAt: string;
   settled: boolean;
 };
-

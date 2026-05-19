@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Check, Info, Pencil, X } from "lucide-react";
 import { ExpenseItemParticipantAmountEditor } from "@/components/expense/ExpenseItemParticipantAmountEditor";
 import type { ExpenseMemberOption } from "@/components/expense/PayerSelector";
-import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
+import { formatCurrencyAmountInput, getCurrencyDecimalScale, onlyDigits, parseCurrencyAmountInput, sanitizeCurrencyAmountInput } from "@/lib/numberFormat";
 import { splitAmount } from "@/lib/expenseUtils";
 import type { ExpenseItemFormDto } from "@/types/expense";
 
@@ -35,6 +35,7 @@ type ExpenseItemEditorProps = {
   ) => void;
   onPatchItem: (index: number, patch: Partial<ExpenseItemFormDto>) => void;
   currencySymbol?: string;
+  currency?: string;
 };
 
 export function ExpenseItemEditor({
@@ -50,6 +51,7 @@ export function ExpenseItemEditor({
   onChangeItem,
   onPatchItem,
   currencySymbol = "원",
+  currency = "KRW",
 }: ExpenseItemEditorProps) {
   const [pinnedDiscountInfoIndex, setPinnedDiscountInfoIndex] = useState<number | null>(null);
 
@@ -83,7 +85,7 @@ export function ExpenseItemEditor({
       });
     } else {
       // 자동 분할 모드: 현재 참여자 기준 즉시 1/N 재계산
-      const split = splitAmount(parseAmountInput(item.totalPrice), nextIds, ownerId);
+      const split = splitAmount(parseCurrencyAmountInput(item.totalPrice, currency), nextIds, ownerId, getCurrencyDecimalScale(currency));
       split.forEach(s => {
         nextAmounts[s.memberId] = String(s.amount);
       });
@@ -102,12 +104,12 @@ export function ExpenseItemEditor({
     }
     // 세부 금액 균등 분할은 항목 금액(totalPrice)을 기준으로 계산합니다.
     // totalPrice는 "28,000"처럼 쉼표가 포함된 문자열일 수 있으므로 Number() 대신 공통 파서를 사용합니다.
-    const total = parseAmountInput(item.totalPrice);
+    const total = parseCurrencyAmountInput(item.totalPrice, currency);
 
     if (!Number.isFinite(total) || total <= 0) {
       return;
     }
-    const split = splitAmount(total, memberIds, ownerId);
+    const split = splitAmount(total, memberIds, ownerId, getCurrencyDecimalScale(currency));
     const nextAmounts: Record<number, string> = {};
     split.forEach((s) => {
       nextAmounts[s.memberId] = String(s.amount);
@@ -124,7 +126,7 @@ export function ExpenseItemEditor({
       {items.map((item, index) => {
         const selectedMemberIds = item.participantMemberIds ?? defaultParticipantIds;
         const discountAmount = Number(item.discountAmount ?? 0);
-        const itemAmount = parseAmountInput(item.totalPrice);
+        const itemAmount = parseCurrencyAmountInput(item.totalPrice, currency);
         // 할인 금액은 실제 할인받은 금액이며, 원래 금액 표시에만 더해서 보여줍니다.
         const originalItemAmount = discountAmount > 0 ? itemAmount + discountAmount : null;
         return (
@@ -154,6 +156,7 @@ export function ExpenseItemEditor({
                           inputMode="numeric"
                           value={item.quantity === "" ? "" : (item.quantity ?? 1)}
                           onChange={(event) => {
+                            // 수량은 금액이 아니므로 통화별 소수점 정책과 분리해 정수만 허용합니다.
                             const val = onlyDigits(event.target.value);
                             if (val === "") {
                               onChangeItem(index, "quantity", "");
@@ -221,10 +224,10 @@ export function ExpenseItemEditor({
                 <div className="flex items-center justify-between gap-3">
                   <input
                     type="text"
-                    inputMode="numeric"
-                    value={formatAmountInput(item.totalPrice)}
-                    maxLength={12}
-                    onChange={(event) => onChangeItem(index, "totalPrice", stripLeadingZeros(onlyDigits(event.target.value)))}
+                    inputMode={getCurrencyDecimalScale(currency) === 0 ? "numeric" : "decimal"}
+                    value={formatCurrencyAmountInput(item.totalPrice, currency)}
+                    maxLength={16}
+                    onChange={(event) => onChangeItem(index, "totalPrice", sanitizeCurrencyAmountInput(event.target.value, currency))}
                     placeholder="예: 28,000"
                     className={`h-10 w-full rounded-[14px] bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8] ${itemErrors?.[index]?.priceError ? "ring-2 ring-[#fb2c36]" : ""}`}
                     readOnly={readOnly}
@@ -295,6 +298,7 @@ export function ExpenseItemEditor({
                       onSplitEvenly={() => splitItemAmountEvenly(item, index)}
                       readOnly={readOnly}
                       currencySymbol={currencySymbol}
+                      currency={currency}
                     />
                   </div>
                   {itemErrors?.[index]?.participantError ? (
@@ -333,13 +337,13 @@ export function ExpenseItemEditor({
                   <input
                     type="text"
                     inputMode="numeric"
-                    value={formatAmountInput(String(item.discountAmount ?? ""))}
+                    value={formatCurrencyAmountInput(String(item.discountAmount ?? ""), currency)}
                     maxLength={12}
                     onChange={(event) =>
                       onChangeItem(
                         index,
                         "discountAmount",
-                        Number(onlyDigits(event.target.value) || "0"),
+                        parseCurrencyAmountInput(event.target.value, currency),
                       )
                     }
                     className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"

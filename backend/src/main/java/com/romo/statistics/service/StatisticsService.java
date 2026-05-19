@@ -2,6 +2,7 @@ package com.romo.statistics.service;
 
 import com.romo.expense.entity.Expense;
 import com.romo.expense.repository.ExpenseParticipantRepository;
+import com.romo.common.util.CurrencyAmountValidator;
 import com.romo.member.repository.MemberRepository;
 import com.romo.plan.entity.Plan;
 import com.romo.plan.entity.PlanStatus;
@@ -42,7 +43,8 @@ public class StatisticsService {
         Map<Long, BigDecimal> amountByPlanId = expenseParticipantRepository.sumMyUsageByPlan(userId).stream()
                 .collect(Collectors.toMap(
                         row -> (Long) row[0],
-                        row -> toBigDecimal(row[3])
+                        // 통계용 환산 합계도 repository 집계 후 KRW scale 정책을 맞춘다.
+                        row -> CurrencyAmountValidator.normalizeKrwAmount(toBigDecimal(row[3]))
                 ));
         Map<Long, Long> memberCountByPlanId = getMemberCountByPlanId(plans);
 
@@ -91,7 +93,8 @@ public class StatisticsService {
 
     private StatisticsCategoryResponse toCategoryResponse(Object[] row, BigDecimal totalSpentAmount) {
         Expense.ExpenseCategory category = (Expense.ExpenseCategory) row[0];
-        BigDecimal amount = toBigDecimal(row[1]);
+        // 카테고리별 환산 합계도 단일 amountInKrw와 같은 반올림 정책을 따른다.
+        BigDecimal amount = CurrencyAmountValidator.normalizeKrwAmount(toBigDecimal(row[1]));
         BigDecimal percentage = totalSpentAmount.compareTo(BigDecimal.ZERO) == 0
                 ? BigDecimal.ZERO
                 : amount.multiply(BigDecimal.valueOf(100))

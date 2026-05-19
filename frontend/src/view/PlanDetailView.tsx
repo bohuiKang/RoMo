@@ -190,6 +190,10 @@ function formatAmount(amount: number, currency: string): string {
   return `${amount.toLocaleString()}${currency}`;
 }
 
+function formatKrwAmount(amount: number | null | undefined): string {
+  return `${Math.round(Number(amount ?? 0)).toLocaleString("ko-KR")}원`;
+}
+
 function buildMemberMap(members: PlanMemberResponse[]): Map<number, Member> {
   const map = new Map<number, Member>();
 
@@ -870,11 +874,11 @@ export function PlanDetailView() {
                           <p className="text-[14px] leading-5 text-[#6a7282]">공동 예산 지출액</p>
                           <p className="text-[0px] font-bold leading-none text-[#101828]">
                             <span className="text-[22px] leading-tight">
-                              {(data.publicBudget?.totalSpent ?? 0).toLocaleString()}
+                              {formatKrwAmount(data.publicBudget?.totalSpentInKrw ?? data.publicBudget?.totalSpent)}
                             </span>
-                            {data.publicBudget?.totalBudget != null && (
+                            {data.publicBudget?.totalBudgetInKrw != null && (
                               <span className="text-[13px] font-semibold text-[#6a7282]">
-                                /{data.publicBudget.totalBudget.toLocaleString()}
+                                /{formatKrwAmount(data.publicBudget.totalBudgetInKrw)}
                               </span>
                             )}
                           </p>

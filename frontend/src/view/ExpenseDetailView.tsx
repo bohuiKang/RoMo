@@ -574,14 +574,36 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
   const totalAmountValue = form ? parseCurrencyAmountInput(form.totalAmount, form.currency) : 0;
   const publicFundRemainingInKrw = getBudgetRemainingInKrw(budgetInfo);
+  const sharedBudgetCurrency = (budgetInfo?.currency ?? "KRW").toUpperCase();
+  const expenseCurrency = (form?.currency ?? "KRW").toUpperCase();
+  const isSharedBudgetCurrencyMismatch = expenseCurrency !== sharedBudgetCurrency;
   const totalAmountInKrwForBudget = form
     ? toKrwAmount(totalAmountValue, form.currency, form.exchangeRate)
+    : null;
+  const publicFundPayerAmount =
+    form?.payers.find((payer) => payer.memberId === SHARED_BUDGET_MEMBER_ID)?.amount ?? totalAmountValue;
+  const publicFundPayerAmountInKrw = form
+    ? toKrwAmount(publicFundPayerAmount, form.currency, form.exchangeRate)
     : null;
   const isPublicFundBudgetExceeded =
     isPublicFundPayer &&
     publicFundRemainingInKrw != null &&
+    publicFundPayerAmountInKrw != null &&
+    publicFundPayerAmountInKrw > publicFundRemainingInKrw;
+  const isSharedBudgetSelectionBlocked =
+    isSharedBudgetCurrencyMismatch;
+  const isSharedBudgetAmountBlocked =
+    !isPublicFundPayer &&
+    !isSharedBudgetCurrencyMismatch &&
+    publicFundRemainingInKrw != null &&
+    totalAmountValue > 0 &&
     totalAmountInKrwForBudget != null &&
     totalAmountInKrwForBudget > publicFundRemainingInKrw;
+  const isSharedBudgetPayerBlocked = isSharedBudgetSelectionBlocked || isSharedBudgetAmountBlocked;
+  const sharedBudgetDisabledReason = isSharedBudgetCurrencyMismatch
+    ? `공금 통화(${sharedBudgetCurrency})와 지출 통화(${expenseCurrency})가 달라 공금으로 결제할 수 없습니다.`
+    : "공금 잔액을 초과하는 지출은 공금으로 결제할 수 없습니다.";
+
   const payerTotal = form?.payers.reduce((sum, p) => sum + p.amount, 0) ?? 0;
   const participantTotal = form?.participants.reduce((sum, p) => sum + p.amount, 0) ?? 0;
   const participantDiscountTotal = form
@@ -1386,19 +1408,31 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     value={form.currency}
                     onChange={(e) => {
                       const newCurrency = e.target.value as CurrencyCode;
+                      const shouldRemoveSharedBudgetPayer =
+                        newCurrency.toUpperCase() !== sharedBudgetCurrency &&
+                        selectedPayerIds.includes(SHARED_BUDGET_MEMBER_ID);
+                      if (shouldRemoveSharedBudgetPayer) {
+                        setSelectedPayerIds((prev) => prev.filter((id) => id !== SHARED_BUDGET_MEMBER_ID));
+                        setErrorMessage(`공금 통화(${sharedBudgetCurrency})와 지출 통화(${newCurrency})가 달라 공금으로 결제할 수 없습니다.`);
+                      }
                       // 수동 결제자 금액도 새 통화의 소수점 정책에 맞춰 정리해 12.34가 KRW에서 1,234로 해석되는 것을 막습니다.
                       setPayerAmounts((prev) =>
                         Object.fromEntries(
-                          Object.entries(prev).map(([memberId, amount]) => [
-                            memberId,
-                            sanitizeCurrencyAmountInput(amount, newCurrency),
-                          ]),
+                          Object.entries(prev)
+                            .filter(([memberId]) => !shouldRemoveSharedBudgetPayer || Number(memberId) !== SHARED_BUDGET_MEMBER_ID)
+                            .map(([memberId, amount]) => [
+                              memberId,
+                              sanitizeCurrencyAmountInput(amount, newCurrency),
+                            ]),
                         ),
                       );
                       updateForm((prev) => ({
                         ...prev,
                         currency: newCurrency,
                         totalAmount: sanitizeCurrencyAmountInput(prev.totalAmount, newCurrency),
+                        payers: shouldRemoveSharedBudgetPayer
+                          ? prev.payers.filter((payer) => payer.memberId !== SHARED_BUDGET_MEMBER_ID)
+                          : prev.payers,
                         totalDiscountAmount: parseCurrencyAmountInput(String(prev.totalDiscountAmount || ""), newCurrency),
                         participantDiscountAmounts: Object.fromEntries(
                           Object.entries(prev.participantDiscountAmounts).map(([memberId, amount]) => [
@@ -1484,8 +1518,8 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     {isPublicFundBudgetExceeded && (
                       <p className="text-[11px] font-medium text-[#fb2c36]">
                         공금 잔액 {publicFundRemainingInKrw?.toLocaleString()}원을 초과합니다.
-                        {form.currency !== "KRW" && totalAmountInKrwForBudget != null
-                          ? ` 환산 금액 ${totalAmountInKrwForBudget.toLocaleString()}원 기준입니다.`
+                        {form.currency !== "KRW" && publicFundPayerAmountInKrw != null
+                          ? ` 환산 금액 ${publicFundPayerAmountInKrw.toLocaleString()}원 기준입니다.`
                           : ""}
                       </p>
                     )}
@@ -1621,8 +1655,17 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                 selectedMemberIds={selectedPayerIds}
                 disabled={readOnly}
                 showSharedBudget={plan?.sharedBudgetEnabled ?? false}
+                sharedBudgetDisabled={!readOnly && isSharedBudgetPayerBlocked}
+                sharedBudgetDisabledReason={sharedBudgetDisabledReason}
                 onToggle={(id) => {
                   const isEnablingPublicFund = id === SHARED_BUDGET_MEMBER_ID && !selectedPayerIds.includes(id);
+                  if (isEnablingPublicFund && isSharedBudgetPayerBlocked) {
+                    setFieldErrors((prev) => ({ ...prev, payers: true }));
+                    setErrorMessage(sharedBudgetDisabledReason);
+                    payerSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    return;
+                  }
+
                   const nextPayers = selectedPayerIds.includes(id) ? selectedPayerIds.filter(i => i !== id) : [...selectedPayerIds, id];
                   setSelectedPayerIds(nextPayers);
                   if (nextPayers.length > 0) setFieldErrors((prev) => ({ ...prev, payers: undefined }));
@@ -2106,6 +2149,14 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     if (!form.title.trim()) errors.title = true;
                     if (!form.totalAmount || parseCurrencyAmountInput(form.totalAmount, form.currency) <= 0) errors.totalAmount = true;
                     if (selectedPayerIds.length === 0) errors.payers = true;
+                    if (isPublicFundBudgetExceeded) {
+                      errors.payers = true;
+                      setErrorMessage("공금 잔액을 초과하는 지출은 공금으로 결제할 수 없습니다.");
+                    }
+                    if (isPublicFundPayer && isSharedBudgetCurrencyMismatch) {
+                      errors.payers = true;
+                      setErrorMessage(sharedBudgetDisabledReason);
+                    }
                     if (selectedParticipantIds.length === 0) errors.participants = true;
 
                     if (form.items.length > 0) {
@@ -2204,4 +2255,3 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     </AppShell>
   );
 }
-

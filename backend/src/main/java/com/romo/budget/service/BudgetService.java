@@ -214,6 +214,7 @@ public class BudgetService {
         // currency/exchangeRate가 누락된 수정 요청은 기존 예산 설정을 이어받아 환산 기준을 보존한다.
         validateBudgetAmountPolicy(request.budgetAmount(), resolvedCurrency, resolvedExchangeRate);
         validateContributionAmountPolicy(resolvedCurrency, resolvedExchangeRate, request.contributions());
+        validatePublicFundsCurrencyPolicy(planId, resolvedCurrency);
 
         // 이미 사용한 공금보다 적게 수정하는 것은 방어
         // 기존 공금 사용액은 지출별 환율이 반영된 KRW 합계로 비교해야 외화 예산 수정이 안전하다.
@@ -360,6 +361,32 @@ public class BudgetService {
             return exchangeRate;
         }
         return "KRW".equalsIgnoreCase(currency) ? BigDecimal.ONE : null;
+    }
+
+    private void validatePublicFundsCurrencyPolicy(Long planId, String resolvedCurrency) {
+        boolean hasPublicFundsExpense = expenseRepository.existsPayerExpenseByPlanIdAndMemberId(
+                planId,
+                PUBLIC_FUNDS_ID
+        );
+        if (!hasPublicFundsExpense) {
+            return;
+        }
+
+        Expense.Currency targetCurrency;
+        try {
+            targetCurrency = Expense.Currency.valueOf(resolvedCurrency);
+        } catch (IllegalArgumentException e) {
+            throw new CustomException(ErrorCode.PUBLIC_FUNDS_CURRENCY_CHANGE_NOT_ALLOWED);
+        }
+
+        boolean hasDifferentCurrencyExpense = expenseRepository.existsPayerExpenseByPlanIdAndMemberIdAndCurrencyNot(
+                planId,
+                PUBLIC_FUNDS_ID,
+                targetCurrency
+        );
+        if (hasDifferentCurrencyExpense) {
+            throw new CustomException(ErrorCode.PUBLIC_FUNDS_CURRENCY_CHANGE_NOT_ALLOWED);
+        }
     }
 
     /**

@@ -7,6 +7,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum ErrorCode {
 
+    PUBLIC_FUNDS_CURRENCY_CHANGE_NOT_ALLOWED(400, "공금으로 결제한 지출이 있어 공금 통화를 변경할 수 없습니다."),
+
     // Plan
     PLAN_NOT_FOUND(404, "플랜을 찾을 수 없습니다."),
     PLAN_CLOSED(400, "이미 종료된 플랜입니다."),

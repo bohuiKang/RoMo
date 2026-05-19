@@ -560,4 +560,80 @@ describe("ExpenseCreateView - 분석 취소 회귀 테스트", () => {
       window.setTimeout = originalTimeout;
     }
   }, 5000);
+
+  it("STT: SttRecorderDialog 처리중 상태에서 X 클릭 시 취소 핸들러 작동 및 상태 복구 검증", async () => {
+    await setup();
+
+    // 1) STT 모달 열고 녹음 -> 자동 입력 시작
+    fireEvent.click(screen.getByRole("button", { name: /음성 기록/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^시작$|^녹음 시작$/i }));
+    await safeWaitFor(() => {
+      expect(screen.queryByRole("button", { name: /^멈춤$|^녹음 종료$/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^멈춤$|^녹음 종료$/i }));
+    await safeWaitFor(() => {
+      expect(screen.queryByRole("button", { name: /자동 입력 시작/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /자동 입력 시작/i }));
+
+    // 2) 로딩 상태 대기
+    await safeWaitFor(() => {
+      expect(screen.queryByText(/녹음 업로드 중|음성 분석 요청 중|음성 분석 중/i)).toBeInTheDocument();
+    });
+
+    // 3) X 버튼(aria-label="STT 분석 취소") 존재 및 클릭
+    const cancelButton = screen.getByRole("button", { name: "STT 분석 취소" });
+    expect(cancelButton).toBeInTheDocument();
+    fireEvent.click(cancelButton);
+
+    // 4) 검증: 로딩 상태 즉시 해제 및 다이얼로그 닫힘
+    await safeWaitFor(() => {
+      expect(screen.queryByText(/녹음 업로드 중|음성 분석 요청 중|음성 분석 중/i)).not.toBeInTheDocument();
+    });
+    
+    // 5) 재오픈 검증 (완전 복구 여부)
+    fireEvent.click(screen.getByRole("button", { name: /음성 기록/i }));
+    await safeWaitFor(() => {
+      expect(screen.queryByRole("button", { name: /^시작$|^녹음 시작$/i })).toBeInTheDocument();
+    });
+  }, 5000);
+
+  it("OCR: ReceiptPhotoPreviewDialog 처리중 상태에서 X 클릭 시 취소 핸들러 작동 및 상태 복구 검증", async () => {
+    await setup();
+
+    // 1) 영수증 스캔 바텀시트 -> 파일 선택
+    fireEvent.click(screen.getByRole("button", { name: /영수증 스캔/i }));
+    fireEvent.click(screen.getByRole("button", { name: /갤러리에서 선택/i }));
+    const fileInputs = document.querySelectorAll('input[type="file"]');
+    const ocrInput = Array.from(fileInputs).find(input => !input.hasAttribute("capture"));
+    fireEvent.change(ocrInput!, { target: { files: [new File(["dummy"], "receipt.png", { type: "image/png" })] } });
+
+    // 2) 분석 시작하기 대기 및 클릭
+    await safeWaitFor(() => {
+      expect(screen.queryByRole("button", { name: /분석 시작하기/i })).toBeInTheDocument();
+    });
+    const scanStartButton = screen.getByRole("button", { name: /분석 시작하기/i });
+    fireEvent.click(scanStartButton);
+
+    // 3) 처리 중 텍스트 대기
+    await safeWaitFor(() => {
+      expect(screen.queryByText(/영수증 업로드 중|AI 분석 요청 중|거의 다 됐어요/i)).toBeInTheDocument();
+    });
+
+    // 4) X 버튼(aria-label="OCR 분석 취소") 존재 및 클릭
+    const cancelButton = screen.getByRole("button", { name: "OCR 분석 취소" });
+    expect(cancelButton).toBeInTheDocument();
+    fireEvent.click(cancelButton);
+
+    // 5) 검증: 로딩 상태 즉시 해제 및 다이얼로그 닫힘
+    await safeWaitFor(() => {
+      expect(screen.queryByText(/영수증 업로드 중|AI 분석 요청 중|거의 다 됐어요/i)).not.toBeInTheDocument();
+    });
+
+    // 6) 재오픈 검증 (완전 복구 여부)
+    fireEvent.click(screen.getByRole("button", { name: /영수증 스캔/i }));
+    await safeWaitFor(() => {
+      expect(screen.queryByRole("button", { name: /갤러리에서 선택/i })).toBeInTheDocument();
+    });
+  }, 5000);
 });

@@ -1,14 +1,13 @@
 import "@testing-library/jest-dom";
 import { vi } from "vitest";
 
-// IntersectionObserver mock (often needed for UI components)
-const mockIntersectionObserver = vi.fn();
-mockIntersectionObserver.mockReturnValue({
-  observe: () => null,
-  unobserve: () => null,
-  disconnect: () => null
-});
-window.IntersectionObserver = mockIntersectionObserver;
+// IntersectionObserver mock (often needed for UI components, constructor-compatible)
+class MockIntersectionObserver {
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+}
+window.IntersectionObserver = MockIntersectionObserver as unknown as typeof IntersectionObserver;
 
 // matchMedia mock
 Object.defineProperty(window, "matchMedia", {

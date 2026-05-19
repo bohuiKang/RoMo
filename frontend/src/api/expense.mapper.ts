@@ -657,7 +657,13 @@ function mapAiRawTextToReceiptDraft(
     ? undefined
     : pickFirstNonEmptyString(raw.merchant_name_translated, raw.merchantNameTranslated);
 
-  const items = (Array.isArray(raw.items) ? raw.items : [])
+  const rawItems = Array.isArray(raw.items) ? raw.items : [];
+  const items = rawItems
+    .filter((item) => {
+      if (!isKoreanReceipt) return true;
+      const itemName = pickFirstNonEmptyString(item.name, item.itemName, item.title);
+      return itemName?.trim().toLowerCase() !== "tax";
+    })
     .map((item, index) => mapRawItemToDraftItem(item, index, sourceType, isKoreanReceipt));
 
   const totalDiscountAmount = toNumber(

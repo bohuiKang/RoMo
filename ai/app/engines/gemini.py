@@ -67,6 +67,7 @@ _PROMPT = f"""영수증 이미지에서 아래 필드를 추출하세요. 영수
 여러 장의 사진이 입력되었더라도 서로 다른 영수증 여러 건이 아니라 같은 영수증의 이어지는 조각으로 보고, 한 건의 영수증 데이터로 추출하세요.
 먼저 영수증이 발행된 나라를 파악한 뒤, 그 나라의 날짜 표기 관습, 세금/할인 처리 방식, 사업자 식별번호 형식을 고려하여 아래 필드를 채우세요.
 country가 KR이거나 상호/품목명이 한국어인 경우 번역 필드는 반드시 null로 두세요. 한국어 영수증을 영어로 번역하지 마세요.
+country가 KR인 경우 세금/서비스차지를 "Tax" 품목으로 추가하지 마세요.
 
 - country: 영수증 발행 국가 (ISO 3166-1 alpha-2 코드, 예: KR, US, JP, FR. 불명확하면 null)
 - merchant_name: 가맹점(상호)명을 영수증에 적힌 원문 언어 그대로 반환 (없으면 null)
@@ -153,6 +154,10 @@ class GeminiVisionOCRAdapter(OCRAdapter):
             except (TypeError, ValueError, AttributeError):
                 logger.warning("OCR item 파싱 실패로 해당 항목을 건너뜁니다. raw_item=%s", item)
 
+        country = str(data.get("country") or "").upper()
+        if country == "KR":
+            items = [item for item in items if item.name.strip().lower() != "tax"]
+
         parsed_total   = data.get("total_amount")
         total_discount = data.get("total_discount")
         currency       = data.get("currency")
@@ -168,7 +173,7 @@ class GeminiVisionOCRAdapter(OCRAdapter):
         if (
             items
             and parsed_total is not None
-            and str(data.get("country") or "").upper() != "KR"
+            and country != "KR"
             and expected_total < parsed_total
             and abs(parsed_total - expected_total) > 0.01
         ):

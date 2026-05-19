@@ -1,16 +1,14 @@
 /**
- * 금액을 인원수대로 균등 분할합니다.
- * 나머지는 마지막 참여자에게 배분하여 합계 오차를 방지합니다.
+ * 금액을 참여자 수대로 나누되, 나머지는 방장(ownerId)에게 우선 배정한다.
+ * decimalScale을 기준으로 최소 통화 단위를 맞춰 외화 센트 단위 분배가 깨지지 않게 한다.
  */
 export function splitAmount(totalAmount: number, memberIds: number[], ownerId?: number, decimalScale = 0) {
   if (memberIds.length === 0 || totalAmount <= 0) return [];
-  // 외화 분할에서는 센트 단위까지 보존하기 위해 최소 단위 정수로 나눈 뒤 다시 금액으로 돌립니다.
   const unit = 10 ** decimalScale;
   const totalUnits = Math.round(totalAmount * unit);
   const baseUnits = Math.floor(totalUnits / memberIds.length);
   const remainderUnits = totalUnits % memberIds.length;
 
-  // 방장(ownerId)이 참여자 목록에 있으면 방장에게 나머지를 배분하고, 없으면 마지막 사람에게 배분합니다.
   const targetIndex = ownerId !== undefined ? memberIds.indexOf(ownerId) : -1;
   const finalTargetIndex = targetIndex >= 0 ? targetIndex : memberIds.length - 1;
 
@@ -18,6 +16,14 @@ export function splitAmount(totalAmount: number, memberIds: number[], ownerId?: 
     memberId,
     amount: (baseUnits + (index === finalTargetIndex ? remainderUnits : 0)) / unit,
   }));
+}
+
+function toAmountUnits(amount: number, decimalScale: number) {
+  return Math.round(amount * (10 ** decimalScale));
+}
+
+function fromAmountUnits(units: number, decimalScale: number) {
+  return units / (10 ** decimalScale);
 }
 
 type MemberAmount = {
@@ -29,8 +35,8 @@ export function distributeDiscountEqually(
   memberAmounts: MemberAmount[],
   totalDiscountAmount: number,
   ownerId?: number,
+  decimalScale = 0,
 ): MemberAmount[] {
-  // 1/N 할인은 실제 부담액이 있는 사람만 대상으로 나눈다.
   const eligibleMemberIds = memberAmounts
     .filter((item) => item.amount > 0)
     .map((item) => item.memberId);
@@ -40,8 +46,8 @@ export function distributeDiscountEqually(
 
   const grossTotal = memberAmounts.reduce((sum, item) => sum + item.amount, 0);
   const discountToDistribute = Math.min(totalDiscountAmount, grossTotal);
-  // 기존 금액 분배 규칙과 동일하게 나머지 원 단위는 마지막 사람에게 붙인다.
-  const split = splitAmount(discountToDistribute, eligibleMemberIds, ownerId);
+  // 할인 균등 분배도 통화 최소 단위 기준으로 나누어 USD 0.50 같은 센트 금액을 보존한다.
+  const split = splitAmount(discountToDistribute, eligibleMemberIds, ownerId, decimalScale);
   const discountMap = new Map(split.map((item) => [item.memberId, item.amount]));
 
   return memberAmounts.map((item) => ({
@@ -54,7 +60,6 @@ export function calculateFinalAmounts(
   memberAmounts: MemberAmount[],
   discounts: MemberAmount[],
 ): MemberAmount[] {
-  // 최종 부담액은 할인 전 항목 부담액에서 사람별 할인액을 뺀 값이다.
   const discountMap = new Map(discounts.map((item) => [item.memberId, item.amount]));
   return memberAmounts.map((item) => ({
     memberId: item.memberId,
@@ -66,6 +71,7 @@ export function applyProportionalDiscount(
   memberAmounts: MemberAmount[],
   totalDiscountAmount: number,
   ownerId?: number,
+  decimalScale = 0,
 ): MemberAmount[] {
   if (memberAmounts.length === 0 || totalDiscountAmount <= 0) {
     return memberAmounts;
@@ -76,31 +82,34 @@ export function applyProportionalDiscount(
     return memberAmounts;
   }
 
-  // 항목별 참여자 합계는 할인 전 금액이므로, 전체 할인액을 부담 비율대로 나눠 차감한다.
   const discountToDistribute = Math.min(totalDiscountAmount, grossTotal);
   const sorted = [...memberAmounts].sort((a, b) => a.memberId - b.memberId);
   const discountMap = new Map<number, number>();
-  let allocated = 0;
+  const amountUnitMap = new Map(memberAmounts.map((item) => [item.memberId, toAmountUnits(item.amount, decimalScale)]));
+  const grossUnits = sorted.reduce((sum, item) => sum + (amountUnitMap.get(item.memberId) ?? 0), 0);
+  const discountUnits = Math.min(toAmountUnits(discountToDistribute, decimalScale), grossUnits);
+  let allocatedUnits = 0;
 
   for (const item of sorted) {
-    if (item.amount <= 0) {
+    const itemUnits = amountUnitMap.get(item.memberId) ?? 0;
+    if (itemUnits <= 0 || grossUnits <= 0) {
       discountMap.set(item.memberId, 0);
       continue;
     }
 
-    // 원 단위 입력을 유지하기 위해 먼저 내림하고, 남은 할인액은 아래 보정 단계에서 더한다.
-    const discount = Math.floor((discountToDistribute * item.amount) / grossTotal);
-    discountMap.set(item.memberId, discount);
-    allocated += discount;
+    // 비례 할인도 정수 원 단위가 아니라 통화 최소 단위로 floor 처리한다.
+    const discountUnitsForMember = Math.floor((discountUnits * itemUnits) / grossUnits);
+    discountMap.set(item.memberId, discountUnitsForMember);
+    allocatedUnits += discountUnitsForMember;
   }
 
-  let remainder = discountToDistribute - allocated;
-  // 내림으로 생긴 잔여 할인액을 방장 우선으로 배분하고, 나머지는 뒤쪽 참여자부터 채워 최종 합계가 총 결제금액과 맞도록 한다.
+  let remainder = discountUnits - allocatedUnits;
   if (ownerId !== undefined && remainder > 0) {
     const ownerItem = sorted.find(m => m.memberId === ownerId);
     if (ownerItem) {
       const currentDiscount = discountMap.get(ownerItem.memberId) ?? 0;
-      const room = ownerItem.amount - currentDiscount;
+      const ownerUnits = amountUnitMap.get(ownerItem.memberId) ?? 0;
+      const room = ownerUnits - currentDiscount;
       if (room > 0) {
         const extra = Math.min(remainder, room);
         discountMap.set(ownerItem.memberId, currentDiscount + extra);
@@ -111,10 +120,10 @@ export function applyProportionalDiscount(
 
   for (let index = sorted.length - 1; index >= 0 && remainder > 0; index -= 1) {
     const item = sorted[index];
-    if (item.memberId === ownerId) continue; // 방장은 이미 처리했거나 처리 시도함
-
+    if (item.memberId === ownerId) continue;
     const currentDiscount = discountMap.get(item.memberId) ?? 0;
-    const room = item.amount - currentDiscount;
+    const itemUnits = amountUnitMap.get(item.memberId) ?? 0;
+    const room = itemUnits - currentDiscount;
     if (room <= 0) continue;
 
     const extra = Math.min(remainder, room);
@@ -124,7 +133,7 @@ export function applyProportionalDiscount(
 
   const distributedDiscounts = memberAmounts.map((item) => ({
     memberId: item.memberId,
-    amount: discountMap.get(item.memberId) ?? 0,
+    amount: fromAmountUnits(discountMap.get(item.memberId) ?? 0, decimalScale),
   }));
   return calculateFinalAmounts(memberAmounts, distributedDiscounts);
 }
@@ -133,12 +142,15 @@ export function distributeDiscountProportionally(
   memberAmounts: MemberAmount[],
   totalDiscountAmount: number,
   ownerId?: number,
+  decimalScale = 0,
 ): MemberAmount[] {
-  // 비율 할인은 최종 부담액을 먼저 계산한 뒤, 할인 전 금액과의 차이로 할인액을 역산한다.
-  const finalAmounts = applyProportionalDiscount(memberAmounts, totalDiscountAmount, ownerId);
+  const finalAmounts = applyProportionalDiscount(memberAmounts, totalDiscountAmount, ownerId, decimalScale);
   const finalAmountMap = new Map(finalAmounts.map((item) => [item.memberId, item.amount]));
   return memberAmounts.map((item) => ({
     memberId: item.memberId,
-    amount: item.amount - (finalAmountMap.get(item.memberId) ?? item.amount),
+    amount: fromAmountUnits(
+      toAmountUnits(item.amount, decimalScale) - toAmountUnits(finalAmountMap.get(item.memberId) ?? item.amount, decimalScale),
+      decimalScale,
+    ),
   }));
 }

@@ -247,6 +247,8 @@ function normalizeDiscountDistributionForSave(form: ExpenseFormState, ownerId?: 
   const shouldUseDefaultRatio = form.discountDistributionType === "CUSTOM" && currentDiscountTotal === 0;
   const discountDistributionType = shouldUseDefaultRatio ? "RATIO" : form.discountDistributionType;
   const grossParticipants = buildGrossParticipantsForDiscount(form, ownerId);
+  // 저장 직전 자동 할인 재분배도 지출 통화의 최소 단위 기준으로 맞춘다.
+  const decimalScale = getCurrencyDecimalScale(form.currency);
 
   if (grossParticipants.length === 0) {
     return form;
@@ -260,8 +262,8 @@ function normalizeDiscountDistributionForSave(form: ExpenseFormState, ownerId?: 
       amount: parseCurrencyAmountInput(form.participantDiscountAmounts[participant.memberId] ?? "0", form.currency),
     }))
     : discountDistributionType === "EQUAL"
-      ? distributeDiscountEqually(grossParticipants, totalDiscountAmount, ownerId)
-      : distributeDiscountProportionally(grossParticipants, totalDiscountAmount, ownerId);
+      ? distributeDiscountEqually(grossParticipants, totalDiscountAmount, ownerId, decimalScale)
+      : distributeDiscountProportionally(grossParticipants, totalDiscountAmount, ownerId, decimalScale);
   const finalParticipants = calculateFinalAmounts(grossParticipants, participantDiscounts);
   const participantDiscountAmounts = participantDiscounts.reduce<Record<number, string>>((acc, discount) => {
     acc[discount.memberId] = String(discount.amount);

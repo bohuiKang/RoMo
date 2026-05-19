@@ -1012,8 +1012,9 @@ export function ExpenseCreateView() {
               amount: parseCurrencyAmountInput(nextParticipantDiscountAmounts[memberId] ?? "0", form.currency),
             }))
           : nextDiscountDistributionType === "EQUAL"
-            ? distributeDiscountEqually(grossParticipants, nextTotalDiscountAmount, ownerId)
-            : distributeDiscountProportionally(grossParticipants, nextTotalDiscountAmount, ownerId);
+            // 자동 할인 분배는 현재 지출 통화의 decimalScale을 따라 센트 단위를 보존한다.
+            ? distributeDiscountEqually(grossParticipants, nextTotalDiscountAmount, ownerId, decimalScale)
+            : distributeDiscountProportionally(grossParticipants, nextTotalDiscountAmount, ownerId, decimalScale);
       // 정산에서 사용하는 participants는 할인 적용 후 최종 부담액이어야 한다.
       const finalParticipants: ExpenseParticipantDto[] = calculateFinalAmounts(
         grossParticipants,

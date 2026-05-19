@@ -483,6 +483,8 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
             Array.from(grossByMember.entries()).map(([memberId, amount]) => ({ memberId, amount })),
             totalDiscountAmount,
             currentOwnerId,
+            // 기존 지출을 폼에 복원할 때도 저장된 통화의 최소 단위 기준으로 할인액을 역산한다.
+            getCurrencyDecimalScale(response.currency ?? "KRW"),
           );
           initialParticipantDiscountAmounts = Object.fromEntries(
             ratioDiscounts.map((discount) => [discount.memberId, String(discount.amount)]),
@@ -894,10 +896,11 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
         ? nextParticipantIds.map((memberId) => ({
             memberId,
             amount: parseCurrencyAmountInput(nextParticipantDiscountAmounts[memberId] ?? "0", currency),
-          }))
+        }))
         : nextDiscountDistributionType === "EQUAL"
-          ? distributeDiscountEqually(grossParticipants, nextTotalDiscountAmount, ownerId)
-          : distributeDiscountProportionally(grossParticipants, nextTotalDiscountAmount, ownerId);
+          // 수정 화면 자동 할인 분배도 현재 지출 통화의 decimalScale을 사용한다.
+          ? distributeDiscountEqually(grossParticipants, nextTotalDiscountAmount, ownerId, decimalScale)
+          : distributeDiscountProportionally(grossParticipants, nextTotalDiscountAmount, ownerId, decimalScale);
     // 정산 요약은 participants의 최종 부담액을 사용하므로 할인 적용 후 금액으로 유지한다.
     const finalParticipants = calculateFinalAmounts(grossParticipants, participantDiscounts);
     const finalParticipantDiscountAmounts = Object.fromEntries(

@@ -1,5 +1,8 @@
 package com.romo.expense.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
 import com.romo.expense.dto.ExpenseItemDto;
@@ -21,6 +24,7 @@ import com.romo.expense.entity.ExpenseOcr;
 import com.romo.expense.entity.ExpenseParticipant;
 import com.romo.expense.entity.ExpensePayer;
 import com.romo.expense.entity.ItemParticipant;
+import com.romo.expense.entity.SettlementHistory;
 import com.romo.budget.entity.BudgetContribution;
 import com.romo.budget.entity.PlanBudget;
 import com.romo.budget.repository.BudgetContributionRepository;
@@ -31,6 +35,7 @@ import com.romo.member.repository.MemberRepository;
 import com.romo.notification.service.NotificationService;
 import com.romo.expense.repository.ExpenseOcrRepository;
 import com.romo.expense.repository.ExpenseRepository;
+import com.romo.expense.repository.SettlementHistoryRepository;
 import com.romo.plan.entity.Plan;
 import com.romo.plan.entity.PlanStatus;
 import com.romo.plan.entity.PlanType;
@@ -90,6 +95,9 @@ class ExpenseServiceTest {
 
     @Mock
     private PlanBudgetRepository planBudgetRepository;
+
+    @Mock
+    private SettlementHistoryRepository settlementHistoryRepository;
 
     @Mock
     private ProfileImageService profileImageService;
@@ -759,9 +767,255 @@ class ExpenseServiceTest {
                         ExpenseSettlementMemberSummaryDto::getBalanceAmount
                 )
                 .containsExactlyInAnyOrder(
-                        tuple(1L, BigDecimal.valueOf(20000), BigDecimal.valueOf(20000), BigDecimal.ZERO),
-                        tuple(2L, BigDecimal.valueOf(20000), BigDecimal.valueOf(20000), BigDecimal.ZERO)
+                        tuple(1L, BigDecimal.valueOf(20000), new BigDecimal("20000.00"), new BigDecimal("0.00")),
+                        tuple(2L, BigDecimal.valueOf(20000), new BigDecimal("20000.00"), new BigDecimal("0.00"))
                 );
+    }
+
+    @Test
+    void buildSettlementPreviewUsesContributionAmountInKrwForForeignBudgetAndKrwExpense() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                null,
+                null,
+                null,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                planBudgetRepository,
+                null,
+                null,
+                new ObjectMapper(),
+                null
+        );
+
+        Plan plan = plan();
+        PlanBudget budget = PlanBudget.create(plan, new BigDecimal("100"), "USD", new BigDecimal("1300"));
+        Expense targetExpense = expense(LocalDate.of(2026, 4, 1), 65000);
+        targetExpense.getPayers().add(payer(targetExpense, -1L, 65000));
+        targetExpense.getParticipants().add(participant(targetExpense, 1L, 65000));
+
+        Member member1 = member(1L, 10L);
+        Member member2 = member(2L, 20L);
+        User user1 = user(10L, "A");
+        User user2 = user(20L, "B");
+
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(targetExpense));
+        when(planBudgetRepository.findByPlanId(1L)).thenReturn(Optional.of(budget));
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
+                .thenReturn(List.of(
+                        contribution(member1, "50", "USD", "1300", "65000"),
+                        contribution(member2, "50", "USD", "1300", "65000")
+                ));
+        when(memberRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(member1, member2));
+        when(userRepository.findAllById(Set.of(10L, 20L))).thenReturn(List.of(user1, user2));
+
+        ExpenseSettlementPreviewResponse response = ReflectionTestUtils.invokeMethod(
+                service,
+                "buildSettlementPreview",
+                1L,
+                List.of(LocalDate.of(2026, 4, 1)),
+                List.of(targetExpense),
+                false,
+                ExpenseSettlementType.MID
+        );
+
+        assertThat(response.getMemberSummaries())
+                .extracting(
+                        ExpenseSettlementMemberSummaryDto::getMemberId,
+                        ExpenseSettlementMemberSummaryDto::getPaidAmount,
+                        ExpenseSettlementMemberSummaryDto::getUsedAmount,
+                        ExpenseSettlementMemberSummaryDto::getBalanceAmount
+                )
+                .containsExactlyInAnyOrder(
+                        tuple(1L, new BigDecimal("32500"), new BigDecimal("65000.00"), new BigDecimal("-32500.00")),
+                        tuple(2L, new BigDecimal("32500"), BigDecimal.ZERO, new BigDecimal("32500"))
+                );
+        assertThat(response.getTransfers()).singleElement()
+                .satisfies(transfer -> assertThat(transfer.getAmount()).isEqualByComparingTo("32500"));
+    }
+
+    @Test
+    void buildSettlementPreviewUsesKrwForForeignBudgetAndForeignExpense() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                null,
+                null,
+                null,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                planBudgetRepository,
+                null,
+                null,
+                new ObjectMapper(),
+                null
+        );
+
+        Plan plan = plan();
+        PlanBudget budget = PlanBudget.create(plan, new BigDecimal("100"), "USD", new BigDecimal("1300"));
+        Expense targetExpense = expense(LocalDate.of(2026, 4, 1), new BigDecimal("50"), Expense.Currency.USD, new BigDecimal("1300"));
+        targetExpense.getPayers().add(payer(targetExpense, -1L, new BigDecimal("50")));
+        targetExpense.getParticipants().add(participant(targetExpense, 1L, new BigDecimal("50")));
+
+        Member member1 = member(1L, 10L);
+        Member member2 = member(2L, 20L);
+        User user1 = user(10L, "A");
+        User user2 = user(20L, "B");
+
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(targetExpense));
+        when(planBudgetRepository.findByPlanId(1L)).thenReturn(Optional.of(budget));
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
+                .thenReturn(List.of(
+                        contribution(member1, "50", "USD", "1300", "65000"),
+                        contribution(member2, "50", "USD", "1300", "65000")
+                ));
+        when(memberRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(member1, member2));
+        when(userRepository.findAllById(Set.of(10L, 20L))).thenReturn(List.of(user1, user2));
+
+        ExpenseSettlementPreviewResponse response = ReflectionTestUtils.invokeMethod(
+                service,
+                "buildSettlementPreview",
+                1L,
+                List.of(LocalDate.of(2026, 4, 1)),
+                List.of(targetExpense),
+                false,
+                ExpenseSettlementType.MID
+        );
+
+        assertThat(response.getTotalAmount()).isEqualByComparingTo("65000");
+        assertThat(response.getTransfers()).singleElement()
+                .satisfies(transfer -> assertThat(transfer.getAmount()).isEqualByComparingTo("32500"));
+    }
+
+    @Test
+    void buildSettlementPreviewSkipsPublicFundsRedistributionWhenContributionsAreEmpty() {
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                null,
+                null,
+                null,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                planBudgetRepository,
+                null,
+                null,
+                new ObjectMapper(),
+                null
+        );
+
+        Plan plan = plan();
+        PlanBudget budget = PlanBudget.create(plan, new BigDecimal("100"), "USD", new BigDecimal("1300"));
+        Expense targetExpense = expense(LocalDate.of(2026, 4, 1), 65000);
+        targetExpense.getPayers().add(payer(targetExpense, -1L, 65000));
+        targetExpense.getParticipants().add(participant(targetExpense, 1L, 65000));
+
+        Member member1 = member(1L, 10L);
+        User user1 = user(10L, "A");
+
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(targetExpense));
+        when(planBudgetRepository.findByPlanId(1L)).thenReturn(Optional.of(budget));
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L)).thenReturn(List.of());
+        when(memberRepository.findAllById(Set.of(1L))).thenReturn(List.of(member1));
+        when(userRepository.findAllById(Set.of(10L))).thenReturn(List.of(user1));
+
+        ExpenseSettlementPreviewResponse response = ReflectionTestUtils.invokeMethod(
+                service,
+                "buildSettlementPreview",
+                1L,
+                List.of(LocalDate.of(2026, 4, 1)),
+                List.of(targetExpense),
+                false,
+                ExpenseSettlementType.MID
+        );
+
+        assertThat(response.getMemberSummaries())
+                .extracting(
+                        ExpenseSettlementMemberSummaryDto::getMemberId,
+                        ExpenseSettlementMemberSummaryDto::getPaidAmount,
+                        ExpenseSettlementMemberSummaryDto::getUsedAmount,
+                        ExpenseSettlementMemberSummaryDto::getBalanceAmount
+                )
+                .containsExactlyInAnyOrder(
+                        tuple(-1L, new BigDecimal("65000.00"), BigDecimal.ZERO, new BigDecimal("65000.00")),
+                        tuple(1L, BigDecimal.ZERO, new BigDecimal("65000.00"), new BigDecimal("-65000.00"))
+                );
+        assertThat(response.getTransfers()).isEmpty();
+    }
+
+    @Test
+    void saveSettlementHistoryStoresBudgetAmountAtTimeInKrwForForeignBudget() throws Exception {
+        ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+        ExpenseService service = new ExpenseService(
+                expenseRepository,
+                planRepository,
+                memberRepository,
+                userRepository,
+                null,
+                null,
+                null,
+                null,
+                profileImageService,
+                budgetContributionRepository,
+                planBudgetRepository,
+                settlementHistoryRepository,
+                null,
+                mapper,
+                null
+        );
+
+        Plan plan = plan();
+        PlanBudget budget = PlanBudget.create(plan, new BigDecimal("100"), "USD", new BigDecimal("1300"));
+        Expense targetExpense = expense(LocalDate.of(2026, 4, 1), new BigDecimal("50"), Expense.Currency.USD, new BigDecimal("1300"));
+        targetExpense.getPayers().add(payer(targetExpense, -1L, new BigDecimal("50")));
+        targetExpense.getParticipants().add(participant(targetExpense, 1L, new BigDecimal("50")));
+
+        Member member1 = member(1L, 10L);
+        Member member2 = member(2L, 20L);
+        User user1 = user(10L, "A");
+        User user2 = user(20L, "B");
+
+        when(planRepository.findById(1L)).thenReturn(Optional.of(plan));
+        when(planBudgetRepository.findByPlanId(1L)).thenReturn(Optional.of(budget));
+        when(expenseRepository.findByPlanIdAndExpenseTypeOrderByExpenseDateAscIdAsc(1L, Expense.ExpenseType.SHARED))
+                .thenReturn(List.of(targetExpense));
+        when(budgetContributionRepository.findAllByPlanIdWithMember(1L))
+                .thenReturn(List.of(
+                        contribution(member1, "50", "USD", "1300", "65000"),
+                        contribution(member2, "50", "USD", "1300", "65000")
+                ));
+        when(memberRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(member1, member2));
+        when(userRepository.findAllById(Set.of(10L, 20L))).thenReturn(List.of(user1, user2));
+
+        ReflectionTestUtils.invokeMethod(
+                service,
+                "saveSettlementHistory",
+                1L,
+                settlementRequest(LocalDate.of(2026, 4, 1)),
+                List.of(targetExpense)
+        );
+
+        ArgumentCaptor<SettlementHistory> captor = ArgumentCaptor.forClass(SettlementHistory.class);
+        verify(settlementHistoryRepository).save(captor.capture());
+        SettlementHistory history = captor.getValue();
+        assertThat(history.getBudgetAmountAtTime()).isEqualByComparingTo("130000");
+        assertThat(history.getTotalSettledAmount()).isEqualByComparingTo("65000");
+
+        JsonNode transferData = mapper.readTree(history.getTransferData());
+        assertThat(transferData.get("transfers").get(0).get("amount").decimalValue()).isEqualByComparingTo("32500");
     }
 
     @Test
@@ -2492,6 +2746,21 @@ class ExpenseServiceTest {
                 .build();
     }
 
+    private Expense expense(LocalDate expenseDate, BigDecimal totalAmount, Expense.Currency currency, BigDecimal exchangeRate) {
+        return Expense.builder()
+                .title("expense")
+                .totalAmount(totalAmount)
+                .currency(currency)
+                .exchangeRate(exchangeRate)
+                .amountInKrw(totalAmount.multiply(exchangeRate).setScale(2, java.math.RoundingMode.HALF_UP))
+                .expenseType(Expense.ExpenseType.SHARED)
+                .expenseDate(expenseDate.atStartOfDay())
+                .sourceType(Expense.SourceType.MANUAL)
+                .locationSource(Expense.LocationSource.NONE)
+                .creatorId(1L)
+                .build();
+    }
+
     private Plan plan() {
         return Plan.builder()
                 .title("plan")
@@ -2531,18 +2800,26 @@ class ExpenseServiceTest {
     }
 
     private ExpensePayer payer(Expense expense, Long memberId, int amount) {
+        return payer(expense, memberId, BigDecimal.valueOf(amount));
+    }
+
+    private ExpensePayer payer(Expense expense, Long memberId, BigDecimal amount) {
         return ExpensePayer.builder()
                 .expense(expense)
                 .memberId(memberId)
-                .amount(BigDecimal.valueOf(amount))
+                .amount(amount)
                 .build();
     }
 
     private ExpenseParticipant participant(Expense expense, Long memberId, int amount) {
+        return participant(expense, memberId, BigDecimal.valueOf(amount));
+    }
+
+    private ExpenseParticipant participant(Expense expense, Long memberId, BigDecimal amount) {
         return ExpenseParticipant.builder()
                 .expense(expense)
                 .memberId(memberId)
-                .amount(BigDecimal.valueOf(amount))
+                .amount(amount)
                 .build();
     }
 
@@ -2568,6 +2845,16 @@ class ExpenseServiceTest {
         return BudgetContribution.builder()
                 .member(member)
                 .contributionAmount(BigDecimal.valueOf(amount))
+                .build();
+    }
+
+    private BudgetContribution contribution(Member member, String amount, String currency, String exchangeRate, String amountInKrw) {
+        return BudgetContribution.builder()
+                .member(member)
+                .contributionAmount(new BigDecimal(amount))
+                .currency(currency)
+                .exchangeRate(new BigDecimal(exchangeRate))
+                .amountInKrw(new BigDecimal(amountInKrw))
                 .build();
     }
 

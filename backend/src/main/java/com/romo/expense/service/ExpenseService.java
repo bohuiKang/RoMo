@@ -430,11 +430,16 @@ public class ExpenseService {
     }
 
     private BigDecimal resolveContributionAmountInKrw(BudgetContribution contribution, PlanBudget planBudget) {
+        if (contribution == null || contribution.getContributionAmount() == null) {
+            return BigDecimal.ZERO;
+        }
         if (contribution.getAmountInKrw() != null) {
-            return contribution.getAmountInKrw();
+            return CurrencyAmountValidator.normalizeKrwAmount(contribution.getAmountInKrw());
         }
 
         // amountInKrw가 없는 기존 contribution 데이터는 contribution 자체 값과 예산 fallback 값으로 환산한다.
+        // 정산 계산은 KRW 기준이므로 amountInKrw가 비어 있으면
+        // contribution 자체 환율을 우선 사용하고 없을 때만 예산 환율로 환산한다.
         String currency = contribution.getCurrency() != null
                 ? contribution.getCurrency()
                 : (planBudget != null ? planBudget.getCurrency() : Expense.Currency.KRW.name());
@@ -446,6 +451,23 @@ public class ExpenseService {
                 currency,
                 contribution.getContributionAmount(),
                 exchangeRate
+        );
+    }
+
+    private BigDecimal resolveBudgetAmountInKrw(PlanBudget budget) {
+        if (budget == null || budget.getBudgetAmount() == null) {
+            return BigDecimal.ZERO;
+        }
+        if (budget.getAmountInKrw() != null) {
+            return CurrencyAmountValidator.normalizeKrwAmount(budget.getAmountInKrw());
+        }
+
+        // 신규 정산 히스토리에는 예산 스냅샷도 KRW 기준으로 저장한다.
+        // amountInKrw가 없는 과거/부분 데이터는 예산 원통화 금액과 환율로 fallback 환산한다.
+        return CurrencyAmountValidator.calculateAmountInKrw(
+                budget.getCurrency(),
+                budget.getBudgetAmount(),
+                budget.getExchangeRate()
         );
     }
 
@@ -1034,7 +1056,8 @@ public class ExpenseService {
                     .totalSettledAmount(targetExpenses.stream()
                             .map(Expense::getAmountInKrw)
                             .reduce(BigDecimal.ZERO, BigDecimal::add))
-                    .budgetAmountAtTime(budget != null ? budget.getBudgetAmount() : BigDecimal.ZERO)
+                    // 신규 정산 히스토리의 예산 스냅샷은 프론트 원화 표시와 맞도록 KRW 기준으로 저장한다.
+                    .budgetAmountAtTime(resolveBudgetAmountInKrw(budget))
                     .settledExpenseCount(targetExpenses.size())
                     .settledExpenseIds(expenseIdsStr)
                     .settledDates(datesStr)
@@ -1839,12 +1862,19 @@ public class ExpenseService {
         // 1. 실제 지출 내역 1차 합산 (원화 환산 금액 기준)
         targetExpenses.forEach(expense -> {
             BigDecimal rate = expense.getExchangeRate() != null ? expense.getExchangeRate() : BigDecimal.ONE;
+            String currency = expense.getCurrency() != null ? expense.getCurrency().name() : Expense.Currency.KRW.name();
             expense.getPayers().forEach(payer -> {
-                BigDecimal krwAmount = payer.getAmount().multiply(rate);
+                // payer 금액은 지출 원통화 금액이므로 preview 진입 시점에 KRW로 정규화한다.
+                BigDecimal krwAmount = payer.getAmount() != null
+                        ? CurrencyAmountValidator.calculateAmountInKrw(currency, payer.getAmount(), rate)
+                        : BigDecimal.ZERO;
                 paidAmounts.merge(payer.getMemberId(), krwAmount, BigDecimal::add);
             });
             expense.getParticipants().forEach(participant -> {
-                BigDecimal krwAmount = participant.getAmount().multiply(rate);
+                // participant 금액도 지출 원통화 금액이므로 KRW 기준 사용액으로 맞춘다.
+                BigDecimal krwAmount = participant.getAmount() != null
+                        ? CurrencyAmountValidator.calculateAmountInKrw(currency, participant.getAmount(), rate)
+                        : BigDecimal.ZERO;
                 usedAmounts.merge(participant.getMemberId(), krwAmount, BigDecimal::add);
             });
         });
@@ -1863,9 +1893,12 @@ public class ExpenseService {
                 .filter(e -> e.getDeletedAt() == null)
                 .map(e -> {
                     BigDecimal rate = e.getExchangeRate() != null ? e.getExchangeRate() : BigDecimal.ONE;
+                    String currency = e.getCurrency() != null ? e.getCurrency().name() : Expense.Currency.KRW.name();
                     return e.getPayers().stream()
                             .filter(p -> PUBLIC_FUNDS_ID.equals(p.getMemberId()))
-                            .map(p -> p.getAmount().multiply(rate))
+                            .map(p -> p.getAmount() != null
+                                    ? CurrencyAmountValidator.calculateAmountInKrw(currency, p.getAmount(), rate)
+                                    : BigDecimal.ZERO)
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
                 })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -1874,8 +1907,12 @@ public class ExpenseService {
         boolean isFinalSettlement = settlementType == ExpenseSettlementType.FINAL;
 
         List<BudgetContribution> budgetContributions = budgetContributionRepository.findAllByPlanIdWithMember(planId);
+        PlanBudget planBudget = planBudgetRepository != null ? planBudgetRepository.findByPlanId(planId).orElse(null) : null;
+        // 공금 contribution은 원통화가 아니라 KRW 환산 금액으로 합산해야 지출 KRW 금액과 섞이지 않는다.
+        // contribution이 비어 있으면 누가 공금에 얼마를 냈는지 알 수 없으므로
+        // PlanBudget 총액으로 fallback하지 않고 재분배를 건너뛴다.
         BigDecimal totalBudget = budgetContributions.stream()
-                .map(BudgetContribution::getContributionAmount)
+                .map(contribution -> resolveContributionAmountInKrw(contribution, planBudget))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         BigDecimal selectedPfPaidTotal = paidAmounts.getOrDefault(PUBLIC_FUNDS_ID, BigDecimal.ZERO);
@@ -1902,7 +1939,9 @@ public class ExpenseService {
 
                 // 1. 비율대로 분배 (원 단위 절사)
                 for (BudgetContribution bc : budgetContributions) {
-                    BigDecimal ratioAmount = amountToDistribute.multiply(bc.getContributionAmount())
+                    // KRW 기준 분배 대상 금액을 KRW 기준 contribution 비율로 나눈다.
+                    BigDecimal contributionAmountInKrw = resolveContributionAmountInKrw(bc, planBudget);
+                    BigDecimal ratioAmount = amountToDistribute.multiply(contributionAmountInKrw)
                             .divide(totalBudget, 0, java.math.RoundingMode.DOWN);
 
                     paidAmounts.merge(bc.getMember().getId(), ratioAmount, BigDecimal::add);

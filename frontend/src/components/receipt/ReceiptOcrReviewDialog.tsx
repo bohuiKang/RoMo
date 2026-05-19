@@ -154,8 +154,10 @@ export function ReceiptOcrReviewDialog({
     draft?.category ?? "",
   );
   const [showTranslation, setShowTranslation] = useState(false);
+  const isKoreanReceipt = editableDraft?.country?.toUpperCase() === "KR";
 
   const hasTranslation = useMemo(() => {
+    if (editableDraft?.country?.toUpperCase() === "KR") return false;
     if (editableDraft?.merchantNameTranslated) return true;
     if (editableDraft?.items.some((item) => item.itemNameTranslated)) return true;
     return false;
@@ -170,6 +172,7 @@ export function ReceiptOcrReviewDialog({
       setSnapshotDraft(nextEditable);
       setEditableCategory(draft?.category ?? "");
       setSnapshotCategory(draft?.category ?? "");
+      setShowTranslation(false);
     }, 0);
 
     return () => {
@@ -305,7 +308,7 @@ export function ReceiptOcrReviewDialog({
                     <span className="text-sm font-bold text-[#1d2939] text-right truncate w-full">
                       {editableDraft?.merchantName || "-"}
                     </span>
-                    {showTranslation && editableDraft?.merchantNameTranslated && (
+                    {!isKoreanReceipt && showTranslation && editableDraft?.merchantNameTranslated && (
                       <span className="text-xs font-semibold text-blue-600 mt-1 text-right bg-blue-50 px-2 py-0.5 rounded-full shrink-0">
                         {editableDraft.merchantNameTranslated}
                       </span>
@@ -348,7 +351,7 @@ export function ReceiptOcrReviewDialog({
                           <span className="font-semibold text-[#344054] leading-snug break-words">
                             {item.itemName || `품목 ${index + 1}`}
                           </span>
-                          {showTranslation && item.itemNameTranslated && (
+                          {!isKoreanReceipt && showTranslation && item.itemNameTranslated && (
                             <span className="text-xs text-blue-600 font-bold leading-snug break-words bg-blue-50/50 px-1.5 py-0.5 rounded-md mt-1 self-start">
                               {item.itemNameTranslated}
                             </span>

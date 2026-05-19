@@ -1,6 +1,6 @@
 "use client";
 
-import { type ChangeEvent, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, useRef, useState } from "react";
 import { Camera, ImageIcon, X } from "lucide-react";
 import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils/cn";
@@ -9,19 +9,26 @@ type ReceiptScanButtonProps = {
   fileName: string | null;
   onFileSelected: (file: File | null) => void;
   hasUploadedReceipt?: boolean;
+  disabled?: boolean;
+  hideHelperText?: boolean;
+  isConfirmed?: boolean;
 
   /**
    * 부모 컴포넌트에서 BottomSheet 열기를 요청할 때 사용하는 값입니다.
    * 값이 증가하면 ReceiptScanButton 내부에서 BottomSheet를 다시 엽니다.
    */
   openRequestKey?: number;
+  onBeforeOpen?: () => boolean | void;
 };
 
 export function ReceiptScanButton({
-  fileName,
   onFileSelected,
   hasUploadedReceipt = false,
+  disabled = false,
+  hideHelperText = false,
+  isConfirmed = false,
   openRequestKey = 0,
+  onBeforeOpen,
 }: ReceiptScanButtonProps) {
   // 사용자가 버튼을 직접 눌러 연 BottomSheet 상태입니다.
   const [isSheetOpenByUser, setIsSheetOpenByUser] = useState(false);
@@ -100,6 +107,10 @@ export function ReceiptScanButton({
   };
 
   const handleOpenSheet = () => {
+    const shouldContinue = onBeforeOpen?.();
+    if (shouldContinue === false) {
+      return;
+    }
     // 사용자가 영수증 스캔 시트를 직접 연 시점을 기록합니다.
     trackEvent("open_receipt_scan_sheet", {
       is_mobile: isMobile,
@@ -141,21 +152,27 @@ export function ReceiptScanButton({
         onChange={handleFileChange}
       />
 
-      {/* 기존 영수증 스캔 버튼입니다. */}
       <button
         type="button"
-        className="flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface text-muted-foreground"
+        disabled={disabled}
+        className={cn(
+          "flex h-[78px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 transition",
+          isConfirmed
+            ? "border-solid border-[#55d2c3] bg-[#ecfaf8] text-[#34b2a4] hover:bg-[#d7f5f1]"
+            : "border-dashed border-border bg-surface text-muted-foreground hover:bg-surface-subtle",
+          "disabled:opacity-50 disabled:cursor-not-allowed"
+        )}
         onClick={handleOpenSheet}
       >
         <Camera className="size-8" />
         <span className="text-sm font-medium">영수증 스캔</span>
       </button>
 
-      {hasUploadedReceipt ? (
+      {!hideHelperText && hasUploadedReceipt ? (
         <p className="px-1 text-xs text-muted-foreground">영수증 업로드 및 OCR 분석 요청이 완료되었습니다.</p>
       ) : null}
 
-      {!hasUploadedReceipt ? (
+      {!hideHelperText && !hasUploadedReceipt ? (
         <p className="px-1 text-xs text-muted-foreground">영수증을 찍으면 항목이 자동으로 채워져요.</p>
       ) : null}
 
@@ -198,11 +215,11 @@ export function ReceiptScanButton({
             </h2>
             <p className="mt-1 text-[14px] leading-5 text-muted-foreground whitespace-pre-wrap break-keep">
               {isMobile
-                ? "지금 바로 촬영하거나 저장된 사진을 불러올 수 있어요."
+                ? "지금 바로 촬영하거나 저장된 사진을 불러올 수 있어요.\n한 영수증을 잘라 찍었을 때 조각을 이어 분석할 수 있어요."
                 : (
                   <>
                     웹에서는 저장된 사진을 불러올 수 있어요.{"\n"}
-                    <span className="inline-block whitespace-nowrap">모바일로 접속하시면 지금 바로 영수증을 찍어서 올릴 수 있어요! 📸</span>
+                    <span className="inline-block">한 영수증을 잘라 찍었을 때 조각을 이어 분석할 수 있어요.</span>
                   </>
                   )
               }

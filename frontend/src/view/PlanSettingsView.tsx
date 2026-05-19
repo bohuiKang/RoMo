@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Camera } from "lucide-react";
 
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { deletePlan, getPlanDetail, updatePlan, uploadPlanThumbnail } from "@/api/planapi";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
@@ -11,6 +12,14 @@ import { PlanBasicInfoForm } from "@/components/plan/create/PlanBasicInfoForm";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { logger } from "@/lib/logger";
 import { compressImageWithFallback, validateImageFile } from "@/lib/utils/imageUtils";
+import { getPlanDateErrors, type PlanType } from "@/lib/validators/planCreate";
+
+const REVERSE_PLAN_TYPE_MAP: Record<string, PlanType> = {
+  TRAVEL: "travel",
+  DAY_PROMISE: "daily",
+  MEETING: "club",
+  OTHER: "other",
+};
 
 export function PlanSettingsView() {
   const router = useRouter();
@@ -38,6 +47,10 @@ export function PlanSettingsView() {
     personalBudgetEnabled: boolean;
     publicEditAllowed: boolean;
   } | null>(null);
+
+  const mappedPlanType = planType ? REVERSE_PLAN_TYPE_MAP[planType] || "other" : null;
+  const { startDateError, endDateError } = getPlanDateErrors(mappedPlanType, startDate, endDate);
+  const hasDateError = Boolean(startDateError || endDateError);
 
   const handleBackToPlanDetail = () => {
     router.push(`/plans/${planId}`);
@@ -92,12 +105,12 @@ export function PlanSettingsView() {
       setThumbnail(URL.createObjectURL(fileToUse));
     } catch (err) {
       if (seq !== compressionSeqRef.current) return;
-      setThumbnailError(err instanceof Error ? err.message : "이미지 처리 중 오류가 발생했습니다.");
+      setThumbnailError(getSafeDisplayErrorMessage(err, "이미지 처리 중 오류가 발생했습니다."));
     }
   }
 
   async function handleSave() {
-    if (!name.trim() || saving) return;
+    if (!name.trim() || saving || hasDateError) return;
 
     setSaving(true);
     const isMeetingPlan = planType === "MEETING";
@@ -195,10 +208,30 @@ export function PlanSettingsView() {
                 onStartDateChange={setStartDate}
                 endDate={endDate}
                 onEndDateChange={setEndDate}
-                planType={planType === "MEETING" ? "club" : undefined}
+                planType={mappedPlanType}
+                startDateError={startDateError}
+                endDateError={endDateError}
               />
 
-              <div className="mt-auto flex gap-3 pt-4">
+              <section className="mt-2 border-t border-[#f3f4f6] pt-5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-[14px] font-semibold text-[#101828]">방 삭제</h2>
+                    <p className="mt-1 text-[12px] leading-[18px] text-[#8e95a3]">
+                      모든 데이터가 삭제되며 복구 불가합니다.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteConfirmOpen(true)}
+                    className="flex h-[32px] items-center justify-center rounded-[8px] bg-[#fff1f1] px-3 text-[13px] font-medium text-[#da4346] transition hover:bg-[#ffe4e4]"
+                  >
+                    삭제
+                  </button>
+                </div>
+              </section>
+
+              <div className="mt-auto flex gap-3 pt-6">
                 <button
                   type="button"
                   onClick={handleBackToPlanDetail}
@@ -209,26 +242,12 @@ export function PlanSettingsView() {
                 <button
                   type="button"
                   onClick={handleSave}
-                  disabled={!name.trim() || saving}
+                  disabled={!name.trim() || saving || hasDateError}
                   className="flex h-[52px] flex-1 items-center justify-center rounded-[14px] bg-[#55d2c3] text-[16px] font-medium text-white transition hover:brightness-95 disabled:opacity-50"
                 >
-                  {saving ? "저장 중..." : "저장"}
+                  {saving ? "저장 중..." : "확인"}
                 </button>
               </div>
-
-              <section className="border-t border-[#f3f4f6] pt-5">
-                <h2 className="text-[15px] font-semibold text-[#101828]">방 관리</h2>
-                <p className="mt-1 text-[13px] leading-[20px] text-[#6a7282]">
-                  방을 삭제하면 멤버, 지출, 예산 기록이 모두 삭제되며 복구할 수 없습니다.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setDeleteConfirmOpen(true)}
-                  className="mt-3 flex h-[48px] w-full items-center justify-center rounded-[14px] border border-[#da4346] text-[15px] font-medium text-[#da4346] transition hover:bg-[#fff1f1]"
-                >
-                  방 삭제
-                </button>
-              </section>
             </div>
           )}
         </main>

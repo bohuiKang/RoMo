@@ -24,11 +24,11 @@ public class AdminPlanSummaryResponse {
     private LocalDate planEnd;
     private LocalDateTime createdAt;
 
-    public static AdminPlanSummaryResponse of(Plan plan, String ownerUsername) {
+    public static AdminPlanSummaryResponse of(Plan plan, String ownerUsername, String thumbnailUrl) {
         return AdminPlanSummaryResponse.builder()
                 .id(plan.getId())
                 .title(plan.getTitle())
-                .thumbnail(plan.getThumbnail())
+                .thumbnail(thumbnailUrl)
                 .ownerId(plan.getOwnerId())
                 .ownerUsername(ownerUsername)
                 .type(plan.getType() != null ? plan.getType().name() : null)

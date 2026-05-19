@@ -173,7 +173,7 @@ class MemberServiceTest {
         leftMember.leave();
         User user = user(userId, "member");
 
-        when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
+        when(planService.getPlanByInviteTokenForUpdate("invite-token")).thenReturn(plan);
         when(memberRepository.findByPlanIdAndUserId(plan.getId(), userId)).thenReturn(Optional.of(leftMember));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
 
@@ -192,7 +192,7 @@ class MemberServiceTest {
         Member activeMember = member(10L, plan.getId(), userId);
         User user = user(userId, "member");
 
-        when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
+        when(planService.getPlanByInviteTokenForUpdate("invite-token")).thenReturn(plan);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(memberRepository.findByPlanIdAndUserId(plan.getId(), userId)).thenReturn(Optional.of(activeMember));
 
@@ -208,7 +208,7 @@ class MemberServiceTest {
         Plan plan = plan(1L, 1L);
         ReflectionTestUtils.setField(plan, "status", PlanStatus.CLOSED);
 
-        when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
+        when(planService.getPlanByInviteTokenForUpdate("invite-token")).thenReturn(plan);
 
         assertThatThrownBy(() -> memberService.joinPlan(userId, "invite-token", null))
                 .isInstanceOf(CustomException.class)
@@ -224,7 +224,7 @@ class MemberServiceTest {
         Plan plan = plan(1L, 1L);
         ReflectionTestUtils.setField(plan, "status", PlanStatus.CLOSED);
 
-        when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
+        when(planService.getPlanByInviteTokenForUpdate("invite-token")).thenReturn(plan);
 
         assertThatThrownBy(() -> memberService.joinPlan(userId, "invite-token", null))
                 .isInstanceOf(CustomException.class)
@@ -369,7 +369,7 @@ class MemberServiceTest {
         String oldToken = "old-token";
         Long userId = 2L;
 
-        when(planService.getPlanByInviteToken(oldToken))
+        when(planService.getPlanByInviteTokenForUpdate(oldToken))
                 .thenThrow(new CustomException(ErrorCode.INVALID_INVITE_LINK));
 
         assertThatThrownBy(() -> memberService.joinPlan(userId, oldToken, null))
@@ -385,7 +385,7 @@ class MemberServiceTest {
         TempMemberCreateRequest request = new TempMemberCreateRequest();
         ReflectionTestUtils.setField(request, "displayName", "Temp User");
 
-        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(planService.getPlanForUpdate(plan.getId())).thenReturn(plan);
         when(memberRepository.save(any(Member.class))).thenAnswer(invocation -> {
             Member saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", 100L);
@@ -406,7 +406,7 @@ class MemberServiceTest {
         Plan plan = plan(1L, 1L);
         TempMemberCreateRequest request = new TempMemberCreateRequest();
 
-        when(planService.getPlan(plan.getId())).thenReturn(plan);
+        when(planService.getPlanForUpdate(plan.getId())).thenReturn(plan);
 
         assertThatThrownBy(() -> memberService.createTempMember(nonOwnerId, plan.getId(), request))
                 .isInstanceOf(CustomException.class)
@@ -459,7 +459,7 @@ class MemberServiceTest {
         ReflectionTestUtils.setField(tempMember, "id", tempMemberId);
         User user = user(userId, "realUser");
 
-        when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
+        when(planService.getPlanByInviteTokenForUpdate("invite-token")).thenReturn(plan);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(memberRepository.findByPlanIdAndUserId(plan.getId(), userId)).thenReturn(Optional.empty());
         when(memberRepository.findById(tempMemberId)).thenReturn(Optional.of(tempMember));
@@ -497,7 +497,7 @@ class MemberServiceTest {
         Plan plan = plan(1L, 1L);
         User user = user(userId, "realUser");
 
-        when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
+        when(planService.getPlanByInviteTokenForUpdate("invite-token")).thenReturn(plan);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(memberRepository.findByPlanIdAndUserId(plan.getId(), userId)).thenReturn(Optional.empty());
         when(memberRepository.findById(nonExistentId)).thenReturn(Optional.empty());
@@ -516,7 +516,7 @@ class MemberServiceTest {
         Member realMember = member(realMemberId, plan.getId(), 3L);
         User user = user(userId, "realUser");
 
-        when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
+        when(planService.getPlanByInviteTokenForUpdate("invite-token")).thenReturn(plan);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(memberRepository.findByPlanIdAndUserId(plan.getId(), userId)).thenReturn(Optional.empty());
         when(memberRepository.findById(realMemberId)).thenReturn(Optional.of(realMember));
@@ -537,7 +537,7 @@ class MemberServiceTest {
         removedTemp.remove();
         User user = user(userId, "realUser");
 
-        when(planService.getPlanByInviteToken("invite-token")).thenReturn(plan);
+        when(planService.getPlanByInviteTokenForUpdate("invite-token")).thenReturn(plan);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(memberRepository.findByPlanIdAndUserId(plan.getId(), userId)).thenReturn(Optional.empty());
         when(memberRepository.findById(removedMemberId)).thenReturn(Optional.of(removedTemp));
@@ -554,7 +554,7 @@ class MemberServiceTest {
     void createTempMemberThrowsWhenPlanIsClosed() {
         Plan plan = plan(1L, 1L);
         ReflectionTestUtils.setField(plan, "status", PlanStatus.CLOSED);
-        when(planService.getPlan(1L)).thenReturn(plan);
+        when(planService.getPlanForUpdate(1L)).thenReturn(plan);
 
         assertThatThrownBy(() -> memberService.createTempMember(1L, 1L, new TempMemberCreateRequest()))
                 .isInstanceOf(CustomException.class)
@@ -599,7 +599,7 @@ class MemberServiceTest {
         Long nonOwnerId = 2L;
         Plan plan = plan(1L, 1L);
         ReflectionTestUtils.setField(plan, "status", PlanStatus.CLOSED);
-        when(planService.getPlan(1L)).thenReturn(plan);
+        when(planService.getPlanForUpdate(1L)).thenReturn(plan);
 
         assertThatThrownBy(() -> memberService.createTempMember(nonOwnerId, 1L, new TempMemberCreateRequest()))
                 .isInstanceOf(CustomException.class)

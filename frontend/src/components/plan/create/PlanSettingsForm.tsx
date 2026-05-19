@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Info } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { ENABLE_SHARED_BUDGET_SETTING } from "@/lib/features";
-import { formatAmountInput, onlyDigits } from "@/lib/numberFormat";
+import { formatAmountInput } from "@/lib/numberFormat";
+import { sanitizeBudgetAmountInput } from "@/lib/validators/budget";
 import { PlanSettingRow } from "./PlanSettingRow";
 import { PlanBudgetAllocation } from "./PlanBudgetAllocation";
 import type { PlanMember } from "./PlanMemberForm";
@@ -43,6 +44,7 @@ export function PlanSettingsForm({
   onAllowLinkAccessChange,
 }: PlanSettingsFormProps) {
   const [showBudgetInfoTooltip, setShowBudgetInfoTooltip] = useState(false);
+  const [budgetInputError, setBudgetInputError] = useState("");
   const tooltipId = "budget-info-tooltip";
 
   return (
@@ -102,14 +104,24 @@ export function PlanSettingsForm({
             <input
               type="text"
               inputMode="numeric"
+              maxLength={13}
               placeholder="예산을 입력해주세요."
               value={formatAmountInput(budget)}
-              onChange={(e) => onBudgetChange(onlyDigits(e.target.value))}
+              onChange={(e) => {
+                if (showDetailBudget) return;
+                // 플랜 생성의 공금 예산도 BudgetView와 같은 입력 규칙을 적용합니다.
+                const { value, errorMessage } = sanitizeBudgetAmountInput(e.target.value);
+                setBudgetInputError(errorMessage);
+                onBudgetChange(value);
+              }}
+              readOnly={showDetailBudget}
               className={`h-14 w-full rounded-[var(--radius-md)] bg-[#f3f3f5] px-4 text-base text-[#364153] outline-none placeholder:text-[#9ca3af] ${
                 !Number(budget) ? "ring-1 ring-inset ring-[#ef4444]" : ""
-              }`}
+              } ${showDetailBudget ? "cursor-not-allowed opacity-70" : ""}`}
             />
-            {!Number(budget) && (
+            {budgetInputError ? (
+              <p className="text-sm text-danger">{budgetInputError}</p>
+            ) : !Number(budget) && (
               <p className="text-sm text-danger">공금 사용 시 예산 설정은 필수입니다.</p>
             )}
           </div>

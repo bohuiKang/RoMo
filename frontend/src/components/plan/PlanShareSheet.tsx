@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { createInviteLink, reissueInviteLink } from "@/api/memberapi";
+import { DisplayError, getSafeDisplayErrorMessage } from "@/api/client";
 import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils/cn";
 
@@ -99,7 +100,7 @@ export function PlanShareSheet({
           .then((response) => { if (!cancelled) setInvite({ planId, inviteUrl: response.inviteUrl }); })
           .catch((error) => {
             if (!cancelled) setErrorState({ planId, message:
-              error instanceof Error ? error.message : "초대 링크를 가져오지 못했습니다.",
+              getSafeDisplayErrorMessage(error, "초대 링크를 가져오지 못했습니다."),
             });
           }),
       )
@@ -177,7 +178,8 @@ export function PlanShareSheet({
 
   async function getInviteUrl(forceReissue = false) {
     if (!Number.isFinite(planId) || planId <= 0) {
-      throw new Error("플랜 정보를 찾을 수 없습니다.");
+      // 공유 시트 내부에서 확인한 사용자 안내 문구이므로 DisplayError로 전달합니다.
+      throw new DisplayError("플랜 정보를 찾을 수 없습니다.");
     }
 
     if (inviteUrl && !forceReissue) {
@@ -212,10 +214,12 @@ export function PlanShareSheet({
         force_reissue: Boolean(forceReissue),
       });
     } catch (error) {
-      setErrorState({ planId, message:
-        error instanceof Error
-          ? error.message
-          : "초대 링크를 가져오지 못했습니다.",
+      setErrorState({
+        planId,
+        message: getSafeDisplayErrorMessage(
+          error,
+          "초대 링크를 가져오지 못했습니다.",
+        ),
       });
     }
   }
@@ -243,7 +247,7 @@ export function PlanShareSheet({
       await markCopied("invite");
     } catch (error) {
       setErrorState({ planId, message:
-        error instanceof Error ? error.message : "초대 링크를 가져오지 못했습니다.",
+        getSafeDisplayErrorMessage(error, "초대 링크를 가져오지 못했습니다."),
       });
     }
   }

@@ -31,7 +31,7 @@ export type ExpenseCurrency =
  * 지출 등록 방식입니다.
  * 응답에서 sourceType으로 내려옵니다.
  */
-export type ExpenseSourceType = "MANUAL" | "OCR";
+export type ExpenseSourceType = "MANUAL" | "OCR" | "STT";
 
 /**
  * 지출 유형입니다.
@@ -141,6 +141,7 @@ export interface ExpenseCreateRequest {
   participants?: ExpenseParticipantDto[];
   items?: ExpenseItemDto[];
   ocrJobId?: string;
+  sttJobId?: string;
   memo?: string;
 }
 
@@ -232,6 +233,7 @@ export type OcrSseEvent = {
   success: boolean;
   status: "DONE" | "FAILED" | string;
   rawText?: string;
+  totalAmount?: number | null;
   category?: ExpenseCategory | null;
   ocrEngine?: string | null;
   ocrConfidence?: number | null;
@@ -246,6 +248,8 @@ export type RawOcrItemPayload = {
   name?: string;
   itemName?: string;
   title?: string;
+  name_translated?: string | null;
+  nameTranslated?: string | null;
   price?: number | string | null;
   totalPrice?: number | string | null;
   amount?: number | string | null;
@@ -263,6 +267,9 @@ export type RawOcrPayload = {
   storeName?: string | null;
   shop_name?: string | null;
   vendorName?: string | null;
+  merchant_name_translated?: string | null;
+  merchantNameTranslated?: string | null;
+  country?: string | null;
 
   category?: string | null;
   date?: string | null;
@@ -303,6 +310,7 @@ export type RawOcrPayload = {
 
 export type ReceiptOcrItemDraft = {
   itemName: string;
+  itemNameTranslated?: string;
   quantity?: number;
   unitPrice?: number;
   totalPrice: number;
@@ -311,8 +319,12 @@ export type ReceiptOcrItemDraft = {
 
 export type ReceiptOcrDraft = {
   ocrJobId: string;
+  sttJobId?: undefined;
+  sourceType?: "OCR";
   merchantName: string;
+  merchantNameTranslated?: string;
   expenseDate: string;
+  country?: string;
   totalAmount: number;
   totalDiscountAmount: number;
   receiptUrl?: string;
@@ -322,9 +334,32 @@ export type ReceiptOcrDraft = {
   warning?: string;
   requireRecheck?: boolean;
   ocrConfidence?: number;
+  sttConfidence?: undefined;
   businessNumber?: string;
   currency?: ExpenseCurrency | string;
 };
+
+export type ReceiptSttDraft = {
+  sttJobId: string;
+  ocrJobId?: undefined;
+  sourceType: "STT";
+  sttConfidence?: number;
+  ocrConfidence?: undefined;
+  merchantName?: string;
+  expenseDate?: string;
+  totalAmount?: number;
+  totalDiscountAmount?: number;
+  receiptUrl?: string;
+  category?: ExpenseCategory;
+  items: ReceiptOcrItemDraft[];
+  raw: RawOcrPayload;
+  warning?: string;
+  requireRecheck?: boolean;
+  businessNumber?: string;
+  currency?: ExpenseCurrency | string;
+};
+
+export type ReceiptDraft = ReceiptOcrDraft | ReceiptSttDraft;
 
 export type PendingOcrJob = {
   planId: number;
@@ -334,6 +369,77 @@ export type PendingOcrJob = {
   ocrJobId: string;
   startedAt: string;
 };
+
+/**
+ * STT upload-url 요청 타입입니다.
+ */
+export interface SttUploadUrlRequest {
+  planId: number;
+  fileName: string;
+  contentType: string;
+  fileSize: number;
+}
+
+/**
+ * STT upload-url 응답 타입입니다.
+ */
+export interface SttUploadUrlResponse {
+  audioS3Key: string;
+  uploadUrl: string;
+  expiresInSeconds: number;
+  contentType: string;
+}
+
+/**
+ * STT 분석 요청 타입입니다.
+ */
+export interface SttAnalyzeRequest {
+  planId: number;
+  audioS3Key: string;
+}
+
+/**
+ * STT 분석 요청 응답 타입입니다.
+ */
+export interface SttAnalyzeResponse {
+  jobId: string;
+  status: string;
+}
+
+/**
+ * STT 처리 결과 응답 타입입니다.
+ */
+export interface SttResultResponse {
+  jobId: string;
+  status: "PENDING" | "DONE" | "FAILED" | string;
+  success: boolean | null;
+  rawText: string | null;
+  category: ExpenseCategory | null;
+  sttConfidence: number | null;
+  ocrConfidence?: number | null;
+  modelUsed: string | null;
+  elapsedSec: number | null;
+  taskType?: string | null;
+  message?: string | null;
+}
+
+/**
+ * STT SSE 이벤트 타입입니다.
+ */
+export interface SttSseEvent {
+  jobId: string;
+  status: "PENDING" | "DONE" | "FAILED" | string;
+  success: boolean | null;
+  rawText?: string | null;
+  totalAmount?: number | null;
+  category?: ExpenseCategory | null;
+  sttConfidence?: number | null;
+  ocrConfidence?: number | null;
+  modelUsed?: string | null;
+  elapsedSec?: number | null;
+  taskType?: string | null;
+  message?: string | null;
+}
 
 /**
  * OCR 응답에서 실제 작업 ID를 꺼내는 헬퍼입니다.
@@ -375,6 +481,7 @@ export interface ExpenseFormState {
   receiptKey?: string;
   receiptKeys?: string[];
   ocrJobId?: string;
+  sttJobId?: string;
   ocrImageUrl?: string;
 
   locationName: string;

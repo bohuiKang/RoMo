@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { DollarSign, Lock, Menu, TrendingUp } from "lucide-react";
 
 import { getInvitePlanOverview } from "@/api/memberapi";
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import type { InvitePlanOverviewResponse, InvitePlanOverviewExpenseResponse } from "@/types/member";
 import { AppShell } from "@/components/layout/AppShell";
 import { DetailHeader } from "@/components/layout/DetailHeader";
@@ -113,7 +114,7 @@ export function InviteOverviewView() {
         if (!cancelled) {
           setViewState({
             status: "error",
-            message: error instanceof Error ? error.message : "정보를 불러오지 못했습니다.",
+            message: getSafeDisplayErrorMessage(error, "정보를 불러오지 못했습니다."),
           });
         }
       }

@@ -7,42 +7,10 @@ services:
       - "443:443"
     volumes:
       - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./infra/nginx/deploy.conf.d:/etc/nginx/conf.d:ro
+      - ./infra/nginx/conf.d:/etc/nginx/conf.d:ro
       - ./infra/nginx/certs:/etc/nginx/certs:ro
     depends_on:
       - frontend
-    restart: unless-stopped
-
-  nginx-exporter:
-    image: nginx/nginx-prometheus-exporter:1.5.1
-    container_name: nginx-exporter
-    command:
-      - --nginx.scrape-uri=${NGINX_SCRAPE_URI}
-    expose:
-      - "9113"
-    depends_on:
-      - nginx
-    restart: unless-stopped
-
-  jenkins:
-    build:
-      context: ./infra/jenkins
-    container_name: jenkins
-    user: root
-    expose:
-      - "8080"
-    environment:
-      TZ: Asia/Seoul
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
-      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL}
-      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME}
-      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
-      SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: ${REDIS_PORT}
-    volumes:
-      - jenkins-home:/var/jenkins_home
-      - /var/run/docker.sock:/var/run/docker.sock
-      - /home/ubuntu/S14P31F204:/home/ubuntu/S14P31F204
     restart: unless-stopped
 
   frontend:
@@ -50,17 +18,19 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://nginx}
         NEXT_PUBLIC_GA_ID: ${NEXT_PUBLIC_GA_ID:-}
         NEXT_PUBLIC_CLIENT_LOG_TRANSPORT: ${NEXT_PUBLIC_CLIENT_LOG_TRANSPORT:-false}
     container_name: frontend
     expose:
       - "3000"
+    env_file:
+      - .env.dev
     environment:
       NODE_ENV: production
       PORT: 3000
       HOSTNAME: 0.0.0.0
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://nginx}
       NEXT_PUBLIC_GA_ID: ${NEXT_PUBLIC_GA_ID:-}
       NEXT_PUBLIC_CLIENT_LOG_TRANSPORT: ${NEXT_PUBLIC_CLIENT_LOG_TRANSPORT:-false}
     healthcheck:
@@ -71,103 +41,26 @@ services:
       start_period: 20s
     restart: unless-stopped
 
-  backend-blue:
+  backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: backend-blue
+    container_name: backend
     env_file:
       - .env.dev
     expose:
       - "8080"
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
-      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL}
-      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME}
-      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
       SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: ${REDIS_PORT}
-      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:-10}
-      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: ${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-2}
-      SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT: ${SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT:-30000}
-      SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: ${SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT:-600000}
-      SPRING_DATASOURCE_HIKARI_MAX_LIFETIME: ${SPRING_DATASOURCE_HIKARI_MAX_LIFETIME:-1800000}
-      MAIL_HOST: ${MAIL_HOST}
-      MAIL_PORT: ${MAIL_PORT}
-      MAIL_USERNAME: ${MAIL_USERNAME}
-      MAIL_PASSWORD: ${MAIL_PASSWORD}
-      ROMO_AUTH_EMAIL_VERIFICATION_ENABLED: ${ROMO_AUTH_EMAIL_VERIFICATION_ENABLED}
-      FRONTEND_URL: ${FRONTEND_URL}
-      OAUTH2_REDIRECT_URI: ${OAUTH2_REDIRECT_URI}
-      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID}
-      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
-      AWS_REGION: ${AWS_REGION}
-      JWT_SECRET: ${JWT_SECRET}
-      JWT_ACCESS_EXPIRATION: ${JWT_ACCESS_EXPIRATION}
-      JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION}
-      JWT_COOKIE_SECURE: ${JWT_COOKIE_SECURE}
-      OCR_WEBHOOK_SECRET: ${OCR_WEBHOOK_SECRET}
-      ADMIN_EMAIL: ${ADMIN_EMAIL}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
-      ADMIN_USERNAME: ${ADMIN_USERNAME}
-      TEST_USER_EMAIL: ${TEST_USER_EMAIL}
-      TEST_USER_PASSWORD: ${TEST_USER_PASSWORD}
-      TEST_USER_USERNAME: ${TEST_USER_USERNAME}
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:?RABBITMQ_USER is required}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}
     depends_on:
       redis:
         condition: service_healthy
-    restart: unless-stopped
-
-  backend-green:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: backend-green
-    env_file:
-      - .env.dev
-    expose:
-      - "8080"
-    environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
-      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL}
-      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME}
-      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
-      SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: ${REDIS_PORT}
-      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:-10}
-      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: ${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-2}
-      SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT: ${SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT:-30000}
-      SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: ${SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT:-600000}
-      SPRING_DATASOURCE_HIKARI_MAX_LIFETIME: ${SPRING_DATASOURCE_HIKARI_MAX_LIFETIME:-1800000}
-      MAIL_HOST: ${MAIL_HOST}
-      MAIL_PORT: ${MAIL_PORT}
-      MAIL_USERNAME: ${MAIL_USERNAME}
-      MAIL_PASSWORD: ${MAIL_PASSWORD}
-      ROMO_AUTH_EMAIL_VERIFICATION_ENABLED: ${ROMO_AUTH_EMAIL_VERIFICATION_ENABLED}
-      FRONTEND_URL: ${FRONTEND_URL}
-      OAUTH2_REDIRECT_URI: ${OAUTH2_REDIRECT_URI}
-      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID}
-      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
-      AWS_REGION: ${AWS_REGION}
-      JWT_SECRET: ${JWT_SECRET}
-      JWT_ACCESS_EXPIRATION: ${JWT_ACCESS_EXPIRATION}
-      JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION}
-      JWT_COOKIE_SECURE: ${JWT_COOKIE_SECURE}
-      OCR_WEBHOOK_SECRET: ${OCR_WEBHOOK_SECRET}
-      ADMIN_EMAIL: ${ADMIN_EMAIL}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
-      ADMIN_USERNAME: ${ADMIN_USERNAME}
-      TEST_USER_EMAIL: ${TEST_USER_EMAIL}
-      TEST_USER_PASSWORD: ${TEST_USER_PASSWORD}
-      TEST_USER_USERNAME: ${TEST_USER_USERNAME}
-    depends_on:
-      redis:
+      rabbitmq:
         condition: service_healthy
     restart: unless-stopped
 
@@ -178,13 +71,13 @@ services:
     expose:
       - "8000"
     env_file:
+      - .env.dev
       - ./ai/.env
     environment:
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
-      AWS_REGION: ${AWS_REGION}
-      SPRING_OCR_WEBHOOK_URL: ${SPRING_OCR_WEBHOOK_URL}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET:-}
+      AWS_REGION: ${AWS_REGION:-}
     depends_on:
       redis:
         condition: service_healthy
@@ -195,42 +88,20 @@ services:
       retries: 5
     restart: unless-stopped
 
-  ai-worker:
-    image: romo-ai
-    container_name: ai-worker
-    command: arq app.worker.settings.WorkerSettings
-    expose:
-      - "9101"
-    env_file:
-      - ./ai/.env
-    environment:
-      AI_METRICS_PORT: 9101
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
-      AWS_REGION: ${AWS_REGION}
-      SPRING_OCR_WEBHOOK_URL: ${SPRING_OCR_WEBHOOK_URL}
-    depends_on:
-      redis:
-        condition: service_healthy
-      ai:
-        condition: service_started
-      rabbitmq:
-        condition: service_healthy
-    restart: unless-stopped
 
   ocr-consumer:
     image: romo-ai
+    pull_policy: never
     container_name: ocr-consumer
-    command: python -m app.worker.ocr_consumer
+    command: python3 -m app.worker.ocr_consumer
     expose:
       - "9102"
     env_file:
+      - .env.dev
       - ./ai/.env
     environment:
       AI_METRICS_PORT: 9102
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:?RABBITMQ_USER is required}:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@rabbitmq:5672/
-      SPRING_OCR_WEBHOOK_URL: http://nginx/api/v1/ocr/webhook
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-admin}:${RABBITMQ_PASSWORD:-admin}@rabbitmq:5672/
     depends_on:
       redis:
         condition: service_healthy
@@ -238,50 +109,13 @@ services:
         condition: service_healthy
       ai:
         condition: service_started
-    restart: unless-stopped
-
-  stt-consumer:
-    image: romo-ai
-    container_name: stt-consumer
-    command: python -m app.worker.stt_consumer
-    expose:
-      - "9103"
-    env_file:
-      - ./ai/.env
-    environment:
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:?RABBITMQ_USER is required}:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@rabbitmq:5672/
-      AI_METRICS_PORT: 9103
-      SPRING_STT_WEBHOOK_URL: http://nginx/api/v1/stt/expense/webhook
-    depends_on:
-      redis:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      ai:
-        condition: service_started
-    restart: unless-stopped
-
-  n8n:
-    image: n8nio/n8n:latest
-    container_name: n8n
-    expose:
-      - "5678"
-    environment:
-      TZ: Asia/Seoul
-      GENERIC_TIMEZONE: Asia/Seoul
-      N8N_HOST: ${N8N_HOST}
-      N8N_PORT: 5678
-      N8N_PROTOCOL: https
-      N8N_EDITOR_BASE_URL: ${N8N_EDITOR_BASE_URL}
-      WEBHOOK_URL: ${N8N_WEBHOOK_URL}
-      N8N_SECURE_COOKIE: "${N8N_SECURE_COOKIE}"
-    volumes:
-      - n8n-data:/home/node/.n8n
     restart: unless-stopped
 
   redis:
     image: redis:7-alpine
     container_name: deploy-redis
+    ports:
+      - "6379:6379"
     expose:
       - "6379"
     volumes:
@@ -295,12 +129,17 @@ services:
   rabbitmq:
     image: rabbitmq:3-management
     container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
     expose:
       - "5672"
       - "15672"
+    env_file:
+      - .env.dev
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?RABBITMQ_USER is required}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-admin}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-admin}
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
@@ -309,118 +148,6 @@ services:
       timeout: 5s
       retries: 10
 
-  redis-exporter:
-    image: oliver006/redis_exporter:latest
-    container_name: redis-exporter
-    expose:
-      - "9121"
-    command:
-      - --redis.addr=redis://redis:6379
-    depends_on:
-      redis:
-        condition: service_healthy
-    restart: unless-stopped
-
-  node-exporter:
-    image: prom/node-exporter:v1.8.2
-    container_name: node-exporter
-    expose:
-      - "9100"
-    command:
-      - --path.rootfs=/host
-    volumes:
-      - /:/host:ro
-    restart: unless-stopped
-
-  cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.55.1
-    container_name: cadvisor
-    expose:
-      - "8080"
-    command:
-      - --docker=unix:///var/run/docker.sock
-      - --store_container_labels=true
-    volumes:
-      - /:/rootfs:ro
-      - /var/run:/var/run:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - /sys:/sys:ro
-      - /var/lib/docker:/var/lib/docker:ro
-      - /dev/disk:/dev/disk:ro
-    privileged: true
-    devices:
-      - /dev/kmsg:/dev/kmsg
-    restart: unless-stopped
-
-  prometheus:
-    image: prom/prometheus:v2.54.1
-    container_name: prometheus
-    expose:
-      - "9090"
-    volumes:
-      - ./infra/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./infra/monitoring/prometheus/rules:/etc/prometheus/rules:ro
-      - prometheus-data:/prometheus
-    command:
-      - --config.file=/etc/prometheus/prometheus.yml
-      - --storage.tsdb.path=/prometheus
-      - --web.console.libraries=/usr/share/prometheus/console_libraries
-      - --web.console.templates=/usr/share/prometheus/consoles
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/ready"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-    depends_on:
-      alertmanager:
-        condition: service_healthy
-    restart: unless-stopped
-
-  alertmanager:
-    image: prom/alertmanager:v0.27.0
-    container_name: alertmanager
-    expose:
-      - "9093"
-    volumes:
-      - ./infra/monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
-      - alertmanager-data:/alertmanager
-    command:
-      - --config.file=/etc/alertmanager/alertmanager.yml
-      - --storage.path=/alertmanager
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9093/-/ready"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-    depends_on:
-      - n8n
-    restart: unless-stopped
-
-  grafana:
-    image: grafana/grafana:11.2.0
-    container_name: grafana
-    expose:
-      - "3000"
-    environment:
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
-      GF_USERS_ALLOW_SIGN_UP: "false"
-    volumes:
-      - grafana-data:/var/lib/grafana
-      - ./infra/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./infra/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
-    depends_on:
-      prometheus:
-        condition: service_healthy
-    restart: unless-stopped
-
 volumes:
-  jenkins-home:
   deploy-redis-data:
   rabbitmq-data:
-  n8n-data:
-  prometheus-data:
-  alertmanager-data:
-  grafana-data:

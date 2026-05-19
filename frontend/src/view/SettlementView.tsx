@@ -1001,6 +1001,9 @@ export function SettlementView() {
                                   : formatSettlementMemberName(transfer.fromNickname, transfer.fromMemberType)
                                 }
                               </p>
+                              <p className="text-[12px] text-[#99a1af]">
+                                {transfer.toBankName ? `${transfer.toBankName} ${transfer.toAccountNumber || ""}` : "계좌 미등록"}
+                              </p>
                             </div>
                             <p className="shrink-0 text-[15px] font-semibold text-[#55d2c3]">
                               {Math.floor(transfer.amount).toLocaleString()}원
@@ -1371,7 +1374,12 @@ export function SettlementView() {
                             </div>
                             <div className="flex flex-col">
                               <span className="text-[14px] font-bold text-[#101828]">{transfer.toNickname}</span>
-                              <span className="text-[12px] text-[#99a1af]">{transfer.toBankName || "계좌 미등록"}</span>
+                              <span className="text-[12px] text-[#99a1af]">
+                                {transfer.toBankName 
+                                  ? `${transfer.toBankName} ${transfer.toAccountNumber || ""}` 
+                                  : "계좌 미등록"
+                                }
+                              </span>
                             </div>
                           </div>
                           <span className="text-[15px] font-bold text-[#da4346]">

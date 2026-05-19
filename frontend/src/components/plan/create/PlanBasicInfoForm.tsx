@@ -32,6 +32,19 @@ export function PlanBasicInfoForm({
     onEndDateChange(value);
   }
 
+  const MIN_DATE = "2000-01-01";
+  const MAX_DATE = "9999-12-31";
+
+  function handleDateBlur(value: string, setter: (val: string) => void) {
+    if (!value) return;
+    const year = parseInt(value.split("-")[0], 10);
+    if (year < 2000) {
+      setter(MIN_DATE);
+    } else if (year > 9999) {
+      setter(MAX_DATE);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-5">
       <FormField label="방 이름" htmlFor="plan-name">
@@ -50,7 +63,10 @@ export function PlanBasicInfoForm({
             id="plan-date"
             type="date"
             value={startDate}
+            min={MIN_DATE}
+            max={MAX_DATE}
             onChange={(e) => handleDailyDateChange(e.target.value)}
+            onBlur={(e) => handleDateBlur(e.target.value, handleDailyDateChange)}
           />
         </FormField>
       ) : isClub ? (
@@ -59,7 +75,10 @@ export function PlanBasicInfoForm({
             id="start-date"
             type="date"
             value={startDate}
+            min={MIN_DATE}
+            max={MAX_DATE}
             onChange={(e) => onStartDateChange(e.target.value)}
+            onBlur={(e) => handleDateBlur(e.target.value, onStartDateChange)}
           />
         </FormField>
       ) : (
@@ -69,7 +88,10 @@ export function PlanBasicInfoForm({
               id="start-date"
               type="date"
               value={startDate}
+              min={MIN_DATE}
+              max={MAX_DATE}
               onChange={(e) => onStartDateChange(e.target.value)}
+              onBlur={(e) => handleDateBlur(e.target.value, onStartDateChange)}
             />
           </FormField>
           <FormField label="종료일" htmlFor="end-date" className="min-w-0" error={endDateError}>
@@ -77,8 +99,10 @@ export function PlanBasicInfoForm({
               id="end-date"
               type="date"
               value={endDate}
+              min={MIN_DATE}
+              max={MAX_DATE}
               onChange={(e) => onEndDateChange(e.target.value)}
-              min={startDate}
+              onBlur={(e) => handleDateBlur(e.target.value, onEndDateChange)}
             />
           </FormField>
         </div>

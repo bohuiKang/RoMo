@@ -15,6 +15,7 @@ import {
   resetPassword,
   verifyResetCode,
 } from "@/api/authapi";
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { cn } from "@/lib/utils/cn";
 
 type HelpMode = "account" | "password";
@@ -24,6 +25,7 @@ const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_LENGTH = 255;
 const VERIFICATION_CODE_LENGTH = 6;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const passwordPattern = /^(?=.*[a-zA-Z])(?=.*\d)(?=.*[@#$%^&+=!*?]).+$/;
 
 export function LoginHelpView() {
   const router = useRouter();
@@ -70,9 +72,7 @@ export function LoginHelpView() {
       }
     } catch (error) {
       setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "계정 정보를 확인하는 중 오류가 발생했습니다.",
+        getSafeDisplayErrorMessage(error, "계정 정보를 확인하는 중 오류가 발생했습니다."),
       );
     } finally {
       setIsLoading(false);
@@ -98,9 +98,7 @@ export function LoginHelpView() {
       setSuccessMessage("비밀번호 재설정 인증 코드가 발송되었습니다.");
     } catch (error) {
       setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "인증 코드를 발송하는 중 오류가 발생했습니다.",
+        getSafeDisplayErrorMessage(error, "인증 코드를 발송하는 중 오류가 발생했습니다."),
       );
     } finally {
       setIsLoading(false);
@@ -127,9 +125,7 @@ export function LoginHelpView() {
       setSuccessMessage("인증이 완료되었습니다. 새 비밀번호를 입력해주세요.");
     } catch (error) {
       setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "인증번호를 확인하는 중 오류가 발생했습니다.",
+        getSafeDisplayErrorMessage(error, "인증번호를 확인하는 중 오류가 발생했습니다."),
       );
     } finally {
       setIsLoading(false);
@@ -156,6 +152,11 @@ export function LoginHelpView() {
       return;
     }
 
+    if (!passwordPattern.test(newPassword)) {
+      setErrorMessage("비밀번호는 영문, 숫자, 특수문자를 포함해야 합니다.");
+      return;
+    }
+
     if (newPassword !== newPasswordConfirm) {
       setErrorMessage("비밀번호가 일치하지 않습니다.");
       return;
@@ -177,9 +178,7 @@ export function LoginHelpView() {
       router.replace("/login");
     } catch (error) {
       setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "비밀번호를 변경하는 중 오류가 발생했습니다.",
+        getSafeDisplayErrorMessage(error, "비밀번호를 변경하는 중 오류가 발생했습니다."),
       );
     } finally {
       setIsLoading(false);

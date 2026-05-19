@@ -158,13 +158,13 @@ EOF
 
                         echo "[Deploy Dev] config validation"
                         docker compose --env-file .env.dev -f docker-compose.dev.yml config --quiet
-                        echo "[Deploy Dev] required AWS/webhook env presence check (.env.dev)"
+                        echo "[Deploy Dev] required AWS env presence check (.env.dev)"
                         XTRACE_WAS_ON=0
                         case "$-" in
                           *x*) XTRACE_WAS_ON=1 ;;
                         esac
                         set +x
-                        for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_S3_BUCKET SPRING_OCR_WEBHOOK_URL OCR_WEBHOOK_SECRET; do
+                        for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_S3_BUCKET; do
                           value="$(grep -E "^[[:space:]]*${key}[[:space:]]*=" .env.dev \
                             | head -n 1 \
                             | cut -d= -f2- \
@@ -310,13 +310,13 @@ EOF
 
                         echo "[Deploy Prod] config validation"
                         docker compose --env-file .env.prod -f docker-compose.prod.yml config --quiet
-                        echo "[Deploy Prod] required AWS/webhook env presence check (.env.prod)"
+                        echo "[Deploy Prod] required AWS env presence check (.env.prod)"
                         XTRACE_WAS_ON=0
                         case "$-" in
                           *x*) XTRACE_WAS_ON=1 ;;
                         esac
                         set +x
-                        for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_S3_BUCKET SPRING_OCR_WEBHOOK_URL OCR_WEBHOOK_SECRET; do
+                        for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_S3_BUCKET; do
                           value="$(grep -E "^[[:space:]]*${key}[[:space:]]*=" .env.prod \
                             | head -n 1 \
                             | cut -d= -f2- \

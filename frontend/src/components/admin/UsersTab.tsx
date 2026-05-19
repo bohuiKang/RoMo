@@ -1,5 +1,6 @@
 "use client";
 
+import type { ChangeEvent } from "react";
 import { useEffect, useState } from "react";
 import { getAdminUsers, deleteAdminUser } from "@/api/adminapi";
 import { Avatar } from "@/components/ui/Avatar";
@@ -8,7 +9,7 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import type { AdminUser, PageResponse } from "@/types/admin";
 import { formatDate } from "./utils";
-import { Search, Trash2 } from "lucide-react";
+import { Search, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 
 interface UsersTabProps {
   setError: (msg: string | null) => void;
@@ -59,6 +60,12 @@ export function UsersTab({ setError, setNotice }: UsersTabProps) {
     };
   }, [userKeyword, setError, page]);
 
+  // 검색어 변경과 페이지 초기화를 입력 이벤트에서 함께 처리해 effect 안의 즉시 setState를 피합니다.
+  const handleUserKeywordChange = (event: ChangeEvent<HTMLInputElement>) => {
+    setUserKeyword(event.target.value);
+    setPage(0);
+  };
+
   const handleDeleteUser = async (user: AdminUser) => {
     if (window.confirm(`정말로 ${user.username || user.email} 유저를 삭제하시겠습니까?`)) {
       await runAction(async () => {
@@ -75,7 +82,7 @@ export function UsersTab({ setError, setNotice }: UsersTabProps) {
         <div className="relative flex-1">
           <Input
             value={userKeyword}
-            onChange={(event) => setUserKeyword(event.target.value)}
+            onChange={handleUserKeywordChange}
             placeholder="이름 또는 이메일 검색"
             className="pl-10"
           />
@@ -123,6 +130,38 @@ export function UsersTab({ setError, setNotice }: UsersTabProps) {
           </div>
         )}
       </div>
+
+      {/* 페이지네이션 컨트롤 */}
+      {usersPage && usersPage.totalPages > 0 && (
+        <div className="flex items-center justify-between border-t border-[#f2f4f7] pt-4 mt-2">
+          <div className="text-xs text-[#667085]">
+            전체 <span className="font-bold text-[#101828]">{usersPage.totalElements}</span>명 중 {page * 10 + 1}-{Math.min((page + 1) * 10, usersPage.totalElements)} 표시
+          </div>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage(p => Math.max(0, p - 1))}
+              disabled={page === 0 || isBusy}
+              className="h-8 px-3 text-xs"
+            >
+              <ChevronLeft size={14} className="mr-1" />
+            </Button>
+            <div className="flex items-center px-2 text-xs font-medium text-[#344054]">
+              {page + 1} / {usersPage.totalPages}
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage(p => p + 1)}
+              disabled={!usersPage.hasNext || isBusy}
+              className="h-8 px-3 text-xs"
+            >
+              <ChevronRight size={14} className="ml-1" />
+            </Button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -6,14 +6,14 @@ import logging
 from faster_whisper import WhisperModel
 from app.schemas.stt import STTResult
 from app.core.config import settings
-from app.engines.parser import parse_stt_text  # 파싱은 parser.py에 위임
+from app.engines.parser import parse_stt_text  # 파싱 은 parser.py에 위임
 
 logger = logging.getLogger(__name__)
 
 
-def _decode_audio(audio_bytes: bytes) -> np.ndarray:
-    """오디오 바이트를 16kHz mono float32 numpy array로 디코딩."""
-    container = av.open(io.BytesIO(audio_bytes))
+def _decode_audio(audio_bytes: bytes) -> np.ndarray:  
+    """오디오 바이트를 16kHz mono float32 numpy array 로 디코딩."""
+    container = av.open(io.BytesIO(audio_bytes))      
     stream = container.streams.audio[0]
     resampler = av.AudioResampler(format="fltp", layout="mono", rate=16000)
     frames = []
@@ -35,19 +35,17 @@ class WhisperSTTAdapter:
         )
 
     def _transcribe_sync(self, audio: np.ndarray) -> str:
-        """faster-whisper 모델로 동기 추론. 한국어 고정."""
-        # 데이터셋 샘플 형태의 프롬프트로 숫자 및 쉼표 패턴 유도
-        prompt = "아메리카노 2잔 4500원, 카페라떼 1잔 5000원, 삼겹살 3인분 45000원, 콜라 2개 3000원"
+        """faster-whisper 모델로 동기 추론. 한국어 고 정."""
         segments, _ = self._model.transcribe(
-            audio, 
+            audio,
             language="ko",
-            initial_prompt=prompt,
-            beam_size=5,
+            beam_size=1,
             temperature=0,
             condition_on_previous_text=False,
-            vad_filter=True
+            vad_filter=True,
+            no_speech_threshold=0.6,
+            compression_ratio_threshold=2.4,
         )
-        # segment 병합 시 띄어쓰기 유실 방지
         text = " ".join(s.text.strip() for s in segments).strip()
         logger.info(f"raw whisper: {text}")
         return text

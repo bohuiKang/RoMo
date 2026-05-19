@@ -1,4 +1,5 @@
 import imageCompression from "browser-image-compression";
+import { DisplayError } from "@/api/client";
 import { logger } from "@/lib/logger";
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
@@ -79,6 +80,7 @@ export async function compressImageWithFallback(file: File): Promise<File> {
     if (file.size <= TARGET_SIZE_BYTES) {
       return file;
     }
-    throw new Error("이미지를 압축할 수 없습니다. 1MB 이하의 이미지를 선택해주세요.");
+    // 압축 실패는 사용자가 파일을 다시 선택해야 하는 상황이므로 표시 가능한 에러로 전달합니다.
+    throw new DisplayError("이미지를 압축할 수 없습니다. 1MB 이하의 이미지를 선택해주세요.");
   }
 }

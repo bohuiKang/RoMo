@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import com.romo.common.exception.CustomException;
 import com.romo.common.exception.ErrorCode;
+import com.romo.common.util.CurrencyAmountValidator;
 import com.romo.expense.dto.*;
 import com.romo.expense.entity.*;
 import com.romo.expense.repository.ExpenseItemRepository;
@@ -31,6 +32,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -59,9 +62,13 @@ public class ExpenseService {
     private final SettlementHistoryRepository settlementHistoryRepository;
     private final ReceiptStorageService receiptStorageService;
     private final ObjectMapper objectMapper;
+    private final com.romo.common.util.AesEncryptor aesEncryptor;
 
     private static final Long PUBLIC_FUNDS_ID = -1L;
+    private static final int EDIT_SESSION_ACTIVE_MINUTES = 5;
     private static final String PUBLIC_FUNDS_NAME = "공금";
+    // 지출 1건의 비즈니스 상한은 원통화가 아니라 KRW 환산 총액 기준으로 제한한다.
+    private static final BigDecimal MAX_EXPENSE_AMOUNT_IN_KRW = new BigDecimal("100000000");
 
     @Autowired
     public ExpenseService(ExpenseRepository expenseRepository,
@@ -77,7 +84,8 @@ public class ExpenseService {
                           PlanBudgetRepository planBudgetRepository,
                           SettlementHistoryRepository settlementHistoryRepository,
                           ReceiptStorageService receiptStorageService,
-                          ObjectMapper objectMapper) {
+                          ObjectMapper objectMapper,
+                          com.romo.common.util.AesEncryptor aesEncryptor) {
         this.expenseRepository = expenseRepository;
         this.planRepository = planRepository;
         this.memberRepository = memberRepository;
@@ -92,6 +100,167 @@ public class ExpenseService {
         this.settlementHistoryRepository = settlementHistoryRepository;
         this.receiptStorageService = receiptStorageService;
         this.objectMapper = objectMapper;
+        this.aesEncryptor = aesEncryptor;
+    }
+
+    private Expense.Currency resolveExpenseCurrency(Long planId, Expense.Currency requestedCurrency, Expense.Currency fallbackCurrency) {
+        if (requestedCurrency != null) {
+            return requestedCurrency;
+        }
+
+        // 요청 통화가 비어 있으면 플랜 공금 예산 통화를 우선 사용하고, 없으면 호출부 fallback을 따른다.
+        if (planBudgetRepository != null) {
+            PlanBudget planBudget = planBudgetRepository.findByPlanId(planId).orElse(null);
+            if (planBudget != null && planBudget.getCurrency() != null) {
+                try {
+                    return Expense.Currency.valueOf(planBudget.getCurrency());
+                } catch (IllegalArgumentException e) {
+                    return Expense.Currency.KRW;
+                }
+            }
+        }
+
+        return fallbackCurrency != null ? fallbackCurrency : Expense.Currency.KRW;
+    }
+
+    private BigDecimal resolveExpenseExchangeRate(Long planId, BigDecimal requestedExchangeRate, BigDecimal fallbackExchangeRate) {
+        if (requestedExchangeRate != null) {
+            return requestedExchangeRate;
+        }
+
+        // 요청 환율이 없을 때만 플랜 공금 예산 환율을 fallback으로 사용한다.
+        if (planBudgetRepository != null) {
+            PlanBudget planBudget = planBudgetRepository.findByPlanId(planId).orElse(null);
+            if (planBudget != null && planBudget.getExchangeRate() != null) {
+                return planBudget.getExchangeRate();
+            }
+        }
+
+        return fallbackExchangeRate != null ? fallbackExchangeRate : BigDecimal.ONE;
+    }
+
+    private void validateExpenseAmountPolicy(
+            Expense.Currency currency,
+            BigDecimal exchangeRate,
+            BigDecimal totalAmount,
+            BigDecimal totalDiscountAmount,
+            List<ExpenseItemDto> items,
+            List<ExpensePayerDto> payers,
+            List<ExpenseParticipantDto> participants,
+            List<ParticipantDiscountDto> participantDiscounts
+    ) {
+        String currencyName = currency != null ? currency.name() : Expense.Currency.KRW.name();
+        // 지출 한 건 안의 모든 금액은 지출 통화 기준으로 동일한 소수점 정책을 적용한다.
+        // 총액/세부금액 모두 통화 소수점 규칙과 KRW 환산 기준 검증을 함께 수행한다.
+        CurrencyAmountValidator.validateExchangeRate(currencyName, exchangeRate, "exchangeRate");
+        CurrencyAmountValidator.validateCurrencyAmount(currencyName, totalAmount, "totalAmount");
+        CurrencyAmountValidator.validateCurrencyAmount(currencyName, totalDiscountAmount, "totalDiscountAmount");
+        CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                currencyName,
+                totalAmount,
+                exchangeRate,
+                "totalAmountInKrw"
+        );
+        CurrencyAmountValidator.validateKrwConvertedAmountMax(
+                currencyName,
+                totalAmount,
+                exchangeRate,
+                MAX_EXPENSE_AMOUNT_IN_KRW,
+                "totalAmountInKrw"
+        );
+
+        if (payers != null) {
+            payers.forEach(payer -> {
+                // payer 세부 금액은 총액 상한이 아니라 통화 소수점과 KRW 환산 DB precision만 방어한다.
+                CurrencyAmountValidator.validateCurrencyAmount(currencyName, payer.getAmount(), "payerAmount");
+                CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                        currencyName,
+                        payer.getAmount(),
+                        exchangeRate,
+                        "payerAmountInKrw"
+                );
+            });
+        }
+
+        if (participants != null) {
+            participants.forEach(participant -> {
+                // participant 금액도 지출 통화 기준으로 입력되므로 같은 decimalScale 정책을 적용한다.
+                CurrencyAmountValidator.validateCurrencyAmount(currencyName, participant.getAmount(), "participantAmount");
+                CurrencyAmountValidator.validateCurrencyAmount(currencyName, participant.getDiscountAmount(), "participantDiscountAmount");
+                CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                        currencyName,
+                        participant.getAmount(),
+                        exchangeRate,
+                        "participantAmountInKrw"
+                );
+                CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                        currencyName,
+                        participant.getDiscountAmount(),
+                        exchangeRate,
+                        "participantDiscountAmountInKrw"
+                );
+            });
+        }
+
+        if (items != null) {
+            items.forEach(item -> {
+                // 품목 금액과 단가/할인액은 모두 지출 통화 금액이므로 동일한 fraction/precision 검증을 적용한다.
+                CurrencyAmountValidator.validateCurrencyAmount(currencyName, item.getTotalPrice(), "itemTotalPrice");
+                CurrencyAmountValidator.validateCurrencyAmount(currencyName, item.getUnitPrice(), "itemUnitPrice");
+                CurrencyAmountValidator.validateCurrencyAmount(currencyName, item.getDiscountAmount(), "itemDiscountAmount");
+                CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                        currencyName,
+                        item.getTotalPrice(),
+                        exchangeRate,
+                        "itemTotalPriceInKrw"
+                );
+                CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                        currencyName,
+                        item.getUnitPrice(),
+                        exchangeRate,
+                        "itemUnitPriceInKrw"
+                );
+                CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                        currencyName,
+                        item.getDiscountAmount(),
+                        exchangeRate,
+                        "itemDiscountAmountInKrw"
+                );
+                if (item.getParticipants() != null) {
+                    item.getParticipants().forEach(participant -> {
+                        // 품목별 참여자 부담액도 저장 전 KRW 환산 precision을 확인한다.
+                        CurrencyAmountValidator.validateCurrencyAmount(
+                                currencyName,
+                                participant.getAmount(),
+                                "itemParticipantAmount"
+                        );
+                        CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                                currencyName,
+                                participant.getAmount(),
+                                exchangeRate,
+                                "itemParticipantAmountInKrw"
+                        );
+                    });
+                }
+            });
+        }
+
+        if (participantDiscounts != null) {
+            participantDiscounts.forEach(discount -> {
+                // 별도 할인 분배 입력도 지출 통화 기준이므로 외화 소수점과 환산 precision을 함께 검증한다.
+                CurrencyAmountValidator.validateCurrencyAmount(
+                        currencyName,
+                        discount.getDiscountAmount(),
+                        "participantDiscountAmount"
+                );
+                CurrencyAmountValidator.validateKrwConvertedAmountWithinDbPrecision(
+                        currencyName,
+                        discount.getDiscountAmount(),
+                        exchangeRate,
+                        "participantDiscountAmountInKrw"
+                );
+            });
+        }
     }
 
     /**
@@ -122,7 +291,8 @@ public class ExpenseService {
                 null,
                 null,
                 receiptStorageService,
-                new ObjectMapper());
+                new ObjectMapper(),
+                null);
     }
 
     /**
@@ -207,7 +377,13 @@ public class ExpenseService {
         }
     }
 
-    private void validatePublicFundsPaymentWithinBudget(Long planId, List<ExpensePayerDto> payers, Long excludedExpenseId) {
+    private void validatePublicFundsPaymentWithinBudget(
+            Long planId,
+            List<ExpensePayerDto> payers,
+            Long excludedExpenseId,
+            Expense.Currency expenseCurrency,
+            BigDecimal expenseExchangeRate
+    ) {
         BigDecimal requestedPublicFundsAmount = payers.stream()
                 .filter(payer -> PUBLIC_FUNDS_ID.equals(payer.getMemberId()))
                 .map(payer -> payer.getAmount() != null ? payer.getAmount() : BigDecimal.ZERO)
@@ -217,19 +393,82 @@ public class ExpenseService {
             return;
         }
 
-        BigDecimal totalBudget = budgetContributionRepository.findAllByPlanIdWithMember(planId).stream()
-                .map(BudgetContribution::getContributionAmount)
+        PlanBudget planBudget = planBudgetRepository != null
+                ? planBudgetRepository.findByPlanId(planId).orElse(null)
+                : null;
+
+        // 공금 결제 요청액은 지출 통화 기준이므로, 잔액 비교 전에 지출 환율로 KRW 환산한다.
+        BigDecimal requestedPublicFundsAmountInKrw = CurrencyAmountValidator.calculateAmountInKrw(
+                expenseCurrency != null ? expenseCurrency.name() : Expense.Currency.KRW.name(),
+                requestedPublicFundsAmount,
+                expenseExchangeRate
+        );
+        List<BudgetContribution> contributions = budgetContributionRepository.findAllByPlanIdWithMember(planId);
+        // contribution은 amountInKrw를 우선 사용하고, 기존 데이터는 contributionAmount와 예산 환율로 보정한다.
+        BigDecimal totalBudgetInKrw = contributions.stream()
+                .map(contribution -> resolveContributionAmountInKrw(contribution, planBudget))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal usedPublicFundsAmount = expenseRepository.sumPayerAmountByPlanIdAndMemberIdExcludingExpense(
+        if (contributions.isEmpty() && planBudget != null && planBudget.getAmountInKrw() != null) {
+            totalBudgetInKrw = planBudget.getAmountInKrw();
+        }
+        // 기존 공금 사용액도 지출별 환율을 반영한 KRW 합계로 가져온다.
+        BigDecimal usedPublicFundsAmountInKrw = expenseRepository.sumPayerAmountInKrwByPlanIdAndMemberIdExcludingExpense(
                 planId,
                 PUBLIC_FUNDS_ID,
                 excludedExpenseId
         );
-        BigDecimal remainingBudget = totalBudget.subtract(usedPublicFundsAmount);
+        if (usedPublicFundsAmountInKrw == null) {
+            usedPublicFundsAmountInKrw = BigDecimal.ZERO;
+        }
+        // 공금 잔액 비교는 repository 집계 후 반올림된 KRW 합계를 기준으로 한다.
+        usedPublicFundsAmountInKrw = CurrencyAmountValidator.normalizeKrwAmount(usedPublicFundsAmountInKrw);
+        BigDecimal remainingBudgetInKrw = totalBudgetInKrw.subtract(usedPublicFundsAmountInKrw);
 
-        if (requestedPublicFundsAmount.compareTo(remainingBudget) > 0) {
+        if (requestedPublicFundsAmountInKrw.compareTo(remainingBudgetInKrw) > 0) {
             throw new CustomException(ErrorCode.PUBLIC_FUNDS_BUDGET_EXCEEDED);
         }
+    }
+
+    private BigDecimal resolveContributionAmountInKrw(BudgetContribution contribution, PlanBudget planBudget) {
+        if (contribution == null || contribution.getContributionAmount() == null) {
+            return BigDecimal.ZERO;
+        }
+        if (contribution.getAmountInKrw() != null) {
+            return CurrencyAmountValidator.normalizeKrwAmount(contribution.getAmountInKrw());
+        }
+
+        // amountInKrw가 없는 기존 contribution 데이터는 contribution 자체 값과 예산 fallback 값으로 환산한다.
+        // 정산 계산은 KRW 기준이므로 amountInKrw가 비어 있으면
+        // contribution 자체 환율을 우선 사용하고 없을 때만 예산 환율로 환산한다.
+        String currency = contribution.getCurrency() != null
+                ? contribution.getCurrency()
+                : (planBudget != null ? planBudget.getCurrency() : Expense.Currency.KRW.name());
+        BigDecimal exchangeRate = contribution.getExchangeRate() != null
+                ? contribution.getExchangeRate()
+                : (planBudget != null ? planBudget.getExchangeRate() : BigDecimal.ONE);
+
+        return CurrencyAmountValidator.calculateAmountInKrw(
+                currency,
+                contribution.getContributionAmount(),
+                exchangeRate
+        );
+    }
+
+    private BigDecimal resolveBudgetAmountInKrw(PlanBudget budget) {
+        if (budget == null || budget.getBudgetAmount() == null) {
+            return BigDecimal.ZERO;
+        }
+        if (budget.getAmountInKrw() != null) {
+            return CurrencyAmountValidator.normalizeKrwAmount(budget.getAmountInKrw());
+        }
+
+        // 신규 정산 히스토리에는 예산 스냅샷도 KRW 기준으로 저장한다.
+        // amountInKrw가 없는 과거/부분 데이터는 예산 원통화 금액과 환율로 fallback 환산한다.
+        return CurrencyAmountValidator.calculateAmountInKrw(
+                budget.getCurrency(),
+                budget.getBudgetAmount(),
+                budget.getExchangeRate()
+        );
     }
 
     /**
@@ -270,6 +509,19 @@ public class ExpenseService {
             }
         }
 
+        // 통화가 확정된 뒤 금액 검증을 해야 KRW/JPY 정수 정책과 외화 2자리 정책을 정확히 적용할 수 있다.
+        Expense.Currency currency = resolveExpenseCurrency(plan.getId(), request.getCurrency(), Expense.Currency.KRW);
+        BigDecimal exchangeRate = resolveExpenseExchangeRate(plan.getId(), request.getExchangeRate(), BigDecimal.ONE);
+        validateExpenseAmountPolicy(
+                currency,
+                exchangeRate,
+                request.getTotalAmount(),
+                request.getTotalDiscountAmount(),
+                request.getItems(),
+                request.getPayers(),
+                request.getParticipants(),
+                request.getParticipantDiscounts()
+        );
         validateExpenseAmountConsistency(
                 request.getTotalAmount(),
                 request.getTotalDiscountAmount(),
@@ -277,31 +529,11 @@ public class ExpenseService {
                 request.getPayers(),
                 request.getParticipants()
         );
-        validatePublicFundsPaymentWithinBudget(plan.getId(), request.getPayers(), null);
+        validatePublicFundsPaymentWithinBudget(plan.getId(), request.getPayers(), null, currency, exchangeRate);
+        validateOcrAndSttJobConflict(request.getOcrJobId(), request.getSttJobId());
 
         ExpenseOcr ocr = resolveAndValidateOcrJob(request.getOcrJobId(), userId);
-
-        // 환율 및 통화 결정 (PlanBudget 기본값 활용)
-        Expense.Currency currency = request.getCurrency();
-        BigDecimal exchangeRate = request.getExchangeRate();
-
-        if (currency == null || exchangeRate == null) {
-            PlanBudget pb = planBudgetRepository.findByPlanId(plan.getId()).orElse(null);
-            if (pb != null) {
-                if (currency == null && pb.getCurrency() != null) {
-                    try {
-                        currency = Expense.Currency.valueOf(pb.getCurrency());
-                    } catch (IllegalArgumentException e) {
-                        currency = Expense.Currency.KRW;
-                    }
-                }
-                if (exchangeRate == null) {
-                    exchangeRate = pb.getExchangeRate();
-                }
-            }
-        }
-        if (currency == null) currency = Expense.Currency.KRW;
-        if (exchangeRate == null) exchangeRate = BigDecimal.ONE;
+        ExpenseOcr stt = resolveAndValidateSttJob(request.getSttJobId(), userId);
 
         Expense expense = Expense.builder()
                 .plan(plan)
@@ -320,8 +552,9 @@ public class ExpenseService {
                 .longitude(request.getLongitude())
                 .memo(request.getMemo())
                 .locationSource(Expense.LocationSource.NONE)
-                .sourceType(ocr != null ? Expense.SourceType.OCR : Expense.SourceType.MANUAL)
+                .sourceType(ocr != null ? Expense.SourceType.OCR : (stt != null ? Expense.SourceType.STT : Expense.SourceType.MANUAL))
                 .ocr(ocr)
+                .stt(stt)
                 .isSettled(false)
                 .creatorId(userId)
                 .build();
@@ -363,7 +596,16 @@ public class ExpenseService {
                 request.getParticipantDiscounts()
         );
 
-        Expense savedExpense = expenseRepository.save(expense);
+        Expense savedExpense;
+        try {
+            savedExpense = expenseRepository.save(expense);
+        } catch (DataIntegrityViolationException e) {
+            if (StringUtils.hasText(request.getSttJobId()) && isSttUniqueConstraintViolation(e)) {
+                log.warn("[지출 생성 실패] STT 중복 연결 발생 (Race condition): sttJobId={}", request.getSttJobId());
+                throw new CustomException(ErrorCode.STT_JOB_ALREADY_LINKED);
+            }
+            throw e;
+        }
         
         // 모든 영수증 조각에 대해 최종 경로 이동 및 URL 확정 처리 (비동기)
         if (!allTempUrls.isEmpty()) {
@@ -381,6 +623,50 @@ public class ExpenseService {
         return convertToResponse(savedExpense);
     }
 
+    @Transactional
+    public ExpenseEditSessionResponse startEditSession(Long id, Long userId) {
+        Expense expense = expenseRepository.findById(id)
+                .orElseThrow(() -> new CustomException(ErrorCode.EXPENSE_NOT_FOUND));
+        validatePlanAccess(expense.getPlan().getId(), userId);
+        validatePlanNotClosed(expense.getPlan());
+        validateExpenseNotSettled(expense);
+
+        LocalDateTime now = LocalDateTime.now();
+        Long previousEditingUserId = expense.getEditingUserId();
+        LocalDateTime previousEditingStartedAt = expense.getEditingStartedAt();
+        boolean hasActiveEditor = previousEditingUserId != null
+                && !Objects.equals(previousEditingUserId, userId)
+                && previousEditingStartedAt != null
+                && previousEditingStartedAt.isAfter(now.minusMinutes(EDIT_SESSION_ACTIVE_MINUTES));
+
+        String editingUsername = null;
+        if (hasActiveEditor) {
+            editingUsername = userRepository.findById(previousEditingUserId)
+                    .map(User::getUsername)
+                    .orElse(null);
+        }
+
+        int updatedCount = expenseRepository.updateEditingSession(id, userId, now, previousEditingUserId, previousEditingStartedAt);
+        if (updatedCount == 0) {
+            // 레이스 컨디션: 다른 사용자가 방금 세션을 가져갔음
+            log.info("[Edit Session] 세션 갱신 충돌 발생 (expenseId={}), 재조회 시도", id);
+            return startEditSession(id, userId);
+        }
+
+        String message = hasActiveEditor
+                ? String.format("%s님이 이 지출을 수정 중입니다.\n그래도 수정하시겠습니까?",
+                        editingUsername != null && !editingUsername.isBlank() ? editingUsername : "다른 멤버")
+                : null;
+
+        return ExpenseEditSessionResponse.builder()
+                .hasActiveEditor(hasActiveEditor)
+                .editingUserId(hasActiveEditor ? previousEditingUserId : null)
+                .editingUsername(editingUsername)
+                .editingStartedAt(hasActiveEditor ? previousEditingStartedAt : null)
+                .message(message)
+                .build();
+    }
+
     /**
      * [지출 수정]
      */
@@ -393,6 +679,10 @@ public class ExpenseService {
         validatePlanNotClosed(expense.getPlan());
         validateExpenseNotSettled(expense);
 
+        if (!Objects.equals(expense.getVersion(), request.getVersion())) {
+            throw new CustomException(ErrorCode.EXPENSE_VERSION_CONFLICT);
+        }
+
         validatePublicFundsNotUsedAsParticipant(request.getParticipants(), request.getItems(), request.getParticipantDiscounts());
 
         validateActiveMemberIds(expense.getPlan().getId(), request.getPayers().stream()
@@ -403,6 +693,19 @@ public class ExpenseService {
                 .collect(Collectors.toSet()));
         validateItemParticipantMemberIds(expense.getPlan().getId(), request.getItems());
 
+        // 수정 화면에서도 기존 지출 통화를 fallback으로 삼아 생성과 같은 금액 정책을 적용한다.
+        Expense.Currency currency = resolveExpenseCurrency(expense.getPlan().getId(), request.getCurrency(), expense.getCurrency());
+        BigDecimal exchangeRate = resolveExpenseExchangeRate(expense.getPlan().getId(), request.getExchangeRate(), expense.getExchangeRate());
+        validateExpenseAmountPolicy(
+                currency,
+                exchangeRate,
+                request.getTotalAmount(),
+                request.getTotalDiscountAmount(),
+                request.getItems(),
+                request.getPayers(),
+                request.getParticipants(),
+                request.getParticipantDiscounts()
+        );
         validateExpenseAmountConsistency(
                 request.getTotalAmount(),
                 request.getTotalDiscountAmount(),
@@ -410,29 +713,7 @@ public class ExpenseService {
                 request.getPayers(),
                 request.getParticipants()
         );
-        validatePublicFundsPaymentWithinBudget(expense.getPlan().getId(), request.getPayers(), expense.getId());
-
-        // 환율 및 통화 결정 (PlanBudget 기본값 활용)
-        Expense.Currency currency = request.getCurrency();
-        BigDecimal exchangeRate = request.getExchangeRate();
-
-        if (currency == null || exchangeRate == null) {
-            PlanBudget pb = planBudgetRepository.findByPlanId(expense.getPlan().getId()).orElse(null);
-            if (pb != null) {
-                if (currency == null && pb.getCurrency() != null) {
-                    try {
-                        currency = Expense.Currency.valueOf(pb.getCurrency());
-                    } catch (IllegalArgumentException e) {
-                        currency = Expense.Currency.KRW;
-                    }
-                }
-                if (exchangeRate == null) {
-                    exchangeRate = pb.getExchangeRate();
-                }
-            }
-        }
-        if (currency == null) currency = expense.getCurrency(); // 수정 시에는 기존 값 유지 시도
-        if (exchangeRate == null) exchangeRate = expense.getExchangeRate();
+        validatePublicFundsPaymentWithinBudget(expense.getPlan().getId(), request.getPayers(), expense.getId(), currency, exchangeRate);
 
         // presigned URL의 쿼리스트링을 제거하고 순수 object URL만 저장합니다.
         String receiptUrl = request.getReceiptUrl();
@@ -456,6 +737,9 @@ public class ExpenseService {
                 request.getMemo()
         );
         expense.setDiscountDistributionType(resolveDiscountDistributionType(request.getDiscountDistributionType()));
+        expense.setLastModifiedBy(userId);
+        expense.setEditingUserId(null);
+        expense.setEditingStartedAt(null);
 
         // KRW 환산 금액 자동 계산
         expense.setAmountInKrw(expense.calculateKrwAmount());
@@ -513,16 +797,18 @@ public class ExpenseService {
         List<Expense> expenses = expenseRepository.findByPlanIdOrderByDisplayOrderAscExpenseDateDesc(planId);
         if (expenses.isEmpty()) return List.of();
 
-        // 2. 전체 데이터에 필요한 User 정보를 한꺼번에 조회 (N+1 방어)
-        Map<Long, User> allUsersInPlan = getAllUsersInPlan(planId);
+        // 2. 전체 데이터에 필요한 Participant 정보를 한꺼번에 조회 (N+1 방어)
+        Map<Long, ParticipantInfo> allParticipantsInPlan = getAllParticipantInfoInPlan(planId);
 
         // 3. 미리 가져온 Map을 전달하여 변환 (추가 쿼리 0건)
         return expenses.stream()
-                .map(e -> convertToResponse(e, allUsersInPlan))
+                .map(e -> convertToResponse(e, allParticipantsInPlan))
                 .collect(Collectors.toList());
     }
 
-    private Map<Long, User> getAllUsersInPlan(Long planId) {
+    private record ParticipantInfo(String nickname, String profileImageUrl) {}
+
+    private Map<Long, ParticipantInfo> getAllParticipantInfoInPlan(Long planId) {
         List<Member> members = memberRepository.findAllByPlanId(planId);
         Set<Long> userIds = members.stream()
                 .map(Member::getUserId)
@@ -532,11 +818,16 @@ public class ExpenseService {
                 .collect(Collectors.toMap(User::getId, Function.identity()));
         
         return members.stream()
-                .filter(member -> member.getUserId() != null)
-                .filter(member -> users.containsKey(member.getUserId()))
                 .collect(Collectors.toMap(
                         Member::getId,
-                        m -> users.get(m.getUserId()),
+                        member -> {
+                            if (member.getUserId() != null && users.containsKey(member.getUserId())) {
+                                User user = users.get(member.getUserId());
+                                return new ParticipantInfo(user.getUsername(), user.getProfileImageUrl());
+                            } else {
+                                return new ParticipantInfo(member.getDisplayName(), null);
+                            }
+                        },
                         (existing, replacement) -> existing
                 ));
     }
@@ -765,7 +1056,8 @@ public class ExpenseService {
                     .totalSettledAmount(targetExpenses.stream()
                             .map(Expense::getAmountInKrw)
                             .reduce(BigDecimal.ZERO, BigDecimal::add))
-                    .budgetAmountAtTime(budget != null ? budget.getBudgetAmount() : BigDecimal.ZERO)
+                    // 신규 정산 히스토리의 예산 스냅샷은 프론트 원화 표시와 맞도록 KRW 기준으로 저장한다.
+                    .budgetAmountAtTime(resolveBudgetAmountInKrw(budget))
                     .settledExpenseCount(targetExpenses.size())
                     .settledExpenseIds(expenseIdsStr)
                     .settledDates(datesStr)
@@ -872,9 +1164,9 @@ public class ExpenseService {
         return convertToResponse(expense, null);
     }
 
-    private ExpenseResponse convertToResponse(Expense expense, Map<Long, User> preFetchedUsers) {
+    private ExpenseResponse convertToResponse(Expense expense, Map<Long, ParticipantInfo> preFetchedParticipants) {
         // 이미 조회된 Map이 있으면 사용, 없으면 개별 조회 (Fallback)
-        Map<Long, User> userMap = preFetchedUsers != null ? preFetchedUsers : getExpenseParticipantUserMap(expense);
+        Map<Long, ParticipantInfo> participantMap = preFetchedParticipants != null ? preFetchedParticipants : getExpenseParticipantInfoMap(expense);
 
         return ExpenseResponse.builder()
                 .id(expense.getId())
@@ -913,11 +1205,11 @@ public class ExpenseService {
                                         .amount(payer.getAmount())
                                         .build();
                             }
-                            User user = userMap.get(payer.getMemberId());
+                            ParticipantInfo info = participantMap.get(payer.getMemberId());
                             return ExpensePayerDto.builder()
                                     .memberId(payer.getMemberId())
-                                    .nickname(user != null ? user.getUsername() : "Unknown user")
-                                    .profileImageUrl(user != null ? profileImageService.getPresignedUrl(user.getProfileImageUrl()) : null)
+                                    .nickname(info != null ? info.nickname() : "Unknown user")
+                                    .profileImageUrl(info != null && info.profileImageUrl() != null ? profileImageService.getPresignedUrl(info.profileImageUrl()) : null)
                                     .amount(payer.getAmount())
                                     .build();
                         })
@@ -932,11 +1224,11 @@ public class ExpenseService {
                                         .discountAmount(resolveParticipantDiscountAmount(participant))
                                         .build();
                             }
-                            User user = userMap.get(participant.getMemberId());
+                            ParticipantInfo info = participantMap.get(participant.getMemberId());
                             return ExpenseParticipantDto.builder()
                                     .memberId(participant.getMemberId())
-                                    .nickname(user != null ? user.getUsername() : "Unknown user")
-                                    .profileImageUrl(user != null ? profileImageService.getPresignedUrl(user.getProfileImageUrl()) : null)
+                                    .nickname(info != null ? info.nickname() : "Unknown user")
+                                    .profileImageUrl(info != null && info.profileImageUrl() != null ? profileImageService.getPresignedUrl(info.profileImageUrl()) : null)
                                     .amount(participant.getAmount())
                                     .discountAmount(resolveParticipantDiscountAmount(participant))
                                     .build();
@@ -1372,6 +1664,39 @@ public class ExpenseService {
         return ocr;
     }
 
+    private ExpenseOcr resolveAndValidateSttJob(String sttJobId, Long userId) {
+        if (sttJobId == null || sttJobId.isBlank()) {
+            return null;
+        }
+
+        // 1. STT job 조회 (taskType = STT)
+        ExpenseOcr stt = expenseOcrRepository.findByJobIdAndTaskType(sttJobId, "STT")
+                .orElseThrow(() -> new CustomException(ErrorCode.STT_JOB_NOT_FOUND_OR_DENIED));
+
+        // 2. 권한 검증
+        if (!Objects.equals(stt.getRequesterId(), userId)) {
+            throw new CustomException(ErrorCode.STT_JOB_NOT_FOUND_OR_DENIED);
+        }
+
+        // 3. 성공 여부 검증
+        if (!Boolean.TRUE.equals(stt.getSuccess())) {
+            throw new CustomException(ErrorCode.STT_JOB_NOT_COMPLETED);
+        }
+
+        // 4. 중복 연결 검증 (이미 지출에 연결되었는지)
+        if (expenseRepository.existsByStt_Id(stt.getId())) {
+            throw new CustomException(ErrorCode.STT_JOB_ALREADY_LINKED);
+        }
+
+        return stt;
+    }
+
+    private void validateOcrAndSttJobConflict(String ocrJobId, String sttJobId) {
+        if (StringUtils.hasText(ocrJobId) && StringUtils.hasText(sttJobId)) {
+            throw new CustomException(ErrorCode.OCR_STT_JOB_CONFLICT);
+        }
+    }
+
     private void validateItemParticipantMemberIds(Long planId, List<ExpenseItemDto> items) {
         if (items == null || items.isEmpty()) {
             return;
@@ -1537,12 +1862,19 @@ public class ExpenseService {
         // 1. 실제 지출 내역 1차 합산 (원화 환산 금액 기준)
         targetExpenses.forEach(expense -> {
             BigDecimal rate = expense.getExchangeRate() != null ? expense.getExchangeRate() : BigDecimal.ONE;
+            String currency = expense.getCurrency() != null ? expense.getCurrency().name() : Expense.Currency.KRW.name();
             expense.getPayers().forEach(payer -> {
-                BigDecimal krwAmount = payer.getAmount().multiply(rate);
+                // payer 금액은 지출 원통화 금액이므로 preview 진입 시점에 KRW로 정규화한다.
+                BigDecimal krwAmount = payer.getAmount() != null
+                        ? CurrencyAmountValidator.calculateAmountInKrw(currency, payer.getAmount(), rate)
+                        : BigDecimal.ZERO;
                 paidAmounts.merge(payer.getMemberId(), krwAmount, BigDecimal::add);
             });
             expense.getParticipants().forEach(participant -> {
-                BigDecimal krwAmount = participant.getAmount().multiply(rate);
+                // participant 금액도 지출 원통화 금액이므로 KRW 기준 사용액으로 맞춘다.
+                BigDecimal krwAmount = participant.getAmount() != null
+                        ? CurrencyAmountValidator.calculateAmountInKrw(currency, participant.getAmount(), rate)
+                        : BigDecimal.ZERO;
                 usedAmounts.merge(participant.getMemberId(), krwAmount, BigDecimal::add);
             });
         });
@@ -1561,9 +1893,12 @@ public class ExpenseService {
                 .filter(e -> e.getDeletedAt() == null)
                 .map(e -> {
                     BigDecimal rate = e.getExchangeRate() != null ? e.getExchangeRate() : BigDecimal.ONE;
+                    String currency = e.getCurrency() != null ? e.getCurrency().name() : Expense.Currency.KRW.name();
                     return e.getPayers().stream()
                             .filter(p -> PUBLIC_FUNDS_ID.equals(p.getMemberId()))
-                            .map(p -> p.getAmount().multiply(rate))
+                            .map(p -> p.getAmount() != null
+                                    ? CurrencyAmountValidator.calculateAmountInKrw(currency, p.getAmount(), rate)
+                                    : BigDecimal.ZERO)
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
                 })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -1572,8 +1907,12 @@ public class ExpenseService {
         boolean isFinalSettlement = settlementType == ExpenseSettlementType.FINAL;
 
         List<BudgetContribution> budgetContributions = budgetContributionRepository.findAllByPlanIdWithMember(planId);
+        PlanBudget planBudget = planBudgetRepository != null ? planBudgetRepository.findByPlanId(planId).orElse(null) : null;
+        // 공금 contribution은 원통화가 아니라 KRW 환산 금액으로 합산해야 지출 KRW 금액과 섞이지 않는다.
+        // contribution이 비어 있으면 누가 공금에 얼마를 냈는지 알 수 없으므로
+        // PlanBudget 총액으로 fallback하지 않고 재분배를 건너뛴다.
         BigDecimal totalBudget = budgetContributions.stream()
-                .map(BudgetContribution::getContributionAmount)
+                .map(contribution -> resolveContributionAmountInKrw(contribution, planBudget))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         BigDecimal selectedPfPaidTotal = paidAmounts.getOrDefault(PUBLIC_FUNDS_ID, BigDecimal.ZERO);
@@ -1600,7 +1939,9 @@ public class ExpenseService {
 
                 // 1. 비율대로 분배 (원 단위 절사)
                 for (BudgetContribution bc : budgetContributions) {
-                    BigDecimal ratioAmount = amountToDistribute.multiply(bc.getContributionAmount())
+                    // KRW 기준 분배 대상 금액을 KRW 기준 contribution 비율로 나눈다.
+                    BigDecimal contributionAmountInKrw = resolveContributionAmountInKrw(bc, planBudget);
+                    BigDecimal ratioAmount = amountToDistribute.multiply(contributionAmountInKrw)
                             .divide(totalBudget, 0, java.math.RoundingMode.DOWN);
 
                     paidAmounts.merge(bc.getMember().getId(), ratioAmount, BigDecimal::add);
@@ -1685,7 +2026,7 @@ public class ExpenseService {
                             .memberType(member != null && member.getType() != null ? member.getType().name() : null)
                             .memberStatus(member != null && member.getStatus() != null ? member.getStatus().name() : null)
                             .bankName(includeAccountInfo && user != null ? user.getBankName() : null)
-                            .accountNumber(includeAccountInfo && user != null ? user.getAccountNumber() : null)
+                            .accountNumber(includeAccountInfo && user != null ? aesEncryptor.decrypt(user.getAccountNumber()) : null)
                             .build();
                 })
                 .sorted(Comparator.comparing(ExpenseSettlementMemberSummaryDto::getMemberId))
@@ -1709,10 +2050,12 @@ public class ExpenseService {
      */
     private List<ExpenseSettlementTransferDto> buildTransfers(List<ExpenseSettlementMemberSummaryDto> memberSummaries) {
         List<ExpenseSettlementMemberSummaryDto> creditors = memberSummaries.stream()
+                .filter(summary -> !PUBLIC_FUNDS_ID.equals(summary.getMemberId()))
                 .filter(summary -> summary.getBalanceAmount().compareTo(BigDecimal.ZERO) > 0)
                 .sorted(Comparator.comparing(ExpenseSettlementMemberSummaryDto::getMemberId))
                 .collect(Collectors.toCollection(ArrayList::new));
         List<ExpenseSettlementMemberSummaryDto> debtors = memberSummaries.stream()
+                .filter(summary -> !PUBLIC_FUNDS_ID.equals(summary.getMemberId()))
                 .filter(summary -> summary.getBalanceAmount().compareTo(BigDecimal.ZERO) < 0)
                 .sorted(Comparator.comparing(ExpenseSettlementMemberSummaryDto::getMemberId))
                 .collect(Collectors.toCollection(ArrayList::new));
@@ -1765,20 +2108,9 @@ public class ExpenseService {
         return transfers;
     }
 
-    /**
-     * [멤버-유저 매핑 조회]
-     * 멤버 ID 기준으로 닉네임과 프로필 조회를 위해 User 정보를 매핑
-     */
-    private Map<Long, User> getMemberUserMap(Set<Long> memberIds) {
+    private Map<Long, ParticipantInfo> getParticipantInfoMap(Set<Long> memberIds) {
         List<Member> members = memberRepository.findAllById(memberIds);
-        Map<Long, Long> memberUserMap = members.stream()
-                .filter(member -> member.getUserId() != null)
-                .collect(Collectors.toMap(
-                        Member::getId,
-                        Member::getUserId,
-                        (existing, replacement) -> existing
-                ));
-
+        
         Set<Long> userIds = members.stream()
                 .map(Member::getUserId)
                 .filter(Objects::nonNull)
@@ -1787,21 +2119,27 @@ public class ExpenseService {
         Map<Long, User> usersById = userRepository.findAllById(userIds).stream()
                 .collect(Collectors.toMap(User::getId, Function.identity()));
 
-        return memberUserMap.entrySet().stream()
-                .filter(entry -> usersById.containsKey(entry.getValue()))
+        return members.stream()
                 .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        entry -> usersById.get(entry.getValue()),
+                        Member::getId,
+                        member -> {
+                            if (member.getUserId() != null && usersById.containsKey(member.getUserId())) {
+                                User user = usersById.get(member.getUserId());
+                                return new ParticipantInfo(user.getUsername(), user.getProfileImageUrl());
+                            } else {
+                                return new ParticipantInfo(member.getDisplayName(), null);
+                            }
+                        },
                         (existing, replacement) -> existing
                 ));
     }
 
-    private Map<Long, User> getExpenseParticipantUserMap(Expense expense) {
+    private Map<Long, ParticipantInfo> getExpenseParticipantInfoMap(Expense expense) {
         Set<Long> memberIds = Stream.concat(
                         expense.getPayers().stream().map(ExpensePayer::getMemberId),
                         expense.getParticipants().stream().map(ExpenseParticipant::getMemberId))
                 .collect(Collectors.toSet());
-        return getMemberUserMap(memberIds);
+        return getParticipantInfoMap(memberIds);
     }
 
     /**
@@ -1823,6 +2161,17 @@ public class ExpenseService {
                         .createdAt(history.getCreatedAt())
                         .build())
                 .collect(Collectors.toList());
+    }
+    private boolean isSttUniqueConstraintViolation(DataIntegrityViolationException e) {
+        Throwable current = e;
+        while (current != null) {
+            String message = current.getMessage();
+            if (message != null && message.contains("expenses_stt_id_key")) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
 }

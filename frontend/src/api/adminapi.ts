@@ -2,6 +2,7 @@ import { apiRequest } from "@/api/client";
 import type {
   AdminInquiryListItem,
   AdminLoginLog,
+  AdminOcrResult,
   AdminPlan,
   AdminTerm,
   AdminTermPayload,
@@ -154,4 +155,10 @@ export function deleteAllAdminLoginLogs() {
   return apiRequest<void>("/api/admin/login-logs", {
     method: "DELETE",
   });
+}
+
+export function getAdminOcrResults(page = 0, size = 20) {
+  return apiRequest<PageResponse<AdminOcrResult>>(
+    `/api/admin/ocr${toQuery({ page, size })}`,
+  );
 }

@@ -109,18 +109,44 @@ public class NotificationSseService {
         String eventName = event.isSuccess() ? "ocr_completed" : "ocr_failed";
         for (SseEmitter emitter : emitters) {
             try {
-                log.info("[OCR-TIMELINE] backend->frontend sse_send_start jobId={} userId={} eventName={} at={} epochMs={}",
+                log.info(
+                        "[OCR-TIMELINE] backend->frontend sse_send_start jobId={} userId={} eventName={} at={} epochMs={}",
                         event.getJobId(), userId, eventName, java.time.Instant.now(), System.currentTimeMillis());
                 synchronized (emitter) {
                     emitter.send(SseEmitter.event()
                             .name(eventName)
                             .data(event));
                 }
-                log.info("[OCR-TIMELINE] backend->frontend sse_send_done jobId={} userId={} eventName={} at={} epochMs={}",
+                log.info(
+                        "[OCR-TIMELINE] backend->frontend sse_send_done jobId={} userId={} eventName={} at={} epochMs={}",
                         event.getJobId(), userId, eventName, java.time.Instant.now(), System.currentTimeMillis());
             } catch (Exception e) {
                 removeBrokenEmitter(userId, emitter, "ocr-send-failed", e);
                 log.warn("OCR SSE send failed. userId={}, jobId={}", userId, event.getJobId(), e);
+            }
+        }
+    }
+
+    /**
+     * STT 분석 결과 이벤트를 SSE로 전송
+     */
+    public void sendSttResultEvent(Long userId, com.romo.expense.dto.SttResultEvent payload) {
+        List<SseEmitter> emitters = emitterRepository.get(userId);
+        if (emitters == null || emitters.isEmpty()) {
+            return;
+        }
+
+        String eventName = payload.isSuccess() ? "stt_completed" : "stt_failed";
+        for (SseEmitter emitter : emitters) {
+            try {
+                synchronized (emitter) {
+                    emitter.send(SseEmitter.event()
+                            .name(eventName)
+                            .data(payload));
+                }
+            } catch (Exception e) {
+                removeBrokenEmitter(userId, emitter, "stt-send-failed", e);
+                log.warn("STT SSE send failed. userId={}, jobId={}", userId, payload.getJobId(), e);
             }
         }
     }
@@ -140,8 +166,7 @@ public class NotificationSseService {
             SseEmitter emitter,
             AtomicReference<ScheduledFuture<?>> heartbeatRef,
             String reason,
-            Throwable throwable
-    ) {
+            Throwable throwable) {
         ScheduledFuture<?> heartbeat = heartbeatRef.getAndSet(null);
         if (heartbeat != null) {
             heartbeat.cancel(false);

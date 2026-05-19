@@ -1,5 +1,5 @@
 
-import { apiRequest, ensureAuthenticated } from "@/api/client";
+import { ApiError, apiRequest, ensureAuthenticated } from "@/api/client";
 import { getPlanMembers as getPlanMembersById } from "@/api/memberapi";
 import { toPlanCardModel } from "@/api/plan.mapper";
 import { logger } from "@/lib/logger";
@@ -225,8 +225,7 @@ export async function uploadPlanThumbnail(planId: number, file: File): Promise<s
   });
 
   if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(`썸네일 업로드 실패 (${res.status}): ${body}`);
+    throw new ApiError("이미지 업로드에 실패했습니다.", res.status);
   }
   const data = await res.json();
   return (data.data ?? data) as string;

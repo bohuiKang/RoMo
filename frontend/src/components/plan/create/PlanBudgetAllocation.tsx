@@ -1,5 +1,7 @@
 import { Avatar } from "@/components/ui/Avatar";
-import { formatAmountInput, onlyDigits } from "@/lib/numberFormat";
+import { useState } from "react";
+import { formatAmountInput } from "@/lib/numberFormat";
+import { sanitizeBudgetAmountInput } from "@/lib/validators/budget";
 import type { PlanMember } from "./PlanMemberForm";
 
 type PlanBudgetAllocationProps = {
@@ -19,6 +21,7 @@ export function PlanBudgetAllocation({
   onEqualSplit,
   isValid,
 }: PlanBudgetAllocationProps) {
+  const [amountInputError, setAmountInputError] = useState("");
   const totalNum = parseFloat(totalBudget) || 0;
   const allocatedSum = members.reduce(
     (sum, m) => sum + (parseFloat(memberBudgets[m.id] || "0") || 0),
@@ -57,16 +60,26 @@ export function PlanBudgetAllocation({
             <input
               type="text"
               inputMode="numeric"
+              maxLength={13}
               value={formatAmountInput(memberBudgets[member.id] ?? "")}
-              onChange={(e) => onAmountChange(member.id, onlyDigits(e.target.value))}
+              onChange={(e) => {
+                // 세부 분담 금액의 잘못된 입력은 서버 field path가 아닌 공통 사용자 문구로 안내합니다.
+                const { value, errorMessage } = sanitizeBudgetAmountInput(e.target.value);
+                setAmountInputError(errorMessage);
+                onAmountChange(member.id, value);
+              }}
               placeholder="0"
-              className={`h-10 w-28 rounded-[14px] bg-[#f3f3f5] px-3 text-right text-sm text-[#364153] outline-none placeholder:text-[#9ca3af] ${
+              className={`h-10 w-28 min-w-0 rounded-[14px] bg-[#f3f3f5] px-3 text-right text-sm text-[#364153] outline-none placeholder:text-[#9ca3af] ${
                 !isValid ? "ring-1 ring-inset ring-[#ef4444]" : ""
               }`}
             />
           </div>
         ))}
       </div>
+
+      {amountInputError && (
+        <p className="text-sm text-danger">{amountInputError}</p>
+      )}
 
       {/* 균등 분할 */}
       <button

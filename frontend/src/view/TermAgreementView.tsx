@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { getTerms } from "@/api/termsapi";
+import { cn } from "@/lib/utils/cn";
 import { findTermDocument, termDocumentConfig, termDocumentKinds } from "@/lib/term";
 import type { TermResponse } from "@/types/term";
 
@@ -44,9 +46,7 @@ export function TermAgreementView({ open, onClose }: TermAgreementViewProps) {
       } catch (error) {
         if (!ignore) {
           setErrorMessage(
-            error instanceof Error
-              ? error.message
-              : "약관 정보를 불러오는 중 오류가 발생했습니다.",
+            getSafeDisplayErrorMessage(error, "약관 정보를 불러오는 중 오류가 발생했습니다."),
           );
         }
       } finally {
@@ -121,8 +121,34 @@ export function TermAgreementView({ open, onClose }: TermAgreementViewProps) {
                       </p>
                     ) : null}
                   </div>
-                  <div className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-surface-subtle p-4 text-sm leading-6 text-[#364153]">
-                    {term?.content ?? "표시할 약관 정보가 없습니다."}
+                  <div className="max-h-48 overflow-y-auto rounded-lg border border-border bg-surface-subtle p-4 text-sm leading-6 text-[#364153]">
+                    {term?.content.split('\n').map((line, i) => {
+                      if (line.startsWith('제') && line.includes('조')) {
+                        return (
+                          <p key={i} className="mt-4 mb-1 text-[14px] font-bold text-[#101828]">
+                            {line}
+                          </p>
+                        );
+                      }
+                      if (line.startsWith('[') && line.endsWith(']')) {
+                        return (
+                          <p key={i} className="mb-2 text-[13px] font-extrabold text-primary">
+                            {line}
+                          </p>
+                        );
+                      }
+                      if (line.includes('---')) {
+                        return <hr key={i} className="my-4 border-border" />;
+                      }
+                      return (
+                        <p key={i} className={cn(
+                          "mb-1 text-[13px]",
+                          line.trim().startsWith('•') ? "pl-1 text-[#101828] font-medium" : "text-[#475467]"
+                        )}>
+                          {line}
+                        </p>
+                      );
+                    }) ?? "표시할 약관 정보가 없습니다."}
                   </div>
                 </section>
               ))}

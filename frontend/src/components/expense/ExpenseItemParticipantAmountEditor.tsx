@@ -1,5 +1,5 @@
 import type { ExpenseMemberOption } from "@/components/expense/PayerSelector";
-import { formatAmountInput, onlyDigits, parseAmountInput, stripLeadingZeros } from "@/lib/numberFormat";
+import { formatCurrencyAmountInput, getCurrencyDecimalScale, parseCurrencyAmountInput, sanitizeCurrencyAmountInput } from "@/lib/numberFormat";
 
 type ExpenseItemParticipantAmountEditorProps = {
   itemPrice: string;
@@ -10,6 +10,7 @@ type ExpenseItemParticipantAmountEditorProps = {
   onSplitEvenly: () => void;
   readOnly?: boolean;
   currencySymbol?: string;
+  currency?: string;
 };
 
 export function ExpenseItemParticipantAmountEditor({
@@ -21,18 +22,21 @@ export function ExpenseItemParticipantAmountEditor({
   onSplitEvenly,
   readOnly = false,
   currencySymbol = "원",
+  currency = "KRW",
 }: ExpenseItemParticipantAmountEditorProps) {
-  const itemTotal = parseAmountInput(itemPrice);
+  const itemTotal = parseCurrencyAmountInput(itemPrice, currency);
   const assignedTotal = selectedMemberIds.reduce(
-    (sum, memberId) => sum + parseAmountInput(amounts[memberId] ?? ""),
+    (sum, memberId) => sum + parseCurrencyAmountInput(amounts[memberId] ?? "", currency),
     0,
   );
+  const unit = 10 ** getCurrencyDecimalScale(currency);
+  const isComplete = Math.round(assignedTotal * unit) === Math.round(itemTotal * unit);
 
   return (
     <div className="rounded-[14px] bg-[#f9fafb] p-3">
       <div className="mb-3 flex items-center justify-between text-sm">
         <p className="font-medium text-[#364153]">참가자별 금액</p>
-        <p className="text-[#6a7282]">
+        <p className={isComplete ? "text-[#6a7282]" : "text-[#fb2c36]"}>
           {assignedTotal.toLocaleString()}{currencySymbol} / {itemTotal.toLocaleString()}{currencySymbol}
         </p>
       </div>
@@ -58,11 +62,11 @@ export function ExpenseItemParticipantAmountEditor({
               </div>
               <input
                 type="text"
-                inputMode="numeric"
+                inputMode={getCurrencyDecimalScale(currency) === 0 ? "numeric" : "decimal"}
                 readOnly={readOnly}
-                maxLength={12}
-                value={formatAmountInput(amounts[memberId] ?? "")}
-                onChange={(event) => onChangeAmount(memberId, stripLeadingZeros(onlyDigits(event.target.value)))}
+                maxLength={16}
+                value={formatCurrencyAmountInput(amounts[memberId] ?? "", currency)}
+                onChange={(event) => onChangeAmount(memberId, sanitizeCurrencyAmountInput(event.target.value, currency))}
                 className="h-8 w-24 rounded-[10px] bg-white px-2 text-right text-sm text-[#364153] outline-none"
               />
             </div>

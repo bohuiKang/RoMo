@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { X, Users, Calculator, Wallet, Settings, LogOut, PiggyBank } from "lucide-react";
-import { ApiError } from "@/api/client";
+import { ApiError, getSafeDisplayErrorMessage } from "@/api/client";
 import { leavePlan } from "@/api/memberapi";
 import { getPlanDetail, updatePlan } from "@/api/planapi";
 import { ENABLE_SHARED_BUDGET_SETTING } from "@/lib/features";
@@ -18,8 +18,6 @@ export type PlanMenuSheetProps = {
   sharedBudgetEnabled?: boolean;
   inviteToken?: string | null;
 };
-
-const OWNER_LEAVE_NOT_ALLOWED_MESSAGE = "다른 활성 멤버가 있어 owner 이전 후 나갈 수 있습니다.";
 
 export function PlanMenuSheet({
   planId,
@@ -87,19 +85,14 @@ export function PlanMenuSheet({
     } catch (error) {
       if (
         error instanceof ApiError &&
-        error.status === 400 &&
-        error.message === OWNER_LEAVE_NOT_ALLOWED_MESSAGE
+        error.status === 400
       ) {
         setExitConfirmOpen(false);
         setTransferOwnerConfirmOpen(true);
         return;
       }
 
-      const message =
-        error instanceof Error
-          ? error.message
-          : "플랜 나가기에 실패했습니다.";
-      alert(message);
+      alert(getSafeDisplayErrorMessage(error, "플랜 나가기에 실패했습니다."));
     } finally {
       setIsLeaving(false);
     }
@@ -276,11 +269,7 @@ export function PlanMenuSheet({
             onClose();
             router.push(`/plans/${planId}/budget`);
           } catch (error) {
-            const message =
-              error instanceof Error
-                ? error.message
-                : "공금 설정을 시작하는 중 문제가 발생했습니다.";
-            alert(message);
+            alert(getSafeDisplayErrorMessage(error, "공금 설정을 시작하는 중 문제가 발생했습니다."));
           } finally {
             setIsStartingSharedBudget(false);
           }

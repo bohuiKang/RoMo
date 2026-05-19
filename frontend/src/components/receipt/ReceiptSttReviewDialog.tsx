@@ -1,0 +1,493 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { X, AlertTriangle } from "lucide-react";
+import type { ExpenseCategoryUiValue } from "@/components/expense/CategorySelector";
+import {
+  formatCurrencyAmountInput,
+  formatCurrencyAmountWithSymbol,
+  getCurrencyDecimalScale,
+  onlyDigits,
+  parseCurrencyAmountInput,
+  sanitizeCurrencyAmountInput,
+} from "@/lib/numberFormat";
+import { cn } from "@/lib/utils/cn";
+import type { ReceiptSttDraft } from "@/types/expense";
+
+type ReceiptSttReviewDialogProps = {
+  open: boolean;
+  draft: ReceiptSttDraft | null;
+  currency?: string;
+  categoryLabel?: string;
+  onClose: () => void;
+  onConfirm: (draft: ReceiptSttDraft, category?: ExpenseCategoryUiValue) => void;
+};
+
+export type EditableSttItem = {
+  itemName: string;
+  quantity: string;
+  totalPrice: string;
+};
+
+export type EditableSttDraft = {
+  merchantName: string;
+  expenseDate: string;
+  totalAmount: string;
+  totalDiscountAmount: string;
+  warning?: string;
+  requireRecheck?: boolean;
+  items: EditableSttItem[];
+};
+
+const CATEGORY_OPTIONS: { value: ExpenseCategoryUiValue; label: string }[] = [
+  { value: "LODGING", label: "숙박" },
+  { value: "AVIATION", label: "항공" },
+  { value: "TRANSPORT", label: "교통" },
+  { value: "ATTRACTION", label: "관광" },
+  { value: "FOOD", label: "식비" },
+  { value: "SHOPPING", label: "쇼핑" },
+  { value: "OTHER", label: "기타" },
+];
+
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  KRW: "₩",
+  USD: "$",
+  JPY: "¥",
+  EUR: "€",
+  GBP: "£",
+  CNY: "¥",
+  VND: "₫",
+  THB: "฿",
+  PHP: "₱",
+  ETC: "",
+};
+
+function getCurrencySymbol(currency?: string) {
+  const code = currency?.toUpperCase();
+  if (!code) return "₩";
+  return CURRENCY_SYMBOLS[code] ?? code;
+}
+
+function getEffectiveCurrency(draftCurrency?: string, fallbackCurrency?: string) {
+  return draftCurrency?.toUpperCase() || fallbackCurrency?.toUpperCase() || "KRW";
+}
+
+export function toEditableDraft(draft: ReceiptSttDraft, currency = "KRW"): EditableSttDraft {
+  return {
+    merchantName: draft.merchantName ?? "",
+    expenseDate: draft.expenseDate ?? "",
+    // STT 금액도 리뷰 화면에 올리기 전에 현재 지출 통화의 소수점 정책으로 먼저 정리합니다.
+    totalAmount: draft.totalAmount !== undefined && draft.totalAmount !== null ? sanitizeCurrencyAmountInput(String(draft.totalAmount), currency) : "",
+    totalDiscountAmount: draft.totalDiscountAmount !== undefined && draft.totalDiscountAmount !== null ? sanitizeCurrencyAmountInput(String(draft.totalDiscountAmount), currency) : "",
+    warning: draft.warning,
+    requireRecheck: draft.requireRecheck,
+    items: (draft.items ?? []).map((item) => ({
+      itemName: item.itemName,
+      quantity: typeof item.quantity === "number" ? String(item.quantity) : "",
+      totalPrice: sanitizeCurrencyAmountInput(String(item.totalPrice), currency),
+    })),
+  };
+}
+
+export function toReceiptSttDraft(base: ReceiptSttDraft, editable: EditableSttDraft, currency = "KRW"): ReceiptSttDraft {
+  const nextItems = editable.items.map((item, index) => ({
+    ...(base.items?.[index] ?? {}),
+    itemName: item.itemName.trim() || `품목 ${index + 1}`,
+    quantity: item.quantity ? Math.max(1, Number(item.quantity)) : undefined,
+    // 확정 시에도 같은 통화 기준으로 파싱해 USD 12.34가 1234로 바뀌지 않게 합니다.
+    totalPrice: parseCurrencyAmountInput(item.totalPrice, currency),
+  }));
+
+  return {
+    ...base,
+    merchantName: editable.merchantName.trim() || undefined,
+    expenseDate: editable.expenseDate || undefined,
+    totalAmount: editable.totalAmount ? parseCurrencyAmountInput(editable.totalAmount, currency) : undefined,
+    totalDiscountAmount: editable.totalDiscountAmount ? parseCurrencyAmountInput(editable.totalDiscountAmount, currency) : undefined,
+    items: nextItems,
+  };
+}
+
+function formatDateTimeText(value: string) {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+function getCategoryLabel(value?: ExpenseCategoryUiValue | "") {
+  return CATEGORY_OPTIONS.find((option) => option.value === value)?.label;
+}
+
+export function ReceiptSttReviewDialog({
+  open,
+  draft,
+  currency,
+  categoryLabel,
+  onClose,
+  onConfirm,
+}: ReceiptSttReviewDialogProps) {
+  const effectiveCurrency = getEffectiveCurrency(draft?.currency, currency);
+  const [mode, setMode] = useState<"view" | "edit">("view");
+  const [editableDraft, setEditableDraft] = useState<EditableSttDraft | null>(() =>
+    draft ? toEditableDraft(draft, effectiveCurrency) : null,
+  );
+  const [snapshotDraft, setSnapshotDraft] = useState<EditableSttDraft | null>(() =>
+    draft ? toEditableDraft(draft, effectiveCurrency) : null,
+  );
+  const [editableCategory, setEditableCategory] = useState<ExpenseCategoryUiValue | "">(
+    draft?.category ?? "",
+  );
+  const [snapshotCategory, setSnapshotCategory] = useState<ExpenseCategoryUiValue | "">(
+    draft?.category ?? "",
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    const nextEditable = draft ? toEditableDraft(draft, effectiveCurrency) : null;
+    const timerId = window.setTimeout(() => {
+      setMode("view");
+      setEditableDraft(nextEditable);
+      setSnapshotDraft(nextEditable);
+      setEditableCategory(draft?.category ?? "");
+      setSnapshotCategory(draft?.category ?? "");
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [open, draft, effectiveCurrency]);
+
+  const normalizedItems = useMemo(() => editableDraft?.items ?? [], [editableDraft?.items]);
+  const parsedTotalAmount = parseCurrencyAmountInput(editableDraft?.totalAmount ?? "", effectiveCurrency);
+  const canConfirm = Boolean(draft && editableDraft) && parsedTotalAmount > 0;
+  const shouldShowRecheckNotice = Boolean(
+    editableDraft?.requireRecheck || editableDraft?.warning,
+  );
+  const displayCategoryLabel =
+    getCategoryLabel(snapshotCategory) ?? categoryLabel ?? "미선택";
+  const currencySymbol = getCurrencySymbol(effectiveCurrency);
+
+  const handleConfirm = () => {
+    if (!draft || !editableDraft || !canConfirm) {
+      return;
+    }
+    onConfirm(toReceiptSttDraft(draft, editableDraft, effectiveCurrency), snapshotCategory || undefined);
+  };
+
+  const handleSaveEdit = () => {
+    setSnapshotDraft(editableDraft);
+    setSnapshotCategory(editableCategory);
+    setMode("view");
+  };
+
+  const handleCancelEdit = () => {
+    setEditableDraft(snapshotDraft);
+    setEditableCategory(snapshotCategory);
+    setMode("view");
+  };
+
+  return (
+    <>
+      <div
+        data-testid="stt-backdrop"
+        className={cn(
+          "fixed inset-0 z-[90] bg-black/60 backdrop-blur-sm transition-opacity duration-300",
+          open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
+        )}
+        onClick={onClose}
+      />
+
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="receipt-stt-review-dialog-title"
+        className={cn(
+          "fixed left-1/2 top-1/2 z-[91] flex flex-col",
+          "w-[calc(100%-32px)] max-w-[360px]",
+          "max-h-[85vh]",
+          "-translate-x-1/2 -translate-y-1/2",
+          "overflow-hidden rounded-[32px] bg-white",
+          "shadow-[0_24px_48px_-12px_rgba(16,24,40,0.18)]",
+          "transition-all duration-300 ease-out",
+          open
+            ? "pointer-events-auto scale-100 opacity-100"
+            : "pointer-events-none scale-95 opacity-0",
+        )}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="flex items-center justify-between border-b border-[#f2f4f7] px-6 py-5 shrink-0">
+          <h2
+            id="receipt-stt-review-dialog-title"
+            className="text-lg font-extrabold text-[#1d2939]"
+          >
+            음성인식 결과 확인
+          </h2>
+          <button
+            type="button"
+            aria-label="닫기"
+            className="flex size-9 items-center justify-center rounded-full bg-[#f2f4f7] text-[#667085] hover:bg-[#e4e7ec] transition-colors disabled:opacity-50"
+            onClick={onClose}
+          >
+            <X className="size-4.5" />
+          </button>
+        </header>
+
+        <div className="flex-1 overflow-y-auto px-6 py-5 min-h-0 space-y-5">
+          {shouldShowRecheckNotice ? (
+            <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4 flex gap-3 items-start">
+              <AlertTriangle className="size-5 text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold text-amber-900">결과 확인이 필요해요.</p>
+                <p className="mt-1 text-xs leading-relaxed text-amber-700">
+                  {editableDraft?.warning || "품목 합계와 총 금액이 다르거나 인식 신뢰도가 낮을 수 있어요."}
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          {mode === "view" ? (
+            <>
+              <div className="divide-y divide-[#f2f4f7] border-y border-[#f2f4f7] py-1">
+                <div className="flex items-center justify-between py-3">
+                  <span className="text-sm font-medium text-[#667085]">카테고리</span>
+                  <span className="text-sm font-bold text-[#1d2939]">{displayCategoryLabel}</span>
+                </div>
+                <div className="flex items-center justify-between py-3">
+                  <span className="text-sm font-medium text-[#667085]">총 금액</span>
+                  <span className="text-base font-extrabold text-primary">
+                    {editableDraft?.totalAmount ? formatCurrencyAmountWithSymbol(editableDraft.totalAmount, currencySymbol, effectiveCurrency) : "-"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-3">
+                  <span className="text-sm font-medium text-[#667085]">날짜/시간</span>
+                  <span className="text-sm font-semibold text-[#344054]">
+                    {formatDateTimeText(editableDraft?.expenseDate ?? "")}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-3">
+                  <span className="text-sm font-medium text-[#667085]">장소</span>
+                  <span className="text-sm font-bold text-[#1d2939] text-right truncate max-w-[60%]">
+                    {editableDraft?.merchantName || "-"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-3 pt-2">
+                <p className="text-sm font-bold text-[#1d2939]">품목 리스트</p>
+                {normalizedItems.length === 0 ? (
+                  <p className="rounded-2xl bg-[#f9fafb] border border-[#f2f4f7] px-4 py-3.5 text-xs text-[#98a2b3] text-center">
+                    인식된 품목이 없습니다.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
+                    {normalizedItems.map((item, index) => (
+                      <div
+                        key={`${index}-${item.itemName}`}
+                        className="flex items-center justify-between rounded-2xl border border-[#f2f4f7] bg-[#f9fafb]/50 px-4 py-3.5 text-sm shadow-sm transition hover:bg-[#f9fafb]"
+                      >
+                        <span className="font-semibold text-[#344054] leading-snug break-words max-w-[65%]">
+                          {item.itemName || `품목 ${index + 1}`}
+                          {item.quantity && Number(item.quantity) > 0 ? (
+                            <span className="ml-1 text-xs font-bold text-amber-600 bg-amber-50 border border-amber-100 px-1.5 py-0.5 rounded-full shrink-0">
+                              {item.quantity}개
+                            </span>
+                          ) : ""}
+                        </span>
+                        <span className="font-bold text-[#1d2939] shrink-0">
+                          {formatCurrencyAmountWithSymbol(item.totalPrice, currencySymbol, effectiveCurrency)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-[#d0d5dd] bg-white p-3 shadow-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10 transition-all">
+                <label className="block text-xs font-semibold text-[#475467] mb-1.5">카테고리</label>
+                <select
+                  value={editableCategory}
+                  onChange={(event) =>
+                    setEditableCategory(event.target.value as ExpenseCategoryUiValue)
+                  }
+                  className="w-full bg-transparent text-sm font-bold text-[#1d2939] outline-none"
+                >
+                  <option value="" disabled>
+                    카테고리 선택
+                  </option>
+                  {CATEGORY_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="rounded-2xl border border-[#d0d5dd] bg-white p-3 shadow-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10 transition-all">
+                <label className="block text-xs font-semibold text-[#475467] mb-1.5">총 금액</label>
+                <input
+                  type="text"
+                  inputMode={getCurrencyDecimalScale(effectiveCurrency) === 0 ? "numeric" : "decimal"}
+                  value={formatCurrencyAmountInput(editableDraft?.totalAmount ?? "", effectiveCurrency)}
+                  onChange={(event) =>
+                    setEditableDraft((prev) =>
+                      prev ? { ...prev, totalAmount: sanitizeCurrencyAmountInput(event.target.value, effectiveCurrency) } : prev,
+                    )
+                  }
+                  className="w-full bg-transparent text-sm font-bold text-[#1d2939] outline-none"
+                />
+              </div>
+
+              <div className="rounded-2xl border border-[#d0d5dd] bg-white p-3 shadow-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10 transition-all">
+                <label className="block text-xs font-semibold text-[#475467] mb-1.5">날짜/시간</label>
+                <input
+                  type="datetime-local"
+                  value={editableDraft?.expenseDate ?? ""}
+                  onChange={(event) =>
+                    setEditableDraft((prev) =>
+                      prev ? { ...prev, expenseDate: event.target.value } : prev,
+                    )
+                  }
+                  className="w-full bg-transparent text-sm font-bold text-[#1d2939] outline-none"
+                />
+              </div>
+
+              <div className="rounded-2xl border border-[#d0d5dd] bg-white p-3 shadow-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10 transition-all">
+                <label className="block text-xs font-semibold text-[#475467] mb-1.5">장소/가맹점명</label>
+                <input
+                  value={editableDraft?.merchantName ?? ""}
+                  onChange={(event) =>
+                    setEditableDraft((prev) =>
+                      prev ? { ...prev, merchantName: event.target.value } : prev,
+                    )
+                  }
+                  className="w-full bg-transparent text-sm font-bold text-[#1d2939] outline-none"
+                />
+              </div>
+
+              <div className="space-y-3 pt-2">
+                <p className="text-xs font-bold text-[#475467] px-1">품목 목록 수정</p>
+                {normalizedItems.length === 0 ? (
+                  <p className="rounded-2xl bg-[#f9fafb] border border-[#f2f4f7] px-4 py-3 text-xs text-[#98a2b3] text-center">
+                    인식된 품목이 없습니다.
+                  </p>
+                ) : (
+                  <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+                    {normalizedItems.map((item, index) => (
+                      <div
+                        key={`${index}-${item.itemName}`}
+                        className="rounded-2xl border border-[#d0d5dd] bg-[#f9fafb]/30 p-4 space-y-3 shadow-sm transition hover:bg-[#f9fafb]/65"
+                      >
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#667085] mb-1.5">품목명</label>
+                          <input
+                            value={item.itemName}
+                            onChange={(event) =>
+                              setEditableDraft((prev) => {
+                                if (!prev) return prev;
+                                const nextItems = [...prev.items];
+                                nextItems[index] = { ...nextItems[index], itemName: event.target.value };
+                                return { ...prev, items: nextItems };
+                              })
+                            }
+                            className="h-10 w-full rounded-xl border border-[#d0d5dd] bg-white px-3 text-sm font-semibold text-[#1d2939] outline-none focus:border-primary"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#667085] mb-1.5">수량</label>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="1"
+                            value={item.quantity}
+                            onChange={(event) =>
+                              setEditableDraft((prev) => {
+                                if (!prev) return prev;
+                                const nextItems = [...prev.items];
+                                nextItems[index] = {
+                                  ...nextItems[index],
+                                  quantity: onlyDigits(event.target.value),
+                                };
+                                return { ...prev, items: nextItems };
+                              })
+                            }
+                            className="h-10 w-full rounded-xl border border-[#d0d5dd] bg-white px-3 text-sm font-semibold text-[#1d2939] outline-none focus:border-primary"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#667085] mb-1.5">품목 금액</label>
+                          <input
+                            type="text"
+                            inputMode={getCurrencyDecimalScale(effectiveCurrency) === 0 ? "numeric" : "decimal"}
+                            value={formatCurrencyAmountInput(item.totalPrice, effectiveCurrency)}
+                            onChange={(event) =>
+                              setEditableDraft((prev) => {
+                                if (!prev) return prev;
+                                const nextItems = [...prev.items];
+                                nextItems[index] = {
+                                  ...nextItems[index],
+                                  totalPrice: sanitizeCurrencyAmountInput(event.target.value, effectiveCurrency),
+                                };
+                                return { ...prev, items: nextItems };
+                              })
+                            }
+                            className="h-10 w-full rounded-xl border border-[#d0d5dd] bg-white px-3 text-sm font-bold text-[#1d2939] outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <footer className="border-t border-[#f2f4f7] bg-[#f9fafb] px-6 py-4.5 flex gap-3 shrink-0">
+          {mode === "view" ? (
+            <>
+              <button
+                type="button"
+                className="flex h-12 flex-1 items-center justify-center rounded-[16px] border border-[#d0d5dd] bg-white text-[15px] font-semibold text-[#344054] transition hover:bg-[#f9fafb] disabled:opacity-50"
+                onClick={() => setMode("edit")}
+              >
+                수정하기
+              </button>
+              <button
+                type="button"
+                className="flex h-12 flex-1 items-center justify-center rounded-[16px] bg-primary text-[15px] font-bold text-primary-foreground transition hover:brightness-95 disabled:bg-[#f3f4f6] disabled:text-[#9aa1ae] disabled:cursor-not-allowed"
+                disabled={!canConfirm}
+                onClick={handleConfirm}
+              >
+                확인
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="flex h-12 flex-1 items-center justify-center rounded-[16px] border border-[#d0d5dd] bg-white text-[15px] font-semibold text-[#344054] transition hover:bg-[#f9fafb] disabled:opacity-50"
+                onClick={handleCancelEdit}
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                className="flex h-12 flex-1 items-center justify-center rounded-[16px] bg-primary text-[15px] font-bold text-primary-foreground transition hover:brightness-95 disabled:bg-[#f3f4f6] disabled:text-[#9aa1ae] disabled:cursor-not-allowed"
+                onClick={handleSaveEdit}
+              >
+                저장
+              </button>
+            </>
+          )}
+        </footer>
+      </section>
+    </>
+  );
+}

@@ -9,9 +9,11 @@ import { AuthInput } from "@/components/auth/AuthInput";
 import { AuthPasswordInput } from "@/components/auth/AuthPasswordInput";
 import { Button } from "@/components/ui/Button";
 import { checkEmail, sendEmail, signup, verifyEmail } from "@/api/authapi";
+import { getSafeDisplayErrorMessage } from "@/api/client";
 import { getTerms } from "@/api/termsapi";
 import { cn } from "@/lib/utils/cn";
 import { trackEvent } from "@/lib/analytics";
+import { TermAgreementView } from "@/view/TermAgreementView";
 import type { TermResponse } from "@/types/term";
 
 type SignupValues = {
@@ -39,6 +41,7 @@ const PASSWORD_MAX_LENGTH = 255;
 const VERIFICATION_CODE_LENGTH = 6;
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const passwordPattern = /^(?=.*[a-zA-Z])(?=.*\d)(?=.*[@#$%^&+=!*?]).+$/;
 
 function validateSignup(values: SignupValues, isEmailVerified: boolean): SignupErrors {
   const errors: SignupErrors = {};
@@ -67,6 +70,8 @@ function validateSignup(values: SignupValues, isEmailVerified: boolean): SignupE
     errors.password = `비밀번호는 ${PASSWORD_MIN_LENGTH}자 이상이어야 합니다.`;
   } else if (values.password.length > PASSWORD_MAX_LENGTH) {
     errors.password = `비밀번호는 ${PASSWORD_MAX_LENGTH}자 이내여야 합니다.`;
+  } else if (!passwordPattern.test(values.password)) {
+    errors.password = "비밀번호는 영문, 숫자, 특수문자를 포함해야 합니다.";
   }
 
   if (!values.passwordConfirm) {
@@ -94,6 +99,7 @@ export function SignupForm() {
   const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
   const [terms, setTerms] = useState<TermResponse[]>([]);
   const [isTermsLoading, setIsTermsLoading] = useState(true);
+  const [isTermsModalOpen, setIsTermsModalOpen] = useState(false);
 
   const email = values.email.trim();
   const verificationCode = values.verificationCode.trim();
@@ -121,9 +127,7 @@ export function SignupForm() {
       } catch (error) {
         if (!ignore) {
           setFormError(
-            error instanceof Error
-              ? error.message
-              : "약관 정보를 불러오는 중 오류가 발생했습니다.",
+            getSafeDisplayErrorMessage(error, "약관 정보를 불러오는 중 오류가 발생했습니다."),
           );
         }
       } finally {
@@ -211,9 +215,7 @@ export function SignupForm() {
       setFormMessage("인증 코드가 발송되었습니다.");
     } catch (error) {
       setFormError(
-        error instanceof Error
-          ? error.message
-          : "인증 코드를 발송하는 중 오류가 발생했습니다.",
+        getSafeDisplayErrorMessage(error, "인증 코드를 발송하는 중 오류가 발생했습니다."),
       );
     } finally {
       setIsSendingEmail(false);
@@ -247,9 +249,7 @@ export function SignupForm() {
       setIsEmailVerified(false);
       setVerifiedEmail(null);
       setFormError(
-        error instanceof Error
-          ? error.message
-          : "이메일 인증 중 오류가 발생했습니다.",
+        getSafeDisplayErrorMessage(error, "이메일 인증 중 오류가 발생했습니다."),
       );
     } finally {
       setIsVerifyingEmail(false);
@@ -295,9 +295,7 @@ export function SignupForm() {
       router.push("/login");
     } catch (error) {
       setFormError(
-        error instanceof Error
-          ? error.message
-          : "회원가입 중 오류가 발생했습니다.",
+        getSafeDisplayErrorMessage(error, "회원가입 중 오류가 발생했습니다."),
       );
     } finally {
       setIsSubmitting(false);
@@ -468,17 +466,22 @@ export function SignupForm() {
                   </span>
                 </label>
               </div>
-              <Link
-                href={`/terms/${term.title.includes("개인정보") ? "privacy" : term.title.includes("서비스") ? "service" : "marketing"}`}
-                target="_blank"
+              <button
+                type="button"
+                onClick={() => setIsTermsModalOpen(true)}
                 className="text-xs text-[#98a2b3] underline"
               >
                 보기
-              </Link>
+              </button>
             </div>
           ))}
         </div>
       </div>
+
+      <TermAgreementView
+        open={isTermsModalOpen}
+        onClose={() => setIsTermsModalOpen(false)}
+      />
 
       {formMessage ? (
         <p className="text-center text-sm leading-5 text-primary">{formMessage}</p>

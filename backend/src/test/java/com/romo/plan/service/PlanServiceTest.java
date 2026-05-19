@@ -62,6 +62,18 @@ class PlanServiceTest {
     @Mock
     private BudgetService budgetService;
 
+    @Mock
+    private com.romo.budget.repository.PersonalBudgetRepository personalBudgetRepository;
+
+    @Mock
+    private com.romo.expense.repository.ExpenseRepository expenseRepository;
+
+    @Mock
+    private com.romo.expense.repository.SettlementHistoryRepository settlementHistoryRepository;
+
+    @Mock
+    private com.romo.plan.util.PlanIdEncoder planIdEncoder;
+
     @InjectMocks
     private PlanService planService;
 
@@ -263,6 +275,20 @@ class PlanServiceTest {
 
         @Test
         @DisplayName("실패: 방장을 포함해 활성 멤버가 10명을 초과하면 통합 플랜을 생성할 수 없다.")
+        void createUnifiedPlan_ThrowsException_WhenBudgetAmountOverMax() {
+            Long userId = 1L;
+            UnifiedPlanCreateRequest request = createUnifiedRequest(PlanType.TRAVEL, true, new BigDecimal("100000001"));
+
+            assertThatThrownBy(() -> planService.createUnifiedPlan(userId, request))
+                    .isInstanceOf(CustomException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
+
+            verify(planRepository, never()).save(any());
+            verify(budgetService, never()).createBudget(anyLong(), anyLong(), any());
+        }
+
+        @Test
+        @DisplayName("실패: 플랜 생성 시 멤버가 10명을 초과하면 생성할 수 없다.")
         void createUnifiedPlan_ThrowsException_WhenMemberLimitExceeded() {
             Long userId = 1L;
             UnifiedPlanCreateRequest request = createUnifiedRequest(PlanType.TRAVEL, false, null);

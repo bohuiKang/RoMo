@@ -1,6 +1,7 @@
 package com.romo.budget.entity;
 
 import com.romo.common.entity.BaseEntity;
+import com.romo.common.util.CurrencyAmountValidator;
 import com.romo.plan.entity.Plan;
 import jakarta.persistence.*;
 import lombok.*;
@@ -95,7 +96,12 @@ public class PlanBudget extends BaseEntity {
         planBudget.budgetAmount = budgetAmount;
         planBudget.currency = currency != null ? currency : "KRW";
         planBudget.exchangeRate = exchangeRate != null ? exchangeRate : BigDecimal.ONE;
-        planBudget.amountInKrw = budgetAmount.multiply(planBudget.exchangeRate);
+        // amountInKrw는 저장 컬럼 scale과 동일하게 공통 환산 정책(HALF_UP, scale 2)을 따른다.
+        planBudget.amountInKrw = CurrencyAmountValidator.calculateAmountInKrw(
+                planBudget.currency,
+                budgetAmount,
+                planBudget.exchangeRate
+        );
         return planBudget;
     }
 
@@ -109,7 +115,8 @@ public class PlanBudget extends BaseEntity {
     public void updateSettings(String currency, BigDecimal exchangeRate) {
         this.currency = currency != null ? currency : this.currency;
         this.exchangeRate = exchangeRate != null ? exchangeRate : this.exchangeRate;
-        this.amountInKrw = this.budgetAmount.multiply(this.exchangeRate);
+        // 통화/환율 변경 시에도 조회/검증 기준이 되는 KRW 환산 예산을 같은 방식으로 재계산한다.
+        this.amountInKrw = CurrencyAmountValidator.calculateAmountInKrw(this.currency, this.budgetAmount, this.exchangeRate);
     }
 
     /**
@@ -118,6 +125,11 @@ public class PlanBudget extends BaseEntity {
     public void updateAmount(BigDecimal budgetAmount) {
         Objects.requireNonNull(budgetAmount, "budgetAmount must not be null");
         this.budgetAmount = budgetAmount;
-        this.amountInKrw = this.budgetAmount.multiply(this.exchangeRate != null ? this.exchangeRate : BigDecimal.ONE);
+        // 예산 원금액 변경 시 공금 잔액 비교에 쓰이는 amountInKrw도 즉시 동기화한다.
+        this.amountInKrw = CurrencyAmountValidator.calculateAmountInKrw(
+                this.currency,
+                this.budgetAmount,
+                this.exchangeRate
+        );
     }
 }

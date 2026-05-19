@@ -6,11 +6,13 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 import java.math.BigDecimal;
 
 @Getter
 @Builder
+@ToString
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Schema(description = "정산 계산 결과의 송금 제안 정보")
@@ -46,6 +48,7 @@ public class ExpenseSettlementTransferDto {
     @Schema(description = "수취인 은행명. 로그인한 플랜 멤버 권한 경로에서만 제공되며, 초대 토큰 경로에서는 null입니다.", example = "신한은행")
     private String toBankName;
 
+    @ToString.Exclude
     @Schema(description = "수취인 계좌번호. 로그인한 플랜 멤버 권한 경로에서만 제공되며, 초대 토큰 경로에서는 null입니다.", example = "110-123-456789")
     private String toAccountNumber;
 

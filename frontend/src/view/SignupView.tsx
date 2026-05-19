@@ -4,8 +4,11 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { SignupForm } from "@/components/auth/SignupForm";
 import { SocialLoginButton } from "@/components/auth/SocialLoginButton";
+import { TermAgreementView } from "@/view/TermAgreementView";
+import { useState } from "react";
 
 export function SignupView() {
+  const [isTermsModalOpen, setIsTermsModalOpen] = useState(false);
   return (
     <div className="min-h-dvh bg-background text-[#101828]">
       <div className="mx-auto flex min-h-dvh w-full max-w-[var(--app-max-width)] flex-col bg-background">
@@ -44,19 +47,21 @@ export function SignupView() {
 
           <p className="px-[18px] text-center text-sm leading-[22.75px] text-[#6a7282]">
             가입 시{" "}
-            <Link
-              href="/terms/service"
+            <button
+              type="button"
+              onClick={() => setIsTermsModalOpen(true)}
               className="text-primary"
             >
               서비스 약관
-            </Link>
+            </button>
             과{" "}
-            <Link
-              href="/terms/privacy"
+            <button
+              type="button"
+              onClick={() => setIsTermsModalOpen(true)}
               className="text-primary"
             >
               개인정보 처리방침
-            </Link>
+            </button>
             에 동의하게 됩니다
           </p>
 
@@ -69,6 +74,10 @@ export function SignupView() {
         </main>
       </div>
 
+      <TermAgreementView
+        open={isTermsModalOpen}
+        onClose={() => setIsTermsModalOpen(false)}
+      />
     </div>
   );
 }

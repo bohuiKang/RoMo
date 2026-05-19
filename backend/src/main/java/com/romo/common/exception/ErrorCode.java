@@ -7,6 +7,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum ErrorCode {
 
+    PUBLIC_FUNDS_CURRENCY_CHANGE_NOT_ALLOWED(400, "공금으로 결제한 지출이 있어 공금 통화를 변경할 수 없습니다."),
+
     // Plan
     PLAN_NOT_FOUND(404, "플랜을 찾을 수 없습니다."),
     PLAN_CLOSED(400, "이미 종료된 플랜입니다."),
@@ -33,7 +35,20 @@ public enum ErrorCode {
     OCR_S3_KEY_FORBIDDEN(403, "해당 S3 키에 대한 OCR 요청 권한이 없습니다."),
     QUEUE_UNAVAILABLE(503, "OCR 분석 서버가 현재 연결되지 않았습니다."),
 
+    // STT
+    STT_JOB_NOT_FOUND_OR_DENIED(403, "STT 결과가 존재하지 않거나 접근 권한이 없습니다."),
+    STT_JOB_NOT_COMPLETED(400, "분석이 완료되지 않은 STT 결과입니다."),
+    STT_JOB_ALREADY_LINKED(409, "이미 다른 지출에 연결된 STT 분석 결과입니다."),
+    OCR_STT_JOB_CONFLICT(400, "OCR과 STT 작업 ID를 동시에 지정할 수 없습니다."),
+    INVALID_STT_AUDIO_TYPE(400, "허용되지 않은 오디오 형식입니다."),
+    STT_AUDIO_FILE_TOO_LARGE(413, "오디오 파일 용량이 초과되었습니다. (최대 20MB)"),
+    INVALID_STT_AUDIO_FILENAME(400, "유효하지 않은 파일명입니다."),
+    INVALID_STT_AUDIO_KEY(400, "유효하지 않은 오디오 S3 키 형식입니다."),
+    INVALID_STT_AUDIO_FILE_SIZE(400, "STT 오디오 파일 크기가 올바르지 않습니다."),
+    S3_CONFIG_MISSING(500, "S3 설정이 누락되었습니다."),
+
     // Expense
+    EXPENSE_NOT_FOUND(404, "지출 정보를 찾을 수 없습니다."),
     EXPENSE_VERSION_CONFLICT(409, "이미 다른 사용자가 수정한 지출입니다. 최신 데이터를 확인한 뒤 다시 시도해주세요."),
     EXPENSE_ALREADY_SETTLED(400, "이미 정산 완료된 지출은 수정하거나 삭제할 수 없습니다."),
     SETTLEMENT_CANCEL_TARGET_NOT_FOUND(400, "취소할 정산 내역이 없습니다."),

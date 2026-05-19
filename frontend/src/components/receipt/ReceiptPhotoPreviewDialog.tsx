@@ -21,6 +21,7 @@ interface ReceiptPhotoPreviewDialogProps {
   errorMessage: string | null;
   maxFiles?: number;
   onClose: () => void;
+  onCancel?: () => void;
   onReselect: () => void;
   onConfirmAnalyze: () => void;
   onAddMore: () => void;
@@ -35,6 +36,7 @@ export default function ReceiptPhotoPreviewDialog({
   errorMessage,
   maxFiles = 5,
   onClose,
+  onCancel,
   onReselect,
   onConfirmAnalyze,
   onAddMore,
@@ -104,18 +106,17 @@ export default function ReceiptPhotoPreviewDialog({
               <p className="mt-1 text-sm font-semibold text-[#101828]">
                 영수증 조각 {allFiles.length}/{maxFiles}장
               </p>
-              <p className="mt-1 text-sm text-[#6a7282]">
-                {allFiles.length}개의 조각이 준비되었습니다.
+              <p className="mt-1 text-sm font-bold leading-5 text-primary">
+                한 장의 긴 영수증을 나눠 찍은 사진만 함께 분석해요.
               </p>
             </div>
-            {!isProcessing && (
-              <button
-                onClick={onClose}
-                className="flex size-10 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282] hover:bg-[#e5e7eb] transition-colors"
-              >
-                <X className="size-5" />
-              </button>
-            )}
+            <button
+              onClick={isProcessing ? (onCancel ?? onClose) : onClose}
+              aria-label={isProcessing ? "OCR 분석 취소" : "닫기"}
+              className="flex size-10 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282] hover:bg-[#e5e7eb] transition-colors"
+            >
+              <X className="size-5" />
+            </button>
           </div>
 
           {/* 에러 메시지 */}
@@ -227,7 +228,7 @@ export default function ReceiptPhotoPreviewDialog({
                   onClick={onAddMore}
                 >
                   <Plus className="mr-1 size-3.5 sm:size-4 shrink-0" />
-                  <span className="shrink-0 truncate">조각 추가하기</span>
+                  <span className="shrink-0 truncate">같은 영수증 조각 추가</span>
                 </Button>
                 <Button
                   className="h-14 flex-1 rounded-2xl bg-[#101828] text-sm font-bold text-white shadow-lg hover:bg-black active:scale-[0.98] transition-all"

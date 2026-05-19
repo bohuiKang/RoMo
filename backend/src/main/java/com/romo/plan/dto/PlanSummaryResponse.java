@@ -19,8 +19,10 @@ import java.time.LocalDate;
 @AllArgsConstructor
 public class PlanSummaryResponse {
 
-    @Schema(description = "플랜 식별자", example = "1")
+    @Schema(description = "플랜 내부 식별자", example = "1")
     private Long planId;
+    @Schema(description = "플랜 공개 식별자", example = "ABC123XYZ789")
+    private String publicId;
     @Schema(description = "플랜 제목", example = "제주도 3박 4일 여행")
     private String title;
     @Schema(description = "썸네일 URL", example = "https://example.com/image.jpg")
@@ -37,16 +39,17 @@ public class PlanSummaryResponse {
     private LocalDate planStart;
     @Schema(description = "플랜 종료일", example = "2024-05-04")
     private LocalDate planEnd;
-    @Schema(description = "플랜 접근 및 편집 권한 허용 여부 (true: 링크 가진 사용자 허용, false: 멤버만)", example = "true")
+    @Schema(description = "플랜 접근 및 편집 권한 허용 여부", example = "true")
     private boolean isPublicEditAllowed;
 
-    public static PlanSummaryResponse from(Plan plan) {
-        return from(plan, plan.getThumbnail());
+    public static PlanSummaryResponse from(Plan plan, String publicId) {
+        return from(plan, plan.getThumbnail(), publicId);
     }
 
-    public static PlanSummaryResponse from(Plan plan, String thumbnailUrl) {
+    public static PlanSummaryResponse from(Plan plan, String thumbnailUrl, String publicId) {
         return PlanSummaryResponse.builder()
                 .planId(plan.getId())
+                .publicId(publicId)
                 .title(plan.getTitle())
                 .thumbnail(thumbnailUrl)
                 .type(plan.getType().name())

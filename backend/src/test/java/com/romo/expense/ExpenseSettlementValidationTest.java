@@ -44,6 +44,9 @@ class ExpenseSettlementValidationTest {
     @MockBean
     private AuthSessionValidator authSessionValidator;
 
+    @MockBean
+    private com.romo.plan.service.PlanService planService;
+
     @Test
     @WithMockUser
     @DisplayName("FINAL 정산 취소 시 expenseDates가 비어있어도 Controller validation을 통과해야 함")

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ChangeEvent } from "react";
 import { useEffect, useState } from "react";
 import { getAdminPlans, deleteAdminPlan } from "@/api/adminapi";
 import { Button } from "@/components/ui/Button";
@@ -7,7 +8,7 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import type { AdminPlan, PageResponse } from "@/types/admin";
 import { formatDate, formatMoney } from "./utils";
-import { Search, Trash2, Calendar, User as UserIcon } from "lucide-react";
+import { Search, Trash2, Calendar, User as UserIcon, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 
 interface PlansTabProps {
@@ -59,6 +60,12 @@ export function PlansTab({ setError, setNotice }: PlansTabProps) {
     };
   }, [planKeyword, setError, page]);
 
+  // 검색어 변경과 페이지 초기화를 입력 이벤트에서 함께 처리해 effect 안의 즉시 setState를 피합니다.
+  const handlePlanKeywordChange = (event: ChangeEvent<HTMLInputElement>) => {
+    setPlanKeyword(event.target.value);
+    setPage(0);
+  };
+
   const handleDeletePlan = async (plan: AdminPlan) => {
     if (window.confirm(`정말로 "${plan.title}" 플랜을 삭제하시겠습니까?`)) {
       await runAction(async () => {
@@ -75,7 +82,7 @@ export function PlansTab({ setError, setNotice }: PlansTabProps) {
         <div className="relative flex-1">
           <Input
             value={planKeyword}
-            onChange={(event) => setPlanKeyword(event.target.value)}
+            onChange={handlePlanKeywordChange}
             placeholder="플랜 제목 검색"
             className="pl-10"
           />
@@ -140,6 +147,38 @@ export function PlansTab({ setError, setNotice }: PlansTabProps) {
           </div>
         )}
       </div>
+
+      {/* 페이지네이션 컨트롤 */}
+      {plansPage && plansPage.totalPages > 0 && (
+        <div className="flex items-center justify-between border-t border-[#f2f4f7] pt-4 mt-2">
+          <div className="text-xs text-[#667085]">
+            전체 <span className="font-bold text-[#101828]">{plansPage.totalElements}</span>개 중 {page * 10 + 1}-{Math.min((page + 1) * 10, plansPage.totalElements)} 표시
+          </div>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage(p => Math.max(0, p - 1))}
+              disabled={page === 0 || isBusy}
+              className="h-8 px-3 text-xs"
+            >
+              <ChevronLeft size={14} className="mr-1" />
+            </Button>
+            <div className="flex items-center px-2 text-xs font-medium text-[#344054]">
+              {page + 1} / {plansPage.totalPages}
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage(p => p + 1)}
+              disabled={!plansPage.hasNext || isBusy}
+              className="h-8 px-3 text-xs"
+            >
+              <ChevronRight size={14} className="ml-1" />
+            </Button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -10,6 +10,7 @@ import com.romo.user.entity.User;
 import com.romo.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import com.romo.common.util.AesEncryptor;
 
 /**
  * 유저 정보 관리 비즈니스 로직 서비스 (프로필 수정, 회원 탈퇴 등)
@@ -23,6 +24,7 @@ public class UserService {
     private final UserRepository userRepository;
     private final ProfileImageService profileImageService;
     private final PasswordEncoder passwordEncoder;
+    private final AesEncryptor aesEncryptor;
 
     /**
      * [이메일로 유저 조회]
@@ -82,8 +84,10 @@ public class UserService {
     public User updateAccountInfo(Long userId, String bankName, String accountNumber) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("사용자 정보를 찾을 수 없습니다."));
-        user.updateAccountInfo(bankName, accountNumber);
-        log.info("[유저 정보 수정] 계좌 정보 변경 완료: {} -> {}/{}", user.getId(), bankName, accountNumber);
+        
+        String encryptedAccount = aesEncryptor.encrypt(accountNumber);
+        user.updateAccountInfo(bankName, encryptedAccount);
+        log.info("[유저 정보 수정] 계좌 정보 변경 완료: {} (은행: {})", user.getId(), bankName);
         return user;
     }
 
@@ -158,7 +162,8 @@ public class UserService {
             throw new IllegalArgumentException("은행명과 계좌번호는 둘 다 입력하거나 둘 다 비워두어야 합니다.");
         }
 
-        user.updateAccountInfo(bankName, accountNumber);
+        String encryptedAccount = aesEncryptor.encrypt(accountNumber);
+        user.updateAccountInfo(bankName, encryptedAccount);
         user.completeOnboarding();
 
         log.info("[온보딩 완료] 유저 ID: {}", userId);

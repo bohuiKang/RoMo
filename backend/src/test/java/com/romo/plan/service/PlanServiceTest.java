@@ -62,6 +62,18 @@ class PlanServiceTest {
     @Mock
     private BudgetService budgetService;
 
+    @Mock
+    private com.romo.budget.repository.PersonalBudgetRepository personalBudgetRepository;
+
+    @Mock
+    private com.romo.expense.repository.ExpenseRepository expenseRepository;
+
+    @Mock
+    private com.romo.expense.repository.SettlementHistoryRepository settlementHistoryRepository;
+
+    @Mock
+    private com.romo.plan.util.PlanIdEncoder planIdEncoder;
+
     @InjectMocks
     private PlanService planService;
 

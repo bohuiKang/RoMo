@@ -83,6 +83,32 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
             @Param("memberId") Long memberId,
             @Param("excludedExpenseId") Long excludedExpenseId);
 
+    @Query("""
+            SELECT CASE WHEN COUNT(e) > 0 THEN true ELSE false END
+            FROM Expense e
+            JOIN e.payers p
+            WHERE e.plan.id = :planId
+              AND e.deletedAt IS NULL
+              AND p.memberId = :memberId
+            """)
+    boolean existsPayerExpenseByPlanIdAndMemberId(
+            @Param("planId") Long planId,
+            @Param("memberId") Long memberId);
+
+    @Query("""
+            SELECT CASE WHEN COUNT(e) > 0 THEN true ELSE false END
+            FROM Expense e
+            JOIN e.payers p
+            WHERE e.plan.id = :planId
+              AND e.deletedAt IS NULL
+              AND p.memberId = :memberId
+              AND e.currency <> :currency
+            """)
+    boolean existsPayerExpenseByPlanIdAndMemberIdAndCurrencyNot(
+            @Param("planId") Long planId,
+            @Param("memberId") Long memberId,
+            @Param("currency") Expense.Currency currency);
+
     boolean existsByStt_Id(Long sttId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

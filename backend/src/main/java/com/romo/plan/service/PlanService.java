@@ -353,6 +353,7 @@ public class PlanService {
         if (additionalMemberCount + 1 > MAX_ACTIVE_MEMBERS) throw new CustomException(ErrorCode.MEMBER_LIMIT_EXCEEDED);
         if (!Boolean.TRUE.equals(request.getPlan().getIsSharedBudgetEnabled())) return;
         if (request.getBudgetAmount() == null) throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
+        validateBudgetAmountLimit(request.getBudgetAmount());
         BigDecimal ownerAmount = request.getOwnerAmount() != null ? request.getOwnerAmount() : BigDecimal.ZERO;
         BigDecimal membersAmount = request.getMembers() == null ? BigDecimal.ZERO : request.getMembers().stream()
                 .map(UnifiedPlanCreateRequest.MemberContributionRequest::getAmount)

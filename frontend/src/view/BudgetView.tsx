@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -246,6 +246,7 @@ export function BudgetView() {
   const summaryTotalSpentInKrw = budgetSummary?.totalSpentInKrw ?? budgetSummary?.totalSpent ?? 0;
   const summaryRemainingInKrw = budgetSummary?.remainingBudgetInKrw ?? budgetSummary?.remainingBudget ?? null;
   const isForeignBudget = summaryCurrency !== "KRW";
+  const isCurrencyLocked = !isCreateMode && Number(summaryTotalSpentInKrw) > 0;
 
   useEffect(() => {
     if (!savedToastOpen) return;
@@ -290,6 +291,11 @@ export function BudgetView() {
   }
 
   async function handleCurrencyChange(nextCurrency: string) {
+    if (isCurrencyLocked && nextCurrency !== initialCurrency) {
+      setSaveError("공금으로 결제한 지출이 있어 공금 통화를 변경할 수 없습니다.");
+      return;
+    }
+
     setCurrency(nextCurrency);
     normalizeBudgetInputsForCurrency(nextCurrency);
 
@@ -301,6 +307,7 @@ export function BudgetView() {
 
     setExchangeRate("");
     setExchangeRateLoading(true);
+
     setSaveError("");
 
     try {
@@ -311,12 +318,11 @@ export function BudgetView() {
         planId,
         currency: nextCurrency,
       });
-      setSaveError("환율 정보를 가져오지 못했습니다. 환율을 직접 입력해 주세요.");
+      setSaveError("환율을 불러오지 못했습니다. 환율을 직접 입력해주세요.");
     } finally {
       setExchangeRateLoading(false);
     }
   }
-
   async function handleSave() {
     if (totalNum <= 0) {
       setSaveError("예산 금액을 입력해주세요.");
@@ -333,7 +339,10 @@ export function BudgetView() {
       setSaveError("환율을 0보다 큰 숫자로 입력해 주세요.");
       return;
     }
-
+    if (isCurrencyLocked && currency !== initialCurrency) {
+      setSaveError("공금으로 결제한 지출이 있어 공금 통화를 변경할 수 없습니다.");
+      return;
+    }
     setSaveError("");
     setSaving(true);
 
@@ -405,12 +414,13 @@ export function BudgetView() {
                 <div className="relative">
                   <select
                     value={currency}
+                    disabled={isCurrencyLocked}
                     onChange={(e) => {
                       void handleCurrencyChange(e.target.value);
                       // 예: USD 12.34 -> KRW 변경 시 12로 정리하고, 1234로 붙지 않게 합니다.
                       // 통화 변경 시 기본 환율 설정
                     }}
-                    className="h-14 w-full appearance-none rounded-[var(--radius-md)] border border-transparent bg-surface px-6 text-base text-[#101828] shadow-[0_6px_20px_2px_rgba(0,0,0,0.05)] outline-none hover:border-primary/50 focus:border-primary/50 focus:ring-1 focus:ring-primary/50"
+                    className="h-14 w-full appearance-none rounded-[var(--radius-md)] border border-transparent bg-surface px-6 text-base text-[#101828] shadow-[0_6px_20px_2px_rgba(0,0,0,0.05)] outline-none hover:border-primary/50 focus:border-primary/50 focus:ring-1 focus:ring-primary/50 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <option value="KRW">대한민국 원 (KRW)</option>
                     <option value="JPY">일본 엔 (JPY)</option>
@@ -426,6 +436,11 @@ export function BudgetView() {
                     </svg>
                   </div>
                 </div>
+                {isCurrencyLocked && (
+                  <p className="mt-2 text-[12px] text-[#6a7282]">
+                    공금으로 결제한 지출이 있어 공금 통화는 변경할 수 없습니다.
+                  </p>
+                )}
               </div>
 
               {currency !== "KRW" && (

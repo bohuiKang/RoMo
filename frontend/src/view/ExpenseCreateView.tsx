@@ -235,6 +235,9 @@ export function ExpenseCreateView() {
   const [receiptUploadError, setReceiptUploadError] = useState<string | null>(null);
   const ocrSubscriptionRef = useRef<{ close: () => void } | null>(null);
   const receiptAnalyzeInFlightRef = useRef(false);
+  const canceledOcrJobIds = useRef<Set<string>>(new Set());
+  // 분석 세션 generation: 취소 시 값을 증가시켜 진행 중인 비동기 체인을 무효화합니다.
+  const ocrAnalysisGenerationRef = useRef(0);
   const [currentOcrJobId, setCurrentOcrJobId] = useState<string | null>(null);
   const [usePollingFallback, setUsePollingFallback] = useState(false);
   const [ocrDraft, setOcrDraft] = useState<ReceiptOcrDraft | null>(null);
@@ -295,6 +298,10 @@ export function ExpenseCreateView() {
   const sttEventSubscriptionRef = useRef<{ close: () => void } | null>(null);
   const sttPollingTimerRef = useRef<number | null>(null);
   const sttRecoverInFlightRef = useRef(false);
+  // 취소된 STT jobId 목록: 늦은 SSE/폴링 결과를 무시하기 위해 사용합니다.
+  const canceledSttJobIds = useRef<Set<string>>(new Set());
+  // 분석 세션 generation: 취소 시 값을 증가시켜 진행 중인 비동기 체인을 무효화합니다.
+  const sttAnalysisGenerationRef = useRef(0);
   const isSttResultApplied = Boolean(confirmedStt);
   const isOcrConfirmed = Boolean(confirmedOcr);
   const isSttConfirmed = Boolean(confirmedStt);
@@ -342,12 +349,80 @@ export function ExpenseCreateView() {
 
   const [isSttDialogOpen, setIsSttDialogOpen] = useState(false);
 
+  /**
+   * STT 분석의 취소 여부 또는 세션 만료(Stale) 여부를 판정합니다.
+   * STT 비동기 경계(SSE 이벤트 수신, getSttResult API 호출 전후 등)마다 실행되어 레이스를 차단합니다.
+   */
+  const isSttCanceledOrStale = useCallback((jobId: string | undefined, capturedGeneration: number): boolean => {
+    if (jobId && canceledSttJobIds.current.has(jobId)) {
+      return true;
+    }
+    if (sttAnalysisGenerationRef.current !== capturedGeneration) {
+      return true;
+    }
+    return false;
+  }, []);
+
+  /**
+   * STT 분석 진행 중(uploading/requesting-stt/waiting-result) 사용자가 X를 눌렀을 때 호출됩니다.
+   * 취소된 jobId를 기록해 이후 도착하는 SSE/폴링 결과를 완전히 무시합니다.
+   */
+  const handleCancelSttAnalysis = useCallback(() => {
+    // [레이스 차단] generation을 증가시켜 진행 중인 비동기 단계를 즉시 무효화합니다.
+    sttAnalysisGenerationRef.current += 1;
+
+    // [지연 결과 차단] 이미 발급된 jobId의 SSE/폴링 결과를 무시합니다.
+    if (currentSttJobId) {
+      canceledSttJobIds.current.add(currentSttJobId);
+    }
+
+    // SSE 구독 및 폴링 타이머 즉시 해제
+    if (sttEventSubscriptionRef.current) {
+      sttEventSubscriptionRef.current.close();
+      sttEventSubscriptionRef.current = null;
+    }
+    if (sttPollingTimerRef.current) {
+      window.clearTimeout(sttPollingTimerRef.current);
+      sttPollingTimerRef.current = null;
+    }
+
+    // 분석 진행 플래그 초기화
+    sttAnalyzeInFlightRef.current = false;
+    sttRecoverInFlightRef.current = false;
+
+    // ── STT 분석 임시 리소스 정리 ──────────────────────────────────────────
+    // confirmedStt은 건드리지 않습니다(이전에 확정된 음성 분석 결과는 유지).
+    // 이번 분석 세션의 미확정 흔적만 제거합니다.
+    setSttDuration(null);
+
+    // ── STT UI 상태 초기화 (리뷰 모달 재오픈 방지) ───────────────────────────
+    setCurrentSttJobId(null);
+    setSttDraft(null);
+    setIsSttReviewOpen(false);
+    setUseSttPollingFallback(false);
+    setSttAnalyzeStep("idle");
+    setSttErrorMessage(null);
+
+    // ── form의 STT 연계 필드 초기화 ──────────────────────────────────────────
+    setForm((prev) => ({
+      ...prev,
+      sttJobId: undefined,
+    }));
+
+    // 모달 닫힘에 의해 STT 녹음기 리셋 (SttRecorderDialog의 useEffect가 resetRecording 호출)
+    setIsSttDialogOpen(false);
+
+    logger.warn("STT 분석 취소됨", undefined, { planId: safePlanId });
+  }, [currentSttJobId, safePlanId]);
+
   const handleCloseSttDialog = useCallback(() => {
+    // 분석 중에는 단순 닫기를 막고 취소 핸들러로 위임합니다.
     if (sttAnalyzeStep === "uploading" || sttAnalyzeStep === "requesting-stt" || sttAnalyzeStep === "waiting-result") {
+      handleCancelSttAnalysis();
       return;
     }
     setIsSttDialogOpen(false);
-  }, [sttAnalyzeStep]);
+  }, [sttAnalyzeStep, handleCancelSttAnalysis]);
 
   const handleRecordingReady = useCallback(() => {
     // No-op
@@ -391,6 +466,11 @@ export function ExpenseCreateView() {
     sttAnalyzeInFlightRef.current = true;
     setSttErrorMessage(null);
 
+    // [레이스 차단] 이 분석 세션의 generation을 캡처합니다.
+    sttAnalysisGenerationRef.current += 1;
+    const myGeneration = sttAnalysisGenerationRef.current;
+    const isStale = () => sttAnalysisGenerationRef.current !== myGeneration;
+
     // 확장자 검출
     let ext = "";
     if (contentType.includes("audio/webm")) {
@@ -424,6 +504,9 @@ export function ExpenseCreateView() {
         contentType,
       });
 
+      // [STALE GUARD] 업로드 후 취소되었는지 확인
+      if (isStale()) return;
+
       // 3. STT Analyze 요청
       setSttAnalyzeStep("requesting-stt");
       failedStep = "analyze";
@@ -433,12 +516,16 @@ export function ExpenseCreateView() {
         audioS3Key,
       });
 
+      // [STALE GUARD] 분석 요청 후 취소되었는지 확인 (jobId 등록 방지)
+      if (isStale()) return;
+
       failedStep = "none";
 
       // 4. 완료 상태 갱신
       setCurrentSttJobId(analyzeResponse.jobId);
       setSttAnalyzeStep("waiting-result");
     } catch (err) {
+      if (isStale()) return;
       logger.error("STT 음성 분석 초기 요청 실패", err);
       setSttAnalyzeStep("error");
       
@@ -453,12 +540,16 @@ export function ExpenseCreateView() {
 
       setSttErrorMessage(contextualMsg);
     } finally {
-      sttAnalyzeInFlightRef.current = false;
+      if (!isStale()) {
+        sttAnalyzeInFlightRef.current = false;
+      }
     }
   }, [canStartStt, planId, currentSttJobId, sttAnalyzeStep]);
 
   // STT 결과 회수 및 조회 Helper
   const recoverSttResult = useCallback(async (eventOrJobId: SttSseEvent | SttResultResponse | string) => {
+    const capturedGeneration = sttAnalysisGenerationRef.current;
+
     if (sttRecoverInFlightRef.current) {
       return;
     }
@@ -466,22 +557,39 @@ export function ExpenseCreateView() {
     sttRecoverInFlightRef.current = true;
     const jobId = typeof eventOrJobId === "string" ? eventOrJobId : eventOrJobId.jobId;
 
+    // 함수 초입(기존 유지 + generation 추가)
+    if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+      sttRecoverInFlightRef.current = false;
+      return;
+    }
+
     try {
       // 1. SSE payload 직접 변환 조건 확인
       if (typeof eventOrJobId !== "string") {
         const event = eventOrJobId;
         if (event.success === false || event.status === "FAILED") {
+          if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+            return;
+          }
           throw new Error("음성 분석에 실패했습니다.");
         }
 
         if (event.rawText) {
           try {
+            // SSE payload 매핑 직전 가드 재검사
+            if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+              return;
+            }
             const draft = mapSttEventToReceiptDraft(event) as ReceiptSttDraft;
             const hasKeyFields = draft.merchantName !== undefined || draft.totalAmount !== undefined;
             if (draft.requireRecheck || !hasKeyFields) {
               throw new Error("주요 필드가 부족하여 상세 결과 fallback 조회가 필요합니다.");
             }
 
+            // 상태 반영 직전 가드 재검사
+            if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+              return;
+            }
             setSttDraft(draft);
             setSttAnalyzeStep("completed");
             setSttErrorMessage(null);
@@ -497,15 +605,29 @@ export function ExpenseCreateView() {
             setIsSttDialogOpen(false);
             return;
           } catch {
+            if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+              return;
+            }
             logger.warn("STT SSE payload 직접 매핑 불가 또는 주요 필드 부족, getSttResult fallback 조회 시작", undefined, { planId });
           }
         }
       }
 
-      // 2. fallback API 호출
+      // 2. fallback API 호출 전 가드 재검사
+      if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+        return;
+      }
       const result = await getSttResult(jobId);
       
+      // getSttResult API 호출 직후 가드 재검사
+      if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+        return;
+      }
+
       if (!result.success || result.status === "FAILED") {
+        if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+          return;
+        }
         setSttAnalyzeStep("error");
         setSttErrorMessage("음성 인식 분석에 실패했습니다. 다른 음성으로 다시 시도하거나 직접 입력해 주세요.");
         setUseSttPollingFallback(false);
@@ -521,7 +643,14 @@ export function ExpenseCreateView() {
       }
 
       if (result.status === "DONE") {
+        if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+          return;
+        }
         const draft = mapSttEventToReceiptDraft(result) as ReceiptSttDraft;
+        
+        if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+          return;
+        }
         setSttDraft(draft);
         setSttAnalyzeStep("completed");
         setSttErrorMessage(null);
@@ -537,6 +666,9 @@ export function ExpenseCreateView() {
         setIsSttDialogOpen(false);
       }
     } catch (error) {
+      if (isSttCanceledOrStale(jobId, capturedGeneration)) {
+        return;
+      }
       logger.error("STT 결과 처리 실패", error);
       setSttAnalyzeStep("error");
       setSttErrorMessage("음성 분석에 실패했습니다.");
@@ -552,7 +684,7 @@ export function ExpenseCreateView() {
     } finally {
       sttRecoverInFlightRef.current = false;
     }
-  }, [planId]);
+  }, [planId, isSttCanceledOrStale]);
 
   const handleConfirmSttDraft = useCallback((draft: ReceiptSttDraft, category?: ExpenseCategoryUiValue) => {
     const nextTotalAmount = draft.totalAmount !== undefined ? String(draft.totalAmount) : form.totalAmount;
@@ -672,7 +804,15 @@ export function ExpenseCreateView() {
     let intervalId: number | null = null;
 
     const poll = async () => {
+      const capturedGen = sttAnalysisGenerationRef.current;
+
       if (attemptCount >= maxAttempts) {
+        if (isSttCanceledOrStale(currentSttJobId, capturedGen)) {
+          if (intervalId) {
+            window.clearInterval(intervalId);
+          }
+          return;
+        }
         setSttAnalyzeStep("error");
         setSttErrorMessage("분석 시간 초과: 결과를 가져올 수 없습니다.");
         setUseSttPollingFallback(false);
@@ -685,7 +825,20 @@ export function ExpenseCreateView() {
       attemptCount += 1;
 
       try {
+        if (isSttCanceledOrStale(currentSttJobId, capturedGen)) {
+          if (intervalId) {
+            window.clearInterval(intervalId);
+          }
+          return;
+        }
         const result = await getSttResult(currentSttJobId);
+        
+        if (isSttCanceledOrStale(currentSttJobId, capturedGen)) {
+          if (intervalId) {
+            window.clearInterval(intervalId);
+          }
+          return;
+        }
         if (result.status === "DONE" || result.status === "FAILED" || result.success === false) {
           if (intervalId) {
             window.clearInterval(intervalId);
@@ -693,6 +846,12 @@ export function ExpenseCreateView() {
           void recoverSttResult(result);
         }
       } catch (error) {
+        if (isSttCanceledOrStale(currentSttJobId, capturedGen)) {
+          if (intervalId) {
+            window.clearInterval(intervalId);
+          }
+          return;
+        }
         logger.error("STT Polling 에러", error);
       }
     };
@@ -708,7 +867,7 @@ export function ExpenseCreateView() {
         window.clearInterval(intervalId);
       }
     };
-  }, [useSttPollingFallback, sttAnalyzeStep, currentSttJobId, recoverSttResult]);
+  }, [useSttPollingFallback, sttAnalyzeStep, currentSttJobId, recoverSttResult, isSttCanceledOrStale]);
   const [fieldErrors, setFieldErrors] = useState<{ title?: boolean; totalAmount?: boolean; payers?: boolean; participants?: boolean; items?: boolean }>({});
 
   useEffect(() => {
@@ -1001,6 +1160,8 @@ export function ExpenseCreateView() {
   );
 
   const handleOcrCompleted = useCallback((event: OcrSseEvent, receiptUrl?: string) => {
+    // 취소된 jobId의 늦은 SSE/폴링 결과는 절대 반영하지 않습니다.
+    if (event.jobId && canceledOcrJobIds.current.has(event.jobId)) return;
     try {
       const draft = mapOcrEventToReceiptDraft(event, receiptUrl);
       // OCR 원문이나 품목명은 보내지 않고, 결과 요약 정보만 전송합니다.
@@ -1035,6 +1196,8 @@ export function ExpenseCreateView() {
   }, [safePlanId]);
 
   const handleOcrFailed = useCallback((event: OcrSseEvent) => {
+    // 취소된 jobId의 늦은 SSE/폴링 결과는 절대 반영하지 않습니다.
+    if (event.jobId && canceledOcrJobIds.current.has(event.jobId)) return;
     logger.error("OCR 분석 실패", undefined, {
       planId: safePlanId,
       jobId: event.jobId,
@@ -1051,10 +1214,14 @@ export function ExpenseCreateView() {
   }, [safePlanId]);
 
   const recoverOcrResult = useCallback(async (ocrJobId: string, receiptUrl?: string) => {
+    // 취소된 jobId는 GET fallback 폴링에서도 무시합니다.
+    if (canceledOcrJobIds.current.has(ocrJobId)) return;
     const delay = (ms: number) =>
       new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
+      // 재시도 사이에도 취소 여부를 재확인합니다.
+      if (canceledOcrJobIds.current.has(ocrJobId)) return;
       try {
         if (attempt > 0) {
           await delay(2000);
@@ -1874,11 +2041,19 @@ export function ExpenseCreateView() {
 
     receiptAnalyzeInFlightRef.current = true;
 
+    // 이 분석 세션의 generation을 캡처합니다.
+    // 취소 시 ocrAnalysisGenerationRef.current가 증가하므로, 이후 await 결과가
+    // 현재 세션에 속하지 않으면 즉시 return해 레이스를 완전히 차단합니다.
+    ocrAnalysisGenerationRef.current += 1;
+    const myGeneration = ocrAnalysisGenerationRef.current;
+    const isStale = () => ocrAnalysisGenerationRef.current !== myGeneration;
+
     const requestedPieceCount = receiptUploadResults.length + (selectedReceiptFile ? 1 : 0);
     if (requestedPieceCount > MAX_RECEIPT_OCR_IMAGES) {
       setReceiptUploadError(`영수증 OCR은 최대 ${MAX_RECEIPT_OCR_IMAGES}장까지 처리할 수 있어요.`);
       setReceiptAnalyzeStep("preview");
       setIsReceiptPreviewOpen(true);
+      receiptAnalyzeInFlightRef.current = false;
       return;
     }
 
@@ -1894,6 +2069,10 @@ export function ExpenseCreateView() {
       // 마지막으로 선택된 파일이 아직 업로드 전이라면 업로드
       if (selectedReceiptFile) {
         const uploadResult = await uploadTempReceipt(selectedReceiptFile);
+
+        // [STALE GUARD] 업로드 응답 도착 전에 취소됐으면 결과를 버립니다.
+        if (isStale()) return;
+
         if (!uploadResult || !uploadResult.receiptKey) throw new Error("업로드 실패");
         currentResults.push(uploadResult);
         setReceiptUploadResults(currentResults);
@@ -1908,6 +2087,10 @@ export function ExpenseCreateView() {
       
       const allKeys = currentResults.map(r => r.receiptKey).filter((k): k is string => !!k);
       const scanResult = await requestReceiptOcrScan(allKeys);
+
+      // [STALE GUARD] scan 응답 도착 전에 취소됐으면 jobId를 절대 등록하지 않습니다.
+      if (isStale()) return;
+
       const ocrJobId = resolveOcrJobId(scanResult);
       
       trackEvent("request_receipt_ocr");
@@ -1918,13 +2101,18 @@ export function ExpenseCreateView() {
       // 결과 통지용 대표 이미지 URL (첫 번째 조각 사용)
       startOcrSseSubscription(ocrJobId, currentResults[0]?.receiptUrl);
     } catch (error) {
+      // stale 세션의 에러는 무시합니다 (취소 후 에러 메시지가 덮어쓰지 않도록).
+      if (isStale()) return;
       logger.error("영수증 업로드 또는 OCR 요청 실패", error, { planId: safePlanId });
       trackEvent("fail_receipt_ocr", { reason: failReason });
       setReceiptAnalyzeStep("error");
       setCurrentOcrJobId(null);
       setReceiptUploadError("죄송합니다. 분석 요청 중 오류가 발생했습니다.");
     } finally {
-      receiptAnalyzeInFlightRef.current = false;
+      // stale 세션은 finally에서도 공유 플래그를 건드리지 않습니다.
+      if (!isStale()) {
+        receiptAnalyzeInFlightRef.current = false;
+      }
     }
   };
 
@@ -1955,8 +2143,66 @@ export function ExpenseCreateView() {
     setReceiptScanOpenRequestKey((prev) => prev + 1);
   };
 
+  /**
+   * OCR 분석 진행 중(uploading/requesting-ocr/waiting-result) 사용자가 X를 눌렀을 때 호출됩니다.
+   *
+   * 두 가지 방어 레이어를 적용합니다.
+   *  1) ocrAnalysisGenerationRef 증가: handleAnalyzeReceipt의 비동기 체인이 stale 검사에서 중단됩니다.
+   *  2) canceledOcrJobIds 기록: 이미 발급된 jobId의 늦은 SSE/폴링 결과도 무시됩니다.
+   */
+  const handleCancelOcrAnalysis = useCallback(() => {
+    // [레이스 차단] generation을 증가시켜 진행 중인 비동기 단계를 즉시 무효화합니다.
+    ocrAnalysisGenerationRef.current += 1;
+
+    // [지연 결과 차단] 이미 발급된 jobId의 SSE/폴링 결과를 무시합니다.
+    if (currentOcrJobId) {
+      canceledOcrJobIds.current.add(currentOcrJobId);
+    }
+
+    // SSE 구독 즉시 해제
+    ocrSubscriptionRef.current?.close();
+    ocrSubscriptionRef.current = null;
+
+    // 분석 진행 플래그 초기화
+    receiptAnalyzeInFlightRef.current = false;
+
+    // ── OCR 분석 임시 파일/업로드 상태 정리 ──────────────────────────────────
+    // confirmedOcr은 건드리지 않습니다(이전에 확정된 스캔 강조 표시는 유지).
+    // 이번 분석 세션의 미확정 흔적만 제거합니다.
+    setSelectedReceiptFile(null);
+    setReceiptFileName(null);
+    setReceiptUploadResults([]);
+    setReceiptFiles([]);
+    setReceiptFileMap({});
+
+    // ── OCR UI 상태 초기화 (리뷰 모달 재오픈 방지) ───────────────────────────
+    setCurrentOcrJobId(null);
+    setOcrDraft(null);
+    setIsOcrReviewOpen(false);
+    setUsePollingFallback(false);
+    setReceiptAnalyzeStep("preview");
+    setReceiptUploadError(null);
+
+    // ── form의 OCR 연계 필드 초기화 ──────────────────────────────────────────
+    setForm((prev) => ({
+      ...prev,
+      receiptKey: undefined,
+      receiptKeys: undefined,
+      receiptUrl: undefined,
+      ocrJobId: undefined,
+      ocrImageUrl: undefined,
+    }));
+
+    // 프리뷰 시트 닫기
+    setIsReceiptPreviewOpen(false);
+
+    logger.warn("OCR 분석 취소됨", undefined, { planId: safePlanId });
+  }, [currentOcrJobId, safePlanId]);
+
   const handleCloseReceiptPreview = () => {
+    // 분석 중에는 단순 닫기를 막고 취소 핸들러로 위임합니다.
     if (receiptAnalyzeStep === "uploading" || receiptAnalyzeStep === "requesting-ocr" || receiptAnalyzeStep === "waiting-result") {
+      handleCancelOcrAnalysis();
       return;
     }
     setIsReceiptPreviewOpen(false);
@@ -2925,6 +3171,7 @@ export function ExpenseCreateView() {
         maxFiles={MAX_RECEIPT_OCR_IMAGES}
         confirmedFiles={receiptFiles}
         onClose={handleCloseReceiptPreview}
+        onCancel={handleCancelOcrAnalysis}
         onReselect={handleReselectReceipt}
         onConfirmAnalyze={() => {
           void handleAnalyzeReceipt();
@@ -2936,6 +3183,7 @@ export function ExpenseCreateView() {
       <SttRecorderDialog
         open={isSttDialogOpen}
         onClose={handleCloseSttDialog}
+        onCancel={handleCancelSttAnalysis}
         onRecordingReady={handleRecordingReady}
         onStartAnalyze={handleStartSttAnalyze}
         disabled={!canStartStt}

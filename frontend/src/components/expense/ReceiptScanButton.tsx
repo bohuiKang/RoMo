@@ -215,11 +215,11 @@ export function ReceiptScanButton({
             </h2>
             <p className="mt-1 text-[14px] leading-5 text-muted-foreground whitespace-pre-wrap break-keep">
               {isMobile
-                ? "지금 바로 촬영하거나 저장된 사진을 불러올 수 있어요.\n긴 영수증은 같은 영수증 조각만 이어서 추가해주세요."
+                ? "지금 바로 촬영하거나 저장된 사진을 불러올 수 있어요.\n한 영수증을 잘라 찍었을 때 조각을 이어 분석할 수 있어요."
                 : (
                   <>
                     웹에서는 저장된 사진을 불러올 수 있어요.{"\n"}
-                    <span className="inline-block">긴 영수증은 같은 영수증 조각만 이어서 추가해주세요.</span>
+                    <span className="inline-block">한 영수증을 잘라 찍었을 때 조각을 이어 분석할 수 있어요.</span>
                   </>
                   )
               }

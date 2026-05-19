@@ -70,14 +70,14 @@ export function ReceiptSttConfirmedSummarySheet({
           <div className="flex flex-col items-center">
             <p className="mb-6 text-center text-sm leading-relaxed text-[#4b5563] break-keep">
               이미 확정하여 적용된 음성기록 정보가 있습니다.{"\n"}
-              <span className="font-semibold text-[#fb2c36]">다시 기록</span>하시면 현재 적용된 음성기록 관련 데이터가 모두 초기화되고 새로운 음성 기록을 등록할 수 있습니다.
+              <span className="font-semibold text-primary">다시 기록</span>하시면 현재 적용된 음성기록 관련 데이터가 모두 초기화되고 새로운 음성 기록을 등록할 수 있습니다.
             </p>
 
             {/* 음성 요약 카드 */}
             <div className="relative flex aspect-[2/1] w-full max-w-[240px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-[#d0d5dd] bg-[#f9fafb] shadow-sm">
               <span className="text-3xl" role="img" aria-label="microphone">🎙️</span>
               <span className="mt-2 text-xs font-semibold text-[#667085]">녹음 시간</span>
-              <span className="mt-1 text-lg font-bold text-[#fb2c36]">
+              <span className="mt-1 text-lg font-bold text-primary">
                 {durationText || "정보 없음"}
               </span>
             </div>
@@ -100,7 +100,7 @@ export function ReceiptSttConfirmedSummarySheet({
               type="button"
               disabled={isResetting}
               onClick={onReRecord}
-              className="flex h-12 flex-1 items-center justify-center rounded-[16px] bg-[#fb2c36] text-[15px] font-semibold text-white transition hover:brightness-95 disabled:bg-[#f3f4f6] disabled:text-[#9aa1ae] disabled:cursor-not-allowed"
+              className="flex h-12 flex-1 items-center justify-center rounded-[16px] bg-primary text-[15px] font-semibold text-primary-foreground transition hover:brightness-95 disabled:bg-[#f3f4f6] disabled:text-[#9aa1ae] disabled:cursor-not-allowed"
             >
               {isResetting ? "초기화 중..." : "다시 기록"}
             </button>

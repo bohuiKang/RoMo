@@ -70,7 +70,7 @@ export function ReceiptConfirmedPreviewSheet({
           <div className="flex flex-col items-center">
             <p className="mb-4 text-center text-sm leading-relaxed text-[#4b5563] break-keep">
               이미 확정하여 적용된 영수증 정보가 있습니다.{"\n"}
-              <span className="font-semibold text-[#fb2c36]">다시 스캔</span>하시면 현재 적용된 영수증 관련 데이터가 모두 초기화되고 새로운 영수증을 등록할 수 있습니다.
+              <span className="font-semibold text-primary">다시 스캔</span>하시면 현재 적용된 영수증 관련 데이터가 모두 초기화되고 새로운 영수증을 등록할 수 있습니다.
             </p>
 
             {/* 영수증 이미지 미리보기 프레임 */}
@@ -109,7 +109,7 @@ export function ReceiptConfirmedPreviewSheet({
               type="button"
               disabled={isResetting}
               onClick={onReScan}
-              className="flex h-12 flex-1 items-center justify-center rounded-[16px] bg-[#fb2c36] text-[15px] font-semibold text-white transition hover:brightness-95 disabled:bg-[#f3f4f6] disabled:text-[#9aa1ae] disabled:cursor-not-allowed"
+              className="flex h-12 flex-1 items-center justify-center rounded-[16px] bg-primary text-[15px] font-semibold text-primary-foreground transition hover:brightness-95 disabled:bg-[#f3f4f6] disabled:text-[#9aa1ae] disabled:cursor-not-allowed"
             >
               {isResetting ? "초기화 중..." : "다시 스캔"}
             </button>

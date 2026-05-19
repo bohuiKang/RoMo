@@ -257,7 +257,7 @@ export function ReceiptSttReviewDialog({
                 </div>
                 <div className="flex items-center justify-between py-3">
                   <span className="text-sm font-medium text-[#667085]">총 금액</span>
-                  <span className="text-base font-extrabold text-[#fb2c36]">
+                  <span className="text-base font-extrabold text-primary">
                     {editableDraft?.totalAmount ? formatCurrencyAmountWithSymbol(editableDraft.totalAmount, currencySymbol, effectiveCurrency) : "-"}
                   </span>
                 </div>
@@ -307,7 +307,7 @@ export function ReceiptSttReviewDialog({
             </>
           ) : (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-[#d0d5dd] bg-white p-3 shadow-sm focus-within:border-[#fb2c36] focus-within:ring-2 focus-within:ring-[#fb2c36]/10 transition-all">
+              <div className="rounded-2xl border border-[#d0d5dd] bg-white p-3 shadow-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10 transition-all">
                 <label className="block text-xs font-semibold text-[#475467] mb-1.5">카테고리</label>
                 <select
                   value={editableCategory}
@@ -327,7 +327,7 @@ export function ReceiptSttReviewDialog({
                 </select>
               </div>
 
-              <div className="rounded-2xl border border-[#d0d5dd] bg-white p-3 shadow-sm focus-within:border-[#fb2c36] focus-within:ring-2 focus-within:ring-[#fb2c36]/10 transition-all">
+              <div className="rounded-2xl border border-[#d0d5dd] bg-white p-3 shadow-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10 transition-all">
                 <label className="block text-xs font-semibold text-[#475467] mb-1.5">총 금액</label>
                 <input
                   type="text"
@@ -342,7 +342,7 @@ export function ReceiptSttReviewDialog({
                 />
               </div>
 
-              <div className="rounded-2xl border border-[#d0d5dd] bg-white p-3 shadow-sm focus-within:border-[#fb2c36] focus-within:ring-2 focus-within:ring-[#fb2c36]/10 transition-all">
+              <div className="rounded-2xl border border-[#d0d5dd] bg-white p-3 shadow-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10 transition-all">
                 <label className="block text-xs font-semibold text-[#475467] mb-1.5">날짜/시간</label>
                 <input
                   type="datetime-local"
@@ -356,7 +356,7 @@ export function ReceiptSttReviewDialog({
                 />
               </div>
 
-              <div className="rounded-2xl border border-[#d0d5dd] bg-white p-3 shadow-sm focus-within:border-[#fb2c36] focus-within:ring-2 focus-within:ring-[#fb2c36]/10 transition-all">
+              <div className="rounded-2xl border border-[#d0d5dd] bg-white p-3 shadow-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10 transition-all">
                 <label className="block text-xs font-semibold text-[#475467] mb-1.5">장소/가맹점명</label>
                 <input
                   value={editableDraft?.merchantName ?? ""}
@@ -394,7 +394,7 @@ export function ReceiptSttReviewDialog({
                                 return { ...prev, items: nextItems };
                               })
                             }
-                            className="h-10 w-full rounded-xl border border-[#d0d5dd] bg-white px-3 text-sm font-semibold text-[#1d2939] outline-none focus:border-[#fb2c36]"
+                            className="h-10 w-full rounded-xl border border-[#d0d5dd] bg-white px-3 text-sm font-semibold text-[#1d2939] outline-none focus:border-primary"
                           />
                         </div>
 
@@ -416,7 +416,7 @@ export function ReceiptSttReviewDialog({
                                 return { ...prev, items: nextItems };
                               })
                             }
-                            className="h-10 w-full rounded-xl border border-[#d0d5dd] bg-white px-3 text-sm font-semibold text-[#1d2939] outline-none focus:border-[#fb2c36]"
+                            className="h-10 w-full rounded-xl border border-[#d0d5dd] bg-white px-3 text-sm font-semibold text-[#1d2939] outline-none focus:border-primary"
                           />
                         </div>
 
@@ -437,7 +437,7 @@ export function ReceiptSttReviewDialog({
                                 return { ...prev, items: nextItems };
                               })
                             }
-                            className="h-10 w-full rounded-xl border border-[#d0d5dd] bg-white px-3 text-sm font-bold text-[#1d2939] outline-none focus:border-[#fb2c36]"
+                            className="h-10 w-full rounded-xl border border-[#d0d5dd] bg-white px-3 text-sm font-bold text-[#1d2939] outline-none focus:border-primary"
                           />
                         </div>
                       </div>
@@ -461,7 +461,7 @@ export function ReceiptSttReviewDialog({
               </button>
               <button
                 type="button"
-                className="flex h-12 flex-1 items-center justify-center rounded-[16px] bg-[#fb2c36] text-[15px] font-bold text-white transition hover:brightness-95 disabled:bg-[#f3f4f6] disabled:text-[#9aa1ae] disabled:cursor-not-allowed"
+                className="flex h-12 flex-1 items-center justify-center rounded-[16px] bg-primary text-[15px] font-bold text-primary-foreground transition hover:brightness-95 disabled:bg-[#f3f4f6] disabled:text-[#9aa1ae] disabled:cursor-not-allowed"
                 disabled={!canConfirm}
                 onClick={handleConfirm}
               >
@@ -479,7 +479,7 @@ export function ReceiptSttReviewDialog({
               </button>
               <button
                 type="button"
-                className="flex h-12 flex-1 items-center justify-center rounded-[16px] bg-[#fb2c36] text-[15px] font-bold text-white transition hover:brightness-95 disabled:bg-[#f3f4f6] disabled:text-[#9aa1ae] disabled:cursor-not-allowed"
+                className="flex h-12 flex-1 items-center justify-center rounded-[16px] bg-primary text-[15px] font-bold text-primary-foreground transition hover:brightness-95 disabled:bg-[#f3f4f6] disabled:text-[#9aa1ae] disabled:cursor-not-allowed"
                 onClick={handleSaveEdit}
               >
                 저장

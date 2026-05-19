@@ -204,22 +204,13 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-    volumes:
-      - huggingface-cache:/root/.cache/huggingface
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
     restart: unless-stopped
 
 
   ocr-consumer:
     image: romo-ai
     container_name: ocr-consumer
-    command: python -m app.worker.ocr_consumer
+    command: python3 -m app.worker.ocr_consumer
     expose:
       - "9102"
     env_file:
@@ -244,7 +235,7 @@ services:
   ocr-consumer-2:
     image: romo-ai
     container_name: ocr-consumer-2
-    command: python -m app.worker.ocr_consumer
+    command: python3 -m app.worker.ocr_consumer
     expose:
       - "9104"
     env_file:
@@ -434,4 +425,3 @@ volumes:
   prometheus-data:
   alertmanager-data:
   grafana-data:
-  huggingface-cache:

@@ -23,6 +23,16 @@ export function ReceiptConfirmedPreviewSheet({
   const prevOpenRef = useRef(open);
   const prevImageUrlsRef = useRef(imageUrls);
 
+  // 1. imageUrls.length의 최신값을 클로저 참조 시점에 언제나 안전하게 접근하기 위한 ref 갱신
+  const latestLengthRef = useRef(imageUrls.length);
+  useEffect(() => {
+    latestLengthRef.current = imageUrls.length;
+  }, [imageUrls.length]);
+
+  // currentImageIndex가 PLACEHOLDER_SENTINEL(imageUrls.length)인 경우는
+  // 모든 이미지 후보군 로드 실패(onError) 후 의도적으로 placeholder를 노출시키기 위한 sentinel 값입니다.
+  const PLACEHOLDER_SENTINEL = imageUrls.length;
+
   // 1. open이 false -> true로 바뀌는 순간에만 currentImageIndex = 0
   useEffect(() => {
     if (!prevOpenRef.current && open) {
@@ -45,15 +55,15 @@ export function ReceiptConfirmedPreviewSheet({
     }
   }, [imageUrls, currentImageIndex]);
 
-  // 3. 현재 인덱스가 새 배열 길이를 벗어난 경우(imageUrls.length보다 큰 경우) 0으로 보정
+  // 3. 현재 인덱스가 새 배열 길이를 벗어난 경우(PLACEHOLDER_SENTINEL보다 큰 경우) 0으로 보정 (sentinel 허용)
   useEffect(() => {
-    if (currentImageIndex > imageUrls.length) {
+    if (currentImageIndex > PLACEHOLDER_SENTINEL) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setCurrentImageIndex(0);
     }
-  }, [currentImageIndex, imageUrls.length]);
+  }, [currentImageIndex, PLACEHOLDER_SENTINEL]);
 
-  const hasValidImage = imageUrls.length > 0 && currentImageIndex < imageUrls.length;
+  const hasValidImage = imageUrls.length > 0 && currentImageIndex < PLACEHOLDER_SENTINEL;
   return (
     <>
       {/* 배경 딤 처리 */}
@@ -120,9 +130,10 @@ export function ReceiptConfirmedPreviewSheet({
                   className="size-full object-cover"
                   onError={() => {
                     setCurrentImageIndex((prev) => {
-                      if (prev >= imageUrls.length - 1) {
-                        // 더 이상 증가시킬 후보가 없으므로, 인덱스를 imageUrls.length로 전이하여 placeholder 분기로 안전하게 빠지게 처리합니다.
-                        return imageUrls.length;
+                      const currentLength = latestLengthRef.current;
+                      if (prev >= currentLength - 1) {
+                        // 더 이상 증가시킬 후보가 없으므로, 인덱스를 sentinel 값(currentLength)으로 전이하여 placeholder 분기로 안전하게 빠지게 처리합니다.
+                        return currentLength;
                       }
                       return prev + 1;
                     });

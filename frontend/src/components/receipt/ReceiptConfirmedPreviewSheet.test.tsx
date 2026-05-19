@@ -3,7 +3,7 @@ import "./ReceiptConfirmedPreviewSheet.test.setup";
 import assert from "node:assert/strict";
 import { describe, it, afterEach } from "node:test";
 import React, { useState, useRef, useCallback } from "react";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { ReceiptConfirmedPreviewSheet } from "./ReceiptConfirmedPreviewSheet";
 import { shouldBlockReceiptScanOpen } from "@/lib/utils/ocrUtils";
 import { ReceiptScanButton } from "../expense/ReceiptScanButton";
@@ -177,24 +177,26 @@ describe("ReceiptConfirmedPreviewSheet Component & Logic Tests", { concurrency: 
       
       const img = screen.getByRole("img") as HTMLImageElement;
       assert.ok(img);
-      assert.equal(img.src, candidates[0]);
+      assert.ok(img.src.includes("broken.jpg"));
 
       // Trigger error on the first image
       fireEvent.error(img);
 
-      // Verify it switched to the second candidate
-      const updatedImg = screen.getByRole("img") as HTMLImageElement;
-      assert.equal(updatedImg.src, candidates[1]);
+      // Verify it switched to the second candidate using waitFor
+      await waitFor(() => {
+        const updatedImg = screen.getByRole("img") as HTMLImageElement;
+        assert.ok(updatedImg.src.includes("valid.jpg"));
+      }, { timeout: 1500 });
 
       // Wait for next render tick/microtask and verify the index does not reset back to 0
       await Promise.resolve();
 
       const persistentImg = screen.getByRole("img") as HTMLImageElement;
-      assert.equal(persistentImg.src, candidates[1], "Second candidate URL should be maintained after next render tick");
+      assert.ok(persistentImg.src.includes("valid.jpg"), "Second candidate URL should be maintained after next render tick");
       cleanup();
     });
 
-    it("8. Placeholder and infinite loop protection: renders placeholder when all candidates fail", () => {
+    it("8. Placeholder and infinite loop protection: renders placeholder when all candidates fail", async () => {
       const candidates = ["https://example.com/broken1.jpg", "https://example.com/broken2.jpg"];
       render(
         <ReceiptConfirmedPreviewSheet
@@ -207,22 +209,29 @@ describe("ReceiptConfirmedPreviewSheet Component & Logic Tests", { concurrency: 
 
       const img = screen.getByRole("img") as HTMLImageElement;
       assert.ok(img);
-      assert.equal(img.src, candidates[0]);
+      assert.ok(img.src.includes("broken1.jpg"));
 
       // Trigger error on first image -> switches to second
       fireEvent.error(img);
-      const img2 = screen.getByRole("img") as HTMLImageElement;
-      assert.equal(img2.src, candidates[1]);
+      
+      await waitFor(() => {
+        const img2 = screen.getByRole("img") as HTMLImageElement;
+        assert.ok(img2.src.includes("broken2.jpg"));
+      }, { timeout: 1500 });
 
       // Trigger error on second image -> no more candidates, should render placeholder
+      const img2 = screen.getByRole("img") as HTMLImageElement;
       fireEvent.error(img2);
 
-      const placeholderText = screen.getByText(/등록된 영수증 이미지/);
-      assert.ok(placeholderText);
-      
-      // Image tag should be unmounted
-      const imgAfter = screen.queryByRole("img");
-      assert.equal(imgAfter, null);
+      await waitFor(() => {
+        const placeholderText = screen.getByText(/등록된 영수증 이미지/);
+        assert.ok(placeholderText);
+        
+        // Image tag should be unmounted
+        const imgAfter = screen.queryByRole("img");
+        assert.equal(imgAfter, null);
+      }, { timeout: 1500 });
+
       cleanup();
     });
 
@@ -242,8 +251,10 @@ describe("ReceiptConfirmedPreviewSheet Component & Logic Tests", { concurrency: 
       const img = screen.getByRole("img") as HTMLImageElement;
       fireEvent.error(img);
       
-      const updatedImg = screen.getByRole("img") as HTMLImageElement;
-      assert.equal(updatedImg.src, currentUrls[1]);
+      await waitFor(() => {
+        const updatedImg = screen.getByRole("img") as HTMLImageElement;
+        assert.ok(updatedImg.src.includes("valid.jpg"));
+      }, { timeout: 1500 });
 
       // Transition open: true -> false
       rerender(
@@ -265,11 +276,12 @@ describe("ReceiptConfirmedPreviewSheet Component & Logic Tests", { concurrency: 
         />
       );
 
-      await Promise.resolve();
+      await waitFor(() => {
+        // Index should be reset to 0, so it renders the first image
+        const resetImg = screen.getByRole("img") as HTMLImageElement;
+        assert.ok(resetImg.src.includes("broken.jpg"));
+      }, { timeout: 1500 });
 
-      // Index should be reset to 0, so it renders the first image
-      const resetImg = screen.getByRole("img") as HTMLImageElement;
-      assert.equal(resetImg.src, currentUrls[0]);
       cleanup();
     });
 
@@ -288,8 +300,10 @@ describe("ReceiptConfirmedPreviewSheet Component & Logic Tests", { concurrency: 
       const img = screen.getByRole("img") as HTMLImageElement;
       fireEvent.error(img);
 
-      const updatedImg = screen.getByRole("img") as HTMLImageElement;
-      assert.equal(updatedImg.src, initialUrls[1]);
+      await waitFor(() => {
+        const updatedImg = screen.getByRole("img") as HTMLImageElement;
+        assert.ok(updatedImg.src.includes("valid.jpg"));
+      }, { timeout: 1500 });
 
       // Change imageUrls reference
       const newUrls = ["https://example.com/new1.jpg", "https://example.com/new2.jpg"];
@@ -302,11 +316,12 @@ describe("ReceiptConfirmedPreviewSheet Component & Logic Tests", { concurrency: 
         />
       );
 
-      await Promise.resolve();
+      await waitFor(() => {
+        // Index should be reset to 0, so it renders the first image of the new list
+        const resetImg = screen.getByRole("img") as HTMLImageElement;
+        assert.ok(resetImg.src.includes("new1.jpg"));
+      }, { timeout: 1500 });
 
-      // Index should be reset to 0, so it renders the first image of the new list
-      const resetImg = screen.getByRole("img") as HTMLImageElement;
-      assert.equal(resetImg.src, newUrls[0]);
       cleanup();
     });
   });

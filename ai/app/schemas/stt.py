@@ -13,7 +13,7 @@ class STTItem(BaseModel):
 
 class STTResult(BaseModel):
     items: list[STTItem]
-    total: float   # 소수점 통화 합산 대비 float
+    total_amount: float   # 소수점 통화 합산 대비 float
     currency: ExpenseCurrencyLiteral = "KRW"  # 감지된 통화 (기본값 KRW)
     confidence: float
     raw_text: str

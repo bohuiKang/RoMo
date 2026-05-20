@@ -297,4 +297,149 @@ class RawTextTotalAmountNormalizerTest {
         String json = "{\"totalAmount\": \"\", \"total_amount\": 9900, \"items\": [{\"price\": 200}]}";
         assertThat(RawTextTotalAmountNormalizer.extractTotalAmount(json)).isEqualTo(9900.0);
     }
+
+    @Test
+    @DisplayName("STT 수량 반영 테스트 a) STT payload + quantity 숫자값(예: 2) => 합계에 배수 반영")
+    void sttQuantityTest_NumericQuantity_ShouldMultiply() throws Exception {
+        // given: jobId가 stt_로 시작하며, quantity가 숫자 2인 경우
+        String rawText = "{"
+                + "  \"items\": ["
+                + "    {\"name\": \"Americano\", \"price\": 4000, \"quantity\": 2}"
+                + "  ]"
+                + "}";
+
+        // when
+        String normalized = RawTextTotalAmountNormalizer.normalize(rawText, "stt_job_1");
+
+        // then
+        JsonNode root = objectMapper.readTree(normalized);
+        assertThat(root.has("total_amount")).isTrue();
+        assertThat(root.get("total_amount").asLong()).isEqualTo(8000L); // 4000 * 2
+    }
+
+    @Test
+    @DisplayName("STT 수량 반영 테스트 b) STT payload + quantity 문자열(예: \"3\") => 파싱 후 반영")
+    void sttQuantityTest_StringQuantity_ShouldParseAndMultiply() throws Exception {
+        // given: jobId가 stt_로 시작하며, quantity가 문자열 "3"인 경우
+        String rawText = "{"
+                + "  \"items\": ["
+                + "    {\"name\": \"Cookie\", \"price\": 2500, \"quantity\": \"3\"}"
+                + "  ]"
+                + "}";
+
+        // when
+        String normalized = RawTextTotalAmountNormalizer.normalize(rawText, "stt_job_2");
+
+        // then
+        JsonNode root = objectMapper.readTree(normalized);
+        assertThat(root.has("total_amount")).isTrue();
+        assertThat(root.get("total_amount").asLong()).isEqualTo(7500L); // 2500 * 3
+    }
+
+    @Test
+    @DisplayName("STT 수량 반영 테스트 c) STT payload + quantity 0/음수/NaN/빈값 => 1로 fail-safe 처리 반영")
+    void sttQuantityTest_InvalidQuantity_ShouldFallbackToOne() throws Exception {
+        // given 1: quantity가 0인 경우
+        String rawTextZero = "{\"items\": [{\"name\": \"A\", \"price\": 1000, \"quantity\": 0}]}";
+        String normalizedZero = RawTextTotalAmountNormalizer.normalize(rawTextZero, "stt_job_3_1");
+        JsonNode rootZero = objectMapper.readTree(normalizedZero);
+        assertThat(rootZero.get("total_amount").asLong()).isEqualTo(1000L); // 1000 * 1
+
+        // given 2: quantity가 음수(-5)인 경우
+        String rawTextNegative = "{\"items\": [{\"name\": \"A\", \"price\": 1000, \"quantity\": -5}]}";
+        String normalizedNegative = RawTextTotalAmountNormalizer.normalize(rawTextNegative, "stt_job_3_2");
+        JsonNode rootNegative = objectMapper.readTree(normalizedNegative);
+        assertThat(rootNegative.get("total_amount").asLong()).isEqualTo(1000L); // 1000 * 1
+
+        // given 3: quantity가 \"NaN\"인 경우
+        String rawTextNaN = "{\"items\": [{\"name\": \"A\", \"price\": 1000, \"quantity\": \"NaN\"}]}";
+        String normalizedNaN = RawTextTotalAmountNormalizer.normalize(rawTextNaN, "stt_job_3_3");
+        JsonNode rootNaN = objectMapper.readTree(normalizedNaN);
+        assertThat(rootNaN.get("total_amount").asLong()).isEqualTo(1000L); // 1000 * 1
+
+        // given 4: quantity가 \"\" (빈값)인 경우
+        String rawTextEmpty = "{\"items\": [{\"name\": \"A\", \"price\": 1000, \"quantity\": \"\"}]}";
+        String normalizedEmpty = RawTextTotalAmountNormalizer.normalize(rawTextEmpty, "stt_job_3_4");
+        JsonNode rootEmpty = objectMapper.readTree(normalizedEmpty);
+        assertThat(rootEmpty.get("total_amount").asLong()).isEqualTo(1000L); // 1000 * 1
+    }
+
+    @Test
+    @DisplayName("STT 수량 반영 테스트 d) 비-STT payload에서는 quantity가 있어도 price만 합산(기존 정책 유지) 확인")
+    void nonSttQuantityTest_ShouldIgnoreQuantityAndSumPriceOnly() throws Exception {
+        // given: jobId가 stt로 시작하지 않음 (예: "ocr_job_1"), merchant_name이 존재하여 비-STT로 판단됨
+        String rawText = "{"
+                + "  \"merchant_name\": \"Starbucks\","
+                + "  \"items\": ["
+                + "    {\"name\": \"Americano\", \"price\": 4000, \"quantity\": 2}"
+                + "  ]"
+                + "}";
+
+        // when
+        String normalized = RawTextTotalAmountNormalizer.normalize(rawText, "ocr_job_1");
+
+        // then
+        JsonNode root = objectMapper.readTree(normalized);
+        assertThat(root.has("total_amount")).isTrue();
+        assertThat(root.get("total_amount").asLong()).isEqualTo(4000L); // quantity 2를 무시하고 4000원만 반영
+    }
+
+    @Test
+    @DisplayName("STT 판별 보강 테스트 a) jobId는 STT 아님 + parse_method 존재 => STT로 판별되어 quantity 반영")
+    void determineIsSttTest_NotSttJobIdButHasParseMethod_ShouldBeStt() throws Exception {
+        // given: jobId가 "ocr_job"이고 stt_가 아니지만, parse_method 필드가 존재
+        String rawText = "{"
+                + "  \"parse_method\": \"RULE_BASED\","
+                + "  \"items\": ["
+                + "    {\"name\": \"Americano\", \"price\": 4000, \"quantity\": 2}"
+                + "  ]"
+                + "}";
+
+        // when
+        String normalized = RawTextTotalAmountNormalizer.normalize(rawText, "ocr_job");
+
+        // then
+        JsonNode root = objectMapper.readTree(normalized);
+        assertThat(root.has("total_amount")).isTrue();
+        assertThat(root.get("total_amount").asLong()).isEqualTo(8000L); // STT로 판별되어 quantity 2 반영
+    }
+
+    @Test
+    @DisplayName("STT 판별 보강 테스트 b) jobId null + parse_method 없음 + merchant_name 없음 + quantity 존재 => STT로 판별")
+    void determineIsSttTest_NullJobIdNoMerchantNameWithQuantity_ShouldBeStt() throws Exception {
+        // given: jobId가 null이고, parse_method와 merchant_name 모두 없지만 items에 quantity 존재
+        String rawText = "{"
+                + "  \"items\": ["
+                + "    {\"name\": \"Cookie\", \"price\": 2500, \"quantity\": 3}"
+                + "  ]"
+                + "}";
+
+        // when
+        String normalized = RawTextTotalAmountNormalizer.normalize(rawText, null);
+
+        // then
+        JsonNode root = objectMapper.readTree(normalized);
+        assertThat(root.has("total_amount")).isTrue();
+        assertThat(root.get("total_amount").asLong()).isEqualTo(7500L); // STT로 판별되어 quantity 3 반영
+    }
+
+    @Test
+    @DisplayName("STT 판별 보강 테스트 c) jobId STT 아님 + parse_method 없음 + merchant_name 존재 + quantity 존재 => 비-STT 유지(수량 무시)")
+    void determineIsSttTest_NotSttJobIdNoParseMethodWithMerchantName_ShouldBeNonStt() throws Exception {
+        // given: jobId가 "ocr_job"이고 parse_method는 없지만 merchant_name이 존재, items에 quantity 존재
+        String rawText = "{"
+                + "  \"merchant_name\": \"Starbucks\","
+                + "  \"items\": ["
+                + "    {\"name\": \"Americano\", \"price\": 4000, \"quantity\": 2}"
+                + "  ]"
+                + "}";
+
+        // when
+        String normalized = RawTextTotalAmountNormalizer.normalize(rawText, "ocr_job");
+
+        // then
+        JsonNode root = objectMapper.readTree(normalized);
+        assertThat(root.has("total_amount")).isTrue();
+        assertThat(root.get("total_amount").asLong()).isEqualTo(4000L); // 비-STT로 판별되어 quantity 2 무시
+    }
 }

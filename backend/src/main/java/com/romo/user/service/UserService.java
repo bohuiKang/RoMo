@@ -85,7 +85,7 @@ public class UserService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("사용자 정보를 찾을 수 없습니다."));
         
-        String encryptedAccount = aesEncryptor.encrypt(accountNumber);
+        String encryptedAccount = resolveEncryptedAccount(user, accountNumber);
         user.updateAccountInfo(bankName, encryptedAccount);
         log.info("[유저 정보 수정] 계좌 정보 변경 완료: {} (은행: {})", user.getId(), bankName);
         return user;
@@ -158,16 +158,30 @@ public class UserService {
         boolean hasBank = bankName != null && !bankName.isBlank();
         boolean hasAccount = accountNumber != null && !accountNumber.isBlank();
 
+        if (!hasAccount && hasBank && user.getAccountNumber() != null) {
+            user.updateAccountInfo(bankName, user.getAccountNumber());
+            user.completeOnboarding();
+            log.info("[onboarding] account info preserved: userId={}", userId);
+            return user;
+        }
+
         if (hasBank != hasAccount) {
             throw new IllegalArgumentException("은행명과 계좌번호는 둘 다 입력하거나 둘 다 비워두어야 합니다.");
         }
 
-        String encryptedAccount = aesEncryptor.encrypt(accountNumber);
+        String encryptedAccount = resolveEncryptedAccount(user, accountNumber);
         user.updateAccountInfo(bankName, encryptedAccount);
         user.completeOnboarding();
 
         log.info("[온보딩 완료] 유저 ID: {}", userId);
         return user;
+    }
+
+    private String resolveEncryptedAccount(User user, String accountNumber) {
+        if (accountNumber != null && accountNumber.contains("*") && user.getAccountNumber() != null) {
+            return user.getAccountNumber();
+        }
+        return aesEncryptor.encrypt(accountNumber);
     }
 
 }

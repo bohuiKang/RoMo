@@ -30,7 +30,7 @@ export function AccountSettingsView() {
 
   const [username, setUsername] = useState(user?.username || "");
   const [bankName, setBankName] = useState(user?.bankName || "");
-  const [accountNumber, setAccountNumber] = useState(user?.accountNumber || "");
+  const [accountNumber, setAccountNumber] = useState("");
   const [profileImageUrl, setProfileImageUrl] = useState(user?.profileImageUrl || "");
   const [previewUrl, setPreviewUrl] = useState(user?.profileImageUrl || "");
   const [isSaving, setIsSaving] = useState(false);

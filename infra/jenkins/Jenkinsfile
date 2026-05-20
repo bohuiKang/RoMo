@@ -354,7 +354,7 @@ EOF
                         echo "[Deploy Prod] current active=${CURRENT_ACTIVE}, target=${INACTIVE_BACKEND}"
 
                         echo "[Deploy Prod] recreate target backend and shared services"
-                        docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build frontend ai ai-worker ocr-consumer
+                        docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build frontend ai ocr-consumer
                         docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build --force-recreate --no-deps "${INACTIVE_BACKEND}"
 
                         echo "[Deploy Prod] verify recreated ${INACTIVE_BACKEND} env"

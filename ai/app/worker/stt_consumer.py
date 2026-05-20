@@ -102,7 +102,7 @@ async def _process(
         infer_sec = round(elapsed_sec - s3_elapsed_sec, 3)
         logger.info(
             "[STT] done job_id=%s total_sec=%.3f infer_sec=%.3f items=%d total=%.0f confidence=%.2f",
-            job_id, elapsed_sec, infer_sec, len(result.items), result.total, result.confidence,
+            job_id, elapsed_sec, infer_sec, len(result.items), result.total_amount, result.confidence,
         )
 
         result_payload = result.model_dump(mode="json")

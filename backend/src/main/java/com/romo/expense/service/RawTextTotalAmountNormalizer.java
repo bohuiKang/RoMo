@@ -63,6 +63,7 @@ public class RawTextTotalAmountNormalizer {
                 return rawText;
             }
 
+            boolean isStt = determineIsStt(root, jobId);
             double sum = 0.0;
             boolean hasAtLeastOnePrice = false;
 
@@ -79,7 +80,21 @@ public class RawTextTotalAmountNormalizer {
                             price = parsePrice(priceNode.asText());
                             hasAtLeastOnePrice = true;
                         }
-                        sum += price;
+
+                        int quantity = 1;
+                        if (isStt && item.has("quantity")) {
+                            JsonNode quantityNode = item.get("quantity");
+                            if (quantityNode != null && !quantityNode.isNull()) {
+                                if (quantityNode.isNumber()) {
+                                    int rawQuantity = quantityNode.asInt();
+                                    quantity = rawQuantity < 1 ? 1 : rawQuantity;
+                                } else if (quantityNode.isTextual()) {
+                                    quantity = parseQuantity(quantityNode.asText());
+                                }
+                            }
+                        }
+
+                        sum += price * quantity;
                     }
                 }
             }
@@ -162,6 +177,26 @@ public class RawTextTotalAmountNormalizer {
     }
 
     /**
+     * 문자열 수량을 안전하게 파싱합니다. 콤마와 모든 공백을 제거하고 int 파싱을 수행합니다.
+     * 문자열 "NaN" 이거나 파싱 실패, 혹은 음수인 경우 1로 안전 치환(Fail-safe)합니다.
+     */
+    private static int parseQuantity(String text) {
+        if (text == null) {
+            return 1;
+        }
+        String cleaned = text.replace(",", "").replaceAll("\\s+", "");
+        if (cleaned.isEmpty() || "NaN".equalsIgnoreCase(cleaned)) {
+            return 1;
+        }
+        try {
+            int quantity = Integer.parseInt(cleaned);
+            return quantity < 1 ? 1 : quantity; // 음수나 0은 1개 치환 정책 반영
+        } catch (NumberFormatException e) {
+            return 1;
+        }
+    }
+
+    /**
      * AI 분석 결과 rawText JSON 문자열에서 totalAmount를 추출합니다.
      *
      * @param rawText 정규화된 JSON 문자열
@@ -190,6 +225,7 @@ public class RawTextTotalAmountNormalizer {
                 return null;
             }
 
+            boolean isStt = determineIsStt(root, null);
             double sum = 0.0;
             boolean hasAtLeastOnePrice = false;
 
@@ -206,7 +242,21 @@ public class RawTextTotalAmountNormalizer {
                             price = parsePrice(priceNode.asText());
                             hasAtLeastOnePrice = true;
                         }
-                        sum += price;
+
+                        int quantity = 1;
+                        if (isStt && item.has("quantity")) {
+                            JsonNode quantityNode = item.get("quantity");
+                            if (quantityNode != null && !quantityNode.isNull()) {
+                                if (quantityNode.isNumber()) {
+                                    int rawQuantity = quantityNode.asInt();
+                                    quantity = rawQuantity < 1 ? 1 : rawQuantity;
+                                } else if (quantityNode.isTextual()) {
+                                    quantity = parseQuantity(quantityNode.asText());
+                                }
+                            }
+                        }
+
+                        sum += price * quantity;
                     }
                 }
             }
@@ -245,5 +295,31 @@ public class RawTextTotalAmountNormalizer {
             }
         }
         return null;
+    }
+
+    /**
+     * 다중 신호 기반으로 STT 여부를 판별합니다.
+     * 1) jobId가 있고 stt_로 시작하면 STT
+     * 2) 또는 payload에 parse_method 필드가 있으면 STT
+     * 3) 또는 payload에 merchant_name이 없고, items 중 하나라도 quantity 필드가 있으면 STT
+     */
+    private static boolean determineIsStt(JsonNode root, String jobId) {
+        if (jobId != null && jobId.startsWith("stt_")) {
+            return true;
+        }
+        if (root.has("parse_method")) {
+            return true;
+        }
+        if (!root.has("merchant_name")) {
+            JsonNode itemsNode = root.get("items");
+            if (itemsNode != null && itemsNode.isArray()) {
+                for (JsonNode item : itemsNode) {
+                    if (item.isObject() && item.has("quantity")) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 }

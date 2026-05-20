@@ -1796,7 +1796,38 @@ export function ExpenseCreateView() {
     const nextSelectedIds = selectedParticipantIds.includes(memberId)
       ? selectedParticipantIds.filter((id) => id !== memberId)
       : [...selectedParticipantIds, memberId];
-    updateParticipants(nextSelectedIds);
+
+    setSelectedParticipantIds(nextSelectedIds);
+    if (nextSelectedIds.length > 0) setFieldErrors((prev) => ({ ...prev, participants: undefined }));
+
+    const nextItems = form.items.map((item) => {
+      const currentItemIds = getItemParticipantIds(item);
+      const nextItemIds = currentItemIds.filter((id) => nextSelectedIds.includes(id));
+
+      if (nextItemIds.length === currentItemIds.length) {
+        return item;
+      }
+
+      const nextAmounts: Record<number, string> = {};
+      if (item.isManualSplit) {
+        nextItemIds.forEach((id) => {
+          nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
+        });
+      } else {
+        const split = splitAmount(parseCurrencyAmountInput(item.totalPrice, form.currency), nextItemIds, ownerId, getCurrencyDecimalScale(form.currency));
+        split.forEach((splitItem) => {
+          nextAmounts[splitItem.memberId] = String(splitItem.amount);
+        });
+      }
+
+      return {
+        ...item,
+        participantMemberIds: nextItemIds,
+        participantAmounts: item.isParticipantAmountOpen ? nextAmounts : {},
+      };
+    });
+
+    updateDistribution(form.totalAmount, selectedPayerIds, nextSelectedIds, payerAmounts, nextItems);
   };
 
   const handleToggleAllParticipants = () => {
@@ -1809,14 +1840,7 @@ export function ExpenseCreateView() {
       // updateParticipants를 사용하면 세부 내역까지 같은 참여자로 덮어쓰기 때문에 여기서는 상태를 분리해 갱신합니다.
       setSelectedParticipantIds(selectableMemberIds);
       setFieldErrors((prev) => ({ ...prev, participants: undefined }));
-
-      const nextItems = form.items.map((item) => ({
-        ...item,
-        participantMemberIds: [],
-        participantAmounts: {},
-      }));
-
-      updateDistribution(form.totalAmount, selectedPayerIds, selectableMemberIds, payerAmounts, nextItems);
+      updateDistribution(form.totalAmount, selectedPayerIds, selectableMemberIds, payerAmounts, form.items);
     }
   };
 

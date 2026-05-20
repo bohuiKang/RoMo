@@ -869,15 +869,48 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
       // handleUpdateParticipants를 사용하면 세부 내역까지 같은 참여자로 덮어쓰기 때문에 여기서는 상태를 분리해 갱신합니다.
       setSelectedParticipantIds(selectableMemberIds);
       setFieldErrors((prev) => ({ ...prev, participants: undefined }));
-
-      const nextItems = form.items.map((item) => ({
-        ...item,
-        participantMemberIds: [],
-        participantAmounts: {},
-      }));
-
-      updateDistribution(form.totalAmount, selectedPayerIds, selectableMemberIds, payerAmounts, nextItems);
+      updateDistribution(form.totalAmount, selectedPayerIds, selectableMemberIds, payerAmounts, form.items);
     }
+  };
+
+  const handleParticipantToggle = (memberId: number) => {
+    if (!form) return;
+
+    const nextSelectedIds = selectedParticipantMemberIds.includes(memberId)
+      ? selectedParticipantMemberIds.filter((id) => id !== memberId)
+      : [...selectedParticipantMemberIds, memberId];
+
+    setSelectedParticipantIds(nextSelectedIds);
+    if (nextSelectedIds.length > 0) setFieldErrors((prev) => ({ ...prev, participants: undefined }));
+
+    const nextItems = form.items.map((item) => {
+      const currentItemIds = getItemParticipantIds(item);
+      const nextItemIds = currentItemIds.filter((id) => nextSelectedIds.includes(id));
+
+      if (nextItemIds.length === currentItemIds.length) {
+        return item;
+      }
+
+      const nextAmounts: Record<number, string> = {};
+      if (item.isManualSplit) {
+        nextItemIds.forEach((id) => {
+          nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
+        });
+      } else {
+        const split = splitAmount(parseCurrencyAmountInput(item.totalPrice, form.currency), nextItemIds, ownerId, getCurrencyDecimalScale(form.currency));
+        split.forEach((splitItem) => {
+          nextAmounts[splitItem.memberId] = String(splitItem.amount);
+        });
+      }
+
+      return {
+        ...item,
+        participantMemberIds: nextItemIds,
+        participantAmounts: item.isParticipantAmountOpen ? nextAmounts : {},
+      };
+    });
+
+    updateDistribution(form.totalAmount, selectedPayerIds, nextSelectedIds, payerAmounts, nextItems);
   };
 
   const updateDistribution = (
@@ -1842,10 +1875,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               members={readOnly ? participantMembers.filter(m => selectedParticipantMemberIds.includes(m.memberId)) : participantMembers}
               selectedMemberIds={selectedParticipantMemberIds}
               disabled={readOnly}
-              onToggle={(id) => {
-                const next = selectedParticipantMemberIds.includes(id) ? selectedParticipantMemberIds.filter(i => i !== id) : [...selectedParticipantMemberIds, id];
-                handleUpdateParticipants(next);
-              }}
+              onToggle={handleParticipantToggle}
             />
             </div>
             {fieldErrors.participants ? <p className="text-xs text-[#fb2c36]">함께한 사람을 최소 1명 이상 선택해 주세요.</p> : null}

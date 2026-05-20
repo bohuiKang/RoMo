@@ -154,10 +154,8 @@ export function ReceiptOcrReviewDialog({
     draft?.category ?? "",
   );
   const [showTranslation, setShowTranslation] = useState(false);
-  const isKoreanReceipt = editableDraft?.country?.toUpperCase() === "KR";
 
   const hasTranslation = useMemo(() => {
-    if (editableDraft?.country?.toUpperCase() === "KR") return false;
     if (editableDraft?.merchantNameTranslated) return true;
     if (editableDraft?.items.some((item) => item.itemNameTranslated)) return true;
     return false;
@@ -308,7 +306,7 @@ export function ReceiptOcrReviewDialog({
                     <span className="text-sm font-bold text-[#1d2939] text-right truncate w-full">
                       {editableDraft?.merchantName || "-"}
                     </span>
-                    {!isKoreanReceipt && showTranslation && editableDraft?.merchantNameTranslated && (
+                    {showTranslation && editableDraft?.merchantNameTranslated && (
                       <span className="text-xs font-semibold text-blue-600 mt-1 text-right bg-blue-50 px-2 py-0.5 rounded-full shrink-0">
                         {editableDraft.merchantNameTranslated}
                       </span>
@@ -351,7 +349,7 @@ export function ReceiptOcrReviewDialog({
                           <span className="font-semibold text-[#344054] leading-snug break-words">
                             {item.itemName || `품목 ${index + 1}`}
                           </span>
-                          {!isKoreanReceipt && showTranslation && item.itemNameTranslated && (
+                          {showTranslation && item.itemNameTranslated && (
                             <span className="text-xs text-blue-600 font-bold leading-snug break-words bg-blue-50/50 px-1.5 py-0.5 rounded-md mt-1 self-start">
                               {item.itemNameTranslated}
                             </span>
@@ -430,8 +428,7 @@ export function ReceiptOcrReviewDialog({
                 />
               </div>
 
-              {!isKoreanReceipt ? (
-                <div className="rounded-2xl border border-[#d0d5dd] bg-white p-3 shadow-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10 transition-all">
+              <div className="rounded-2xl border border-[#d0d5dd] bg-white p-3 shadow-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10 transition-all">
                   <label className="block text-xs font-semibold text-[#475467] mb-1.5">번역 상호명</label>
                   <input
                     value={editableDraft?.merchantNameTranslated ?? ""}
@@ -443,8 +440,7 @@ export function ReceiptOcrReviewDialog({
                     placeholder="AI가 번역한 상호명을 확인하세요"
                     className="w-full bg-transparent text-sm font-bold text-[#1d2939] outline-none"
                   />
-                </div>
-              ) : null}
+              </div>
 
               <div className="space-y-3 pt-2">
                 <p className="text-xs font-bold text-[#475467] px-1">품목 목록 수정</p>
@@ -475,8 +471,7 @@ export function ReceiptOcrReviewDialog({
                           />
                         </div>
 
-                        {!isKoreanReceipt ? (
-                          <div>
+                        <div>
                             <label className="block text-[11px] font-semibold text-[#667085] mb-1.5">번역 품목명</label>
                             <input
                               value={item.itemNameTranslated ?? ""}
@@ -494,8 +489,7 @@ export function ReceiptOcrReviewDialog({
                               placeholder="AI가 번역한 품목명을 확인하세요"
                               className="h-10 w-full rounded-xl border border-[#d0d5dd] bg-white px-3 text-sm font-semibold text-[#1d2939] outline-none focus:border-primary"
                             />
-                          </div>
-                        ) : null}
+                        </div>
 
                         <div>
                           <label className="block text-[11px] font-semibold text-[#667085] mb-1.5">품목 금액</label>

@@ -77,6 +77,7 @@ export function createInitialExpenseForm(planId: number): ExpenseFormState {
     sttJobId: undefined,
 
     locationName: "",
+    locationNameTranslated: undefined,
     latitude: undefined,
     longitude: undefined,
 

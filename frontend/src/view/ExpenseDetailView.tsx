@@ -247,6 +247,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showDiscountTooltip, setShowDiscountTooltip] = useState(false);
+  const [showItemTranslations, setShowItemTranslations] = useState(false);
   const ownerId = useMemo(() => members.find((m) => m.owner)?.memberId, [members]);
 
   useEffect(() => {
@@ -418,6 +419,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           }
           return {
             itemName: item.itemName,
+            itemNameTranslated: item.itemNameTranslated,
             totalPrice: String(item.totalPrice),
             quantity: item.quantity ?? 1,
             discountAmount: item.discountAmount,
@@ -514,6 +516,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
           expenseDate: toDateTimeLocalInputValue(response.expenseDate),
           receiptUrl: response.receiptUrl,
           locationName: response.locationName ?? "",
+          locationNameTranslated: response.locationNameTranslated,
           latitude: response.latitude,
           longitude: response.longitude,
           payers: response.payers,
@@ -610,6 +613,10 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     ? Object.values(form.participantDiscountAmounts).reduce((sum, value) => sum + parseCurrencyAmountInput(value, form.currency), 0)
     : 0;
   const itemTotal = form?.items.reduce((sum, item) => sum + parseCurrencyAmountInput(item.totalPrice, form.currency), 0) ?? 0;
+  const hasItemTranslations = Boolean(
+    form?.locationNameTranslated?.trim() ||
+    form?.items.some((item) => item.itemNameTranslated?.trim()),
+  );
   const expectedItemTotal = totalAmountValue + Number(form?.totalDiscountAmount ?? 0);
   const isSettled = plan?.status === "CLOSED" || Boolean(form?.isSettled);
   const readOnly = !isEditMode || isGuestView || isSettled;
@@ -618,6 +625,8 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   const titleText = form?.title.trim() ?? "";
   const titleDisplayText = titleText || "제목 정보 없음";
   const placeName = form?.locationName.trim() ?? "";
+  const placeTranslatedText = form?.locationNameTranslated?.trim() ?? "";
+  const titleTranslatedText = titleText && placeName && titleText === placeName ? placeTranslatedText : "";
   const placeDisplayText = placeName || "장소 정보 없음";
 
   const handlePatchItem = (index: number, patch: Partial<ExpenseItemFormDto>) => {
@@ -1343,12 +1352,33 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
 
           <section ref={titleSectionRef} className="flex flex-col gap-2">
             <p className="text-sm font-medium text-[#364153]">제목{!readOnly ? <span className="text-[#fb2c36]"> *</span> : null}</p>
+            {hasItemTranslations ? (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowItemTranslations((value) => !value)}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                    showItemTranslations
+                      ? "bg-[#4f46e5] text-white"
+                      : "bg-[#f3f4f6] text-[#4b5563]"
+                  }`}
+                  aria-pressed={showItemTranslations}
+                >
+                  번역 {showItemTranslations ? "끄기" : "보기"}
+                </button>
+              </div>
+            ) : null}
             {readOnly ? (
               <div className="text-base font-medium text-[#364153]">
                 {/* 긴 제목은 기본 1줄만 보여주고 사용자가 필요할 때 전체를 펼쳐봅니다. */}
                 <p ref={titleTextRef} className={`${isTitleExpanded ? "whitespace-pre-wrap" : "line-clamp-1"} break-words leading-relaxed`}>
                   {titleDisplayText}
                 </p>
+                {showItemTranslations && titleTranslatedText ? (
+                  <p className="mt-1 break-words text-sm font-semibold text-[#4f46e5]">
+                    {titleTranslatedText}
+                  </p>
+                ) : null}
                 {canShowTitleToggle || isTitleExpanded ? (
                   <button
                     type="button"
@@ -1574,6 +1604,11 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                   <p ref={placeTextRef} className={`${isPlaceExpanded ? "whitespace-pre-wrap" : "line-clamp-1"} break-words leading-relaxed`}>
                     {placeDisplayText}
                   </p>
+                  {showItemTranslations && placeTranslatedText ? (
+                    <p className="mt-1 break-words text-sm font-semibold text-[#4f46e5]">
+                      {placeTranslatedText}
+                    </p>
+                  ) : null}
                   {canShowPlaceToggle || isPlaceExpanded ? (
                     <button
                       type="button"
@@ -1585,13 +1620,20 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                   ) : null}
                 </div>
               ) : (
-                <input 
-                  value={form.locationName} 
-                  readOnly={readOnly} 
-                  maxLength={50}
-                  onChange={(e) => updateForm((prev) => ({ ...prev, locationName: e.target.value }))}
-                  className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none" 
-                />
+                <>
+                  <input 
+                    value={form.locationName} 
+                    readOnly={readOnly} 
+                    maxLength={50}
+                    onChange={(e) => updateForm((prev) => ({ ...prev, locationName: e.target.value }))}
+                    className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none" 
+                  />
+                  {showItemTranslations && placeTranslatedText ? (
+                    <p className="rounded-2xl bg-[#eef2ff] px-3 py-2 text-sm font-semibold text-[#4f46e5]">
+                      {placeTranslatedText}
+                    </p>
+                  ) : null}
+                </>
               )}
             </div>
           </section>
@@ -1820,6 +1862,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
               onPatchItem={handlePatchItem}
               currencySymbol={CURRENCY_SYMBOLS[form.currency ?? "KRW"]}
               currency={form.currency}
+              showTranslations={showItemTranslations}
             />
           </section>
 

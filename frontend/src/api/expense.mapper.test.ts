@@ -245,6 +245,39 @@ describe("Expense Mapper tests", () => {
       assert.equal(draft.ocrConfidence, 0.95);
     });
 
+    it("maps foreign receipt translation fields from AI payload", () => {
+      const ocrEvent: OcrSseEvent = {
+        jobId: "ocr_job_foreign",
+        status: "DONE",
+        success: true,
+        rawText: JSON.stringify({
+          country: "US",
+          merchant_name: "Blue Bottle Coffee",
+          merchant_name_translated: "Blue Bottle Coffee translated",
+          total_amount: 18.75,
+          currency: "USD",
+          items: [
+            { name: "Latte", name_translated: "Latte translated", price: 6.25, quantity: 2 },
+            { name: "Tax", name_translated: "Tax translated", price: 6.25, quantity: 1 },
+          ],
+        }),
+        category: "FOOD",
+        ocrConfidence: 0.93,
+      };
+
+      const draft = mapOcrEventToReceiptDraft(ocrEvent);
+
+      assert.equal(draft.country, "US");
+      assert.equal(draft.merchantName, "Blue Bottle Coffee");
+      assert.equal(draft.merchantNameTranslated, "Blue Bottle Coffee translated");
+      assert.equal(draft.currency, "USD");
+      assert.equal(draft.items.length, 2);
+      assert.equal(draft.items[0].itemName, "Latte");
+      assert.equal(draft.items[0].itemNameTranslated, "Latte translated");
+      assert.equal(draft.items[1].itemName, "Tax");
+      assert.equal(draft.items[1].itemNameTranslated, "Tax translated");
+    });
+
     it("uses default OCR fallback values (e.g. '미확인 장소') for missing fields in OCR mapping", () => {
       const incompleteOcrEvent: OcrSseEvent = {
         jobId: "ocr_job_incomplete",

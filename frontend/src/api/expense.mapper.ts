@@ -166,6 +166,7 @@ export function toExpenseCreateRequest(
     receiptUrl: requestForm.receiptUrl,
     receiptKeys: requestForm.receiptKeys,
     locationName: requestForm.locationName.trim() || undefined,
+    locationNameTranslated: requestForm.locationNameTranslated?.trim() || undefined,
     latitude: requestForm.latitude,
     longitude: requestForm.longitude,
 
@@ -175,6 +176,7 @@ export function toExpenseCreateRequest(
     // 저장 payload에는 백엔드 DTO 필드만 명시적으로 매핑합니다.
     items: requestForm.items.map((item) => ({
       itemName: item.itemName.trim(),
+      itemNameTranslated: item.itemNameTranslated?.trim() || undefined,
       totalPrice: parseCurrencyAmountInput(item.totalPrice, safeCurrency),
       quantity: (item.quantity === undefined || item.quantity === "") ? 1 : Number(item.quantity),
       discountAmount: item.discountAmount,
@@ -217,10 +219,13 @@ export function toExpenseUpdateRequest(
     expenseDate: requestForm.expenseDate.length === 16 ? requestForm.expenseDate + ":00" : requestForm.expenseDate,
     receiptUrl: requestForm.receiptUrl,
     receiptKeys: requestForm.receiptKeys,
+    locationName: requestForm.locationName.trim() || undefined,
+    locationNameTranslated: requestForm.locationNameTranslated?.trim() || undefined,
     payers: requestForm.payers,
     participants: requestForm.participants,
     items: requestForm.items.map((item) => ({
       itemName: item.itemName.trim(),
+      itemNameTranslated: item.itemNameTranslated?.trim() || undefined,
       totalPrice: parseCurrencyAmountInput(item.totalPrice, safeCurrency),
       quantity: (item.quantity === undefined || item.quantity === "") ? 1 : Number(item.quantity),
       discountAmount: item.discountAmount,
@@ -507,14 +512,11 @@ function mapRawItemToDraftItem(
   item: RawOcrItemPayload,
   index: number,
   sourceType: "OCR" | "STT" = "OCR",
-  suppressTranslation = false,
 ): ReceiptOcrItemDraft {
   const itemNameCandidate = [item.name, item.itemName, item.title]
     .find((value): value is string => typeof value === "string" && value.trim().length > 0);
   const itemName = itemNameCandidate?.trim() || `품목 ${index + 1}`;
-  const itemNameTranslated = suppressTranslation
-    ? undefined
-    : pickFirstNonEmptyString(item.name_translated, item.nameTranslated);
+  const itemNameTranslated = pickFirstNonEmptyString(item.name_translated, item.nameTranslated);
 
   // AI 스키마에서 quantity는 required지만, 프론트는 안전하게 1로 보정합니다.
   const quantity = toNumber(item.quantity, 1);
@@ -653,9 +655,7 @@ function mapAiRawTextToReceiptDraft(
   );
   const country = toOptionalString(raw.country);
   const isKoreanReceipt = country?.toUpperCase() === "KR";
-  const merchantNameTranslated = isKoreanReceipt
-    ? undefined
-    : pickFirstNonEmptyString(raw.merchant_name_translated, raw.merchantNameTranslated);
+  const merchantNameTranslated = pickFirstNonEmptyString(raw.merchant_name_translated, raw.merchantNameTranslated);
 
   const rawItems = Array.isArray(raw.items) ? raw.items : [];
   const items = rawItems
@@ -664,7 +664,7 @@ function mapAiRawTextToReceiptDraft(
       const itemName = pickFirstNonEmptyString(item.name, item.itemName, item.title);
       return itemName?.trim().toLowerCase() !== "tax";
     })
-    .map((item, index) => mapRawItemToDraftItem(item, index, sourceType, isKoreanReceipt));
+    .map((item, index) => mapRawItemToDraftItem(item, index, sourceType));
 
   const totalDiscountAmount = toNumber(
     raw.total_discount ?? raw.totalDiscountAmount ?? raw.discountAmount,

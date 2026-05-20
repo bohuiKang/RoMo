@@ -220,6 +220,7 @@ export function ExpenseCreateView() {
   const [showDiscountTooltip, setShowDiscountTooltip] = useState(false);
   const [showTotalAmountTooltip, setShowTotalAmountTooltip] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [showItemTranslations, setShowItemTranslations] = useState(false);
 
   useEffect(() => {
     if (!showDiscountTooltip) return;
@@ -793,6 +794,11 @@ export function ExpenseCreateView() {
       ...prev,
       title: prev.title.trim() ? prev.title : (draft.merchantName ?? prev.title),
       locationName: draft.merchantName || prev.locationName,
+      locationNameTranslated: "merchantNameTranslated" in draft
+        ? (typeof draft.merchantNameTranslated === "string" && draft.merchantNameTranslated.trim()
+            ? draft.merchantNameTranslated
+            : prev.locationNameTranslated)
+        : prev.locationNameTranslated,
       expenseDate: draft.expenseDate ?? prev.expenseDate,
       totalAmount: nextTotalAmount,
       totalDiscountAmount: draft.totalDiscountAmount !== undefined ? parseCurrencyAmountInput(String(draft.totalDiscountAmount), nextCurrency) : prev.totalDiscountAmount,
@@ -1574,6 +1580,7 @@ export function ExpenseCreateView() {
       title: prev.title.trim() ? prev.title : draft.merchantName,
       // OCR 가맹점명은 장소 필드에도 함께 반영해 이후 저장 요청에 포함되도록 합니다.
       locationName: draft.merchantName || prev.locationName,
+      locationNameTranslated: draft.merchantNameTranslated || prev.locationNameTranslated,
       expenseDate: draft.expenseDate,
       totalAmount: nextTotalAmount,
       totalDiscountAmount: nextTotalDiscountAmount,
@@ -1583,6 +1590,7 @@ export function ExpenseCreateView() {
       receiptKeys: undefined,
       items: draft.items.map((item) => ({
         itemName: item.itemName,
+        itemNameTranslated: item.itemNameTranslated,
         totalPrice: sanitizeCurrencyAmountInput(String(item.totalPrice), nextCurrency),
         quantity: item.quantity ?? 1,
         discountAmount: item.discountAmount === undefined ? undefined : parseCurrencyAmountInput(String(item.discountAmount), nextCurrency),
@@ -2707,6 +2715,10 @@ export function ExpenseCreateView() {
   const participantTotal = form.participants.reduce((sum, participant) => sum + participant.amount, 0);
   const itemTotal = form.items.reduce((sum, item) => sum + parseCurrencyAmountInput(item.totalPrice, form.currency), 0);
   const expectedItemTotal = totalAmountValue + Number(form.totalDiscountAmount ?? 0);
+  const hasItemTranslations = Boolean(
+    form.locationNameTranslated?.trim() ||
+    form.items.some((item) => item.itemNameTranslated?.trim()),
+  );
   const participantDiscountTotal = Object.values(form.participantDiscountAmounts).reduce(
     (sum, value) => sum + parseCurrencyAmountInput(value, form.currency),
     0,
@@ -3022,6 +3034,11 @@ export function ExpenseCreateView() {
                 onChange={(event) => setForm((prev) => ({ ...prev, locationName: event.target.value }))}
                 className="h-12 w-full rounded-2xl bg-[#f3f3f5] px-3 text-sm text-[#364153] outline-none placeholder:text-[#b8bec8]"
               />
+              {showItemTranslations && form.locationNameTranslated?.trim() ? (
+                <p className="rounded-2xl bg-[#eef2ff] px-3 py-2 text-sm font-semibold text-[#4f46e5]">
+                  {form.locationNameTranslated}
+                </p>
+              ) : null}
             </div>
           </section>
 
@@ -3150,9 +3167,25 @@ export function ExpenseCreateView() {
           </div>
 
           <section ref={itemsSectionRef} className="flex flex-col gap-3">
-            <h2 className="text-[20px] font-bold text-[#101828]">
-              세부 내역 <span className={`text-sm font-medium ${fieldErrors.items && !areCurrencyAmountsEqual(itemTotal, expectedItemTotal, form.currency) ? "text-[#fb2c36]" : "text-[#6a7282]"}`}>{itemTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]} / {expectedItemTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]}</span>
-            </h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-[20px] font-bold text-[#101828]">
+                세부 내역 <span className={`text-sm font-medium ${fieldErrors.items && !areCurrencyAmountsEqual(itemTotal, expectedItemTotal, form.currency) ? "text-[#fb2c36]" : "text-[#6a7282]"}`}>{itemTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]} / {expectedItemTotal.toLocaleString()}{CURRENCY_SYMBOLS[form.currency]}</span>
+              </h2>
+              {hasItemTranslations ? (
+                <button
+                  type="button"
+                  onClick={() => setShowItemTranslations((value) => !value)}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                    showItemTranslations
+                      ? "bg-[#4f46e5] text-white"
+                      : "bg-[#f3f4f6] text-[#4b5563]"
+                  }`}
+                  aria-pressed={showItemTranslations}
+                >
+                  번역 {showItemTranslations ? "끄기" : "보기"}
+                </button>
+              ) : null}
+            </div>
             {shouldShowItemMismatchWarning ? (
               <p className="text-xs text-[#f79009]">세부 내역 합계와 총 금액이 다릅니다. 저장 전 금액을 다시 확인해 주세요.</p>
             ) : null}
@@ -3170,6 +3203,7 @@ export function ExpenseCreateView() {
               onPatchItem={handlePatchItem}
               currencySymbol={CURRENCY_SYMBOLS[form.currency]}
               currency={form.currency}
+              showTranslations={showItemTranslations}
             />
           </section>
 

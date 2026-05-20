@@ -36,6 +36,7 @@ type ExpenseItemEditorProps = {
   onPatchItem: (index: number, patch: Partial<ExpenseItemFormDto>) => void;
   currencySymbol?: string;
   currency?: string;
+  showTranslations?: boolean;
 };
 
 export function ExpenseItemEditor({
@@ -52,6 +53,7 @@ export function ExpenseItemEditor({
   onPatchItem,
   currencySymbol = "원",
   currency = "KRW",
+  showTranslations = false,
 }: ExpenseItemEditorProps) {
   const [pinnedDiscountInfoIndex, setPinnedDiscountInfoIndex] = useState<number | null>(null);
 
@@ -185,6 +187,11 @@ export function ExpenseItemEditor({
                     <>
                       <span className={`text-[15px] font-medium ${itemErrors?.[index]?.nameError ? "text-[#fb2c36]" : "text-[#364153]"}`}>{item.itemName || "항목명"}</span>
                       <span className="text-sm text-[#6a7282]">x {item.quantity === "" ? 1 : item.quantity ?? 1}</span>
+                      {showTranslations && item.itemNameTranslated?.trim() ? (
+                        <span className="min-w-0 truncate rounded-full bg-[#eef2ff] px-2 py-0.5 text-[11px] font-medium text-[#4f46e5]">
+                          {item.itemNameTranslated}
+                        </span>
+                      ) : null}
                       {!readOnly ? (
                         <button
                           type="button"

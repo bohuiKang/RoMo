@@ -837,6 +837,8 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
   };
 
   const handleToggleAllParticipants = () => {
+    if (!form) return;
+
     const selectableMemberIds = resolvedMembers
       .filter((m) => m.memberId !== SHARED_BUDGET_MEMBER_ID)
       .map((m) => m.memberId);
@@ -850,7 +852,18 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
     if (isAllSelected) {
       handleUpdateParticipants([]);
     } else {
-      handleUpdateParticipants(selectableMemberIds);
+      // 모두 선택은 상단 함께한 사람만 전체 선택하고, 세부 내역의 참여자는 자동 선택하지 않습니다.
+      // handleUpdateParticipants를 사용하면 세부 내역까지 같은 참여자로 덮어쓰기 때문에 여기서는 상태를 분리해 갱신합니다.
+      setSelectedParticipantIds(selectableMemberIds);
+      setFieldErrors((prev) => ({ ...prev, participants: undefined }));
+
+      const nextItems = form.items.map((item) => ({
+        ...item,
+        participantMemberIds: [],
+        participantAmounts: {},
+      }));
+
+      updateDistribution(form.totalAmount, selectedPayerIds, selectableMemberIds, payerAmounts, nextItems);
     }
   };
 
@@ -1762,7 +1775,7 @@ export function ExpenseDetailView({ initialEditMode = false }: ExpenseDetailView
                     >
                       {resolvedMembers
                         .filter(m => m.memberId !== SHARED_BUDGET_MEMBER_ID)
-                        .every(m => selectedParticipantIds.includes(m.memberId)) ? "전체 해제" : "모두 선택"}
+                        .every(m => selectedParticipantIds.includes(m.memberId)) ? "모두 해제" : "모두 선택"}
                     </button>
                   )}
                 </div>

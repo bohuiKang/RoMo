@@ -258,7 +258,7 @@ export function AccountSettingsView() {
                 value={accountNumber}
                 onChange={(e) => setAccountNumber(e.target.value)}
                 placeholder="계좌번호 입력"
-                maxLength={30}
+                maxLength={20}
               />
             </AuthField>
           </div>

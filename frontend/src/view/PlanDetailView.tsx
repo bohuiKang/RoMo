@@ -720,15 +720,15 @@ export function PlanDetailView() {
 
     const hasSeen = window.localStorage.getItem(onboardingStorageKey) === "1";
     if (!hasSeen) {
-      const timerId = window.setTimeout(() => setShowOnboarding(true), 0);
+      const timerId = window.setTimeout(() => {
+        window.localStorage.setItem(onboardingStorageKey, "1");
+        setShowOnboarding(true);
+      }, 0);
       return () => window.clearTimeout(timerId);
     }
   }, [data, isGuestView, onboardingStorageKey, user?.userId]);
 
   function closeOnboarding() {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(onboardingStorageKey, "1");
-    }
     setShowOnboarding(false);
   }
 

@@ -1525,6 +1525,7 @@ export function ExpenseCreateView() {
     const hasSeen = window.localStorage.getItem(onboardingStorageKey) === "1";
     if (!hasSeen) {
       const timerId = window.setTimeout(() => {
+        window.localStorage.setItem(onboardingStorageKey, "1");
         setShowOnboarding(true);
       }, 0);
       return () => window.clearTimeout(timerId);
@@ -1532,11 +1533,8 @@ export function ExpenseCreateView() {
   }, [members, membersLoading, onboardingStorageKey, user?.userId]);
 
   const closeOnboarding = useCallback(() => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(onboardingStorageKey, "1");
-    }
     setShowOnboarding(false);
-  }, [onboardingStorageKey]);
+  }, []);
 
 
   const handleConfirmOcrDraft = (draft: ReceiptOcrDraft, category?: ExpenseCategoryUiValue) => {

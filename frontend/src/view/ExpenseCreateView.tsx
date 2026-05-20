@@ -185,6 +185,10 @@ function toEvenPayerAmountMap(totalAmount: string, memberIds: number[], ownerId?
   return nextAmounts;
 }
 
+function getItemParticipantIds(item: ExpenseItemFormDto): number[] {
+  return item.participantMemberIds ?? [];
+}
+
 export function ExpenseCreateView() {
   const router = useRouter();
   const params = useParams<{ planId: string }>();
@@ -1187,8 +1191,7 @@ export function ExpenseCreateView() {
       const globalIdsSorted = [...nextParticipantIds].sort((a, b) => a - b);
       const hasItemDetails = nextItems.some((item) => {
         if (item.participantAmounts && Object.keys(item.participantAmounts).length > 0) return true;
-        if (!item.participantMemberIds) return false;
-        const itemIdsSorted = [...item.participantMemberIds].sort((a, b) => a - b);
+        const itemIdsSorted = [...getItemParticipantIds(item)].sort((a, b) => a - b);
         return JSON.stringify(itemIdsSorted) !== JSON.stringify(globalIdsSorted);
       });
 
@@ -1206,7 +1209,7 @@ export function ExpenseCreateView() {
       } else {
         nextItems.forEach((item) => {
           const itemPrice = parseCurrencyAmountInput(item.totalPrice, form.currency);
-          const itemMemberIds = item.participantMemberIds ?? nextParticipantIds;
+          const itemMemberIds = getItemParticipantIds(item);
 
           if (item.participantAmounts && Object.keys(item.participantAmounts).length > 0) {
             itemMemberIds.forEach((id) => {
@@ -1531,6 +1534,7 @@ export function ExpenseCreateView() {
     const hasSeen = window.localStorage.getItem(onboardingStorageKey) === "1";
     if (!hasSeen) {
       const timerId = window.setTimeout(() => {
+        window.localStorage.setItem(onboardingStorageKey, "1");
         setShowOnboarding(true);
       }, 0);
       return () => window.clearTimeout(timerId);
@@ -1538,11 +1542,8 @@ export function ExpenseCreateView() {
   }, [members, membersLoading, onboardingStorageKey, user?.userId]);
 
   const closeOnboarding = useCallback(() => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(onboardingStorageKey, "1");
-    }
     setShowOnboarding(false);
-  }, [onboardingStorageKey]);
+  }, []);
 
 
   const handleConfirmOcrDraft = (draft: ReceiptOcrDraft, category?: ExpenseCategoryUiValue) => {
@@ -1722,7 +1723,7 @@ export function ExpenseCreateView() {
     // 단, 이미 품목별로 개별 설정된(전체 목록과 다른) 품목은 덮어쓰지 않습니다.
     const prevGlobalIds = selectedParticipantIds;
     const nextItems = form.items.map((item) => {
-      const currentItemIds = item.participantMemberIds ?? prevGlobalIds;
+      const currentItemIds = getItemParticipantIds(item);
       const isCustomized =
         currentItemIds.length !== prevGlobalIds.length ||
         !currentItemIds.every((id) => prevGlobalIds.includes(id));
@@ -1804,7 +1805,18 @@ export function ExpenseCreateView() {
     if (isAllParticipantsSelected) {
       updateParticipants([]);
     } else {
-      updateParticipants(selectableMemberIds);
+      // 모두 선택은 상단 함께한 사람만 전체 선택하고, 세부 내역의 참여자는 자동 선택하지 않습니다.
+      // updateParticipants를 사용하면 세부 내역까지 같은 참여자로 덮어쓰기 때문에 여기서는 상태를 분리해 갱신합니다.
+      setSelectedParticipantIds(selectableMemberIds);
+      setFieldErrors((prev) => ({ ...prev, participants: undefined }));
+
+      const nextItems = form.items.map((item) => ({
+        ...item,
+        participantMemberIds: [],
+        participantAmounts: {},
+      }));
+
+      updateDistribution(form.totalAmount, selectedPayerIds, selectableMemberIds, payerAmounts, nextItems);
     }
   };
 
@@ -1943,7 +1955,7 @@ export function ExpenseCreateView() {
       if (field === "isParticipantAmountOpen") {
         if (value === true) {
           // 설정을 누르면 현재 항목 참여자 기준 1/N 값을 입력칸의 기본값으로 보여줍니다.
-          const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
+          const itemMemberIds = getItemParticipantIds(item);
           const nextAmounts = toEvenParticipantAmountMap(item.totalPrice, itemMemberIds, ownerId, form.currency);
           return { ...item, isParticipantAmountOpen: true, participantAmounts: nextAmounts, isManualSplit: false };
         }
@@ -1985,7 +1997,7 @@ export function ExpenseCreateView() {
       }
 
       if (field === "totalPrice" && !item.isManualSplit) {
-        const itemMemberIds = item.participantMemberIds ?? nextGlobalParticipantIds;
+        const itemMemberIds = getItemParticipantIds(item);
         return {
           ...item,
           totalPrice: value as string,
@@ -2580,7 +2592,11 @@ export function ExpenseCreateView() {
       const hasZeroAmountItem = form.items.some(
         (item) => !item.totalPrice || parseCurrencyAmountInput(item.totalPrice, form.currency) <= 0,
       );
+      const hasItemWithoutParticipants = form.items.some(
+        (item) => getItemParticipantIds(item).length === 0,
+      );
       const hasParticipantMismatch = form.items.some((item) => {
+        if (getItemParticipantIds(item).length === 0) return false;
         if (!item.isParticipantAmountOpen) return false;
         const participantSum = Object.values(item.participantAmounts ?? {}).reduce(
           (sum, v) => sum + parseCurrencyAmountInput(String(v), form.currency),
@@ -2594,7 +2610,7 @@ export function ExpenseCreateView() {
       );
       const currentExpectedItemTotal =
         parseCurrencyAmountInput(form.totalAmount, form.currency) + Number(form.totalDiscountAmount ?? 0);
-      if (hasEmptyNameItem || hasZeroAmountItem || hasParticipantMismatch || !areCurrencyAmountsEqual(currentItemTotal, currentExpectedItemTotal, form.currency)) {
+      if (hasEmptyNameItem || hasZeroAmountItem || hasItemWithoutParticipants || hasParticipantMismatch || !areCurrencyAmountsEqual(currentItemTotal, currentExpectedItemTotal, form.currency)) {
         errors.items = true;
       }
     }
@@ -2614,6 +2630,7 @@ export function ExpenseCreateView() {
           !item.itemName?.trim() ||
           !item.totalPrice ||
           parseCurrencyAmountInput(item.totalPrice, form.currency) <= 0 ||
+          getItemParticipantIds(item).length === 0 ||
           (item.isParticipantAmountOpen &&
             !areCurrencyAmountsEqual(
               Object.values(item.participantAmounts ?? {}).reduce(
@@ -2738,15 +2755,20 @@ export function ExpenseCreateView() {
     });
   }, [form.currency, form.participantDiscountAmounts, form.participants, members, selectedParticipantIds]);
   const hasUploadedReceipt = receiptUploadResults.length > 0;
+  const hasItemWithoutParticipants = form.items.some(
+    (item) => getItemParticipantIds(item).length === 0,
+  );
   const shouldShowItemMismatchWarning =
     !fieldErrors.items &&
     form.items.length > 0 &&
+    !hasItemWithoutParticipants &&
     !areCurrencyAmountsEqual(itemTotal, expectedItemTotal, form.currency);
   const itemErrors = fieldErrors.items
     ? form.items.map((item) => ({
         nameError: !item.itemName?.trim(),
         priceError: !item.totalPrice || parseCurrencyAmountInput(item.totalPrice, form.currency) <= 0,
-        participantError: item.isParticipantAmountOpen
+        participantRequiredError: getItemParticipantIds(item).length === 0,
+        participantError: getItemParticipantIds(item).length > 0 && item.isParticipantAmountOpen
           ? !areCurrencyAmountsEqual(
               Object.values(item.participantAmounts ?? {}).reduce(
                 (sum, v) => sum + parseCurrencyAmountInput(String(v), form.currency),
@@ -2763,7 +2785,10 @@ export function ExpenseCreateView() {
       ? "항목명이 입력되지 않은 항목이 있습니다."
       : form.items.some((item) => !item.totalPrice || parseCurrencyAmountInput(item.totalPrice, form.currency) <= 0)
       ? "금액이 입력되지 않은 항목이 있습니다."
+      : form.items.some((item) => getItemParticipantIds(item).length === 0)
+      ? "이 항목을 함께한 사람을 최소 1명 이상 선택해 주세요."
       : form.items.some((item) => {
+          if (getItemParticipantIds(item).length === 0) return false;
           if (!item.isParticipantAmountOpen) return false;
           const participantSum = Object.values(item.participantAmounts ?? {}).reduce(
             (sum, v) => sum + parseCurrencyAmountInput(String(v), form.currency),
@@ -3140,7 +3165,7 @@ export function ExpenseCreateView() {
                       onClick={handleToggleAllParticipants}
                       className="text-xs font-medium text-[#55d2c3] hover:text-[#44b1a4]"
                     >
-                      {isAllParticipantsSelected ? "전체 해제" : "모두 선택"}
+                      {isAllParticipantsSelected ? "모두 해제" : "모두 선택"}
                     </button>
                   )}
                 </div>

@@ -1809,14 +1809,7 @@ export function ExpenseCreateView() {
       // updateParticipants를 사용하면 세부 내역까지 같은 참여자로 덮어쓰기 때문에 여기서는 상태를 분리해 갱신합니다.
       setSelectedParticipantIds(selectableMemberIds);
       setFieldErrors((prev) => ({ ...prev, participants: undefined }));
-
-      const nextItems = form.items.map((item) => ({
-        ...item,
-        participantMemberIds: [],
-        participantAmounts: {},
-      }));
-
-      updateDistribution(form.totalAmount, selectedPayerIds, selectableMemberIds, payerAmounts, nextItems);
+      updateDistribution(form.totalAmount, selectedPayerIds, selectableMemberIds, payerAmounts, form.items);
     }
   };
 

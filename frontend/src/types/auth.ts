@@ -53,6 +53,7 @@ export type UserProfile = {
   profileImageUrl: string | null;
   role: string;
   provider: string | null;
+  hasPassword: boolean;
   bankName: string | null;
   accountNumber: string | null;
   createdAt: string;

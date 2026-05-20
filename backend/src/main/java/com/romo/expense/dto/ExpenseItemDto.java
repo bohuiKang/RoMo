@@ -25,6 +25,9 @@ public class ExpenseItemDto {
     @Schema(description = "항목 이름", example = "삼겹살 3인분")
     private String itemName;
 
+    @Schema(description = "번역된 품목명", example = "Latte")
+    private String itemNameTranslated;
+
     @NotNull(message = "해당 항목 총액을 입력해주세요.")
     @PositiveOrZero(message = "총액은 0 이상이어야 합니다.")
     @Schema(description = "해당 항목 총액", example = "45000")

@@ -1,6 +1,6 @@
 import type { TermResponse } from "@/types/term";
 
-export type TermDocumentKind = "terms" | "privacy";
+export type TermDocumentKind = "terms" | "privacy" | "thirdParty" | "marketing";
 
 export const termDocumentConfig = {
   terms: {
@@ -15,6 +15,18 @@ export const termDocumentConfig = {
     href: "/terms/privacy",
     keywords: ["개인정보", "처리방침"],
   },
+  thirdParty: {
+    heading: "개인정보 제3자 제공 동의",
+    fallbackIndex: 2,
+    href: "/terms/thirdparty",
+    keywords: ["제3자", "제3자 제공", "정보 제공"],
+  },
+  marketing: {
+    heading: "마케팅 정보 수신 동의",
+    fallbackIndex: 3,
+    href: "/terms/marketing",
+    keywords: ["마케팅", "수신 동의"],
+  },
 } satisfies Record<
   TermDocumentKind,
   {
@@ -25,7 +37,7 @@ export const termDocumentConfig = {
   }
 >;
 
-export const termDocumentKinds = ["terms", "privacy"] as const;
+export const termDocumentKinds = ["terms", "privacy", "thirdParty", "marketing"] as const;
 
 export function findTermDocument(terms: TermResponse[], kind: TermDocumentKind) {
   const config = termDocumentConfig[kind];

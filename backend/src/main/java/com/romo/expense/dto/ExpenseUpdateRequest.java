@@ -73,6 +73,9 @@ public class ExpenseUpdateRequest {
     @Schema(description = "장소 이름/주소")
     private String locationName;
 
+    @Schema(description = "번역된 장소명")
+    private String locationNameTranslated;
+
     @Schema(description = "위도")
     private BigDecimal latitude;
 

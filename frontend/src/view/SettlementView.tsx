@@ -1076,36 +1076,27 @@ export function SettlementView() {
 
               {/* 복사/공유 버튼 영역 */}
               <div className="mt-4 space-y-4 px-1">
-                {hasOutgoingTransfers && (
-                  <Button
-                    variant="outline"
-                    className="w-full h-11 rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
-                    onClick={() => setSelectionAction({ type: "my-copy" })}
-                    leftIcon={<Copy size={14} />}
-                  >
-                    보낼 정보 복사
-                  </Button>
-                )}
+
 
                 <div className="space-y-2 pt-2 border-t border-[#f3f4f6]">
-                  <div className="flex flex-col min-[420px]:flex-row gap-3">
+                  <div className="flex gap-2.5">
                     <Button
                       variant="outline"
-                      className="w-full min-[420px]:flex-1 h-[50px] min-[420px]:h-[48px] rounded-[16px] min-[420px]:rounded-[12px] text-[15px] min-[420px]:text-[13px] font-bold min-[420px]:font-medium border-[#e5e7eb] text-[#364153]"
+                      className="flex-1 h-[48px] rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
                       onClick={() => setSelectionAction({ type: "all-copy" })}
                       disabled={previewData.transfers.length === 0}
-                      leftIcon={<Copy size={15} className="min-[420px]:w-[14px] min-[420px]:h-[14px]" />}
+                      leftIcon={<Copy size={14} />}
                     >
-                      전체 정산 결과 복사
+                      정산 결과 복사
                     </Button>
                     <Button
                       variant="outline"
-                      className="w-full min-[420px]:flex-1 h-[50px] min-[420px]:h-[48px] rounded-[16px] min-[420px]:rounded-[12px] text-[15px] min-[420px]:text-[13px] font-bold min-[420px]:font-medium border-[#e5e7eb] text-[#364153]"
+                      className="flex-1 h-[48px] rounded-[12px] text-[13px] font-medium border-[#e5e7eb] text-[#364153]"
                       onClick={() => setSelectionAction({ type: "all-share" })}
                       disabled={previewData.transfers.length === 0}
-                      leftIcon={<Share2 size={15} className="min-[420px]:w-[14px] min-[420px]:h-[14px]" />}
+                      leftIcon={<Share2 size={14} />}
                     >
-                      전체 정산 결과 공유
+                      정산 결과 공유
                     </Button>
                   </div>
                 </div>
@@ -1178,8 +1169,7 @@ export function SettlementView() {
           />
           <div className="fixed left-1/2 top-1/2 z-[71] w-[calc(100%-48px)] max-w-[320px] -translate-x-1/2 -translate-y-1/2 rounded-[24px] bg-white p-6 shadow-xl animate-in zoom-in-95 duration-200">
             <h3 className="mb-2 text-center text-[17px] font-bold text-[#101828]">
-              {selectionAction.type === "my-copy" ? "보낼 정보 복사" :
-                selectionAction.type === "all-copy" ? "전체 정산 결과 복사" : "전체 정산 결과 공유"}
+              {selectionAction.type === "all-copy" ? "정산 결과 복사" : "정산 결과 공유"}
             </h3>
             <p className="mb-6 text-center text-[13px] text-[#6a7282]">
               {selectionAction.type === "all-share" ? "공유할" : "복사할"} 형식을 선택해주세요.
@@ -1189,22 +1179,6 @@ export function SettlementView() {
                 variant="outline"
                 className="w-full h-12 rounded-[14px] bg-[#f3f4f6] border-none text-[#364153] hover:bg-[#e5e7eb] font-semibold"
                 onClick={() => {
-                  // my-copy는 previewData 의존을 줄이고 myMemberId/hasOutgoingTransfers 우선 검증
-                  if (selectionAction.type === "my-copy") {
-                    if (myMemberId === null) {
-                      setSelectionAction(null);
-                      triggerToast("내 송금 정보를 확인 중입니다. 잠시 후 다시 시도해주세요.");
-                      return;
-                    }
-                    if (!hasOutgoingTransfers) {
-                      setSelectionAction(null);
-                      triggerToast("보낼 송금 정보가 없습니다.");
-                      return;
-                    }
-                    void handleCopyMyTransfers(myTransfers);
-                    setSelectionAction(null);
-                    return;
-                  }
 
                   // all-copy / all-share 경로는 previewData 필수
                   if (!previewData) {
@@ -1226,22 +1200,6 @@ export function SettlementView() {
               <Button
                 className="w-full h-12 rounded-[14px] bg-[#55d2c3] text-white font-semibold"
                 onClick={() => {
-                  // my-copy는 previewData 의존을 줄이고 myMemberId/hasOutgoingTransfers 우선 검증
-                  if (selectionAction.type === "my-copy") {
-                    if (myMemberId === null) {
-                      setSelectionAction(null);
-                      triggerToast("내 송금 정보를 확인 중입니다. 잠시 후 다시 시도해주세요.");
-                      return;
-                    }
-                    if (!hasOutgoingTransfers) {
-                      setSelectionAction(null);
-                      triggerToast("보낼 송금 정보가 없습니다.");
-                      return;
-                    }
-                    handleRequestAccountAction({ type: "copy-my-transfers" });
-                    setSelectionAction(null);
-                    return;
-                  }
 
                   // all-copy / all-share 경로는 previewData 필수
                   if (!previewData) {

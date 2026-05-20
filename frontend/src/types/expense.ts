@@ -54,6 +54,7 @@ export interface ItemParticipantDto {
  */
 export interface ExpenseItemDto {
   itemName: string;
+  itemNameTranslated?: string;
   totalPrice: number;
   quantity?: number;
   discountAmount?: number;
@@ -68,6 +69,7 @@ export interface ExpenseItemDto {
  */
 export interface ExpenseItemFormDto {
   itemName: string;
+  itemNameTranslated?: string;
   totalPrice: string;
   quantity?: number | "";
   discountAmount?: number;
@@ -135,6 +137,7 @@ export interface ExpenseCreateRequest {
   receiptUrl?: string;
   receiptKeys?: string[];
   locationName?: string;
+  locationNameTranslated?: string;
   latitude?: number;
   longitude?: number;
   payers?: ExpensePayerDto[];
@@ -165,6 +168,8 @@ export interface ExpenseUpdateRequest {
   expenseDate: string;
   receiptUrl?: string;
   receiptKeys?: string[];
+  locationName?: string;
+  locationNameTranslated?: string;
   items?: ExpenseItemDto[];
   payers: ExpensePayerDto[];
   participants?: ExpenseParticipantDto[];
@@ -195,6 +200,7 @@ export interface ExpenseResponse {
   expenseDate: string;
   receiptUrl?: string;
   locationName?: string;
+  locationNameTranslated?: string;
   latitude?: number;
   longitude?: number;
   version: number;
@@ -485,6 +491,7 @@ export interface ExpenseFormState {
   ocrImageUrl?: string;
 
   locationName: string;
+  locationNameTranslated?: string;
   latitude?: number;
   longitude?: number;
 

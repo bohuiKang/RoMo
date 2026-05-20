@@ -35,6 +35,9 @@ public class UserResponse {
     @Schema(description = "소셜 로그인 제공자", example = "kakao")
     private String provider;
 
+    @Schema(description = "비밀번호 보유 여부", example = "true")
+    private boolean hasPassword;
+
     @Schema(description = "은행명", example = "우리은행")
     private String bankName;
 
@@ -57,19 +60,10 @@ public class UserResponse {
                 .profileImageUrl(profileImageUrl)
                 .role(user.getRole().name())
                 .provider(user.getProvider() != null ? user.getProvider().name() : null)
+                .hasPassword(user.getPassword() != null)
                 .bankName(user.getBankName())
-                .accountNumber(maskAccountNumber(decryptedAccountNumber))
+                .accountNumber(decryptedAccountNumber)
                 .createdAt(user.getCreatedAt())
                 .build();
-    }
-
-    private static String maskAccountNumber(String accountNumber) {
-        if (accountNumber == null || accountNumber.length() < 6) {
-            return accountNumber;
-        }
-        int len = accountNumber.length();
-        return accountNumber.substring(0, 3) 
-                + "*".repeat(len - 5) 
-                + accountNumber.substring(len - 2);
     }
 }

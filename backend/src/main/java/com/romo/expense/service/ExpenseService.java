@@ -548,6 +548,7 @@ public class ExpenseService {
                 .expenseDate(request.getExpenseDate())
                 .receiptUrl(request.getReceiptUrl())
                 .locationName(request.getLocationName())
+                .locationNameTranslated(request.getLocationNameTranslated())
                 .latitude(request.getLatitude())
                 .longitude(request.getLongitude())
                 .memo(request.getMemo())
@@ -732,6 +733,7 @@ public class ExpenseService {
                 request.getExpenseDate(),
                 receiptUrl,
                 request.getLocationName(),
+                request.getLocationNameTranslated(),
                 request.getLatitude(),
                 request.getLongitude(),
                 request.getMemo()
@@ -1193,6 +1195,7 @@ public class ExpenseService {
                 .expenseDate(expense.getExpenseDate())
                 .receiptUrl(receiptStorageService.getPresignedReceiptUrl(expense.getReceiptUrl()))
                 .locationName(expense.getLocationName())
+                .locationNameTranslated(expense.getLocationNameTranslated())
                 .latitude(expense.getLatitude())
                 .longitude(expense.getLongitude())
                 .version(expense.getVersion())
@@ -1237,6 +1240,7 @@ public class ExpenseService {
                 .items(expense.getItems().stream()
                         .map(item -> ExpenseItemDto.builder()
                                 .itemName(item.getItemName())
+                                .itemNameTranslated(item.getItemNameTranslated())
                                 .quantity(item.getQuantity())
                                 .discountAmount(item.getDiscountAmount())
                                 .unitPrice(item.getUnitPrice())
@@ -1272,6 +1276,7 @@ public class ExpenseService {
             ExpenseItem item = ExpenseItem.builder()
                     .expense(expense)
                     .itemName(itemDto.getItemName())
+                    .itemNameTranslated(itemDto.getItemNameTranslated())
                     .unitPrice(itemDto.getUnitPrice())
                     .quantity(itemDto.getQuantity())
                     .discountAmount(itemDto.getDiscountAmount())

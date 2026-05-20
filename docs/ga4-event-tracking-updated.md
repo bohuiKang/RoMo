@@ -216,7 +216,7 @@ start_edit_expense
 | `complete_settlement` | 정산 확정 API 성공 후 | `settlement_type`, `selected_date_count`, `plan_closed` | 날짜 원문, 금액, `planId` 전송 금지 |
 | `cancel_mid_settlement` | 중간 정산 취소 API 성공 후 | 없음 | 실패 시 전송 금지 |
 | `cancel_final_settlement` | 최종 정산 취소 API 성공 후 | 없음 | 실패 시 전송 금지 |
-| `copy_transfer` | 개별/내 송금/전체 정산 결과 복사 성공 후 | `scope`, `include_account`, `transfer_count` | 복사 텍스트, 계좌번호, 금액 전송 금지 |
+| `copy_transfer` | 개별/내 송금/정산 결과 복사 성공 후 | `scope`, `include_account`, `transfer_count` | 복사 텍스트, 계좌번호, 금액 전송 금지 |
 | `share_settlement` | Web Share API로 정산 결과 공유 성공 후 | `scope`, `include_account` | 공유 취소 시 전송 금지 |
 | `share_settlement_fallback_copy` | Web Share 미지원/실패 후 복사 fallback 성공 시 | `scope`, `include_account` | 공유/복사 텍스트 원문 전송 금지 |
 

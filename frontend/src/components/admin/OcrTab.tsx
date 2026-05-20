@@ -30,6 +30,76 @@ function formatJson(raw: string | null): string {
   }
 }
 
+type OcrTranslationSummary = {
+  merchantNameTranslated: string;
+  itemNamesTranslated: string;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function pickString(...values: unknown[]) {
+  for (const value of values) {
+    if (typeof value !== "string") continue;
+    const trimmed = value.trim();
+    if (trimmed) return trimmed;
+  }
+  return "";
+}
+
+function unwrapOcrRawText(parsed: unknown): Record<string, unknown> | null {
+  if (!isRecord(parsed)) return null;
+  if (isRecord(parsed.result)) return parsed.result;
+
+  const nestedRawText = pickString(parsed.raw_text, parsed.rawText);
+  if (nestedRawText && parsed.total_amount === undefined && parsed.totalAmount === undefined) {
+    try {
+      const nested = JSON.parse(nestedRawText);
+      return isRecord(nested) ? nested : parsed;
+    } catch {
+      return parsed;
+    }
+  }
+
+  return parsed;
+}
+
+function extractTranslations(rawText: string | null): OcrTranslationSummary {
+  if (!rawText) {
+    return { merchantNameTranslated: "-", itemNamesTranslated: "-" };
+  }
+
+  try {
+    const raw = unwrapOcrRawText(JSON.parse(rawText));
+    if (!raw) {
+      return { merchantNameTranslated: "-", itemNamesTranslated: "-" };
+    }
+
+    const merchantNameTranslated = pickString(
+      raw.merchant_name_translated,
+      raw.merchantNameTranslated,
+    );
+    const itemNamesTranslated = Array.isArray(raw.items)
+      ? raw.items
+          .map((item) =>
+            isRecord(item)
+              ? pickString(item.name_translated, item.nameTranslated)
+              : "",
+          )
+          .filter(Boolean)
+          .join(", ")
+      : "";
+
+    return {
+      merchantNameTranslated: merchantNameTranslated || "-",
+      itemNamesTranslated: itemNamesTranslated || "-",
+    };
+  } catch {
+    return { merchantNameTranslated: "-", itemNamesTranslated: "-" };
+  }
+}
+
 export function OcrTab({ setError, setNotice }: Props) {
   const [ocrPage, setOcrPage] = useState<PageResponse<AdminOcrResult> | null>(null);
   const [page, setPage] = useState(0);
@@ -83,13 +153,15 @@ export function OcrTab({ setError, setNotice }: Props) {
                 <th className="whitespace-nowrap px-4 py-3">카테고리</th>
                 <th className="whitespace-nowrap px-4 py-3">성공</th>
                 <th className="whitespace-nowrap px-4 py-3">생성일시</th>
+                <th className="whitespace-nowrap px-4 py-3">상호 번역</th>
+                <th className="whitespace-nowrap px-4 py-3">품목 번역</th>
                 <th className="whitespace-nowrap px-4 py-3">rawText</th>
               </tr>
             </thead>
             <tbody>
               {ocrPage?.content.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="py-16 text-center text-sm text-[#98a2b3]">
+                  <td colSpan={12} className="py-16 text-center text-sm text-[#98a2b3]">
                     OCR 결과가 없습니다.
                   </td>
                 </tr>
@@ -123,6 +195,18 @@ export function OcrTab({ setError, setNotice }: Props) {
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-[11px] text-[#98a2b3]">
                     {formatDate(ocr.createdAt)}
+                  </td>
+                  <td
+                    className="max-w-[180px] truncate px-4 py-3 text-[#475467]"
+                    title={extractTranslations(ocr.rawText).merchantNameTranslated}
+                  >
+                    {extractTranslations(ocr.rawText).merchantNameTranslated}
+                  </td>
+                  <td
+                    className="max-w-[260px] truncate px-4 py-3 text-[#475467]"
+                    title={extractTranslations(ocr.rawText).itemNamesTranslated}
+                  >
+                    {extractTranslations(ocr.rawText).itemNamesTranslated}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3">
                     <button

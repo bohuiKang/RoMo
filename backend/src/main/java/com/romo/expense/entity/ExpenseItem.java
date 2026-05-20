@@ -24,6 +24,9 @@ public class ExpenseItem {
     @Column(name = "item_name", nullable = false, length = 200)
     private String itemName;
 
+    @Column(name = "item_name_translated", length = 200)
+    private String itemNameTranslated;
+
     @Column(name = "unit_price", precision = 15, scale = 2)
     private BigDecimal unitPrice;
 

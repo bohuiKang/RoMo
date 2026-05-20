@@ -1796,7 +1796,38 @@ export function ExpenseCreateView() {
     const nextSelectedIds = selectedParticipantIds.includes(memberId)
       ? selectedParticipantIds.filter((id) => id !== memberId)
       : [...selectedParticipantIds, memberId];
-    updateParticipants(nextSelectedIds);
+
+    setSelectedParticipantIds(nextSelectedIds);
+    if (nextSelectedIds.length > 0) setFieldErrors((prev) => ({ ...prev, participants: undefined }));
+
+    const nextItems = form.items.map((item) => {
+      const currentItemIds = getItemParticipantIds(item);
+      const nextItemIds = currentItemIds.filter((id) => nextSelectedIds.includes(id));
+
+      if (nextItemIds.length === currentItemIds.length) {
+        return item;
+      }
+
+      const nextAmounts: Record<number, string> = {};
+      if (item.isManualSplit) {
+        nextItemIds.forEach((id) => {
+          nextAmounts[id] = item.participantAmounts?.[id] ?? "0";
+        });
+      } else {
+        const split = splitAmount(parseCurrencyAmountInput(item.totalPrice, form.currency), nextItemIds, ownerId, getCurrencyDecimalScale(form.currency));
+        split.forEach((splitItem) => {
+          nextAmounts[splitItem.memberId] = String(splitItem.amount);
+        });
+      }
+
+      return {
+        ...item,
+        participantMemberIds: nextItemIds,
+        participantAmounts: item.isParticipantAmountOpen ? nextAmounts : {},
+      };
+    });
+
+    updateDistribution(form.totalAmount, selectedPayerIds, nextSelectedIds, payerAmounts, nextItems);
   };
 
   const handleToggleAllParticipants = () => {

@@ -99,7 +99,7 @@ function toReceiptOcrDraft(base: ReceiptOcrDraft, editable: EditableOcrDraft, cu
   const nextItems = editable.items.map((item, index) => ({
     ...base.items[index],
     itemName: item.itemName.trim() || `품목 ${index + 1}`,
-    itemNameTranslated: item.itemNameTranslated,
+    itemNameTranslated: item.itemNameTranslated?.trim() || undefined,
     quantity: item.quantity ? Math.max(1, Number(item.quantity)) : undefined,
     // 확정 시에도 같은 통화 기준으로 파싱해 USD 12.34가 1234로 바뀌지 않게 합니다.
     totalPrice: parseCurrencyAmountInput(item.totalPrice, currency),
@@ -108,7 +108,7 @@ function toReceiptOcrDraft(base: ReceiptOcrDraft, editable: EditableOcrDraft, cu
   return {
     ...base,
     merchantName: editable.merchantName.trim() || base.merchantName,
-    merchantNameTranslated: editable.merchantNameTranslated,
+    merchantNameTranslated: editable.merchantNameTranslated?.trim() || undefined,
     expenseDate: editable.expenseDate || base.expenseDate,
     country: editable.country || base.country,
     totalAmount: parseCurrencyAmountInput(editable.totalAmount, currency),
@@ -430,6 +430,22 @@ export function ReceiptOcrReviewDialog({
                 />
               </div>
 
+              {!isKoreanReceipt ? (
+                <div className="rounded-2xl border border-[#d0d5dd] bg-white p-3 shadow-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10 transition-all">
+                  <label className="block text-xs font-semibold text-[#475467] mb-1.5">번역 상호명</label>
+                  <input
+                    value={editableDraft?.merchantNameTranslated ?? ""}
+                    onChange={(event) =>
+                      setEditableDraft((prev) =>
+                        prev ? { ...prev, merchantNameTranslated: event.target.value } : prev,
+                      )
+                    }
+                    placeholder="AI가 번역한 상호명을 확인하세요"
+                    className="w-full bg-transparent text-sm font-bold text-[#1d2939] outline-none"
+                  />
+                </div>
+              ) : null}
+
               <div className="space-y-3 pt-2">
                 <p className="text-xs font-bold text-[#475467] px-1">품목 목록 수정</p>
                 {normalizedItems.length === 0 ? (
@@ -458,6 +474,28 @@ export function ReceiptOcrReviewDialog({
                             className="h-10 w-full rounded-xl border border-[#d0d5dd] bg-white px-3 text-sm font-semibold text-[#1d2939] outline-none focus:border-primary"
                           />
                         </div>
+
+                        {!isKoreanReceipt ? (
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#667085] mb-1.5">번역 품목명</label>
+                            <input
+                              value={item.itemNameTranslated ?? ""}
+                              onChange={(event) =>
+                                setEditableDraft((prev) => {
+                                  if (!prev) return prev;
+                                  const nextItems = [...prev.items];
+                                  nextItems[index] = {
+                                    ...nextItems[index],
+                                    itemNameTranslated: event.target.value,
+                                  };
+                                  return { ...prev, items: nextItems };
+                                })
+                              }
+                              placeholder="AI가 번역한 품목명을 확인하세요"
+                              className="h-10 w-full rounded-xl border border-[#d0d5dd] bg-white px-3 text-sm font-semibold text-[#1d2939] outline-none focus:border-primary"
+                            />
+                          </div>
+                        ) : null}
 
                         <div>
                           <label className="block text-[11px] font-semibold text-[#667085] mb-1.5">품목 금액</label>

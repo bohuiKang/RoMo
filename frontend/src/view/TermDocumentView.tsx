@@ -69,13 +69,13 @@ export function TermDocumentView({ kind: initialKind }: TermDocumentViewProps) {
         </header>
 
         {/* 탭 메뉴 */}
-        <div className="flex bg-white px-5 pt-3 border-b border-[#f3f4f6]">
-          {(["terms", "privacy"] as const).map((k) => (
+        <div className="flex bg-white px-5 pt-3 border-b border-[#f3f4f6] overflow-x-auto whitespace-nowrap scrollbar-none">
+          {(["terms", "privacy", "thirdParty", "marketing"] as const).map((k) => (
             <button
               key={k}
               onClick={() => setActiveKind(k)}
               className={cn(
-                "relative flex-1 pb-3 text-[14px] font-bold transition-all",
+                "relative flex-1 pb-3 px-2 text-[14px] font-bold transition-all shrink-0",
                 activeKind === k ? "text-[#101828]" : "text-[#99a1af] hover:text-[#6a7282]"
               )}
             >

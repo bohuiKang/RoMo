@@ -68,12 +68,13 @@ public class UserService {
                 .orElseThrow(() -> new RuntimeException("사용자 정보를 찾을 수 없습니다."));
         
         String oldImageUrl = user.getProfileImageUrl();
-        if (oldImageUrl != null && !oldImageUrl.equals(profileImageUrl)) {
+        String newKey = profileImageService.extractKey(profileImageUrl);
+        if (oldImageUrl != null && !oldImageUrl.equals(newKey)) {
             profileImageService.deleteImageFromS3(oldImageUrl);
         }
 
-        user.updateProfileImage(profileImageUrl);
-        log.info("[유저 정보 수정] 프로필 이미지 변경 완료: {} -> {}", user.getId(), profileImageUrl);
+        user.updateProfileImage(newKey);
+        log.info("[유저 정보 수정] 프로필 이미지 변경 완료: {} -> {}", user.getId(), newKey);
         return user;
     }
 
@@ -145,12 +146,12 @@ public class UserService {
         
         // 온보딩 과정에서 이미지가 변경되었다면 기존 S3 이미지 삭제
         String oldImageUrl = user.getProfileImageUrl();
-        String newImageUrl = request.getProfileImageUrl();
-        if (oldImageUrl != null && !oldImageUrl.equals(newImageUrl)) {
+        String newKey = profileImageService.extractKey(request.getProfileImageUrl());
+        if (oldImageUrl != null && !oldImageUrl.equals(newKey)) {
             profileImageService.deleteImageFromS3(oldImageUrl);
         }
         
-        user.updateProfileImage(newImageUrl);
+        user.updateProfileImage(newKey);
 
         // 은행 정보 유효성 검증: 둘 다 있거나, 둘 다 없어야 함
         String bankName = request.getBankName();

@@ -24,7 +24,7 @@ public class TermService {
     private final UserTermAgreementRepository userTermAgreementRepository;
 
     public List<TermResponse> getAllTerms() {
-        return termRepository.findByIsActiveTrue().stream()
+        return termRepository.findByIsActiveTrueOrderByIsRequiredDescIdAsc().stream()
                 .map(this::toPublicResponse)
                 .toList();
     }
@@ -86,7 +86,7 @@ public class TermService {
     }
 
     public void validateRequiredTerms(List<Long> agreedTermIds) {
-        List<Long> requiredTermIds = termRepository.findByIsActiveTrue().stream()
+        List<Long> requiredTermIds = termRepository.findByIsActiveTrueOrderByIsRequiredDescIdAsc().stream()
                 .filter(Term::getIsRequired)
                 .map(Term::getId)
                 .toList();

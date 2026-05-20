@@ -428,7 +428,7 @@ export function SttRecorderDialog({
                   {!isSttError && status === "ready" && (
                     <div className="text-center">
                       <p className="text-[13px] leading-5 text-[#364153] font-semibold">
-                        녹음이 완료되었습니다.<br />자동 입력을 시작해 보세요!
+                        녹음이 완료되었습니다.<br />분석을 시작해 보세요!
                       </p>
                       {durationSec >= 60 && (
                         <p className="mt-1.5 text-[10px] text-[#fb2c36] font-medium">
@@ -533,7 +533,7 @@ export function SttRecorderDialog({
                       onClick={handleConfirmReady}
                       className="flex h-11 flex-1 items-center justify-center rounded-[12px] bg-[#55d2c3] text-[14px] font-semibold text-white transition hover:brightness-95"
                     >
-                      자동 입력 시작
+                       분석 시작하기
                     </button>
                   </>
                 )}

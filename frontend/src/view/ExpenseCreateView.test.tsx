@@ -76,7 +76,7 @@ vi.mock("@/stores/auth.store", () => ({
 }));
 
 vi.mock("@/api/client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/api/client")>();
+  const actual = await importOriginal() as typeof import("@/api/client");
   return {
     ...actual,
     ensureAuthenticated: vi.fn().mockResolvedValue(true),
@@ -116,7 +116,7 @@ vi.mock("@/api/budgetapi", () => ({
 }));
 
 vi.mock("@/api/ocrapi", () => ({
-  subscribeOcrResult: vi.fn((params) => {
+  subscribeOcrResult: vi.fn((params: any) => {
     if (params.onCompleted) mocks.setOcrCompleted(params.onCompleted);
     // 멱등성 보장 및 참조 제거
     return { close: vi.fn(() => mocks.clearOcrCompleted()) };
@@ -127,7 +127,7 @@ vi.mock("@/api/ocrapi", () => ({
 vi.mock("@/api/sttapi", () => ({
   uploadSttAudio: vi.fn().mockResolvedValue({ audioS3Key: "mock-s3-key" }),
   requestSttAnalyze: vi.fn().mockResolvedValue({ jobId: "mock-stt-job-id" }),
-  subscribeSttResultEvents: vi.fn((params) => {
+  subscribeSttResultEvents: vi.fn((params: any) => {
     if (params.onCompleted) mocks.setSttCompleted(params.onCompleted);
     // 멱등성 보장 및 참조 제거
     return { close: vi.fn(() => mocks.clearSttCompleted()) };
@@ -279,11 +279,11 @@ describe("ExpenseCreateView - 분석 취소 회귀 테스트", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /^멈춤$|^녹음 종료$/i }));
 
-    // 3) 자동 입력 시작 대기 및 클릭
+    // 3) 분석 시작하기 대기 및 클릭
     await safeWaitFor(() => {
-      expect(screen.queryByRole("button", { name: /자동 입력 시작/i })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /분석 시작하기/i })).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByRole("button", { name: /자동 입력 시작/i }));
+    fireEvent.click(screen.getByRole("button", { name: /분석 시작하기/i }));
 
     // 4) 실제 렌더링되는 처리 중 텍스트 대기 (녹음 업로드 중, 음성 분석 요청 중, 음성 분석 중)
     await safeWaitFor(() => {
@@ -362,9 +362,9 @@ describe("ExpenseCreateView - 분석 취소 회귀 테스트", () => {
     fireEvent.click(screen.getByRole("button", { name: /^멈춤$|^녹음 종료$/i }));
 
     await safeWaitFor(() => {
-      expect(screen.queryByRole("button", { name: /자동 입력 시작/i })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /분석 시작하기/i })).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByRole("button", { name: /자동 입력 시작/i }));
+    fireEvent.click(screen.getByRole("button", { name: /분석 시작하기/i }));
 
     await safeWaitFor(() => {
       expect(screen.queryByText(/녹음 업로드 중|음성 분석 요청 중|음성 분석 중/i)).toBeInTheDocument();
@@ -386,9 +386,9 @@ describe("ExpenseCreateView - 분석 취소 회귀 테스트", () => {
     fireEvent.click(screen.getByRole("button", { name: /^멈춤$|^녹음 종료$/i }));
 
     await safeWaitFor(() => {
-      expect(screen.queryByRole("button", { name: /자동 입력 시작/i })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /분석 시작하기/i })).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByRole("button", { name: /자동 입력 시작/i }));
+    fireEvent.click(screen.getByRole("button", { name: /분석 시작하기/i }));
 
     const sttApiModule = await import("@/api/sttapi");
     expect(vi.mocked(sttApiModule.requestSttAnalyze).mock.calls.length).toBeGreaterThanOrEqual(2);
@@ -406,7 +406,7 @@ describe("ExpenseCreateView - 분석 취소 회귀 테스트", () => {
 
     await setup();
 
-    // 1) 녹음 시작 -> 종료 -> 자동 입력 시작
+    // 1) 녹음 시작 -> 종료 -> 분석 시작하기
     fireEvent.click(screen.getByRole("button", { name: /음성 기록/i }));
     fireEvent.click(screen.getByRole("button", { name: /^시작$|^녹음 시작$/i }));
     await safeWaitFor(() => {
@@ -414,9 +414,9 @@ describe("ExpenseCreateView - 분석 취소 회귀 테스트", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /^멈춤$|^녹음 종료$/i }));
     await safeWaitFor(() => {
-      expect(screen.queryByRole("button", { name: /자동 입력 시작/i })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /분석 시작하기/i })).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByRole("button", { name: /자동 입력 시작/i }));
+    fireEvent.click(screen.getByRole("button", { name: /분석 시작하기/i }));
 
     await safeWaitFor(() => {
       expect(screen.queryByText(/녹음 업로드 중|음성 분석 요청 중|음성 분석 중/i)).toBeInTheDocument();
@@ -478,7 +478,7 @@ describe("ExpenseCreateView - 분석 취소 회귀 테스트", () => {
 
   it("STT: polling fallback 진행 중 취소 시 늦은 결과가 오염을 일으키지 않고 payload에 반영되지 않는다", async () => {
     const originalTimeout = window.setTimeout;
-    window.setTimeout = vi.fn().mockImplementation((cb, delay) => {
+    window.setTimeout = vi.fn().mockImplementation((cb: TimerHandler, delay?: number) => {
       if (delay === 10000) {
         return originalTimeout(cb, 0);
       }
@@ -497,7 +497,7 @@ describe("ExpenseCreateView - 분석 취소 회귀 테스트", () => {
 
       await setup();
 
-      // 녹음 시작 -> 종료 -> 자동 입력 시작
+      // 녹음 시작 -> 종료 -> 분석 시작하기
       fireEvent.click(screen.getByRole("button", { name: /음성 기록/i }));
       fireEvent.click(screen.getByRole("button", { name: /^시작$|^녹음 시작$/i }));
       await safeWaitFor(() => {
@@ -505,9 +505,9 @@ describe("ExpenseCreateView - 분석 취소 회귀 테스트", () => {
       });
       fireEvent.click(screen.getByRole("button", { name: /^멈춤$|^녹음 종료$/i }));
       await safeWaitFor(() => {
-        expect(screen.queryByRole("button", { name: /자동 입력 시작/i })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /분석 시작하기/i })).toBeInTheDocument();
       });
-      fireEvent.click(screen.getByRole("button", { name: /자동 입력 시작/i }));
+      fireEvent.click(screen.getByRole("button", { name: /분석 시작하기/i }));
 
       // 10초 타이머가 0ms로 단축되어 polling fallback이 즉시 시작됨 (getSttResult 호출 및 대기 상태 진입)
       await safeWaitFor(() => {
@@ -564,7 +564,7 @@ describe("ExpenseCreateView - 분석 취소 회귀 테스트", () => {
   it("STT: SttRecorderDialog 처리중 상태에서 X 클릭 시 취소 핸들러 작동 및 상태 복구 검증", async () => {
     await setup();
 
-    // 1) STT 모달 열고 녹음 -> 자동 입력 시작
+    // 1) STT 모달 열고 녹음 -> 분석 시작하기
     fireEvent.click(screen.getByRole("button", { name: /음성 기록/i }));
     fireEvent.click(screen.getByRole("button", { name: /^시작$|^녹음 시작$/i }));
     await safeWaitFor(() => {
@@ -572,9 +572,9 @@ describe("ExpenseCreateView - 분석 취소 회귀 테스트", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /^멈춤$|^녹음 종료$/i }));
     await safeWaitFor(() => {
-      expect(screen.queryByRole("button", { name: /자동 입력 시작/i })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /분석 시작하기/i })).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByRole("button", { name: /자동 입력 시작/i }));
+    fireEvent.click(screen.getByRole("button", { name: /분석 시작하기/i }));
 
     // 2) 로딩 상태 대기
     await safeWaitFor(() => {

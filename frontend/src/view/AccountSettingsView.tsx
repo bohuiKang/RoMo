@@ -269,17 +269,19 @@ export function AccountSettingsView() {
           <h2 className="text-[14px] font-bold text-[#6a7282] uppercase tracking-wider px-1">기타 설정</h2>
           
           <div className="flex flex-col gap-3">
-            <button 
-              // 계정 설정의 비밀번호 변경 항목을 전용 변경 페이지로 연결한다.
-              onClick={() => router.push("/me/settings/password")}
-              className="flex w-full items-center justify-between rounded-2xl border border-[#f3f4f6] bg-white p-5 transition active:scale-[0.98] shadow-sm"
-            >
-              <div className="flex items-center gap-3 text-[#101828]">
-                <Lock className="size-5 text-[#6a7282]" />
-                <span className="text-[16px] font-medium">비밀번호 변경</span>
-              </div>
-              <ChevronLeft className="size-5 text-[#99a1af] rotate-180" />
-            </button>
+            {user.hasPassword && (
+              <button 
+                // 계정 설정의 비밀번호 변경 항목을 전용 변경 페이지로 연결한다.
+                onClick={() => router.push("/me/settings/password")}
+                className="flex w-full items-center justify-between rounded-2xl border border-[#f3f4f6] bg-white p-5 transition active:scale-[0.98] shadow-sm"
+              >
+                <div className="flex items-center gap-3 text-[#101828]">
+                  <Lock className="size-5 text-[#6a7282]" />
+                  <span className="text-[16px] font-medium">비밀번호 변경</span>
+                </div>
+                <ChevronLeft className="size-5 text-[#99a1af] rotate-180" />
+              </button>
+            )}
 
             <div className="rounded-2xl border border-[#f3f4f6] bg-white p-5 shadow-sm">
               <div className="flex items-center gap-3 text-[#6a7282] mb-4">

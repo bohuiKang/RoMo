@@ -6,7 +6,12 @@ import { formatCurrencyAmountInput, getCurrencyDecimalScale, onlyDigits, parseCu
 import { splitAmount } from "@/lib/expenseUtils";
 import type { ExpenseItemFormDto } from "@/types/expense";
 
-type ItemError = { nameError?: boolean; priceError?: boolean; participantError?: boolean };
+type ItemError = {
+  nameError?: boolean;
+  priceError?: boolean;
+  participantRequiredError?: boolean;
+  participantError?: boolean;
+};
 
 
 type ExpenseItemEditorProps = {
@@ -71,7 +76,7 @@ export function ExpenseItemEditor({
     if (readOnly) {
       return;
     }
-    const current = item.participantMemberIds ?? defaultParticipantIds;
+    const current = item.participantMemberIds ?? [];
     const nextIds = current.includes(memberId)
       ? current.filter((id) => id !== memberId)
       : [...current, memberId];
@@ -98,7 +103,7 @@ export function ExpenseItemEditor({
   };
 
   const splitItemAmountEvenly = (item: ExpenseItemFormDto, index: number) => {
-    const memberIds = item.participantMemberIds ?? defaultParticipantIds;
+    const memberIds = item.participantMemberIds ?? [];
     if (memberIds.length === 0 || readOnly) {
       return;
     }
@@ -124,7 +129,11 @@ export function ExpenseItemEditor({
   return (
     <div className="flex flex-col gap-3">
       {items.map((item, index) => {
-        const selectedMemberIds = item.participantMemberIds ?? defaultParticipantIds;
+        const selectableMemberIds = defaultParticipantIds;
+        const selectedMemberIds = item.participantMemberIds ?? [];
+        const isAllItemParticipantsSelected =
+          selectableMemberIds.length > 0 &&
+          selectableMemberIds.every((memberId) => selectedMemberIds.includes(memberId));
         const discountAmount = Number(item.discountAmount ?? 0);
         const itemAmount = parseCurrencyAmountInput(item.totalPrice, currency);
         // 할인 금액은 실제 할인받은 금액이며, 원래 금액 표시에만 더해서 보여줍니다.
@@ -241,7 +250,24 @@ export function ExpenseItemEditor({
               </div>
 
               <div className="flex items-center justify-between">
-                <p className="text-sm font-medium text-[#364153]">이 항목을 함께한 사람</p>
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-medium text-[#364153]">이 항목을 함께한 사람</p>
+                  {!readOnly && selectableMemberIds.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeItem(
+                          index,
+                          "participantMemberIds",
+                          isAllItemParticipantsSelected ? [] : selectableMemberIds,
+                        )
+                      }
+                      className="text-xs font-medium text-[#55d2c3] hover:text-[#44b1a4]"
+                    >
+                      {isAllItemParticipantsSelected ? "모두 해제" : "모두 선택"}
+                    </button>
+                  ) : null}
+                </div>
                 <button
                   type="button"
                   onClick={() =>
@@ -259,8 +285,9 @@ export function ExpenseItemEditor({
                 </button>
               </div>
 
-              <div className="flex flex-wrap gap-2">
-                {members
+              <div className={itemErrors?.[index]?.participantRequiredError ? "rounded-2xl outline outline-2 outline-[#fb2c36] p-2" : ""}>
+                <div className="flex flex-wrap gap-2">
+                  {members
                   .filter((member) => defaultParticipantIds.includes(member.memberId))
                   .map((member) => {
                   const isSelected = selectedMemberIds.includes(member.memberId);
@@ -278,7 +305,11 @@ export function ExpenseItemEditor({
                     </button>
                   );
                 })}
+                </div>
               </div>
+              {itemErrors?.[index]?.participantRequiredError ? (
+                <p className="text-xs text-[#fb2c36]">이 항목을 함께한 사람을 최소 1명 이상 선택해 주세요.</p>
+              ) : null}
 
               {item.isParticipantAmountOpen ? (
                 <>

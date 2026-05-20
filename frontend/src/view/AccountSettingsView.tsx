@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { logger } from "@/lib/logger";
 import { validateImageFile, compressImageWithFallback } from "@/lib/utils/imageUtils";
+import type { UserProfile } from "@/types/auth";
 
 const BANKS = [
   "NH농협", "KB국민", "신한", "우리", "하나", "IBK기업", "SC제일", "씨티",
@@ -25,12 +26,35 @@ const BANKS = [
 ];
 
 export function AccountSettingsView() {
-  const router = useRouter();
   const { user, isLoading, setUser } = useAuthStore();
+
+  if (isLoading) {
+    return (
+      <AppShell className="bg-background">
+        <div className="flex flex-1 items-center justify-center">
+          <p className="text-[#6a7282]">불러오는 중...</p>
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (!user) return null;
+
+  return <AccountSettingsContent key={user.userId} user={user} setUser={setUser} />;
+}
+
+type AccountSettingsContentProps = {
+  user: UserProfile;
+  setUser: (user: UserProfile | null) => void;
+};
+
+function AccountSettingsContent({ user, setUser }: AccountSettingsContentProps) {
+  const router = useRouter();
+  const isLoading = false;
 
   const [username, setUsername] = useState(user?.username || "");
   const [bankName, setBankName] = useState(user?.bankName || "");
-  const [accountNumber, setAccountNumber] = useState("");
+  const [accountNumber, setAccountNumber] = useState(user?.accountNumber || "");
   const [profileImageUrl, setProfileImageUrl] = useState(user?.profileImageUrl || "");
   const [previewUrl, setPreviewUrl] = useState(user?.profileImageUrl || "");
   const [isSaving, setIsSaving] = useState(false);
@@ -117,6 +141,7 @@ export function AccountSettingsView() {
       });
 
       setUser(updatedUser);
+      setAccountNumber(updatedUser.accountNumber || "");
 
       alert("정보가 수정되었습니다.");
       router.back();

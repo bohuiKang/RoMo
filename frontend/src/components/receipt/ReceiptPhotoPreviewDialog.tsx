@@ -228,7 +228,7 @@ export default function ReceiptPhotoPreviewDialog({
                   onClick={onAddMore}
                 >
                   <Plus className="mr-1 size-3.5 sm:size-4 shrink-0" />
-                  <span className="shrink-0 truncate">같은 영수증 조각 추가</span>
+                  <span className="shrink-0 truncate">조각 추가</span>
                 </Button>
                 <Button
                   className="h-14 flex-1 rounded-2xl bg-[#101828] text-sm font-bold text-white shadow-lg hover:bg-black active:scale-[0.98] transition-all"

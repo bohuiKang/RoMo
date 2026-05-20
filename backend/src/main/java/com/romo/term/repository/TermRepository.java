@@ -9,6 +9,9 @@ import java.util.List;
 @Repository
 public interface TermRepository extends JpaRepository<Term, Long> {
     
-    // 활성화된 약관만 조회
+    // 활성화된 약관 조회
     List<Term> findByIsActiveTrue();
+    
+    // 활성화된 약관 조회 (필수 여부 내림차순, ID 오름차순 정렬)
+    List<Term> findByIsActiveTrueOrderByIsRequiredDescIdAsc();
 }

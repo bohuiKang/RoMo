@@ -34,6 +34,7 @@ function LegalDocumentContent({ kind }: LegalDocumentPageProps) {
         if (kind === "privacy") targetTitle = "개인정보";
         else if (kind === "terms") targetTitle = "서비스 이용약관";
         else if (kind === "marketing") targetTitle = "마케팅";
+        else if (kind === "thirdParty") targetTitle = "제3자";
 
         const matchedTerm = terms.find((t: TermResponse) => t.title.includes(targetTitle));
         console.log(`[LegalDocument] Matching for ${kind} (target: ${targetTitle}):`, matchedTerm);
@@ -136,6 +137,15 @@ function LegalDocumentContent({ kind }: LegalDocumentPageProps) {
                 }`}
             >
               개인정보 처리방침
+            </Link>
+            <Link
+              href="/terms/thirdparty"
+              className={`rounded-full border px-4 py-2 ${kind === "thirdParty"
+                  ? "border-primary bg-primary text-white"
+                  : "border-[#d1d5dc] bg-white text-[#101828]"
+                }`}
+            >
+              개인정보 제3자 제공 동의
             </Link>
             <Link
               href="/terms/marketing"

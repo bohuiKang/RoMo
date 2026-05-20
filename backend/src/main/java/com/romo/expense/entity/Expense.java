@@ -91,6 +91,9 @@ public class Expense {
     @Column(name = "location_name", length = 255)
     private String locationName;
 
+    @Column(name = "location_name_translated", length = 255)
+    private String locationNameTranslated;
+
     @Column(name = "latitude", precision = 10, scale = 7)
     private BigDecimal latitude;
 
@@ -166,6 +169,7 @@ public class Expense {
             LocalDateTime expenseDate,
             String receiptUrl,
             String locationName,
+            String locationNameTranslated,
             BigDecimal latitude,
             BigDecimal longitude,
             String memo
@@ -180,6 +184,7 @@ public class Expense {
         this.expenseDate = expenseDate;
         this.receiptUrl = receiptUrl;
         this.locationName = locationName;
+        this.locationNameTranslated = locationNameTranslated;
         this.latitude = latitude;
         this.longitude = longitude;
         this.memo = memo;

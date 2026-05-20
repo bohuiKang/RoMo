@@ -127,7 +127,12 @@ public class ProfileImageService {
      * 기존 이미지가 우리 S3에 저장된 파일이라면 삭제한다.
      */
     public void deleteImageFromS3(String imageUrl) {
-        if (!StringUtils.hasText(imageUrl) || !imageUrl.contains(bucket)) {
+        if (!StringUtils.hasText(imageUrl)) {
+            return;
+        }
+
+        // 외부 소셜 프로필 이미지(구글/카카오 등)이고 우리 S3를 바라보지 않는 경우 패스
+        if (imageUrl.startsWith("http") && StringUtils.hasText(bucket) && !imageUrl.contains(bucket)) {
             return;
         }
 
@@ -144,16 +149,26 @@ public class ProfileImageService {
         }
     }
 
-    private String extractKey(String imageUrl) {
+    public String extractKey(String imageUrl) {
+        if (!StringUtils.hasText(imageUrl)) {
+            return null;
+        }
         // URL에서 버킷명 이후의 경로(Key)만 추출
         // 예: https://bucket.s3.region.amazonaws.com/profiles/1/uuid.png -> profiles/1/uuid.png
         try {
-            java.net.URI uri = java.net.URI.create(imageUrl);
-            String path = java.net.URLDecoder.decode(uri.getPath(), StandardCharsets.UTF_8);
-            if (path.startsWith("/")) {
-                path = path.substring(1);
+            if (imageUrl.startsWith("http")) {
+                java.net.URI uri = java.net.URI.create(imageUrl);
+                String path = java.net.URLDecoder.decode(uri.getPath(), StandardCharsets.UTF_8);
+                if (path.startsWith("/")) {
+                    path = path.substring(1);
+                }
+                // 만약 쿼리 파라미터가 포함되어 있으면 잘라냄 (extractKey 방어)
+                if (path.contains("?")) {
+                    path = path.substring(0, path.indexOf("?"));
+                }
+                return path;
             }
-            return path;
+            return imageUrl;
         } catch (Exception e) {
             return imageUrl;
         }

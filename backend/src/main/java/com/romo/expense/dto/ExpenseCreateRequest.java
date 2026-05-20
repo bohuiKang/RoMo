@@ -73,6 +73,9 @@ public class ExpenseCreateRequest {
     @Schema(description = "장소 이름/주소", example = "도쿄 타워 이치란 라멘")
     private String locationName;
 
+    @Schema(description = "번역된 장소명", example = "Blue Bottle Coffee")
+    private String locationNameTranslated;
+
     @Schema(description = "위도")
     private BigDecimal latitude;
 

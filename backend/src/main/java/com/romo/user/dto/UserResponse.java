@@ -58,18 +58,8 @@ public class UserResponse {
                 .role(user.getRole().name())
                 .provider(user.getProvider() != null ? user.getProvider().name() : null)
                 .bankName(user.getBankName())
-                .accountNumber(maskAccountNumber(decryptedAccountNumber))
+                .accountNumber(decryptedAccountNumber)
                 .createdAt(user.getCreatedAt())
                 .build();
-    }
-
-    private static String maskAccountNumber(String accountNumber) {
-        if (accountNumber == null || accountNumber.length() < 6) {
-            return accountNumber;
-        }
-        int len = accountNumber.length();
-        return accountNumber.substring(0, 3) 
-                + "*".repeat(len - 5) 
-                + accountNumber.substring(len - 2);
     }
 }

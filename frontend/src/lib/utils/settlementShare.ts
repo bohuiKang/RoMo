@@ -54,8 +54,9 @@ export function formatIndividualTransferWithAccount(
     : "계좌 정보가 등록되어 있지 않아 계좌 확인이 필요합니다.";
 
   return `[ROMO 송금 정보]
-${toName}님에게 ${formatWon(transfer.amount)}
-${accountInfo}`;
+${toName}님에게
+${accountInfo}
+${formatWon(transfer.amount)}`;
 }
 
 /**
@@ -102,7 +103,7 @@ export function formatMyTransfersWithAccount(
       const accountLine = hasReceiverAccount(t)
         ? `   ${t.toBankName} ${t.toAccountNumber}`
         : "   계좌 정보 없음";
-      return `${i + 1}. ${toName}님에게 ${formatWon(t.amount)}\n${accountLine}`;
+      return `${i + 1}. ${toName}님에게\n${accountLine}\n   ${formatWon(t.amount)}`;
     })
     .join("\n\n");
 
@@ -167,7 +168,7 @@ export function formatAllTransfersWithAccount(
       const accountLine = hasReceiverAccount(t)
         ? `   ${t.toBankName} ${t.toAccountNumber}`
         : "   계좌 정보 없음";
-      return `${i + 1}. ${fromName} → ${toName}\n   ${formatWon(t.amount)}\n${accountLine}`;
+      return `${i + 1}. ${fromName} → ${toName}\n${accountLine}\n   ${formatWon(t.amount)}`;
     })
     .join("\n\n");
 

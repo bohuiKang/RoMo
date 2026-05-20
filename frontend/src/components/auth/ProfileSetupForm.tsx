@@ -312,6 +312,7 @@ export function ProfileSetupForm() {
           value={accountNumber}
           onChange={(event) => setAccountNumber(event.target.value)}
           placeholder="계좌번호를 입력해 주세요."
+          maxLength={30}
         />
       </AuthField>
 

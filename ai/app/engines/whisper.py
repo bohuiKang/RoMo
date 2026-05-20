@@ -59,6 +59,6 @@ class WhisperSTTAdapter:
         """
         audio = await asyncio.to_thread(_decode_audio, audio_bytes)
         if audio.size == 0:
-            return STTResult(items=[], total=0, confidence=0.0, raw_text="", error="silence")
+            return STTResult(items=[], total_amount=0, confidence=0.0, raw_text="", error="silence")
         raw = await asyncio.to_thread(self._transcribe_sync, audio)
         return parse_stt_text(raw)

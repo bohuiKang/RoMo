@@ -133,7 +133,7 @@ def parse_stt_text(raw: str) -> STTResult:
     detected_currency = iso_counter.most_common(1)[0][0] if iso_counter else "KRW"
     
     # 합계는 환율 상관없이 단순히 숫자를 합산함 (STT 결과 스키마 한계상)
-    total = sum(item.price * item.quantity for item in items)
+    total_amount = sum(item.price * item.quantity for item in items)
     
     # 신뢰도는 발견된 Anchor 대비 실제 추출된 아이템 비율로 대략적 계산
     # anchor 기반에서는 items 길이가 valid_anchors 길이와 같으므로 1.0에 가까움
@@ -144,11 +144,11 @@ def parse_stt_text(raw: str) -> STTResult:
     # Anchor가 하나도 없는데 텍스트가 의미있게 존재한다면 오류 처리
     error = None if items else _classify_failure(raw)
 
-    logger.info("STT Pipeline [3] 파싱 결과: 품목수=%d, 총액=%s, 에러=%s", len(items), total, error)
+    logger.info("STT Pipeline [3] 파싱 결과: 품목수=%d, 총액=%s, 에러=%s", len(items), total_amount, error)
 
     return STTResult(
         items=items,
-        total=total,
+        total_amount=total_amount,
         currency=detected_currency,
         confidence=round(confidence, 2),
         raw_text=raw,

@@ -50,7 +50,7 @@ export function formatIndividualTransferWithAccount(
 ): string {
   const toName = formatSettlementMemberName(transfer.toNickname, transfer.toMemberType);
   const accountInfo = hasReceiverAccount(transfer)
-    ? `${transfer.toBankName} ${transfer.toAccountNumber}`
+    ? `${transfer.toAccountNumber} ${transfer.toBankName}`
     : "계좌 정보가 등록되어 있지 않아 계좌 확인이 필요합니다.";
 
   return `[ROMO 송금 정보]
@@ -101,7 +101,7 @@ export function formatMyTransfersWithAccount(
     .map((t, i) => {
       const toName = formatSettlementMemberName(t.toNickname, t.toMemberType);
       const accountLine = hasReceiverAccount(t)
-        ? `   ${t.toBankName} ${t.toAccountNumber}`
+        ? `   ${t.toAccountNumber} ${t.toBankName}`
         : "   계좌 정보 없음";
       return `${i + 1}. ${toName}님에게\n${accountLine}\n   ${formatWon(t.amount)}`;
     })
@@ -166,7 +166,7 @@ export function formatAllTransfersWithAccount(
       const fromName = formatSettlementMemberName(t.fromNickname, t.fromMemberType);
       const toName = formatSettlementMemberName(t.toNickname, t.toMemberType);
       const accountLine = hasReceiverAccount(t)
-        ? `   ${t.toBankName} ${t.toAccountNumber}`
+        ? `   ${t.toAccountNumber} ${t.toBankName}`
         : "   계좌 정보 없음";
       return `${i + 1}. ${fromName} → ${toName}\n${accountLine}\n   ${formatWon(t.amount)}`;
     })
